@@ -44,6 +44,13 @@ public final class GpuTimers {
         enabled = true;
     }
 
+    public static void destroy() {
+        if (!enabled) return;
+        vkDestroyQueryPool(Vulkan.getVkDevice(), pool, null);
+        enabled = false;
+        current = null;
+    }
+
     /** Keep the results of frames from now on. */
     public static void startRecording() {
         results.clear();

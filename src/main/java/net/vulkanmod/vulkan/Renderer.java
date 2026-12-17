@@ -508,6 +508,7 @@ public class Renderer {
     }
 
     public void cleanUpResources() {
+        net.vulkanmod.halcyon.prof.GpuTimers.destroy();   // docs/base
         WorldRenderer.getInstance().cleanUp();
         destroySyncObjects();
 

@@ -258,13 +258,14 @@ Vulkan timestamp marks per frame.
 <!-- auto -->
 - L21 class `GpuTimers` — GPU time per part of the frame, from timestamps.
 - L31 `enable()`
-- L48 `startRecording()` — Keep the results of frames from now on.
-- L53 `stopRecording()`
-- L59 `frameBegin(cmd)` — First thing in the frame's command buffer, outside any render pass.
-- L69 `mark(name)`
-- L74 `frameEnd(cmd)`
-- L80 `write(cmd, name)`
-- L86 `read()`
+- L47 `destroy()`
+- L55 `startRecording()` — Keep the results of frames from now on.
+- L60 `stopRecording()`
+- L66 `frameBegin(cmd)` — First thing in the frame's command buffer, outside any render pass.
+- L76 `mark(name)`
+- L81 `frameEnd(cmd)`
+- L87 `write(cmd, name)`
+- L93 `read()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -1592,37 +1593,37 @@ Upstream VulkanMod.
 - L456 `waitForSwapChain()`
 - L473 `recreateSwapChain()`
 - L510 `cleanUpResources()`
-- L522 `destroySyncObjects()`
-- L530 `addOnResizeCallback(runnable)`
-- L534 `bindGraphicsPipeline(pipeline)`
-- L550 `uploadAndBindUBOs(pipeline)`
-- L555 `pushConstants(pipeline)`
-- L570 `getBoundPipeline()`
-- L574 `setBoundFramebuffer(framebuffer)`
-- L578 `getBoundFramebuffer()`
-- L582 `setBoundRenderPass(boundRenderPass)`
-- L586 `getBoundRenderPass()`
-- L590 `setMainPass(mainPass)`
-- L594 `getMainPass()`
-- L598 `getSwapChain()`
-- L602 `resetDynamicState(commandBuffer)`
-- L608 `setDepthBias(constant, slope)`
-- L614 `clearAttachments(v)`
-- L622 `clearAttachments(v, width, height)`
-- L681 `setInvertedViewport(x, y, width, height)`
-- L685 `resetViewport()`
-- L692 `setViewportState(x, y, width, height)`
-- L696 `setViewport(x, y, width, height)`
-- L702 `setViewport(x, y, width, height, stack)`
-- L717 `setScissor(x, y, width, height)`
-- L734 `resetScissor()`
-- L744 `pushDebugSection(s)`
-- L758 `popDebugSection()`
-- L766 `popPushDebugSection(s)`
-- L771 `getFramesNum()`
-- L775 `getCommandBuffer()`
-- L779 `isRecording()`
-- L783 `scheduleSwapChainUpdate()`
+- L523 `destroySyncObjects()`
+- L531 `addOnResizeCallback(runnable)`
+- L535 `bindGraphicsPipeline(pipeline)`
+- L551 `uploadAndBindUBOs(pipeline)`
+- L556 `pushConstants(pipeline)`
+- L571 `getBoundPipeline()`
+- L575 `setBoundFramebuffer(framebuffer)`
+- L579 `getBoundFramebuffer()`
+- L583 `setBoundRenderPass(boundRenderPass)`
+- L587 `getBoundRenderPass()`
+- L591 `setMainPass(mainPass)`
+- L595 `getMainPass()`
+- L599 `getSwapChain()`
+- L603 `resetDynamicState(commandBuffer)`
+- L609 `setDepthBias(constant, slope)`
+- L615 `clearAttachments(v)`
+- L623 `clearAttachments(v, width, height)`
+- L682 `setInvertedViewport(x, y, width, height)`
+- L686 `resetViewport()`
+- L693 `setViewportState(x, y, width, height)`
+- L697 `setViewport(x, y, width, height)`
+- L703 `setViewport(x, y, width, height, stack)`
+- L718 `setScissor(x, y, width, height)`
+- L735 `resetScissor()`
+- L745 `pushDebugSection(s)`
+- L759 `popDebugSection()`
+- L767 `popPushDebugSection(s)`
+- L772 `getFramesNum()`
+- L776 `getCommandBuffer()`
+- L780 `isRecording()`
+- L784 `scheduleSwapChainUpdate()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/Synchronization.java`

@@ -36,7 +36,8 @@ run/
 run/
 
 # profiler output
-debug/**
+debug/**/*
+!debug/**/
 !debug/**/*.md
 *.log
 __pycache__/
