@@ -16,6 +16,7 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.vulkanmod.Initializer;
 import net.vulkanmod.halcyon.prof.FrameStats;
 import net.vulkanmod.halcyon.prof.GpuTimers;
+import net.vulkanmod.halcyon.rt.OffViewMeshing;
 import net.vulkanmod.render.chunk.WorldRenderer;
 import net.vulkanmod.render.profiling.Profiler;
 
@@ -42,6 +43,7 @@ public final class BenchRunner {
     private static long stateStart, lastFrame, stableSince;
     private static int lastSections, lastChunks;
     private static boolean settleTimedOut;
+    private static double settleSeconds;
     private static final FrameStats frames = new FrameStats();
     private static final Map<String, FrameStats> cpu = new LinkedHashMap<>();
     /** Server-thread round trip: a long one means it is still generating chunks (or stuck in a command). */
@@ -146,12 +148,13 @@ public final class BenchRunner {
         boolean serverBusy = pingNanos > 200_000_000L || (pingPending && now - pingSent > 200_000_000L);
         boolean idle = !serverBusy && sections == lastSections && chunks == lastChunks
                 && chunks >= 3 * scene.renderDistance * scene.renderDistance
-                && mc.levelRenderer.hasRenderedAllSections();
+                && mc.levelRenderer.hasRenderedAllSections() && OffViewMeshing.settled();
         lastSections = sections;
         lastChunks = chunks;
         if (!idle) stableSince = now;
         settleTimedOut = now - stateStart > SETTLE_TIMEOUT_NS;
         if (now - stableSince >= SETTLE_NS || settleTimedOut) {
+            settleSeconds = (now - stateStart) * 1e-9;
             run(mc, "tick freeze");
             GpuTimers.enable();
             Profiler.setActive(true);
@@ -190,7 +193,8 @@ public final class BenchRunner {
     private static void finish(Minecraft mc) {
         enter(State.DONE);
         try {
-            BenchReport.write(scene, frames, GpuTimers.stopRecording(), cpu, settleTimedOut);
+            BenchReport.write(scene, frames, GpuTimers.stopRecording(), cpu, settleTimedOut,
+                    settleSeconds);
         } catch (Exception e) {
             Initializer.LOGGER.error("Bench: cannot write the result", e);
         }

@@ -398,6 +398,7 @@ public class RenderSection {
     public void setDirty(boolean playerChanged) {
         this.playerChanged = playerChanged || this.dirty && this.playerChanged;
         this.dirty = true;
+        net.vulkanmod.halcyon.rt.OffViewMeshing.wake();   // docs/base
         WorldRenderer.getInstance().scheduleGraphUpdate();
     }
 

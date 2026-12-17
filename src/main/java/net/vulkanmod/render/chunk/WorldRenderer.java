@@ -192,6 +192,10 @@ public class WorldRenderer {
             }
         }
 
+        // What the camera cannot see, for ray tracing (docs/base).
+        net.vulkanmod.halcyon.rt.OffViewMeshing.update(this.sectionGrid, this.taskDispatcher, this.renderRegionCache,
+                this.renderDistance, sectionX, sectionZ, this.level.getMinSection(), this.level.getSectionsCount());
+
         this.indirectBuffers[Renderer.getCurrentFrame()].reset();
 
         this.minecraft.getProfiler().pop();

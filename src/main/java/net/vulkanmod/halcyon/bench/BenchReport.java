@@ -16,7 +16,8 @@ import java.util.Map;
 /** Writes one run as JSON; read by tools/bench.py. Field meanings: docs/profiler. */
 final class BenchReport {
     static void write(Scene scene, FrameStats frames, Map<String, FrameStats> gpu,
-                      Map<String, FrameStats> cpu, boolean settleTimedOut)
+                      Map<String, FrameStats> cpu, boolean settleTimedOut,
+                      double settleSeconds)
             throws IOException {
         Minecraft mc = Minecraft.getInstance();
         Map<String, Object> out = new LinkedHashMap<>();
@@ -28,6 +29,10 @@ final class BenchReport {
         out.put("renderDistance", scene.renderDistance);
         out.put("chunks", mc.level.getChunkSource().getLoadedChunksCount());
         out.put("sections", WorldRenderer.getInstance().getVisibleSectionsCount());
+        long meshed = java.util.Arrays.stream(WorldRenderer.getInstance().getSectionGrid().sections)
+                .filter(s -> s.isCompiled() && !s.isCompletelyEmpty()).count();
+        out.put("meshedSections", meshed);
+        out.put("settleSeconds", round(settleSeconds));
         out.put("vramMB", MemoryManager.getInstance().getAllocatedDeviceMemoryMB());
         out.put("settleTimedOut", settleTimedOut);
         out.put("frames", frames.count());

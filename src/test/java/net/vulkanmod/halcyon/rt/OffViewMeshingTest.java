@@ -1,0 +1,30 @@
+package net.vulkanmod.halcyon.rt;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.HashSet;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The order chunk columns are built in when they are out of view. */
+class OffViewMeshingTest {
+    @Test
+    void coversEveryColumnOnceNearestFirst() {
+        int[][] order = OffViewMeshing.nearestFirst(3);
+        assertEquals(49, order.length);
+        assertArrayEquals(new int[]{0, 0}, order[0]);
+        Set<String> seen = new HashSet<>();
+        int last = 0;
+        for (int[] o : order) {
+            seen.add(o[0] + "," + o[1]);
+            assertTrue(Math.abs(o[0]) <= 3 && Math.abs(o[1]) <= 3);
+            int d = o[0] * o[0] + o[1] * o[1];
+            assertTrue(d >= last, "not nearest first");
+            last = d;
+        }
+        assertEquals(49, seen.size());
+    }
+}

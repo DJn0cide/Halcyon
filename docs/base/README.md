@@ -14,6 +14,8 @@ Mod id stays `vulkanmod`.
 | `vulkan/memory/MemoryManager.java` | `freeLeftovers` |
 | `gl/VkGlFramebuffer.java` | `destroyAll` |
 | `vulkan/memory/buffer/VertexBuffer.java`, `IndexBuffer.java` | `RtSupport.geometryUsage()` added to the usage |
+| `render/chunk/WorldRenderer.java` | calls `OffViewMeshing.update` once per frame |
+| `render/chunk/RenderSection.java` | `setDirty` wakes `OffViewMeshing` |
 | `vulkanmod.mixins.json` | lists our `halcyon.*` mixins |
 | `build.gradle` | pack's Loader and Fabric API, Loom 1.19.7, suite and bench flags, unit tests |
 | `gradle.properties`, `settings.gradle`, Gradle wrapper (9.9) | toolchain and names |
@@ -29,6 +31,13 @@ Decided once before the device is created, from the driver's extensions and feat
 structure, ray query and deferred host operations, buffer device address, and geometry buffers usable as build input.
 Off: a toast on the title screen and a log line say why; the game is plain VulkanMod.
 `-PhalcyonNoRt` forces the fallback.
+
+## Meshing out of view (`halcyon/rt/OffViewMeshing.java`)
+Upstream meshes only what the camera can see; rays need the rest. With ray tracing on, every section within render
+distance is meshed, nearest first, 16 per frame, only while the builder threads are idle. Once a full pass finds
+nothing it stops, until the camera changes section or a section is marked dirty.
+At render distance 12: about 18,000 meshed sections instead of 250 to 1,000, and +460 MB of video memory.
+`-PhalcyonNoOffView` turns it off (dev flag, to compare). Edits out of view are not yet tested (`edit` scene).
 
 ## Validation
 Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any message is a bug.

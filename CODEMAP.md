@@ -207,29 +207,29 @@ Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L49 `stats(s)`
-- L57 `round(v)`
+- L54 `stats(s)`
+- L62 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
 Unattended scene run: join, set up, settle, warm up, record, quit.
 <!-- auto -->
-- L31 class `BenchRunner` — Runs one scene unattended: open world, set up, wait for chunks, warm up, record, write JSON, quit.
-- L32 enum `State`
-- L51 `active()`
-- L56 `openWorld(title)` — From the title screen.
-- L82 `frame()` — Once per frame, at the top of Minecraft.runTick.
-- L107 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
-- L119 `setUp(mc)`
-- L141 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
-- L162 `ping(mc, now)`
-- L173 `sampleCpu()`
-- L178 `startRecording()`
-- L184 `fly(mc, t)`
-- L190 `finish(mc)`
-- L200 `run(mc, command)`
-- L205 `enter(next)`
-- L211 `fail(why)`
+- L32 class `BenchRunner` — Runs one scene unattended: open world, set up, wait for chunks, warm up, record, write JSON, quit.
+- L33 enum `State`
+- L53 `active()`
+- L58 `openWorld(title)` — From the title screen.
+- L84 `frame()` — Once per frame, at the top of Minecraft.runTick.
+- L109 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
+- L121 `setUp(mc)`
+- L143 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
+- L165 `ping(mc, now)`
+- L176 `sampleCpu()`
+- L181 `startRecording()`
+- L187 `fly(mc, t)`
+- L193 `finish(mc)`
+- L204 `run(mc, command)`
+- L209 `enter(next)`
+- L215 `fail(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Scene.java`
@@ -269,6 +269,18 @@ Vulkan timestamp marks per frame.
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/rt/`
+
+### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
+Meshes sections the camera cannot see, for ray tracing.
+<!-- auto -->
+- L17 class `OffViewMeshing` — Rays need the world behind the camera and underground, but VulkanMod only meshes what the camera can see.
+- L28 `settled()` — True once a whole pass over the render distance found nothing left to build (or this is off).
+- L32 `active()`
+- L37 `update(grid, dispatcher, regions)` — Once per frame from WorldRenderer, with the camera's section coordinates.
+- L84 `wake()` — A section was marked dirty (block change, chunk arrival): look again.
+- L88 `restart()`
+- L95 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
+<!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
 Can the card ray trace; extensions, features, buffer usage; fallback reason.
@@ -1044,12 +1056,12 @@ Upstream VulkanMod.
 - L375 `reset()`
 - L385 `resetDrawParameters()`
 - L398 `setDirty(playerChanged)`
-- L404 `setCompiledSection(compiledSection)`
-- L408 `setLastFrame(i)`
-- L415 `setLastFrame2(i)`
-- L422 `getLastFrame()`
-- L426 `getLastFrame2()`
-- L430 class `CompileStatus`
+- L405 `setCompiledSection(compiledSection)`
+- L409 `setLastFrame(i)`
+- L416 `setLastFrame2(i)`
+- L423 `getLastFrame()`
+- L427 `getLastFrame2()`
+- L431 class `CompileStatus`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/SectionGrid.java`
@@ -1090,26 +1102,26 @@ Upstream VulkanMod.
 - L127 `getCameraPos()`
 - L131 `benchCallback()`
 - L135 `setupRenderer(camera, frustum, isCapturedFrustum, s...)`
-- L201 `uploadSections()`
-- L220 `isSectionCompiled(blockPos)`
-- L225 `allChanged()`
-- L257 `setLevel(level)`
-- L283 `addOnAllChangedCallback(runnable)`
-- L287 `clearOnAllChangedCallbacks()`
-- L291 `renderSectionLayer(renderType, camX, camY, camZ, modelVi...)`
-- L354 `sortTranslucentSections(camX, camY, camZ)`
-- L380 `renderBlockEntities(poseStack, camX, camY, camZ)`
-- L416 `scheduleGraphUpdate()`
-- L420 `graphNeedsUpdate()`
-- L424 `getVisibleSectionsCount()`
-- L428 `setSectionDirty(x, y, z, flag)`
-- L434 `getSectionGrid()`
-- L438 `getChunkAreaManager()`
-- L442 `getTaskDispatcher()`
-- L446 `getLastFrame()`
-- L450 `getRenderDistance()`
-- L454 `getChunkStatistics()`
-- L458 `cleanUp()`
+- L205 `uploadSections()`
+- L224 `isSectionCompiled(blockPos)`
+- L229 `allChanged()`
+- L261 `setLevel(level)`
+- L287 `addOnAllChangedCallback(runnable)`
+- L291 `clearOnAllChangedCallbacks()`
+- L295 `renderSectionLayer(renderType, camX, camY, camZ, modelVi...)`
+- L358 `sortTranslucentSections(camX, camY, camZ)`
+- L384 `renderBlockEntities(poseStack, camX, camY, camZ)`
+- L420 `scheduleGraphUpdate()`
+- L424 `graphNeedsUpdate()`
+- L428 `getVisibleSectionsCount()`
+- L432 `setSectionDirty(x, y, z, flag)`
+- L438 `getSectionGrid()`
+- L442 `getChunkAreaManager()`
+- L446 `getTaskDispatcher()`
+- L450 `getLastFrame()`
+- L454 `getRenderDistance()`
+- L458 `getChunkStatistics()`
+- L462 `cleanUp()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/render/chunk/buffer/`
@@ -3697,6 +3709,13 @@ Unit tests of FrameStats.
 <!-- /auto -->
 
 ## `src/test/java/net/vulkanmod/halcyon/rt/`
+
+### `src/test/java/net/vulkanmod/halcyon/rt/OffViewMeshingTest.java`
+Unit test of the build order.
+<!-- auto -->
+- L13 class `OffViewMeshingTest` — The order chunk columns are built in when they are out of view.
+- L15 `coversEveryColumnOnceNearestFirst()`
+<!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/RtSupportTest.java`
 Unit tests of the support decision.

@@ -23,6 +23,8 @@ loom {
 			}
 			// -PhalcyonNoRt: try the plain-raster fallback on a card that can ray trace
 			if (project.hasProperty('halcyonNoRt')) vmArg "-Dhalcyon.rt.forceOff=true"
+			// -PhalcyonNoOffView: only mesh what the camera sees, as upstream does (to compare)
+			if (project.hasProperty('halcyonNoOffView')) vmArg "-Dhalcyon.rt.offView=false"
 			if (project.hasProperty('halcyonValidation')) vmArg "-Dhalcyon.validation=true"
 		}
 	}
