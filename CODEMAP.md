@@ -1,0 +1,3678 @@
+# Code map
+
+## `/`
+
+### `build.gradle`
+Build, dependencies, run configs (suite, bench, validation).
+
+## `src/main/java/net/vulkanmod/`
+
+### `src/main/java/net/vulkanmod/Initializer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `Initializer`
+- L22 `onInitializeClient()`
+- L44 `loadConfig(path)`
+- L55 `getVersion()`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/config/`
+
+### `src/main/java/net/vulkanmod/config/Config.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `Config`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/Platform.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L9 class `Platform`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/config/gui/`
+
+### `src/main/java/net/vulkanmod/config/gui/GuiElement.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `GuiElement`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/gui/GuiRenderer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L17 class `GuiRenderer`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/gui/OptionBlock.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 record `OptionBlock`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/gui/VOptionList.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L16 class `VOptionList`
+- L288 class `Entry`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/gui/VOptionScreen.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L23 class `VOptionScreen`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/config/gui/widget/`
+
+### `src/main/java/net/vulkanmod/config/gui/widget/CyclingOptionWidget.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L14 class `CyclingOptionWidget`
+- L105 class `Button`
+- L166 enum `Direction`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/gui/widget/OptionWidget.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L26 class `OptionWidget`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/gui/widget/RangeOptionWidget.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L14 class `RangeOptionWidget`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/gui/widget/SwitchOptionWidget.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `SwitchOptionWidget`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/gui/widget/VAbstractWidget.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `VAbstractWidget`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/gui/widget/VButtonWidget.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L14 class `VButtonWidget`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/config/option/`
+
+### `src/main/java/net/vulkanmod/config/option/CyclingOption.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `CyclingOption`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/option/Option.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `Option`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/option/OptionPage.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 class `OptionPage`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/option/Options.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L20 class `Options`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/option/RangeOption.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `RangeOption`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/option/SwitchOption.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `SwitchOption`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/config/video/`
+
+### `src/main/java/net/vulkanmod/config/video/VideoModeManager.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `VideoModeManager`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/video/VideoModeSet.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 class `VideoModeSet`
+- L71 class `VideoMode`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/config/video/WindowMode.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 enum `WindowMode`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/gl/`
+
+### `src/main/java/net/vulkanmod/gl/GlUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L14 class `GlUtil`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/gl/VkGlBuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `VkGlBuffer` — TODO: This class is only used to emulate a CPU buffer for texture copying purposes  any other use is not su...
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/gl/VkGlFramebuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L16 class `VkGlFramebuffer`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/gl/VkGlProgram.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 class `VkGlProgram`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/gl/VkGlRenderbuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L16 class `VkGlRenderbuffer`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/gl/VkGlTexture.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L19 class `VkGlTexture`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/halcyon/bench/`
+
+### `src/main/java/net/vulkanmod/halcyon/bench/BenchReport.java`
+Writes one run as JSON (docs/profiler).
+<!-- auto -->
+- L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
+- L18 `write(scene, frames, Map<String, gpu)`
+- L49 `stats(s)`
+- L57 `round(v)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
+Unattended scene run: join, set up, settle, warm up, record, quit.
+<!-- auto -->
+- L31 class `BenchRunner` — Runs one scene unattended: open world, set up, wait for chunks, warm up, record, write JSON, quit.
+- L32 enum `State`
+- L51 `active()`
+- L56 `openWorld(title)` — From the title screen.
+- L82 `frame()` — Once per frame, at the top of Minecraft.runTick.
+- L107 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
+- L119 `setUp(mc)`
+- L141 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
+- L162 `ping(mc, now)`
+- L173 `sampleCpu()`
+- L178 `startRecording()`
+- L184 `fly(mc, t)`
+- L190 `finish(mc)`
+- L200 `run(mc, command)`
+- L205 `enter(next)`
+- L211 `fail(why)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/bench/Scene.java`
+Scene file fields and loading.
+<!-- auto -->
+- L11 class `Scene` — One saved test scene (bench/scenes/*.json).
+- L27 `load(file)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/halcyon/prof/`
+
+### `src/main/java/net/vulkanmod/halcyon/prof/FrameStats.java`
+Average, 1% low and worst of millisecond samples.
+<!-- auto -->
+- L6 class `FrameStats` — Samples in milliseconds: average, 1% low (mean of the slowest 1%, at least one) and worst.
+- L10 `add(ms)`
+- L15 `count()`
+- L19 `average()`
+- L25 `max()`
+- L29 `low1()`
+- L38 `sorted()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/prof/GpuTimers.java`
+Vulkan timestamp marks per frame.
+<!-- auto -->
+- L21 class `GpuTimers` — GPU time per part of the frame, from timestamps.
+- L31 `enable()`
+- L48 `startRecording()` — Keep the results of frames from now on.
+- L53 `stopRecording()`
+- L59 `frameBegin(cmd)` — First thing in the frame's command buffer, outside any render pass.
+- L69 `mark(name)`
+- L74 `frameEnd(cmd)`
+- L80 `write(cmd, name)`
+- L86 `read()`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/interfaces/`
+
+### `src/main/java/net/vulkanmod/interfaces/ExtendedRenderType.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 interface `ExtendedRenderType`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/interfaces/ExtendedVertexBuilder.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 interface `ExtendedVertexBuilder`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/interfaces/FrustumMixed.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 interface `FrustumMixed`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/interfaces/ModelPartCubeMixed.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 interface `ModelPartCubeMixed`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/interfaces/ShaderMixed.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 interface `ShaderMixed`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/interfaces/VertexFormatMixed.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 interface `VertexFormatMixed`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/interfaces/VisibilitySetExtended.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 interface `VisibilitySetExtended`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/interfaces/VoxelShapeExtended.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 interface `VoxelShapeExtended`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/interfaces/biome/`
+
+### `src/main/java/net/vulkanmod/interfaces/biome/BiomeManagerExtended.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 interface `BiomeManagerExtended`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/interfaces/color/`
+
+### `src/main/java/net/vulkanmod/interfaces/color/BlockColorsExtended.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 interface `BlockColorsExtended`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/`
+
+### `src/main/java/net/vulkanmod/mixin/MixinPlugin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `MixinPlugin`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/chunk/`
+
+### `src/main/java/net/vulkanmod/mixin/chunk/ClientChunkCacheM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L20 class `ClientChunkCacheM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/chunk/ClientPacketListenerM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L14 class `ClientPacketListenerM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/chunk/DirectionMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `DirectionMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/chunk/FrustumMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L14 class `FrustumMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/chunk/LevelRendererMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L28 class `LevelRendererMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/chunk/SectionBufferBuilderPoolM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L9 class `SectionBufferBuilderPoolM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/chunk/SectionRenderDispatcherM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `SectionRenderDispatcherM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/chunk/ViewAreaM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `ViewAreaM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/chunk/VisibilitySetMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `VisibilitySetMixin`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/compatibility/`
+
+### `src/main/java/net/vulkanmod/mixin/compatibility/EffectInstanceM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L45 class `EffectInstanceM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/compatibility/PostChainM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L30 class `PostChainM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/compatibility/PostPassM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L25 class `PostPassM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/compatibility/ProgramM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L16 class `ProgramM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/compatibility/UniformM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L17 class `UniformM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/compatibility/gl/`
+
+### `src/main/java/net/vulkanmod/mixin/compatibility/gl/GL11M.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L17 class `GL11M`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/compatibility/gl/GL14M.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `GL14M`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/compatibility/gl/GL15M.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L14 class `GL15M`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/compatibility/gl/GL30M.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `GL30M`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/debug/`
+
+### `src/main/java/net/vulkanmod/mixin/debug/DebugScreenOverlayM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L25 class `DebugScreenOverlayM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/debug/GlDebugInfoM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `GlDebugInfoM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/debug/KeyboardHandlerM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L13 class `KeyboardHandlerM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/debug/crash_report/`
+
+### `src/main/java/net/vulkanmod/mixin/debug/crash_report/SystemReportM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `SystemReportM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/halcyon/`
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/BenchLevelM.java`
+GPU marks between parts of the world render.
+<!-- auto -->
+- L12 class `BenchLevelM` — GPU timestamp marks between the parts of the world render (names the part that just ended).
+- L16 `halcyon$sky(ci)`
+- L21 `halcyon$terrain(ci)`
+- L28 `halcyon$entities(ci)` — Before translucent terrain: call 3 with "fabulous" graphics, call 5 without.
+- L33 `halcyon$translucent(ci)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/BenchMinecraftM.java`
+Frame boundary hook for the runner.
+<!-- auto -->
+- L12 class `BenchMinecraftM` — Frame boundary for the bench runner.
+- L14 `halcyon$frame(tick, ci)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/BenchTitleM.java`
+Starts a run from the title screen.
+<!-- auto -->
+- L12 class `BenchTitleM` — Starts a bench run once the title screen is up.
+- L14 `halcyon$bench(ci)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/matrix/`
+
+### `src/main/java/net/vulkanmod/mixin/matrix/Matrix4fM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L9 class `Matrix4fM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/matrix/PoseAccessor.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 interface `PoseAccessor`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/profiling/`
+
+### `src/main/java/net/vulkanmod/mixin/profiling/GuiMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L18 class `GuiMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/profiling/KeyboardHandlerM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `KeyboardHandlerM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/profiling/LevelRendererMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L17 class `LevelRendererMixin`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/`
+
+### `src/main/java/net/vulkanmod/mixin/render/BufferUploaderM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L17 class `BufferUploaderM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/GameRendererMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L21 class `GameRendererMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/GlProgramManagerMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L14 class `GlProgramManagerMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/GlStateManagerM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L19 class `GlStateManagerM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/MinecraftMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L25 class `MinecraftMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/RenderSystemMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L18 class `RenderSystemMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/RenderTypeM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L13 class `RenderTypeM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/ShaderInstanceM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L46 class `ShaderInstanceM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/biome/`
+
+### `src/main/java/net/vulkanmod/mixin/render/biome/BiomeManagerM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `BiomeManagerM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/block/`
+
+### `src/main/java/net/vulkanmod/mixin/render/block/BakedQuadM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L20 class `BakedQuadM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/clouds/`
+
+### `src/main/java/net/vulkanmod/mixin/render/clouds/LevelRendererM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L17 class `LevelRendererM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/color/`
+
+### `src/main/java/net/vulkanmod/mixin/render/color/BlockColorsM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `BlockColorsM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/entity/`
+
+### `src/main/java/net/vulkanmod/mixin/render/entity/EntityRendererM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L16 class `EntityRendererM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/entity/LevelRendererM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L29 class `LevelRendererM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/entity/model/`
+
+### `src/main/java/net/vulkanmod/mixin/render/entity/model/ModelPartCubeM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `ModelPartCubeM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/entity/model/ModelPartM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L22 class `ModelPartM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/frame/`
+
+### `src/main/java/net/vulkanmod/mixin/render/frame/MinecraftMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L16 class `MinecraftMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/frame/RenderSystemMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `RenderSystemMixin`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/frapi/`
+
+### `src/main/java/net/vulkanmod/mixin/render/frapi/BakedModelM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L18 interface `BakedModelM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/frapi/ItemRendererAccessor.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L9 interface `ItemRendererAccessor`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/frapi/ItemRendererMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L37 class `ItemRendererMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/frapi/ModelBlockRendererM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L35 class `ModelBlockRendererM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/particle/`
+
+### `src/main/java/net/vulkanmod/mixin/render/particle/SingleQuadParticleM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L26 class `SingleQuadParticleM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/target/`
+
+### `src/main/java/net/vulkanmod/mixin/render/target/MainTargetMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `MainTargetMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/target/RenderTargetMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L21 class `RenderTargetMixin`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/render/vertex/`
+
+### `src/main/java/net/vulkanmod/mixin/render/vertex/BufferBuilderM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L16 class `BufferBuilderM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/vertex/FaceBakeryM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L18 class `FaceBakeryM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/vertex/IndexTypeMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `IndexTypeMixin`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/vertex/VertexBufferM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L17 class `VertexBufferM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/render/vertex/VertexFormatMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L19 class `VertexFormatMixin`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/screen/`
+
+### `src/main/java/net/vulkanmod/mixin/screen/OptionsScreenM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L16 class `OptionsScreenM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/screen/ScreenM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `ScreenM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/texture/`
+
+### `src/main/java/net/vulkanmod/mixin/texture/MAbstractTexture.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L13 class `MAbstractTexture`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/texture/MTextureUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L20 class `MTextureUtil`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/texture/image/`
+
+### `src/main/java/net/vulkanmod/mixin/texture/image/MNativeImage.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L23 class `MNativeImage`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/texture/image/NativeImageAccessor.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 interface `NativeImageAccessor`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/texture/mip/`
+
+### `src/main/java/net/vulkanmod/mixin/texture/mip/MipmapGeneratorM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L14 class `MipmapGeneratorM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/texture/update/`
+
+### `src/main/java/net/vulkanmod/mixin/texture/update/GameRendererM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `GameRendererM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/texture/update/MLightTexture.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L27 class `MLightTexture`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/texture/update/MSpriteContents.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L14 class `MSpriteContents`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/texture/update/MTextureManager.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `MTextureManager`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/util/`
+
+### `src/main/java/net/vulkanmod/mixin/util/ScreenshotRecorderM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `ScreenshotRecorderM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/vertex/`
+
+### `src/main/java/net/vulkanmod/mixin/vertex/EntityOutlineGeneratorM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `EntityOutlineGeneratorM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/vertex/SpriteCoordinateExpanderM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L17 class `SpriteCoordinateExpanderM` — TODO move
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/vertex/VertexMultiConsumersM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L21 class `VertexMultiConsumersM`
+- L24 class `DoubleM`
+- L60 class `MultipleM`
+- L94 class `SheetDecalM`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/voxel/`
+
+### `src/main/java/net/vulkanmod/mixin/voxel/VoxelShapeMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L13 class `VoxelShapeMixin`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/wayland/`
+
+### `src/main/java/net/vulkanmod/mixin/wayland/InputConstantsM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `InputConstantsM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/wayland/MinecraftMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L21 class `MinecraftMixin`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/mixin/window/`
+
+### `src/main/java/net/vulkanmod/mixin/window/WindowAccessor.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L9 interface `WindowAccessor`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/window/WindowMixin.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L30 class `WindowMixin`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/`
+
+### `src/main/java/net/vulkanmod/render/PipelineManager.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L16 class `PipelineManager`
+- L19 `setTerrainVertexFormat(format)`
+- L29 `init()`
+- L36 `setDefaultShader()`
+- L37 `setShaderGetter()`
+- L41 `createBasicPipelines()`
+- L48 `createPipeline(configName, vertexFormat)`
+- L59 `getTerrainShader(renderType)`
+- L63 `setShaderGetter(Function<TerrainRenderType, consumer)`
+- L67 `getTerrainDirectShader(renderType)`
+- L71 `getTerrainIndirectShader(renderType)`
+- L75 `getFastBlitPipeline()`
+- L79 `getCloudsPipeline()`
+- L83 `destroyPipelines()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/VBO.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L23 class `VBO`
+- L33 `VBO(usage)`
+- L37 `upload(meshData)`
+- L50 `uploadVertexBuffer(parameters, data)`
+- L61 `uploadIndexBuffer(data)`
+- L110 `drawWithShader(modelView, projection, shaderInstance)`
+- L134 `drawWithShader(modelView, projection, pipeline)`
+- L158 `draw()`
+- L169 `close()`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/chunk/`
+
+### `src/main/java/net/vulkanmod/render/chunk/ChunkArea.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `ChunkArea`
+- L23 `ChunkArea(i, origin, minHeight)`
+- L29 `updateFrustum(frustum)`
+- L93 `getFrustumIndex(pos)`
+- L97 `getFrustumIndex(x, y, z)`
+- L113 `inFrustum(i)`
+- L117 `getFrustumBuffer()`
+- L121 `getDrawBuffers()`
+- L125 `resetQueue()`
+- L129 `setPosition(x, y, z)`
+- L133 `getPosition()`
+- L137 `addSection()`
+- L141 `removeSection()`
+- L149 `releaseBuffers()`
+- L153 `free()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/ChunkAreaManager.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `ChunkAreaManager`
+- L38 `ChunkAreaManager(width, height, minHeight)`
+- L74 `repositionAreas(secX, secZ)`
+- L165 `moveArea(xRelativeIndex, yRel, zRelativeIndex,...)`
+- L173 `getChunkArea(section, x, y, z)`
+- L192 `getChunkArea(idx)`
+- L196 `updateFrustumVisibility(frustum)`
+- L200 `resetQueues()`
+- L206 `getAreaIndex(x, y, z)`
+- L210 `freeAllBuffers()`
+- L216 `getStats()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/ChunkStatusMap.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 class `ChunkStatusMap`
+- L15 `createInstance(renderDistance)`
+- L21 `ChunkStatusMap(renderDistance)`
+- L27 `updateDistance(renderDistance)`
+- L32 `setChunkStatus(x, z, flag)`
+- L43 `resetChunkStatus(x, z, flag)`
+- L53 `updateNeighbours(x, z)`
+- L74 `checkNeighbours(x, z)`
+- L89 `chunkRenderReady(x, z)`
+- L94 `reset()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/RenderSection.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L26 class `RenderSection`
+- L57 `RenderSection(index, x, y, z)`
+- L63 `setOrigin(x, y, z)`
+- L71 `addDir(direction)`
+- L75 `setDirections(dirs, direction)`
+- L79 `setDirectionChanges(i)`
+- L83 `hasDirection(dir)`
+- L87 `hasMainDirection()`
+- L91 `setAdjacent(adjacent, direction)`
+- L133 `resetAdjacent(direction)`
+- L194 `addAdjDir(adjacent, direction)`
+- L199 `removeAdjDir(adjacent, direction)`
+- L204 `resortTransparency(taskDispatcher)`
+- L220 `rebuildChunkAsync(dispatcher, renderRegionCache)`
+- L231 `rebuildChunkSync(dispatcher, renderRegionCache)` — TODO: sync rebuild
+- L234 `createCompileTask(renderRegionCache)`
+- L252 `cancelTasks()`
+- L268 `setNotDirty()`
+- L273 `isDirty()`
+- L277 `isDirtyFromPlayer()`
+- L281 `xOffset()`
+- L285 `yOffset()`
+- L289 `zOffset()`
+- L293 `resetDrawParameters(renderType)`
+- L309 `setChunkArea(chunkArea)`
+- L315 `getChunkArea()`
+- L319 `getCompiledSection()`
+- L323 `isCompiled()`
+- L327 `setVisibility(visibility)`
+- L331 `setCompletelyEmpty(b)`
+- L335 `setContainsBlockEntities(b)`
+- L339 `getDirections()`
+- L343 `getVisibilityDirs()`
+- L347 `getVisibility()`
+- L351 `isCompletelyEmpty()`
+- L355 `containsBlockEntities()`
+- L359 `updateGlobalBlockEntities(fullSet)`
+- L375 `reset()`
+- L385 `resetDrawParameters()`
+- L398 `setDirty(playerChanged)`
+- L404 `setCompiledSection(compiledSection)`
+- L408 `setLastFrame(i)`
+- L415 `setLastFrame2(i)`
+- L422 `getLastFrame()`
+- L426 `getLastFrame2()`
+- L430 class `CompileStatus`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/SectionGrid.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `SectionGrid`
+- L30 `SectionGrid(level, viewDistance)`
+- L44 `createChunks()`
+- L64 `freeAllBuffers()`
+- L68 `getChunkIndex(x, y, z)`
+- L72 `setViewDistance(radius)`
+- L83 `repositionCamera(x, z)` — This method has been optimized with circular lists to remove costly modulo computations and to reduce secti...
+- L178 `moveSection(xRelativeIndex, yRel, zRelativeIndex)`
+- L208 `setNeighbours(section, xList, zList)`
+- L238 `unsetNeighbours(section)`
+- L247 `setYNeighbours()`
+- L258 `setYNeighbours(section, x, y, z)`
+- L270 `setChunkArea(section, x, y, z)`
+- L282 `setDirty(sectionX, sectionY, sectionZ, playerC...)`
+- L291 `getSectionAtBlockPos(blockPos)`
+- L295 `getSectionAtBlockPos(x, y, z)`
+- L303 `getSectionAtSectionPos(i, j, k)`
+- L313 `getRenderSectionsAt(x, z)`
+- L326 `updateFrustumVisibility(frustum)`
+- L330 `getChunkAreaManager()`
+- L334 `getSectionCount()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/WorldRenderer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L49 class `WorldRenderer`
+- L86 `WorldRenderer(renderBuffers)`
+- L101 `allocateIndirectBuffers()`
+- L112 `init(renderBuffers)`
+- L119 `getInstance()`
+- L123 `getLevel()`
+- L127 `getCameraPos()`
+- L131 `benchCallback()`
+- L135 `setupRenderer(camera, frustum, isCapturedFrustum, s...)`
+- L201 `uploadSections()`
+- L220 `isSectionCompiled(blockPos)`
+- L225 `allChanged()`
+- L257 `setLevel(level)`
+- L283 `addOnAllChangedCallback(runnable)`
+- L287 `clearOnAllChangedCallbacks()`
+- L291 `renderSectionLayer(renderType, camX, camY, camZ, modelVi...)`
+- L354 `sortTranslucentSections(camX, camY, camZ)`
+- L380 `renderBlockEntities(poseStack, camX, camY, camZ)`
+- L416 `scheduleGraphUpdate()`
+- L420 `graphNeedsUpdate()`
+- L424 `getVisibleSectionsCount()`
+- L428 `setSectionDirty(x, y, z, flag)`
+- L434 `getSectionGrid()`
+- L438 `getChunkAreaManager()`
+- L442 `getTaskDispatcher()`
+- L446 `getLastFrame()`
+- L450 `getRenderDistance()`
+- L454 `getChunkStatistics()`
+- L458 `cleanUp()`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/chunk/buffer/`
+
+### `src/main/java/net/vulkanmod/render/chunk/buffer/AreaBuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L14 class `AreaBuffer`
+- L32 `AreaBuffer(usage, elementCount, elementSize)`
+- L45 `allocateBuffer()`
+- L55 `upload(byteBuffer, oldOffset, paramsPtr)`
+- L97 `findSegment(size)`
+- L117 `reallocate(uploadSize)`
+- L160 `moveUsedSegments(dst)`
+- L224 `setSegmentFree(offset)`
+- L246 `mergeSegments(segment, next)`
+- L259 `updateDrawParams(segment)`
+- L268 `getId()`
+- L272 `freeBuffer()`
+- L276 `fragmentation()`
+- L280 `checkSegments()`
+- L344 `getSize()`
+- L348 `getUsed()`
+- L352 class `Segment`
+- L359 `Segment(offset, size)`
+- L364 `getOffset()`
+- L368 `getSize()`
+- L372 `isFree()`
+- L376 `setFree(free)`
+- L380 `bindNext(s)`
+- L387 enum `Usage`
+- L388 `VERTEX(0)`
+- L393 `Usage(i)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawBuffers.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L26 class `DrawBuffers`
+- L47 `DrawBuffers(index, origin, minHeight)` — Need ugly minHeight Parameter to fix custom world heights (exceeding 384 Blocks in total)
+- L55 `upload(section, buffer, renderType)`
+- L115 `getAreaBufferOrAlloc(renderType)`
+- L128 `getAreaBuffer(r)`
+- L132 `hasRenderType(r)`
+- L136 `encodeSectionOffset(xOffset, yOffset, zOffset)`
+- L146 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
+- L160 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
+- L270 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
+- L352 `getMask(camera, section)`
+- L369 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
+- L381 `releaseBuffers()`
+- L395 `free()`
+- L401 `isAllocated()`
+- L405 `getVertexBuffers()`
+- L409 `getIndexBuffer()`
+- L413 `getDrawParamsPtr()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawParametersBuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `DrawParametersBuffer`
+- L19 `allocateBuffer()`
+- L30 `freeBuffer(ptr)`
+- L34 `getParamsPtr(basePtr, section, renderType, facing)`
+- L38 `resetParameters(ptr)`
+- L45 `setIndexCount(ptr, value)`
+- L49 `setFirstIndex(ptr, value)`
+- L53 `setVertexOffset(ptr, value)`
+- L57 `setBaseInstance(ptr, value)`
+- L61 `getIndexCount(ptr)`
+- L65 `getFirstIndex(ptr)`
+- L69 `getVertexOffset(ptr)`
+- L73 `getBaseInstance(ptr)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/buffer/UploadManager.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L21 class `UploadManager`
+- L24 `createInstance()`
+- L33 `submitUploads()`
+- L45 `recordUpload(buffer, dstOffset, bufferSize, src)`
+- L73 `copyBuffer(src, dst)`
+- L77 `copyBuffer(src, srcOffset, dst, dstOffset, size)`
+- L107 `syncUploads()`
+- L113 `beginCommands()`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/chunk/cull/`
+
+### `src/main/java/net/vulkanmod/render/chunk/cull/QuadFacing.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 enum `QuadFacing`
+- L20 `fromDirection(direction)`
+- L31 `fromNormal(packedNormal)`
+- L39 `fromNormal(normal)`
+- L43 `fromNormal(x, y, z)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/chunk/frustum/`
+
+### `src/main/java/net/vulkanmod/render/chunk/frustum/FrustumOctree.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `FrustumOctree`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/frustum/VFrustum.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `VFrustum`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/chunk/graph/`
+
+### `src/main/java/net/vulkanmod/render/chunk/graph/GraphDirections.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 class `GraphDirections`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/graph/SectionGraph.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L25 class `SectionGraph`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/chunk/util/`
+
+### `src/main/java/net/vulkanmod/render/chunk/util/AreaSetQueue.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 record `AreaSetQueue`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/util/BufferUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 class `BufferUtil`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/util/CircularIntList.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 class `CircularIntList`
+- L62 class `OwnIterator`
+- L86 class `RangeIterator`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/util/ResettableQueue.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `ResettableQueue`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/util/SimpleDirection.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 enum `SimpleDirection`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/util/StaticQueue.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `StaticQueue`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/chunk/util/Util.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `Util`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/gui/`
+
+### `src/main/java/net/vulkanmod/render/gui/GuiBatchRenderer.java`
+Upstream VulkanMod.
+
+## `src/main/java/net/vulkanmod/render/model/`
+
+### `src/main/java/net/vulkanmod/render/model/CubeModel.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `CubeModel`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/model/quad/`
+
+### `src/main/java/net/vulkanmod/render/model/quad/ModelQuad.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `ModelQuad` — Only used by FluidRenderer
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/model/quad/ModelQuadFlags.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 class `ModelQuadFlags`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/model/quad/ModelQuadView.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 interface `ModelQuadView`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/model/quad/QuadUtils.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 class `QuadUtils`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/profiling/`
+
+### `src/main/java/net/vulkanmod/render/profiling/BuildTimeProfiler.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 class `BuildTimeProfiler`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/profiling/Profiler.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `Profiler`
+- L149 class `ProfilerResults`
+- L174 class `Result`
+- L187 class `Node`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/profiling/ProfilerOverlay.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L22 class `ProfilerOverlay`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/shader/`
+
+### `src/main/java/net/vulkanmod/render/shader/ShaderLoadUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L19 class `ShaderLoadUtil`
+- L23 `loadShaders(pipelineBuilder, config, configName, ...)`
+- L37 `loadShader(pipelineBuilder, configName, path, type)`
+- L45 `loadShader(pipelineBuilder, configName, path, sh...)`
+- L58 `getConfigFilePath(path, rendertype)`
+- L81 `getJsonConfig(path, rendertype)`
+- L113 `getShaderSource(basePath, rendertype, shaderName, type)`
+- L152 `getFileName(path)`
+- L157 `removeNameSpace(path)`
+- L162 `splitPath(path)`
+- L168 `getInputStream(path)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/sky/`
+
+### `src/main/java/net/vulkanmod/render/sky/CloudRenderer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L24 class `CloudRenderer`
+- L52 `CloudRenderer()`
+- L56 `loadTexture()`
+- L60 `renderClouds(level, poseStack, modelView, projecti...)`
+- L165 `resetBuffer()`
+- L172 `buildClouds(tesselator, centerCellX, centerCellZ,...)`
+- L271 `putVertex(bufferBuilder, x, y, z, color)`
+- L275 `createCloudGrid(textureLocation)`
+- L297 class `CloudGrid`
+- L302 `CloudGrid(pixels, width)`
+- L309 `computeRenderFaces()`
+- L352 `getTexelWrapped(x, z)`
+- L372 `getWrappedIdx(x, z)`
+- L379 `getIdx(x, z)`
+- L383 `hasColor(pixel)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/texture/`
+
+### `src/main/java/net/vulkanmod/render/texture/ImageUploadHelper.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `ImageUploadHelper`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/texture/SpriteUpdateUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `SpriteUpdateUtil`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/util/`
+
+### `src/main/java/net/vulkanmod/render/util/DrawUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L13 class `DrawUtil`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/util/MathUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `MathUtil`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/util/SortUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 class `SortUtil`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/vertex/`
+
+### `src/main/java/net/vulkanmod/render/vertex/CustomVertexFormat.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 class `CustomVertexFormat`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/vertex/QuadSorter.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `QuadSorter`
+- L23 `setQuadSortOrigin(x, y, z)`
+- L29 `getSortState()`
+- L33 `restoreSortState(sortState)`
+- L42 `setupQuadSortingPoints(bufferPtr, vertexCount, format)`
+- L93 `putSortedQuadIndices(bufferBuilder, indexType)`
+- L125 `putSortedQuadIndices(bufferBuilder, indexType)`
+- L157 `reset()`
+- L161 `getVertexCount()`
+- L165 `getIndexCount()`
+- L169 class `SortState`
+- L175 `SortState(vertexCount, sortingPoints, distances...)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/vertex/TerrainBufferBuilder.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `TerrainBufferBuilder`
+- L27 `TerrainBufferBuilder(size, vertexSize, vertexBuilder)`
+- L34 `ensureCapacity()`
+- L38 `ensureCapacity(size)`
+- L46 `resize(i)`
+- L56 `endVertex()`
+- L61 `vertex(x, y, z, color, u, v, light, packedNo...)`
+- L67 `end()`
+- L70 `clear()`
+- L75 `getBuffer()`
+- L79 `getPtr()`
+- L83 `getVertices()`
+- L87 `getNextElementByte()`
+- L92 `addVertex(x, y, z)`
+- L102 `setColor(r, g, b, a)`
+- L111 `setUv(u, v)`
+- L117 `setLight(i)`
+- L124 `setNormal(f, g, h)`
+- L133 `setUv1(i, j)`
+- L138 `setUv2(i, j)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/vertex/TerrainBuilder.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L13 class `TerrainBuilder`
+- L35 `TerrainBuilder(size)`
+- L52 `getBufferBuilder(i)`
+- L56 `ensureIndexCapacity(size)`
+- L64 `resizeIndexBuffer(i)`
+- L74 `setupQuadSorting(x, y, z)`
+- L79 `getSortState()`
+- L83 `restoreSortState(sortState)`
+- L89 `setIndexOnly()`
+- L93 `begin()`
+- L101 `setupQuadSortingPoints()`
+- L109 `endDrawing()`
+- L137 `getIndexBuffer()` — TODO hardcoded index type size
+- L143 `ensureDrawing()`
+- L149 `reset()`
+- L156 `clear()`
+- L164 `setBlockAttributes(blockState)`
+- L167 record `DrawState`
+- L170 `indexBufferSize()`
+- L174 `indexCount()`
+- L178 `indexType()`
+- L182 `indexOnly()`
+- L186 `sequentialIndex()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/vertex/TerrainRenderType.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 enum `TerrainRenderType`
+- L12 `SOLID(0.0f)`
+- L13 `CUTOUT_MIPPED(0.5f)`
+- L14 `CUTOUT(0.1f)`
+- L15 `TRANSLUCENT(0.0f)`
+- L16 `TRIPWIRE(0.1f)`
+- L36 `TerrainRenderType(alphaCutout)`
+- L40 `setCutoutUniform()`
+- L44 `get(renderType)`
+- L48 `get(name)`
+- L59 `getRenderType(renderType)`
+- L69 `updateMapping()`
+- L84 `getRemapped(renderType)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/render/vertex/VertexBuilder.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 interface `VertexBuilder`
+- L6 `vertex(ptr, x, y, z, color, u, v, light, pac...)`
+- L8 `position(ptr, x, y, z)`
+- L10 `color(ptr, color)`
+- L12 `uv(ptr, u, v)`
+- L14 `light(ptr, light)`
+- L16 `normal(ptr, normal)`
+- L18 `getStride()`
+- L20 class `DefaultVertexBuilder`
+- L23 `vertex(ptr, x, y, z, color, u, v, light, pac...)`
+- L41 `position(ptr, x, y, z)` — TODO
+- L46 `color(ptr, color)`
+- L51 `uv(ptr, u, v)`
+- L56 `light(ptr, light)`
+- L61 `normal(ptr, normal)`
+- L66 `getStride()`
+- L71 class `CompressedVertexBuilder`
+- L80 `vertex(ptr, x, y, z, color, u, v, light, pac...)`
+- L99 `position(ptr, x, y, z)`
+- L110 `color(ptr, color)`
+- L115 `uv(ptr, u, v)`
+- L121 `light(ptr, light)`
+- L127 `normal(ptr, normal)`
+- L132 `getStride()`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/render/vertex/format/`
+
+### `src/main/java/net/vulkanmod/render/vertex/format/I32_SNorm.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 class `I32_SNorm`
+- L6 `packNormal(x, y, z)`
+- L14 `packNormal(x, y, z)`
+- L18 `unpackX(i)`
+- L22 `unpackY(i)`
+- L26 `unpackZ(i)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/`
+
+### `src/main/java/net/vulkanmod/vulkan/Drawer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L20 class `Drawer`
+- L45 `Drawer()`
+- L55 `setCurrentFrame(currentFrame)`
+- L59 `createResources(framesNum)`
+- L87 `resetBuffers(currentFrame)`
+- L93 `draw(vertexData, mode, vertexFormat, verte...)`
+- L97 `draw(vertexData, indexData, mode, vertexFo...)`
+- L125 `drawIndexed(vertexBuffer, indexBuffer, indexCount)`
+- L129 `drawIndexed(vertexBuffer, indexBuffer, indexCount...)`
+- L140 `draw(vertexBuffer, vertexCount)`
+- L150 `bindIndexBuffer(commandBuffer, indexBuffer, indexType)`
+- L154 `cleanUpResources()`
+- L175 `getQuadsIndexBuffer()`
+- L179 `getLinesIndexBuffer()`
+- L183 `getTriangleFanIndexBuffer()`
+- L187 `getTriangleStripIndexBuffer()`
+- L191 `getDebugLineStripIndexBuffer()`
+- L195 `getUniformBuffer()`
+- L199 `getAutoIndexBuffer(mode, vertexCount)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/Renderer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L50 class `Renderer`
+- L58 `initRenderer()`
+- L63 `getInstance()`
+- L67 `getDrawer()`
+- L71 `getCurrentFrame()`
+- L75 `getCurrentImage()`
+- L106 `Renderer()`
+- L111 `setLineWidth(width)`
+- L118 `init()`
+- L136 `allocateCommandBuffers()`
+- L164 `createSyncObjects()`
+- L200 `preInitFrame()`
+- L219 `beginFrame()`
+- L279 `beginRenderPass(stack)`
+- L298 `endFrame()`
+- L317 `submitFrame()`
+- L366 `flushCmds()` — Called in case draw results are needed before the end of the frame
+- L396 `endRenderPass()`
+- L400 `endRenderPass(commandBuffer)`
+- L415 `beginRendering(renderPass, framebuffer)`
+- L431 `addUsedPipeline(pipeline)`
+- L435 `removeUsedPipeline(pipeline)`
+- L439 `waitFences()`
+- L446 `resetDescriptors()`
+- L456 `waitForSwapChain()`
+- L473 `recreateSwapChain()`
+- L510 `cleanUpResources()`
+- L522 `destroySyncObjects()`
+- L530 `addOnResizeCallback(runnable)`
+- L534 `bindGraphicsPipeline(pipeline)`
+- L550 `uploadAndBindUBOs(pipeline)`
+- L555 `pushConstants(pipeline)`
+- L570 `getBoundPipeline()`
+- L574 `setBoundFramebuffer(framebuffer)`
+- L578 `getBoundFramebuffer()`
+- L582 `setBoundRenderPass(boundRenderPass)`
+- L586 `getBoundRenderPass()`
+- L590 `setMainPass(mainPass)`
+- L594 `getMainPass()`
+- L598 `getSwapChain()`
+- L602 `resetDynamicState(commandBuffer)`
+- L608 `setDepthBias(constant, slope)`
+- L614 `clearAttachments(v)`
+- L622 `clearAttachments(v, width, height)`
+- L681 `setInvertedViewport(x, y, width, height)`
+- L685 `resetViewport()`
+- L692 `setViewportState(x, y, width, height)`
+- L696 `setViewport(x, y, width, height)`
+- L702 `setViewport(x, y, width, height, stack)`
+- L717 `setScissor(x, y, width, height)`
+- L734 `resetScissor()`
+- L744 `pushDebugSection(s)`
+- L758 `popDebugSection()`
+- L766 `popPushDebugSection(s)`
+- L771 `getFramesNum()`
+- L775 `getCommandBuffer()`
+- L779 `isRecording()`
+- L783 `scheduleSwapChainUpdate()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/Synchronization.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L13 class `Synchronization`
+- L23 `Synchronization(allocSize)`
+- L27 `addCommandBuffer(commandBuffer)`
+- L32 `addFence(fence)`
+- L40 `waitFences()`
+- L57 `waitFence(fence)`
+- L63 `checkFenceStatus(fence)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/SystemInfo.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 class `SystemInfo`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/VRenderSystem.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L20 class `VRenderSystem`
+- L62 `initRenderer()`
+- L66 `getScreenSize()`
+- L71 `updateScreenSize()`
+- L78 `setWindow(window)`
+- L82 `getModelOffset()`
+- L86 `maxSupportedTextureSize()`
+- L90 `applyMVP(MV, P)`
+- L96 `applyModelViewMatrix(mat)`
+- L100 `applyProjectionMatrix(mat)`
+- L104 `calculateMVP()`
+- L111 `setTextureMatrix(mat)`
+- L115 `getTextureMatrix()`
+- L119 `getModelViewMatrix()`
+- L123 `getProjectionMatrix()`
+- L127 `getMVP()`
+- L131 `setModelOffset(x, y, z)`
+- L138 `setShaderColor(f1, f2, f3, f4)`
+- L142 `setShaderFogColor(f1, f2, f3, f4)`
+- L146 `getShaderColor()`
+- L150 `getShaderFogColor()`
+- L154 `setClearColor(f1, f2, f3, f4)`
+- L158 `clear(mask)`
+- L162 `clearDepth(depth)`
+- L168 `disableDepthTest()`
+- L172 `depthMask(b)`
+- L176 `setPrimitiveTopologyGL(mode)`
+- L184 `setPolygonModeGL(mode)`
+- L193 `setLineWidth(width)`
+- L199 `colorMask(b, b1, b2, b3)`
+- L203 `getColorMask()`
+- L207 `enableDepthTest()`
+- L211 `enableCull()`
+- L215 `disableCull()`
+- L219 `depthFunc(depthFun)`
+- L223 `enableBlend()`
+- L227 `disableBlend()`
+- L231 `blendFunc(srcFactor, dstFactor)`
+- L235 `blendFuncSeparate(srcFactorRGB, dstFactorRGB, srcFactor...)`
+- L239 `blendOp(op)`
+- L243 `enableColorLogicOp()`
+- L247 `disableColorLogicOp()`
+- L251 `logicOp(glLogicOp)`
+- L255 `polygonOffset(slope, biasConstant)`
+- L264 `enablePolygonOffset()`
+- L271 `disablePolygonOffset()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/Vulkan.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L39 class `Vulkan`
+- L63 `getRequiredExtensionSet()`
+- L73 `debugCallback(messageSeverity, messageType, pCallba...)`
+- L95 `createDebugUtilsMessengerEXT(instance, createInfo)`
+- L105 `destroyDebugUtilsMessengerEXT(instance, debugMessenger, allocationC...)`
+- L113 `getVkDevice()`
+- L117 `getAllocator()`
+- L138 `initVulkan(window)`
+- L154 `createStagingBuffers()`
+- L166 `setupDepthFormat()`
+- L170 `waitIdle()`
+- L174 `cleanUp()`
+- L200 `freeStagingBuffers()`
+- L204 `createInstance()`
+- L248 `checkValidationLayerSupport()`
+- L268 `populateDebugMessengerCreateInfo(debugCreateInfo)`
+- L277 `setupDebugMessenger()`
+- L298 `setDebugLabel(stack, objectType, handle, label)`
+- L309 `createSurface(handle)`
+- L323 `createVma()`
+- L345 `createCommandPool()`
+- L365 `getRequiredInstanceExtensions()`
+- L385 `checkResult(result, errorMessage)`
+- L391 `setVsync(b)`
+- L399 `getDefaultDepthFormat()`
+- L403 `getSurface()`
+- L407 `getCommandPool()`
+- L411 `getStagingBuffer()`
+- L415 `getDevice()`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/device/`
+
+### `src/main/java/net/vulkanmod/vulkan/device/Device.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L21 class `Device`
+- L39 `Device(device)`
+- L72 `decodeVendor(i)`
+- L83 `decDefVersion(v)`
+- L90 `decodeDvrVersion(v, i)` — 0x10DE = Nvidia: https://pcisig.com/membership/member-companies?combine=Nvidia https://registry.khronos.org...
+- L102 `decIntelVersion(v)` — Source: https://www.intel.com/content/www/us/en/support/articles/000005654/graphics.html Won't Work with ol...
+- L107 `decodeNvidia(v)`
+- L111 `getVkVer()`
+- L123 `getUnsupportedExtensions(requiredExtensions)`
+- L145 `isDrawIndirectSupported()`
+- L151 `isAMD()` — Added these to allow detecting GPU vendor, to allow handling vendor specific circumstances: (e.g. such as i...
+- L155 `isNvidia()`
+- L159 `isIntel()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/device/DeviceManager.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L27 class `DeviceManager`
+- L46 `init(instance)`
+- L57 `getAvailableDevices(instance)`
+- L85 `getSuitableDevices(instance)`
+- L98 `pickPhysicalDevice()`
+- L121 `autoPickDevice()`
+- L154 `createLogicalDevice()`
+- L232 `getRequiredExtensions()`
+- L251 `isDeviceSuitable(device)`
+- L276 `getAvailableExtension(stack, device)`
+- L288 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
+- L299 `findSupportedFormat(tiling, features, formatCandidates)`
+- L320 `getAvailableDevicesInfo()`
+- L350 `destroy()`
+- L358 `getGraphicsQueue()`
+- L362 `getPresentQueue()`
+- L366 `getTransferQueue()`
+- L370 `getComputeQueue()`
+- L374 `querySurfaceProperties(device, stack)`
+- L401 class `SurfaceProperties`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/framebuffer/`
+
+### `src/main/java/net/vulkanmod/vulkan/framebuffer/Framebuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L18 class `Framebuffer`
+- L39 `Framebuffer()` — SwapChain
+- L41 `Framebuffer(builder)`
+- L59 `createImages()`
+- L78 `resize(newWidth, newHeight)`
+- L87 `createFramebuffer(renderPass)`
+- L118 `beginRenderPass(commandBuffer, renderPass, stack)`
+- L133 `getFramebufferId(renderPass)`
+- L137 `viewport(stack)`
+- L149 `scissor(stack)`
+- L157 `cleanUp()`
+- L161 `cleanUp(cleanImages)`
+- L175 `vkDestroyFramebuffer(device, id, null)`
+- L182 `getDepthImageView()`
+- L186 `getDepthAttachment()`
+- L190 `getColorAttachment()`
+- L194 `getWidth()`
+- L198 `getHeight()`
+- L202 `getFormat()`
+- L206 `getDepthFormat()`
+- L210 `builder(width, height, colorAttachments, hasD...)`
+- L214 `builder(colorAttachment, depthAttachment)`
+- L218 class `Builder`
+- L233 `Builder(width, height, colorAttachments, hasD...)`
+- L251 `Builder(colorAttachment, depthAttachment)`
+- L268 `build()`
+- L272 `setFormat(format)`
+- L278 `setLinearFiltering(b)`
+- L284 `setDepthLinearFiltering(b)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/framebuffer/RenderPass.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `RenderPass`
+- L23 `RenderPass(framebuffer, colorAttachmentInfo, dep...)`
+- L42 `createRenderPass()`
+- L137 `beginRenderPass(commandBuffer, framebufferId, stack)`
+- L167 `endRenderPass(commandBuffer)`
+- L179 `beginDynamicRendering(commandBuffer, stack)`
+- L222 `endDynamicRendering(commandBuffer)`
+- L226 `getFramebuffer()`
+- L230 `cleanUp()`
+- L239 `getId()`
+- L243 class `AttachmentInfo`
+- L250 `AttachmentInfo(type, format)`
+- L259 `setOps(loadOp, storeOp)`
+- L266 `setLoadOp(loadOp)`
+- L272 `setFinalLayout(finalLayout)`
+- L278 enum `Type`
+- L290 `builder(framebuffer)`
+- L294 class `Builder`
+- L299 `Builder(framebuffer)`
+- L308 `build()`
+- L312 `setLoadOp(loadOp)`
+- L324 `getColorAttachmentInfo()`
+- L328 `getDepthAttachmentInfo()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/framebuffer/SwapChain.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L30 class `SwapChain`
+- L43 `SwapChain()`
+- L53 `recreate()`
+- L67 `createSwapChain()`
+- L163 `createFramebuffers(renderPass)`
+- L193 `createDepthResources()`
+- L200 `getFramebufferId(renderPass)`
+- L205 `cleanUp()`
+- L219 `getId()`
+- L223 `getImages()`
+- L227 `getImageId(i)`
+- L231 `getExtent()`
+- L235 `getColorAttachment()`
+- L239 `getImageView(i)`
+- L243 `getFormat(availableFormats)`
+- L262 `getPresentMode(availablePresentModes)`
+- L279 `getDisplayModeString(requestedMode)`
+- L288 `getExtent(capabilities)`
+- L311 `checkPresentMode(requestedModes)`
+- L325 `isVsync()`
+- L329 `setVsync(vsync)`
+- L333 `getImagesNum()`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/memory/`
+
+### `src/main/java/net/vulkanmod/vulkan/memory/MemoryManager.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L31 class `MemoryManager`
+- L57 `getInstance()`
+- L61 `createInstance(frames)`
+- L67 `MemoryManager()`
+- L84 `initFrame(frame)`
+- L92 `setCurrentFrame(frame)`
+- L97 `freeAllBuffers()`
+- L108 `createBuffer(size, usage, properties, pBuffer, pBu...)`
+- L131 `createBuffer(buffer, size, usage, properties)`
+- L153 `createImage(width, height, mipLevels, format, til...)`
+- L188 `addImage(image)`
+- L194 `MapAndCopy(allocation, consumer)`
+- L204 `Map(allocation)`
+- L212 `freeBuffer(buffer, allocation)`
+- L218 `freeBuffer(bufferInfo)`
+- L231 `freeImage(imageId, allocation)`
+- L238 `addToFreeable(buffer)`
+- L249 `addToFreeable(image)`
+- L253 `addFrameOp(runnable)`
+- L257 `doFrameOps(frame)`
+- L265 `freeBuffers(frame)`
+- L278 `freeImages(frame)`
+- L288 `checkBuffer(bufferInfo)`
+- L294 `freeSegments(frame)`
+- L303 `addToFreeSegment(areaBuffer, offset)`
+- L307 `getNativeMemoryMB()`
+- L311 `getAllocatedDeviceMemoryMB()`
+- L315 `getDeviceMemoryMB()`
+- L319 `bytesInMb(bytes)`
+- L323 `getHeapStats()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/memory/MemoryType.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L9 class `MemoryType`
+- L14 `MemoryType(type, vkMemoryType, vkMemoryHeap)`
+- L20 `createBuffer(buffer, size)`
+- L22 `copyToBuffer(buffer, src, size, srcOffset, dstOffset)`
+- L24 `copyFromBuffer(buffer, bufferSize, byteBuffer)`
+- L26 `mappable()`
+- L28 `getType()`
+- L32 enum `Type`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/memory/MemoryTypes.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L16 class `MemoryTypes`
+- L20 `createMemoryTypes()`
+- L61 class `DeviceLocalMemory`
+- L63 `DeviceLocalMemory(vkMemoryType, vkMemoryHeap)`
+- L68 `createBuffer(buffer, size)`
+- L75 `copyToBuffer(buffer, src, size, srcOffset, dstOffset)`
+- L83 `copyFromBuffer(buffer, bufferSize, byteBuffer)`
+- L87 `copyBuffer(src, dst)`
+- L96 `mappable()`
+- L101 class `MappableMemory`
+- L103 `MappableMemory(type, vkMemoryType, vkMemoryHeap)`
+- L108 `copyToBuffer(buffer, src, size, srcOffset, dstOffset)`
+- L113 `copyFromBuffer(buffer, size, byteBuffer)`
+- L119 `mappable()`
+- L124 class `HostCoherentMemory`
+- L126 `HostCoherentMemory(vkMemoryType, vkMemoryHeap)`
+- L131 `createBuffer(buffer, size)`
+- L139 class `HostLocalFallbackMemory`
+- L141 `HostLocalFallbackMemory(vkMemoryType, vkMemoryHeap)`
+- L146 `createBuffer(buffer, size)`
+- L153 class `DeviceMappableMemory`
+- L155 `DeviceMappableMemory(vkMemoryType, vkMemoryHeap)`
+- L160 `createBuffer(buffer, size)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/memory/buffer/`
+
+### `src/main/java/net/vulkanmod/vulkan/memory/buffer/Buffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `Buffer`
+- L21 `Buffer(usage, type)`
+- L26 `createBuffer(bufferSize)`
+- L34 `resizeBuffer(newSize)`
+- L39 `copyBuffer(byteBuffer, size)`
+- L49 `copyBuffer(byteBuffer, size, dstOffset)`
+- L59 `scheduleFree()`
+- L63 `reset()`
+- L67 `getAllocation()`
+- L71 `getUsedBytes()`
+- L75 `getOffset()`
+- L79 `getId()`
+- L83 `getBufferSize()`
+- L87 `getDataPtr()`
+- L91 `setBufferSize(size)`
+- L95 `setId(id)`
+- L99 `setAllocation(allocation)`
+- L103 `getBufferInfo()`
+- L107 record `BufferInfo`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/memory/buffer/IndexBuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 class `IndexBuffer`
+- L11 `IndexBuffer(size, type)`
+- L15 `IndexBuffer(size, type, indexType)`
+- L22 enum `IndexType`
+- L23 `UINT16(2, VK_INDEX_TYPE_UINT16)`
+- L29 `IndexType(size, value)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/memory/buffer/IndirectBuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `IndirectBuffer`
+- L18 `IndirectBuffer(size, type)`
+- L23 `recordCopyCmd(byteBuffer)`
+- L47 `submitUploads()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/memory/buffer/StagingBuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `StagingBuffer`
+- L18 `StagingBuffer()`
+- L22 `StagingBuffer(size)`
+- L27 `copyBuffer(size, byteBuffer)`
+- L31 `copyBuffer(size, scrPtr)`
+- L46 `align(alignment)`
+- L57 `submitUploads()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/memory/buffer/UniformBuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L9 class `UniformBuffer`
+- L12 `getAlignedSize(uploadSize)`
+- L16 `UniformBuffer(size, memoryType)`
+- L21 `checkCapacity(size)`
+- L27 `updateOffset(alignedSize)`
+- L31 `getPointer()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/memory/buffer/VertexBuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `VertexBuffer`
+- L10 `VertexBuffer(size)`
+- L14 `VertexBuffer(size, type)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/memory/buffer/index/`
+
+### `src/main/java/net/vulkanmod/vulkan/memory/buffer/index/AutoIndexBuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `AutoIndexBuffer`
+- L20 `AutoIndexBuffer(vertexCount, type)`
+- L26 `createIndexBuffer(vertexCount)`
+- L60 `checkCapacity(vertexCount)`
+- L70 `getIndexBuffer()`
+- L72 `freeBuffer()`
+- L75 `getIndexCount(vertexCount)`
+- L79 `getIndexCount(drawType, vertexCount)`
+- L94 `maxVertexCount(drawType, maxIndexCount)`
+- L102 `genQuadIndices(vertexCount)`
+- L124 `genIntQuadIndices(vertexCount)`
+- L146 `genLinesIndices(vertexCount)`
+- L168 `genTriangleFanIndices(vertexCount)`
+- L185 `genTriangleStripIndices(vertexCount)`
+- L203 `genDebugLineStripIndices(vertexCount)`
+- L220 `roundUpToDivisible(n, d)`
+- L224 enum `DrawType`
+- L225 `QUADS(7)`
+- L226 `TRIANGLE_FAN(6)`
+- L227 `TRIANGLE_STRIP(5)`
+- L228 `DEBUG_LINE_STRIP(4)`
+- L229 `DEBUG_LINES(3)`
+- L230 `LINES(1)`
+- L234 `DrawType(n)`
+- L238 `getQuadIndexCount(vertexCount)`
+- L242 `getTriangleStripIndexCount(vertexCount)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/pass/`
+
+### `src/main/java/net/vulkanmod/vulkan/pass/DefaultMainPass.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L20 class `DefaultMainPass`
+- L22 `create()`
+- L34 `DefaultMainPass()`
+- L42 `createRenderPasses()`
+- L60 `begin(commandBuffer, stack)`
+- L76 `end(commandBuffer)`
+- L91 `cleanUp()`
+- L97 `onResize()`
+- L101 `rebindMainTarget()`
+- L119 `bindAsTexture()`
+- L136 `getColorAttachment()`
+- L140 `createSwapChainTextures()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/pass/MainPass.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 interface `MainPass`
+- L9 `begin(commandBuffer, stack)`
+- L11 `end(commandBuffer)`
+- L13 `cleanUp()`
+- L15 `onResize()`
+- L17 `mainTargetBindWrite()`
+- L19 `mainTargetUnbindWrite()`
+- L21 `rebindMainTarget()`
+- L23 `bindAsTexture()`
+- L25 `getColorAttachment()`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/queue/`
+
+### `src/main/java/net/vulkanmod/vulkan/queue/CommandPool.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L16 class `CommandPool`
+- L103 class `CommandBuffer`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/queue/ComputeQueue.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 class `ComputeQueue`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/queue/GraphicsQueue.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `GraphicsQueue`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/queue/PresentQueue.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 class `PresentQueue`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/queue/Queue.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L20 class `Queue`
+- L73 enum `Family`
+- L194 class `QueueFamilyIndices`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/queue/TransferQueue.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `TransferQueue`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/shader/`
+
+### `src/main/java/net/vulkanmod/vulkan/shader/GraphicsPipeline.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L23 class `GraphicsPipeline`
+- L32 `GraphicsPipeline(builder)`
+- L55 `getHandle(state)`
+- L59 `createGraphicsPipeline(state)`
+- L79 — > VERTEX STAGE <
+- L86 — > ASSEMBLY STAGE <
+- L95 — > VIEWPORT & SCISSOR
+- L103 — > RASTERIZATION STAGE <
+- L118 — > MULTISAMPLING <
+- L125 — > DEPTH TEST <
+- L137 — > COLOR BLENDING <
+- L162 — > DYNAMIC STATES <
+- L214 `createShaderModules(vertSpirv, fragSpirv)`
+- L219 `cleanUp()`
+- L239 class `VertexInputDescription`
+- L243 `VertexInputDescription(vertexFormat)`
+- L248 `cleanUp()`
+- L254 `getBindingDescription(vertexFormat)`
+- L264 `getAttributeDescriptions(vertexFormat)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/Pipeline.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L43 class `Pipeline`
+- L49 `createPipelineCache()`
+- L65 `destroyPipelineCache()`
+- L69 `recreateDescriptorSets(frames)`
+- L87 `Pipeline(name)`
+- L91 `createDescriptorSetLayout()`
+- L129 `createPipelineLayout()`
+- L131 — > PIPELINE LAYOUT CREATION <
+- L156 `createDescriptorSets(frames)`
+- L163 `scheduleCleanUp()`
+- L167 `cleanUp()`
+- L169 `destroyDescriptorSets()`
+- L177 `getManualUBO()`
+- L181 `resetDescriptorPool(i)`
+- L187 `getPushConstants()`
+- L191 `getLayout()`
+- L195 `getImageDescriptors()`
+- L199 `bindDescriptorSets(commandBuffer, frame)`
+- L204 `bindDescriptorSets(commandBuffer, uniformBuffer, frame)`
+- L208 `createShaderModule(spirvCode)`
+- L227 class `DescriptorSets`
+- L239 `DescriptorSets(pipeline)`
+- L253 `bindSets(commandBuffer, uniformBuffer, bindPoint)`
+- L264 `updateUniforms(globalUB)`
+- L287 `needsUpdate(uniformBuffer)`
+- L320 `checkPoolSize(stack)`
+- L333 `updateDescriptorSet(stack, uniformBuffer)`
+- L408 `createDescriptorSets(stack)`
+- L429 `createDescriptorPool(stack)`
+- L469 `resetIdx()`
+- L473 `cleanUp()`
+- L482 class `Builder`
+- L498 `Builder(vertexFormat, path)`
+- L503 `Builder(vertexFormat)`
+- L507 `Builder()`
+- L511 `createGraphicsPipeline()`
+- L522 `setUniforms(UBOs, imageDescriptors)`
+- L527 `setSPIRVs(vertShaderSPIRV, fragShaderSPIRV)`
+- L532 `compileShaders(name, vsh, fsh)`
+- L537 `setVertShaderSPIRV(vertShaderSPIRV)`
+- L541 `setFragShaderSPIRV(fragShaderSPIRV)`
+- L545 `parseBindings(jsonObject)`
+- L575 `setUniformSupplierGetter(Function<Uniform.Info, uniformSupplie...)`
+- L579 `parseUboNode(jsonelement)`
+- L623 `parseManualUboNode(jsonelement)`
+- L635 `parseSamplerNode(jsonelement)`
+- L644 `parsePushConstantNode(jsonArray)`
+- L663 `getStageFromString(s)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/PipelineState.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `PipelineState`
+- L21 `getCurrentPipelineState(renderPass)`
+- L34 `getBlendState()`
+- L38 `getAssemblyRasterState()`
+- L42 `getDepthState()`
+- L53 `getLogicOpState()`
+- L71 `PipelineState(assemblyRasterState, blendState, dept...)`
+- L82 `checkEquals(assemblyRasterState, blendState, dept...)`
+- L91 `equals(o)`
+- L105 `hashCode()`
+- L109 `defaultBlendInfo()`
+- L114 class `BlendInfo`
+- L122 `BlendInfo(enabled, srcRgbFactor, dstRgbFactor, ...)`
+- L132 `setBlendFunction(sourceFactor, destFactor)`
+- L139 `setBlendFuncSeparate(srcRgb, dstRgb)`
+- L148 `setBlendFunction(sourceFactor, destFactor)` — gl to Vulkan conversion
+- L156 `setBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha)` — gl to Vulkan conversion
+- L163 `setBlendOp(i)`
+- L168 `createBlendState()`
+- L172 `glToVulkanBlendOp(value)`
+- L190 `glToVulkanBlendFactor(value)`
+- L222 class `BlendState`
+- L234 `getState(blendInfo)`
+- L246 `enable(i)`
+- L250 `encode(i, offset, mask)`
+- L254 `decode(i, offset, bits)`
+- L258 `getSrcRgbFactor(s)`
+- L262 `getDstRgbFactor(s)`
+- L266 `getSrcAlphaFactor(s)`
+- L270 `getDstAlphaFactor(s)`
+- L274 `blendOp(state)`
+- L280 class `LogicOpState`
+- L286 `enable(i)`
+- L290 `encodeLogicOpFun(glFun)`
+- L296 `decodeFun(state)`
+- L300 `glToVulkan(f)`
+- L311 class `AssemblyRasterState`
+- L322 `encode(cull, topology, polygonMode)`
+- L329 `decodeTopology(state)`
+- L333 `decodePolygonMode(state)`
+- L337 `decodeCullMode(state)`
+- L342 class `ColorMask`
+- L344 `getColorMask(r, g, b, a)`
+- L353 class `DepthState`
+- L360 `depthTest(i)`
+- L364 `depthMask(i)`
+- L368 `encodeDepthFun(glFun)`
+- L374 `decodeDepthFun(state)`
+- L378 `glToVulkan(value)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/SPIRVUtils.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L24 class `SPIRVUtils`
+- L42 `initCompiler()`
+- L68 `addIncludePath(path)`
+- L75 `compileShader(filename, source, shaderKind)`
+- L95 enum `ShaderKind`
+- L96 `VERTEX_SHADER(shaderc_glsl_vertex_shader)`
+- L97 `GEOMETRY_SHADER(shaderc_glsl_geometry_shader)`
+- L98 `FRAGMENT_SHADER(shaderc_glsl_fragment_shader)`
+- L103 `ShaderKind(kind)`
+- L108 class `ShaderIncluder`
+- L113 `invoke(user_data, requested_source, type, re...)`
+- L142 class `ShaderReleaser` — TODO: Don't actually need the Releaser at all, (MemoryStack frees this for us) But ShaderC won't let us cre...
+- L145 `invoke(user_data, include_result)`
+- L150 class `SPIRV`
+- L155 `SPIRV(handle, bytecode)`
+- L160 `bytecode()`
+- L165 `free()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/Uniforms.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `Uniforms`
+- L21 `setupDefaultUniforms()`
+- L55 `getUniformSupplier(type, name)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/shader/converter/`
+
+### `src/main/java/net/vulkanmod/vulkan/shader/converter/CodeParser.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L9 class `CodeParser`
+- L15 `parseCodeLine(line)`
+- L76 `checkTokenMapping(token)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/converter/GlslConverter.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `GlslConverter`
+- L19 `process(vertShader, fragShader)`
+- L48 `processShaderFile(stage, shader)`
+- L111 `charOccurences(s, c)`
+- L122 `parseLine(line)`
+- L165 `feedToken(token)`
+- L172 `setShaderStage(shaderStage)`
+- L178 `createUBO()`
+- L182 `getSamplerList()`
+- L186 `getVshConverted()`
+- L190 `getFshConverted()`
+- L194 enum `ShaderStage`
+- L199 enum `State`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/converter/InputOutputParser.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `InputOutputParser`
+- L25 `InputOutputParser(converterInstance)`
+- L29 `parseToken(token)`
+- L64 `resetState()`
+- L70 `createInOutCode()`
+- L101 `setShaderStage(shaderStage)`
+- L105 record `Attribute`
+- L107 class `AttributeSet`
+- L111 `add(type, name)`
+- L116 `contains(type, name)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/converter/UniformParser.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `UniformParser`
+- L24 `UniformParser(converterInstance)`
+- L32 `parseToken(token)`
+- L62 `setCurrentUniforms(shaderStage)`
+- L66 `resetSate()`
+- L72 `createUniformsCode()`
+- L85 `createSamplersCode(shaderStage)`
+- L99 `createUBO()`
+- L115 `createSamplerList()`
+- L131 `removeSemicolon(s)`
+- L138 `getGlobalUniforms()`
+- L142 `getSamplers()`
+- L146 record `Uniform`
+- L149 class `StageUniforms`
+- L153 enum `State`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/shader/descriptor/`
+
+### `src/main/java/net/vulkanmod/vulkan/shader/descriptor/Descriptor.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 interface `Descriptor`
+- L5 `getBinding()`
+- L7 `getType()`
+- L9 `getStages()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/descriptor/ImageDescriptor.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `ImageDescriptor`
+- L22 `ImageDescriptor(binding, type, name, imageIdx)`
+- L26 `ImageDescriptor(binding, type, name, imageIdx, isStor...)`
+- L39 `getBinding()`
+- L44 `getType()`
+- L49 `getStages()`
+- L53 `setLayout(layout)`
+- L58 `getLayout()`
+- L62 `setMipLevel(mipLevel)`
+- L66 `getMipLevel()`
+- L70 `getImage()`
+- L74 `getImageView(image)`
+- L85 class `State`
+- L88 `State(imageView, sampler)`
+- L92 `set(imageView, sampler)`
+- L97 `isCurrentState(imageView, sampler)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/descriptor/ManualUBO.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 class `ManualUBO`
+- L12 `ManualUBO(binding, type, size)`
+- L17 `update(ptr)`
+- L23 `setSrc(ptr, size)`
+- L28 `setUpdate(update)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/descriptor/UBO.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L11 class `UBO`
+- L17 `UBO(binding, stages, size, infoList)`
+- L23 `getBinding()`
+- L28 `getType()`
+- L32 `getStages()`
+- L36 `getUniformBuffer()`
+- L40 `setUniformBuffer(uniformBuffer)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/shader/layout/`
+
+### `src/main/java/net/vulkanmod/vulkan/shader/layout/AlignedStruct.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `AlignedStruct`
+- L39 class `Builder`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/layout/Mat3.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 class `Mat3`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/layout/PushConstants.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 class `PushConstants`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/layout/Uniform.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L9 class `Uniform`
+- L98 class `Info`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/layout/Vec1f.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 class `Vec1f`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/shader/layout/Vec1i.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L10 class `Vec1i`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/texture/`
+
+### `src/main/java/net/vulkanmod/vulkan/texture/ImageUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L18 class `ImageUtil`
+- L20 `copyBufferToImageCmd(stack, commandBuffer, buffer, image)`
+- L37 `downloadTexture(image, ptr)`
+- L65 `copyImageToBuffer(image, buffer, mipLevel)`
+- L82 `copyImageToBufferCmd(stack, commandBuffer, buffer, image)`
+- L99 `blitFramebuffer(dstImage, srcX0, srcY0, srcX1, srcY1,...)`
+- L137 `generateMipmaps(image)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/texture/SamplerManager.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L19 class `SamplerManager`
+- L24 `getTextureSampler(maxLod, flags)`
+- L36 `createTextureSampler(maxLod, flags)`
+- L104 `cleanUp()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/texture/VTextureSelector.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `VTextureSelector`
+- L23 `bindTexture(texture)`
+- L27 `bindTexture(i, texture)`
+- L37 `bindImage(i, texture, level)`
+- L47 `uploadSubTexture(mipLevel, width, height, xOffset, yOf...)`
+- L56 `getTextureIdx(name)`
+- L70 `bindShaderTextures(pipeline)`
+- L88 `getImage(i)`
+- L92 `setLightTexture(texture)`
+- L96 `setOverlayTexture(texture)`
+- L100 `setActiveTexture(activeTexture)`
+- L109 `getBoundTexture()`
+- L113 `getBoundTexture(i)`
+- L117 `getWhiteTexture()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/texture/VulkanImage.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L26 class `VulkanImage`
+- L52 `VulkanImage(name, id, format, mipLevels, width, h...)` — Used for already allocated images e.g. swap chain images
+- L70 `VulkanImage(builder)`
+- L83 `createTextureImage(builder)`
+- L102 `createDepthImage(format, width, height, usage, blur, c...)`
+- L113 `createWhiteTexture()`
+- L131 `createImage()`
+- L154 `getAspect(format)`
+- L166 `isDepthFormat(format)`
+- L175 `createImageView(image, format, aspectFlags, mipLevels)`
+- L179 `createImageView(image, format, aspectFlags, baseMipLe...)`
+- L204 `uploadSubTextureAsync(mipLevel, width, height, xOffset, yOf...)`
+- L210 `uploadSubTextureAsync(mipLevel, width, height, xOffset, yOf...)`
+- L240 `transferDstLayout(stack, commandBuffer)`
+- L244 `readOnlyLayout()`
+- L261 `readOnlyLayout(stack, commandBuffer)`
+- L265 `updateTextureSampler(blur, clamp, mipmaps)`
+- L273 `updateTextureSampler(flags)`
+- L277 `updateTextureSampler(maxLod, flags)`
+- L281 `transitionImageLayout(stack, commandBuffer, newLayout)`
+- L285 `transitionImageLayout(stack, commandBuffer, image, newLayout)`
+- L348 `transitionLayout(stack, commandBuffer, image, image.cu...)`
+- L352 `transitionLayout(stack, commandBuffer, image, oldLayou...)`
+- L354 `transitionLayout(stack, commandBuffer, image, 0, oldLa...)`
+- L358 `transitionLayout(stack, commandBuffer, image, baseLeve...)`
+- L379 `vkCmdPipelineBarrier(commandBuffer)`
+- L389 `hasStencilComponent(format)`
+- L393 `free()`
+- L397 `doFree()`
+- L412 `getCurrentLayout()`
+- L416 `setCurrentLayout(currentLayout)`
+- L420 `getId()`
+- L424 `getAllocation()`
+- L428 `getImageView()`
+- L432 `getLevelImageView(i)`
+- L436 `getLevelImageViews()`
+- L440 `getSampler()`
+- L444 `builder(width, height)`
+- L448 class `Builder`
+- L462 `Builder(width, height)`
+- L467 `setName(name)`
+- L472 `setFormat(format)`
+- L477 `setMipLevels(n)`
+- L486 `setUsage(usage)`
+- L491 `addUsage(usage)`
+- L496 `setLinearFiltering(b)`
+- L501 `setClamp(b)`
+- L506 `setSamplerReductionModeMin()`
+- L511 `setLevelViews(b)`
+- L516 `createVulkanImage()`
+- L522 `formatSize(format)`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/vulkan/util/`
+
+### `src/main/java/net/vulkanmod/vulkan/util/ColorUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 class `ColorUtil`
+- L23 class `ARGB`
+- L65 class `RGBA`
+- L107 interface `ColorConsumer`
+- L135 class `DefaultColorConsumer`
+- L153 class `GammaColorConsumer`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/util/DrawUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L18 class `DrawUtil`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/util/MappedBuffer.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 class `MappedBuffer`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/util/Pair.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 class `Pair`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/util/VUtil.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 class `VUtil`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/vulkan/util/VkResult.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 class `VkResult`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/basic/blit/`
+
+### `src/main/resources/assets/vulkanmod/shaders/basic/blit/blit.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 0: sampler2D `DiffuseSampler`
+- L9 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/basic/blit/blit.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L15 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/basic/clouds/`
+
+### `src/main/resources/assets/vulkanmod/shaders/basic/clouds/clouds.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 1: uniform `UBO`
+- L15 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/basic/clouds/clouds.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 0: uniform `UniformBufferObject`
+- L14 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/basic/terrain/`
+
+### `src/main/resources/assets/vulkanmod/shaders/basic/terrain/terrain.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L6 binding 2: sampler2D `Sampler0`
+- L8 binding 1: uniform `UBO`
+- L21 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/basic/terrain/terrain.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L6 binding 0: uniform `UniformBufferObject`
+- L10 push constants
+- L14 binding 3: sampler2D `Sampler2`
+- L39 `getVertexPosition()`
+- L49 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/basic/terrain_earlyZ/`
+
+### `src/main/resources/assets/vulkanmod/shaders/basic/terrain_earlyZ/terrain_earlyZ.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 include light.glsl
+- L6 include fog.glsl
+- L8 binding 2: sampler2D `Sampler0`
+- L10 binding 1: uniform `UBO`
+- L22 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/blit_screen/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/blit_screen/blit_screen.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 0: sampler2D `DiffuseSampler`
+- L9 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/blit_screen/blit_screen.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/entity/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/entity/entity.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L21 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/entity/entity.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L13 binding 0: uniform `UniformBufferObject`
+- L19 binding 3: sampler2D `Sampler1`
+- L20 binding 4: sampler2D `Sampler2`
+- L28 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/glint/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/glint/glint.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L18 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/glint/glint.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L8 binding 0: uniform `UniformBufferObject`
+- L16 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/gui/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/gui/gui.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 binding 1: uniform `UBO`
+- L11 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/gui/gui.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 binding 0: uniform `UniformBufferObject`
+- L12 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/lightmap/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/lightmap/lightmap.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 0: uniform `UniformBufferObject`
+- L19 `get_brightness(level)`
+- L24 `notGamma(x)`
+- L29 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/particle/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/particle/particle.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/particle/particle.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L10 binding 0: uniform `UniformBufferObject`
+- L14 binding 3: sampler2D `Sampler2`
+- L20 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/position/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position/position.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 1: uniform `UBO`
+- L15 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position/position.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L7 binding 0: uniform `UniformBufferObject`
+- L13 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/position_color/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_color/position_color.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 binding 1: uniform `UBO`
+- L11 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_color/position_color.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 binding 0: uniform `UniformBufferObject`
+- L12 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/position_color_lightmap/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_color_lightmap/position_color_lightmap.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 binding 1: uniform `UBO`
+- L10 binding 2: sampler2D `Sampler2`
+- L14 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_color_lightmap/position_color_lightmap.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 binding 0: uniform `UniformBufferObject`
+- L14 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/position_color_normal/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_color_normal/position_color_normal.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L1 — version 150
+- L3 — moj_import <fog.glsl>
+- L28 binding 2: sampler2D `Sampler0`
+- L30 binding 1: uniform `UBO`
+- L43 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_color_normal/position_color_normal.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L9 binding 0: uniform `UniformBufferObject`
+- L17 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/position_color_tex/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_color_tex/position_color_tex.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 2: sampler2D `Sampler0`
+- L5 binding 1: uniform `UBO`
+- L14 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_color_tex/position_color_tex.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 binding 0: uniform `UniformBufferObject`
+- L14 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/position_color_tex_lightmap/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_color_tex_lightmap/position_color_tex_lightmap.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 2: sampler2D `Sampler0`
+- L5 binding 1: uniform `UBO`
+- L14 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_color_tex_lightmap/position_color_tex_lightmap.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 binding 0: uniform `UniformBufferObject`
+- L14 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/position_tex/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_tex/position_tex.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 2: sampler2D `Sampler0`
+- L5 binding 1: uniform `UBO`
+- L13 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_tex/position_tex.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 binding 0: uniform `UniformBufferObject`
+- L12 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/position_tex_color/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_tex_color/position_tex_color.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 2: sampler2D `Sampler0`
+- L5 binding 1: uniform `UBO`
+- L14 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_tex_color/position_tex_color.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 binding 0: uniform `UniformBufferObject`
+- L14 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/position_tex_color_normal/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_tex_color_normal/position_tex_color_normal.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/position_tex_color_normal/position_tex_color_normal.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L9 binding 0: uniform `UniformBufferObject`
+- L17 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_armor_cutout_no_cull/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_armor_cutout_no_cull/rendertype_armor_cutout_no_cull.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_armor_cutout_no_cull/rendertype_armor_cutout_no_cull.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L12 binding 0: uniform `UniformBufferObject`
+- L18 binding 3: sampler2D `Sampler2`
+- L24 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_armor_entity_glint/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_armor_entity_glint/rendertype_armor_entity_glint.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L18 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_armor_entity_glint/rendertype_armor_entity_glint.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L8 binding 0: uniform `UniformBufferObject`
+- L16 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_beacon_beam/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_beacon_beam/rendertype_beacon_beam.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 0: uniform `UniformBufferObject`
+- L9 binding 1: uniform `UBO`
+- L16 binding 2: sampler2D `Sampler0`
+- L23 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_beacon_beam/rendertype_beacon_beam.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 binding 0: uniform `UniformBufferObject`
+- L15 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_breeze_wind/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_breeze_wind/rendertype_breeze_wind.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L18 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_breeze_wind/rendertype_breeze_wind.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L10 binding 0: uniform `UniformBufferObject`
+- L17 binding 3: sampler2D `Sampler2`
+- L24 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_clouds/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_clouds/rendertype_clouds.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L5 binding 1: uniform `UBO`
+- L16 `main()`
+- L20 — version 150
+- L22 — moj_import <fog.glsl>
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_clouds/rendertype_clouds.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L10 binding 0: uniform `UniformBufferObject`
+- L21 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_crumbling/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_crumbling/rendertype_crumbling.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 2: sampler2D `Sampler0`
+- L5 binding 1: uniform `UBO`
+- L14 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_crumbling/rendertype_crumbling.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 binding 0: uniform `UniformBufferObject`
+- L15 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_cutout/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_cutout/rendertype_cutout.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_cutout/rendertype_cutout.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L12 binding 0: uniform `UniformBufferObject`
+- L17 binding 3: sampler2D `Sampler2`
+- L23 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_cutout_mipped/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_cutout_mipped/rendertype_cutout_mipped.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_cutout_mipped/rendertype_cutout_mipped.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L12 binding 0: uniform `UniformBufferObject`
+- L17 binding 3: sampler2D `Sampler2`
+- L23 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_end_portal/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_end_portal/rendertype_end_portal.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 `mat2_rotate_z(radians)`
+- L12 binding 1: uniform `UniformBufferObject`
+- L17 binding 2: sampler2D `Sampler0`
+- L18 binding 3: sampler2D `Sampler1`
+- L46 `end_portal_layer(layer)`
+- L63 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_end_portal/rendertype_end_portal.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L4 `projection_from_position(position)` — projection.glsl
+- L13 binding 0: uniform `UniformBufferObject`
+- L19 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_energy_swirl/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_energy_swirl/rendertype_energy_swirl.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L18 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_energy_swirl/rendertype_energy_swirl.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L9 binding 0: uniform `UniformBufferObject`
+- L18 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_alpha/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_alpha/rendertype_entity_alpha.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 1: sampler2D `Sampler0`
+- L10 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_alpha/rendertype_entity_alpha.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 binding 0: uniform `UniformBufferObject`
+- L16 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_decal/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_decal/rendertype_entity_decal.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L20 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_decal/rendertype_entity_decal.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L13 binding 0: uniform `UniformBufferObject`
+- L19 binding 3: sampler2D `Sampler1`
+- L20 binding 4: sampler2D `Sampler2`
+- L27 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_glint/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_glint/rendertype_entity_glint.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L18 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_glint/rendertype_entity_glint.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L8 binding 0: uniform `UniformBufferObject`
+- L16 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_glint_direct/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_glint_direct/rendertype_entity_glint_direct.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L18 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_glint_direct/rendertype_entity_glint_direct.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L8 binding 0: uniform `UniformBufferObject`
+- L16 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_no_outline/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_no_outline/rendertype_entity_no_outline.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_no_outline/rendertype_entity_no_outline.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L12 binding 0: uniform `UniformBufferObject`
+- L18 binding 3: sampler2D `Sampler2`
+- L24 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_shadow/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_shadow/rendertype_entity_shadow.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 2: sampler2D `Sampler0`
+- L5 binding 1: uniform `UBO`
+- L14 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_shadow/rendertype_entity_shadow.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 binding 0: uniform `UniformBufferObject`
+- L14 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_solid/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_solid/rendertype_entity_solid.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L21 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_solid/rendertype_entity_solid.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L13 binding 0: uniform `UniformBufferObject`
+- L19 binding 3: sampler2D `Sampler1`
+- L20 binding 4: sampler2D `Sampler2`
+- L28 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_translucent_cull/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_translucent_cull/rendertype_entity_translucent_cull.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_translucent_cull/rendertype_entity_translucent_cull.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L13 binding 0: uniform `UniformBufferObject`
+- L19 binding 3: sampler2D `Sampler2`
+- L25 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_translucent_emissive/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_translucent_emissive/rendertype_entity_translucent_emissive.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_entity_translucent_emissive/rendertype_entity_translucent_emissive.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L12 binding 0: uniform `UniformBufferObject`
+- L18 binding 3: sampler2D `Sampler1`
+- L19 binding 4: sampler2D `Sampler2`
+- L26 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_eyes/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_eyes/rendertype_eyes.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L18 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_eyes/rendertype_eyes.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L9 binding 0: uniform `UniformBufferObject`
+- L17 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_item_entity_translucent_cull/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_item_entity_translucent_cull/rendertype_item_entity_translucent_cull.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_item_entity_translucent_cull/rendertype_item_entity_translucent_cull.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L12 binding 0: uniform `UniformBufferObject`
+- L18 binding 3: sampler2D `Sampler2`
+- L24 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_leash/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_leash/rendertype_leash.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 1: uniform `UBO`
+- L15 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_leash/rendertype_leash.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L9 binding 0: uniform `UniformBufferObject`
+- L14 binding 2: sampler2D `Sampler2`
+- L19 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_lightning/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_lightning/rendertype_lightning.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 1: uniform `UBO`
+- L15 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_lightning/rendertype_lightning.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L8 binding 0: uniform `UniformBufferObject`
+- L15 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_lines/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_lines/rendertype_lines.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 1: uniform `UBO`
+- L16 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_lines/rendertype_lines.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 binding 0: uniform `UniformBufferObject`
+- L25 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_outline/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_outline/rendertype_outline.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 2: sampler2D `Sampler0`
+- L5 binding 1: uniform `UBO`
+- L14 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_outline/rendertype_outline.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 binding 0: uniform `UniformBufferObject`
+- L14 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_solid/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_solid/rendertype_solid.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_solid/rendertype_solid.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L12 binding 0: uniform `UniformBufferObject`
+- L17 binding 3: sampler2D `Sampler2`
+- L23 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text/rendertype_text.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text/rendertype_text.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L10 binding 0: uniform `UniformBufferObject`
+- L14 binding 3: sampler2D `Sampler2`
+- L20 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_background/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_background/rendertype_text_background.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 1: uniform `UBO`
+- L16 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_background/rendertype_text_background.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L9 binding 0: uniform `UniformBufferObject`
+- L13 binding 2: sampler2D `Sampler2`
+- L18 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_background_see_through/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_background_see_through/rendertype_text_background_see_through.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 binding 1: uniform `UBO`
+- L11 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_background_see_through/rendertype_text_background_see_through.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L6 binding 0: uniform `UniformBufferObject`
+- L12 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_intensity/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_intensity/rendertype_text_intensity.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_intensity/rendertype_text_intensity.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include fog.glsl
+- L10 binding 0: uniform `UniformBufferObject`
+- L14 binding 3: sampler2D `Sampler2`
+- L20 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_intensity_see_through/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_intensity_see_through/rendertype_text_intensity_see_through.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 2: sampler2D `Sampler0`
+- L5 binding 1: uniform `UBO`
+- L14 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_intensity_see_through/rendertype_text_intensity_see_through.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 binding 0: uniform `UniformBufferObject`
+- L14 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_see_through/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_see_through/rendertype_text_see_through.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 2: sampler2D `Sampler0`
+- L5 binding 1: uniform `UBO`
+- L14 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_text_see_through/rendertype_text_see_through.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L7 binding 0: uniform `UniformBufferObject`
+- L14 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_translucent/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_translucent/rendertype_translucent.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_translucent/rendertype_translucent.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L12 binding 0: uniform `UniformBufferObject`
+- L17 binding 3: sampler2D `Sampler2`
+- L23 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_translucent_moving_block/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_translucent_moving_block/rendertype_translucent_moving_block.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 2: sampler2D `Sampler0`
+- L5 binding 1: uniform `UBO`
+- L14 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_translucent_moving_block/rendertype_translucent_moving_block.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L9 binding 0: uniform `UniformBufferObject`
+- L13 binding 3: sampler2D `Sampler2`
+- L18 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_translucent_no_crumbling/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_translucent_no_crumbling/rendertype_translucent_no_crumbling.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 2: sampler2D `Sampler0`
+- L5 binding 1: uniform `UBO`
+- L14 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_translucent_no_crumbling/rendertype_translucent_no_crumbling.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L8 binding 0: uniform `UniformBufferObject`
+- L12 binding 3: sampler2D `Sampler2`
+- L17 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_tripwire/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_tripwire/rendertype_tripwire.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 include fog.glsl
+- L4 binding 2: sampler2D `Sampler0`
+- L6 binding 1: uniform `UBO`
+- L19 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_tripwire/rendertype_tripwire.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 include light.glsl
+- L4 include fog.glsl
+- L12 binding 0: uniform `UniformBufferObject`
+- L17 binding 3: sampler2D `Sampler2`
+- L23 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/core/rendertype_water_mask/`
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_water_mask/rendertype_water_mask.fsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 binding 1: uniform `UniformBufferObject`
+- L9 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/core/rendertype_water_mask/rendertype_water_mask.vsh`
+Upstream VulkanMod.
+<!-- auto -->
+- L5 binding 0: uniform `UniformBufferObject`
+- L9 `main()`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/shaders/include/`
+
+### `src/main/resources/assets/vulkanmod/shaders/include/fog.glsl`
+Upstream VulkanMod.
+<!-- auto -->
+- L1 `linear_fog(inColor, vertexDistance, fogStart, fo...)`
+- L5 `linear_fog_fade(vertexDistance, fogStart, fogEnd)`
+- L15 `fog_distance(pos, shape)`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/include/light.glsl`
+Upstream VulkanMod.
+<!-- auto -->
+- L2 — pragma once
+- L6 `minecraft_mix_light(lightDir0, lightDir1, normal, color)`
+- L15 `minecraft_sample_lightmap(lightMap, uv)`
+- L20 `sample_lightmap(lightMap, uv)`
+- L24 `sample_lightmap2(lightMap, uv)`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/include/matrix.glsl`
+Upstream VulkanMod.
+<!-- auto -->
+- L1 `mat2_rotate_z(radians)`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/include/projection.glsl`
+Upstream VulkanMod.
+<!-- auto -->
+- L1 `projection_from_position(position)`
+<!-- /auto -->
+
+## `src/test/java/net/vulkanmod/halcyon/prof/`
+
+### `src/test/java/net/vulkanmod/halcyon/prof/FrameStatsTest.java`
+Unit tests of FrameStats.
+<!-- auto -->
+- L8 class `FrameStatsTest` — The numbers every result is judged on (docs/profiler).
+- L10 `averageMaxAndOnePercentLow()`
+- L16 `assertEquals(40, s.low1()`
+- L22 `fewerThanAHundredFramesStillUsesOne()`
+- L30 `emptyIsZero()`
+<!-- /auto -->
+
+## `tools/`
+
+### `tools/bench.py`
+Runs scenes, compares results, measures noise.

@@ -31,3 +31,12 @@ bin/
 # fabric
 
 run/
+
+# gradle run directory
+run/
+
+# profiler output
+debug/**
+!debug/**/*.md
+*.log
+__pycache__/

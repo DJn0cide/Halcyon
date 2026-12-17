@@ -1,3 +1,10 @@
+# Halcyon (working name)
+
+A fork of [VulkanMod](https://github.com/xCollateral/VulkanMod) by xCollateral (LGPL-3.0), being turned into a hardware
+ray-traced renderer for Minecraft 1.21.1. Documentation: [docs/](docs/README.md). Upstream's README follows.
+
+---
+
 # <a href="https://github.com/xCollateral/VulkanMod"> <img src="./src/main/resources/assets/vulkanmod/Vlogo.png" width="30" height="30"/> </a> VulkanMod
 
 This is a fabric mod that introduces a brand new **Vulkan** based voxel rendering engine to **Minecraft java** in order to both replace the default OpenGL renderer and bring performance improvements.

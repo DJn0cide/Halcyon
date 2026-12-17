@@ -1,0 +1,38 @@
+# Profiler and test bench
+
+One command loads a saved scene, waits for the world, records, writes JSON and closes the game.
+
+```
+python tools/bench.py run <label> [scene ...] [--repeat N]   # -> debug/<label>/
+python tools/bench.py compare debug/<a> debug/<b>
+python tools/bench.py noise debug/<label>                    # spread between repeats
+```
+
+## Files
+| File | Job |
+|---|---|
+| `halcyon/bench/BenchRunner.java` | states: join, set up, settle, warm up, record, quit |
+| `halcyon/bench/Scene.java` | reads `bench/scenes/*.json` |
+| `halcyon/bench/BenchReport.java` | writes the JSON |
+| `halcyon/prof/FrameStats.java` | average, 1% low, max (unit tested) |
+| `halcyon/prof/GpuTimers.java` | Vulkan timestamps |
+| `mixin/halcyon/Bench*M.java` | frame boundary, title screen, GPU marks |
+
+## Scene fields
+`name`, `position` [x, y, z, yaw, pitch] (required); `pathTo` [x, y, z] flies there while recording;
+`world`, `preset`, `seed` (20261217), `time` (6000), `renderDistance` (16), `commands`,
+`warmupSeconds` (10), `recordSeconds` (20).
+
+## Fixed conditions
+2560x1440, vsync off, fps uncapped, HUD hidden, spectator, noon, clear weather, no mob spawning,
+`tick freeze` once the world has settled. Settled = 8 s with the server answering, at least 3 r² chunks,
+and no chunk or section change.
+
+## Result fields
+- `frame`, `gpuMs.*`: `avg`, `low1` (mean of the slowest 1%), `max`, in ms. `gpuMs.total` is exact;
+  the parts are approximate, because marks inside one render pass overlap on the GPU.
+- `cpuMs`: upstream VulkanMod's CPU profiler, averaged over the run.
+- `chunks`, `sections`, `vramMB` (VulkanMod's device allocations), `gpu`, `width`, `height`, `commit`.
+- `settleTimedOut`: true means the world never settled within 10 minutes; don't trust the run.
+
+Off (no `-Dhalcyon.bench.scene`), nothing runs: no query pool and no timestamps.

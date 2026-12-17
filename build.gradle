@@ -1,5 +1,5 @@
 plugins {
-	id 'fabric-loom' version '1.9.2'
+	id 'fabric-loom' version "1.19.7"
 	id 'maven-publish'
 }
 
@@ -11,6 +11,19 @@ base {
 }
 
 loom {
+	runs {
+		client {
+			// -PwithGeoforge: play in a Geoforge planet with the modpack. See docs/base/README.md.
+			// -Pbench=<scene.json> [-PbenchOut=<file>] [-PbenchCommit=<hash>]: unattended profiler run (docs/profiler)
+			if (project.hasProperty('bench')) {
+				vmArg "-Dhalcyon.bench.scene=${project.file(project.bench)}"
+				vmArg "-Dhalcyon.bench.out=${project.file(project.findProperty('benchOut') ?: 'debug/bench-result.json')}"
+				vmArg "-Dhalcyon.bench.commit=${project.findProperty('benchCommit') ?: 'unknown'}"
+				programArgs "--width", "2560", "--height", "1440"
+			}
+			if (project.hasProperty('halcyonValidation')) vmArg "-Dhalcyon.validation=true"
+		}
+	}
 	accessWidenerPath = file("src/main/resources/vulkanmod.accesswidener")
 }
 
@@ -37,6 +50,28 @@ dependencies {
 	includeModule("fabric-rendering-data-attachment-v1")
 	includeModule("fabric-block-view-api-v2")
 }
+
+// -PwithGeoforge: Geoforge (built in ../../ModCreation), its content mods, and the performance mods that do not
+// touch rendering (Sodium, Iris and the culling/batching mods cannot run under this renderer).
+if (project.hasProperty('withGeoforge')) {
+	dependencies {
+		def gf = file('../../ModCreation/mod')
+		modLocalRuntime files("$gf/build/libs/geoforge-0.1.0.jar")
+		fileTree("$gf/libs/compat").include('*.jar', 'nested/*.jar').each { modLocalRuntime files(it) }
+		def renderMods = ['sodium', 'iris', 'immediatelyfast', 'entityculling', 'moreculling', 'badoptimizations', 'trender', 'transition', 'glsl-transformer']
+		fileTree("$gf/libs/perf").include('*.jar', 'nested/*.jar')
+				.exclude { f -> renderMods.any { f.name.toLowerCase().startsWith(it) } || f.name.contains('natives-math') }
+				.each { modLocalRuntime files(it) }
+	}
+}
+
+// Unit tests for the pure parts (no game needed).
+dependencies {
+	testImplementation platform('org.junit:junit-bom:5.11.4')
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test { useJUnitPlatform() }
 
 project.ext.lwjglVersion = "3.3.3"
 project.ext.jomlVersion = "1.10.4"

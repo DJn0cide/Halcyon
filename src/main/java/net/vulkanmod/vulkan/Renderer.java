@@ -289,6 +289,7 @@ public class Renderer {
         }
 
         recordingCmds = true;
+        net.vulkanmod.halcyon.prof.GpuTimers.frameBegin(commandBuffer);   // docs/base
         mainPass.begin(commandBuffer, stack);
 
         resetDynamicState(commandBuffer);
@@ -301,6 +302,7 @@ public class Renderer {
         Profiler p = Profiler.getMainProfiler();
         p.push("End_rendering");
 
+        net.vulkanmod.halcyon.prof.GpuTimers.frameEnd(currentCmdBuffer);   // docs/base
         mainPass.end(currentCmdBuffer);
 
         waitFences();

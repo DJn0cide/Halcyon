@@ -35,6 +35,9 @@
     "matrix.Matrix4fM",
     "matrix.PoseAccessor",
 
+    "halcyon.BenchLevelM",
+    "halcyon.BenchMinecraftM",
+    "halcyon.BenchTitleM",
     "profiling.GuiMixin",
     "profiling.KeyboardHandlerM",
     "profiling.LevelRendererMixin",
