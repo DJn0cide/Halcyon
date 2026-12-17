@@ -178,12 +178,14 @@ public class Vulkan {
 
         Pipeline.destroyPipelineCache();
 
+        net.vulkanmod.gl.VkGlFramebuffer.destroyAll();   // docs/base
         Renderer.getInstance().cleanUpResources();
 
         freeStagingBuffers();
 
         try {
             MemoryManager.getInstance().freeAllBuffers();
+            MemoryManager.getInstance().freeLeftovers();   // docs/base
         } catch (Exception e) {
             e.printStackTrace();
         }

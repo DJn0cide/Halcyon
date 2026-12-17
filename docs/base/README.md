@@ -8,7 +8,11 @@ Mod id stays `vulkanmod`.
 | File | Edit |
 |---|---|
 | `vulkan/Renderer.java` | `GpuTimers.frameBegin` before `mainPass.begin`, `frameEnd` before `mainPass.end`, `destroy` in `cleanUpResources` |
-| `vulkan/Vulkan.java` | validation layers follow `-Dhalcyon.validation` |
+| `vulkan/Vulkan.java` | validation layers follow `-Dhalcyon.validation`; frees leftovers at exit |
+| `vulkan/Renderer.java` | one render-finished semaphore per swapchain image (not per frame slot) |
+| `vulkan/device/DeviceManager.java` | no device layers |
+| `vulkan/memory/MemoryManager.java` | `freeLeftovers` |
+| `gl/VkGlFramebuffer.java` | `destroyAll` |
 | `vulkanmod.mixins.json` | lists our `halcyon.*` mixins |
 | `build.gradle` | pack's Loader and Fabric API, Loom 1.19.7, suite and bench flags, unit tests |
 | `gradle.properties`, `settings.gradle`, Gradle wrapper (9.9) | toolchain and names |
@@ -19,11 +23,8 @@ Mod id stays `vulkanmod`.
 - Validation layers: `-PhalcyonValidation=true`.
 - Left out of the suite: Sodium, Iris and the other render mods (they cannot run on Vulkan).
 
-## Validation messages left (upstream, seen on 0.5.5)
-- `vkQueueSubmit-pSignalSemaphores-00067`: a present semaphore is reused too early (swapchain sync).
-- `vkDestroyDevice-device-05137`: buffers, images, views and a render pass not freed at exit.
-- `VkDeviceCreateInfo-enabledLayerCount-12384`: deprecated device layers.
-Fix them before the path tracer adds its own objects (M2), so new messages stand out.
+## Validation
+Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any message is a bug.
 
 ## Gotchas
 - A minimised window never finishes loading.

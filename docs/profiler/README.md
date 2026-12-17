@@ -20,7 +20,7 @@ python tools/bench.py noise debug/<label>                    # spread between re
 
 ## Scene fields
 `name`, `position` [x, y, z, yaw, pitch] (required); `pathTo` [x, y, z] flies there while recording;
-`world`, `preset`, `seed` (20261217), `time` (6000), `renderDistance` (16), `commands`,
+`world`, `preset`, `seed` (20261217), `time` (6000), `renderDistance` (12, as in the far terrain design), `commands`,
 `warmupSeconds` (10), `recordSeconds` (20).
 
 ## Fixed conditions

@@ -1577,53 +1577,53 @@ Upstream VulkanMod.
 - L118 `init()`
 - L136 `allocateCommandBuffers()`
 - L164 `createSyncObjects()`
-- L200 `preInitFrame()`
-- L219 `beginFrame()`
-- L279 `beginRenderPass(stack)`
-- L298 `endFrame()`
-- L317 `submitFrame()`
-- L366 `flushCmds()` — Called in case draw results are needed before the end of the frame
-- L396 `endRenderPass()`
-- L400 `endRenderPass(commandBuffer)`
-- L415 `beginRendering(renderPass, framebuffer)`
-- L431 `addUsedPipeline(pipeline)`
-- L435 `removeUsedPipeline(pipeline)`
-- L439 `waitFences()`
-- L446 `resetDescriptors()`
-- L456 `waitForSwapChain()`
-- L473 `recreateSwapChain()`
-- L510 `cleanUpResources()`
-- L523 `destroySyncObjects()`
-- L531 `addOnResizeCallback(runnable)`
-- L535 `bindGraphicsPipeline(pipeline)`
-- L551 `uploadAndBindUBOs(pipeline)`
-- L556 `pushConstants(pipeline)`
-- L571 `getBoundPipeline()`
-- L575 `setBoundFramebuffer(framebuffer)`
-- L579 `getBoundFramebuffer()`
-- L583 `setBoundRenderPass(boundRenderPass)`
-- L587 `getBoundRenderPass()`
-- L591 `setMainPass(mainPass)`
-- L595 `getMainPass()`
-- L599 `getSwapChain()`
-- L603 `resetDynamicState(commandBuffer)`
-- L609 `setDepthBias(constant, slope)`
-- L615 `clearAttachments(v)`
-- L623 `clearAttachments(v, width, height)`
-- L682 `setInvertedViewport(x, y, width, height)`
-- L686 `resetViewport()`
-- L693 `setViewportState(x, y, width, height)`
-- L697 `setViewport(x, y, width, height)`
-- L703 `setViewport(x, y, width, height, stack)`
-- L718 `setScissor(x, y, width, height)`
-- L735 `resetScissor()`
-- L745 `pushDebugSection(s)`
-- L759 `popDebugSection()`
-- L767 `popPushDebugSection(s)`
-- L772 `getFramesNum()`
-- L776 `getCommandBuffer()`
-- L780 `isRecording()`
-- L784 `scheduleSwapChainUpdate()`
+- L205 `preInitFrame()`
+- L224 `beginFrame()`
+- L284 `beginRenderPass(stack)`
+- L303 `endFrame()`
+- L322 `submitFrame()`
+- L371 `flushCmds()` — Called in case draw results are needed before the end of the frame
+- L401 `endRenderPass()`
+- L405 `endRenderPass(commandBuffer)`
+- L420 `beginRendering(renderPass, framebuffer)`
+- L436 `addUsedPipeline(pipeline)`
+- L440 `removeUsedPipeline(pipeline)`
+- L444 `waitFences()`
+- L451 `resetDescriptors()`
+- L461 `waitForSwapChain()`
+- L478 `recreateSwapChain()`
+- L515 `cleanUpResources()`
+- L528 `destroySyncObjects()`
+- L536 `addOnResizeCallback(runnable)`
+- L540 `bindGraphicsPipeline(pipeline)`
+- L556 `uploadAndBindUBOs(pipeline)`
+- L561 `pushConstants(pipeline)`
+- L576 `getBoundPipeline()`
+- L580 `setBoundFramebuffer(framebuffer)`
+- L584 `getBoundFramebuffer()`
+- L588 `setBoundRenderPass(boundRenderPass)`
+- L592 `getBoundRenderPass()`
+- L596 `setMainPass(mainPass)`
+- L600 `getMainPass()`
+- L604 `getSwapChain()`
+- L608 `resetDynamicState(commandBuffer)`
+- L614 `setDepthBias(constant, slope)`
+- L620 `clearAttachments(v)`
+- L628 `clearAttachments(v, width, height)`
+- L687 `setInvertedViewport(x, y, width, height)`
+- L691 `resetViewport()`
+- L698 `setViewportState(x, y, width, height)`
+- L702 `setViewport(x, y, width, height)`
+- L708 `setViewport(x, y, width, height, stack)`
+- L723 `setScissor(x, y, width, height)`
+- L740 `resetScissor()`
+- L750 `pushDebugSection(s)`
+- L764 `popDebugSection()`
+- L772 `popPushDebugSection(s)`
+- L777 `getFramesNum()`
+- L781 `getCommandBuffer()`
+- L785 `isRecording()`
+- L789 `scheduleSwapChainUpdate()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/Synchronization.java`
@@ -1710,23 +1710,23 @@ Upstream VulkanMod.
 - L166 `setupDepthFormat()`
 - L170 `waitIdle()`
 - L174 `cleanUp()`
-- L200 `freeStagingBuffers()`
-- L204 `createInstance()`
-- L248 `checkValidationLayerSupport()`
-- L268 `populateDebugMessengerCreateInfo(debugCreateInfo)`
-- L277 `setupDebugMessenger()`
-- L298 `setDebugLabel(stack, objectType, handle, label)`
-- L309 `createSurface(handle)`
-- L323 `createVma()`
-- L345 `createCommandPool()`
-- L365 `getRequiredInstanceExtensions()`
-- L385 `checkResult(result, errorMessage)`
-- L391 `setVsync(b)`
-- L399 `getDefaultDepthFormat()`
-- L403 `getSurface()`
-- L407 `getCommandPool()`
-- L411 `getStagingBuffer()`
-- L415 `getDevice()`
+- L202 `freeStagingBuffers()`
+- L206 `createInstance()`
+- L250 `checkValidationLayerSupport()`
+- L270 `populateDebugMessengerCreateInfo(debugCreateInfo)`
+- L279 `setupDebugMessenger()`
+- L300 `setDebugLabel(stack, objectType, handle, label)`
+- L311 `createSurface(handle)`
+- L325 `createVma()`
+- L347 `createCommandPool()`
+- L367 `getRequiredInstanceExtensions()`
+- L387 `checkResult(result, errorMessage)`
+- L393 `setVsync(b)`
+- L401 `getDefaultDepthFormat()`
+- L405 `getSurface()`
+- L409 `getCommandPool()`
+- L413 `getStagingBuffer()`
+- L417 `getDevice()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/device/`
@@ -1877,29 +1877,30 @@ Upstream VulkanMod.
 - L84 `initFrame(frame)`
 - L92 `setCurrentFrame(frame)`
 - L97 `freeAllBuffers()`
-- L108 `createBuffer(size, usage, properties, pBuffer, pBu...)`
-- L131 `createBuffer(buffer, size, usage, properties)`
-- L153 `createImage(width, height, mipLevels, format, til...)`
-- L188 `addImage(image)`
-- L194 `MapAndCopy(allocation, consumer)`
-- L204 `Map(allocation)`
-- L212 `freeBuffer(buffer, allocation)`
-- L218 `freeBuffer(bufferInfo)`
-- L231 `freeImage(imageId, allocation)`
-- L238 `addToFreeable(buffer)`
-- L249 `addToFreeable(image)`
-- L253 `addFrameOp(runnable)`
-- L257 `doFrameOps(frame)`
-- L265 `freeBuffers(frame)`
-- L278 `freeImages(frame)`
-- L288 `checkBuffer(bufferInfo)`
-- L294 `freeSegments(frame)`
-- L303 `addToFreeSegment(areaBuffer, offset)`
-- L307 `getNativeMemoryMB()`
-- L311 `getAllocatedDeviceMemoryMB()`
-- L315 `getDeviceMemoryMB()`
-- L319 `bytesInMb(bytes)`
-- L323 `getHeapStats()`
+- L107 `freeLeftovers()` — At exit only: destroy whatever nobody freed, such as the game's GL textures (docs/base).
+- L112 `createBuffer(size, usage, properties, pBuffer, pBu...)`
+- L135 `createBuffer(buffer, size, usage, properties)`
+- L157 `createImage(width, height, mipLevels, format, til...)`
+- L192 `addImage(image)`
+- L198 `MapAndCopy(allocation, consumer)`
+- L208 `Map(allocation)`
+- L216 `freeBuffer(buffer, allocation)`
+- L222 `freeBuffer(bufferInfo)`
+- L235 `freeImage(imageId, allocation)`
+- L242 `addToFreeable(buffer)`
+- L253 `addToFreeable(image)`
+- L257 `addFrameOp(runnable)`
+- L261 `doFrameOps(frame)`
+- L269 `freeBuffers(frame)`
+- L282 `freeImages(frame)`
+- L292 `checkBuffer(bufferInfo)`
+- L298 `freeSegments(frame)`
+- L307 `addToFreeSegment(areaBuffer, offset)`
+- L311 `getNativeMemoryMB()`
+- L315 `getAllocatedDeviceMemoryMB()`
+- L319 `getDeviceMemoryMB()`
+- L323 `bytesInMb(bytes)`
+- L327 `getHeapStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/memory/MemoryType.java`

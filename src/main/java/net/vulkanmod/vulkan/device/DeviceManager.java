@@ -213,7 +213,7 @@ public abstract class DeviceManager {
 
 //            Configuration.DEBUG_FUNCTIONS.set(true);
 
-            createInfo.ppEnabledLayerNames(Vulkan.ENABLE_VALIDATION_LAYERS ? asPointerBuffer(Vulkan.VALIDATION_LAYERS) : null);
+            // No device layers: deprecated, the instance layers cover the device (docs/base).
 
             PointerBuffer pDevice = stack.pointers(VK_NULL_HANDLE);
 

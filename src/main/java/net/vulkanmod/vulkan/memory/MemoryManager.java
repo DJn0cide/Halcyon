@@ -101,8 +101,12 @@ public class MemoryManager {
             this.doFrameOps(frame);
         }
 
-//        buffers.values().forEach(buffer -> freeBuffer(buffer.getId(), buffer.getAllocation()));
-//        images.values().forEach(image -> image.doFree(this));
+    }
+
+    /** At exit only: destroy whatever nobody freed, such as the game's GL textures (docs/base). */
+    public void freeLeftovers() {
+        java.util.List.copyOf(images.values()).forEach(VulkanImage::doFree);
+        java.util.List.copyOf(buffers.values()).forEach(b -> freeBuffer(b.getId(), b.getAllocation()));
     }
 
     public void createBuffer(long size, int usage, int properties, LongBuffer pBuffer, PointerBuffer pBufferMemory) {

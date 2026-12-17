@@ -14,7 +14,7 @@ public final class Scene {
     public String preset = "geoforge:planet";
     public long seed = 20261217L;
     public int time = 6000;
-    public int renderDistance = 16;
+    public int renderDistance = 12;
     /** x, y, z, yaw, pitch */
     public double[] position;
     /** Optional camera path: fly from position to this x, y, z while recording. */
