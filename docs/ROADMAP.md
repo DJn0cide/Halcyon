@@ -16,7 +16,9 @@ Each milestone ends merged into `main`, documented and measured. Each gets its o
 - Detail: `M0-M1-plan.md`. No screenshots here; captures and image comparison move to M3.
 - Done: two runs of the same scene agree within a margin we measure and write down. Raster baseline recorded.
 
-## M2 The world on the GPU
+## M2 Settings screen and the world on the GPU
+- 2.0 Settings screen: Halcyon button, category sub-pages, preset selector, tooltips with performance level, greying
+  out by hardware support (rules in `../CLAUDE.md`). Empty categories stay hidden; later milestones add their settings.
 - 2.1 Ray query support and checks. 2.2 Acceleration structures for chunk sections. 2.3 Entities and block entities.
 - 2.4 Debug views (normals, albedo, material).
 - Designed so far terrain can be added later.
