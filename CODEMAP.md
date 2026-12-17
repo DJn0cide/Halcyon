@@ -268,6 +268,21 @@ Vulkan timestamp marks per frame.
 - L93 `read()`
 <!-- /auto -->
 
+## `src/main/java/net/vulkanmod/halcyon/rt/`
+
+### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
+Can the card ray trace; extensions, features, buffer usage; fallback reason.
+<!-- auto -->
+- L25 class `RtSupport` — Whether this card can ray trace, and what to switch on if it can.
+- L32 `enabled()`
+- L37 `problem()` — Why ray tracing is off, for the warning; null when it is on.
+- L42 `geometryUsage()` — Extra usage for buffers that hold geometry, so acceleration structures can be built from them.
+- L47 `missing(extensions, accelerationStructure, ra...)`
+- L58 `check(device)`
+- L93 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
+- L103 `off(why)`
+<!-- /auto -->
+
 ## `src/main/java/net/vulkanmod/interfaces/`
 
 ### `src/main/java/net/vulkanmod/interfaces/ExtendedRenderType.java`
@@ -508,6 +523,13 @@ Starts a run from the title screen.
 <!-- auto -->
 - L12 class `BenchTitleM` — Starts a bench run once the title screen is up.
 - L14 `halcyon$bench(ci)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/RtWarningM.java`
+Title screen toast when ray tracing is off.
+<!-- auto -->
+- L16 class `RtWarningM` — Tells the player once, on the title screen, that ray tracing is off and why.
+- L21 `halcyon$warn(ci)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/mixin/matrix/`
@@ -1718,15 +1740,15 @@ Upstream VulkanMod.
 - L300 `setDebugLabel(stack, objectType, handle, label)`
 - L311 `createSurface(handle)`
 - L325 `createVma()`
-- L347 `createCommandPool()`
-- L367 `getRequiredInstanceExtensions()`
-- L387 `checkResult(result, errorMessage)`
-- L393 `setVsync(b)`
-- L401 `getDefaultDepthFormat()`
-- L405 `getSurface()`
-- L409 `getCommandPool()`
-- L413 `getStagingBuffer()`
-- L417 `getDevice()`
+- L349 `createCommandPool()`
+- L369 `getRequiredInstanceExtensions()`
+- L389 `checkResult(result, errorMessage)`
+- L395 `setVsync(b)`
+- L403 `getDefaultDepthFormat()`
+- L407 `getSurface()`
+- L411 `getCommandPool()`
+- L415 `getStagingBuffer()`
+- L419 `getDevice()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/device/`
@@ -1752,26 +1774,26 @@ Upstream VulkanMod.
 ### `src/main/java/net/vulkanmod/vulkan/device/DeviceManager.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L27 class `DeviceManager`
-- L46 `init(instance)`
-- L57 `getAvailableDevices(instance)`
-- L85 `getSuitableDevices(instance)`
-- L98 `pickPhysicalDevice()`
-- L121 `autoPickDevice()`
-- L154 `createLogicalDevice()`
-- L232 `getRequiredExtensions()`
-- L251 `isDeviceSuitable(device)`
-- L276 `getAvailableExtension(stack, device)`
-- L288 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
-- L299 `findSupportedFormat(tiling, features, formatCandidates)`
-- L320 `getAvailableDevicesInfo()`
-- L350 `destroy()`
-- L358 `getGraphicsQueue()`
-- L362 `getPresentQueue()`
-- L366 `getTransferQueue()`
-- L370 `getComputeQueue()`
-- L374 `querySurfaceProperties(device, stack)`
-- L401 class `SurfaceProperties`
+- L28 class `DeviceManager`
+- L47 `init(instance)`
+- L58 `getAvailableDevices(instance)`
+- L86 `getSuitableDevices(instance)`
+- L99 `pickPhysicalDevice()`
+- L122 `autoPickDevice()`
+- L155 `createLogicalDevice()`
+- L240 `getRequiredExtensions()`
+- L259 `isDeviceSuitable(device)`
+- L284 `getAvailableExtension(stack, device)`
+- L296 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
+- L307 `findSupportedFormat(tiling, features, formatCandidates)`
+- L328 `getAvailableDevicesInfo()`
+- L358 `destroy()`
+- L366 `getGraphicsQueue()`
+- L370 `getPresentQueue()`
+- L374 `getTransferQueue()`
+- L378 `getComputeQueue()`
+- L382 `querySurfaceProperties(device, stack)`
+- L409 class `SurfaceProperties`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/framebuffer/`
@@ -3672,6 +3694,18 @@ Unit tests of FrameStats.
 - L16 `assertEquals(40, s.low1()`
 - L22 `fewerThanAHundredFramesStillUsesOne()`
 - L30 `emptyIsZero()`
+<!-- /auto -->
+
+## `src/test/java/net/vulkanmod/halcyon/rt/`
+
+### `src/test/java/net/vulkanmod/halcyon/rt/RtSupportTest.java`
+Unit tests of the support decision.
+<!-- auto -->
+- L12 class `RtSupportTest` — What decides between ray tracing and the plain-raster fallback (docs/base).
+- L16 `nothingMissingOnACapableCard()`
+- L21 `namesEveryMissingExtensionAndFeature()`
+- L22 `assertEquals(List.of("VK_KHR_acceleration_structur...)`
+- L28 `anExtensionWithoutItsFeatureIsNotEnough()`
 <!-- /auto -->
 
 ## `tools/`

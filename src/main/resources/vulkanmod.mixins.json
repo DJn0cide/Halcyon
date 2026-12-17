@@ -38,6 +38,7 @@
     "halcyon.BenchLevelM",
     "halcyon.BenchMinecraftM",
     "halcyon.BenchTitleM",
+    "halcyon.RtWarningM",
     "profiling.GuiMixin",
     "profiling.KeyboardHandlerM",
     "profiling.LevelRendererMixin",

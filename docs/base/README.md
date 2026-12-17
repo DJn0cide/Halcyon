@@ -8,11 +8,12 @@ Mod id stays `vulkanmod`.
 | File | Edit |
 |---|---|
 | `vulkan/Renderer.java` | `GpuTimers.frameBegin` before `mainPass.begin`, `frameEnd` before `mainPass.end`, `destroy` in `cleanUpResources` |
-| `vulkan/Vulkan.java` | validation layers follow `-Dhalcyon.validation`; frees leftovers at exit |
+| `vulkan/Vulkan.java` | validation layers follow `-Dhalcyon.validation`; frees leftovers at exit; allocator gives device addresses |
 | `vulkan/Renderer.java` | one render-finished semaphore per swapchain image (not per frame slot) |
-| `vulkan/device/DeviceManager.java` | no device layers |
+| `vulkan/device/DeviceManager.java` | no device layers; `RtSupport.check`, ray tracing extensions and features |
 | `vulkan/memory/MemoryManager.java` | `freeLeftovers` |
 | `gl/VkGlFramebuffer.java` | `destroyAll` |
+| `vulkan/memory/buffer/VertexBuffer.java`, `IndexBuffer.java` | `RtSupport.geometryUsage()` added to the usage |
 | `vulkanmod.mixins.json` | lists our `halcyon.*` mixins |
 | `build.gradle` | pack's Loader and Fabric API, Loom 1.19.7, suite and bench flags, unit tests |
 | `gradle.properties`, `settings.gradle`, Gradle wrapper (9.9) | toolchain and names |
@@ -22,6 +23,12 @@ Mod id stays `vulkanmod`.
 - Suite: `./gradlew runClient -PwithGeoforge` (needs `ModCreation/mod/build/libs/geoforge-0.1.0.jar`).
 - Validation layers: `-PhalcyonValidation=true`.
 - Left out of the suite: Sodium, Iris and the other render mods (they cannot run on Vulkan).
+
+## Ray tracing support (`halcyon/rt/RtSupport.java`)
+Decided once before the device is created, from the driver's extensions and features (never GPU names). On: acceleration
+structure, ray query and deferred host operations, buffer device address, and geometry buffers usable as build input.
+Off: a toast on the title screen and a log line say why; the game is plain VulkanMod.
+`-PhalcyonNoRt` forces the fallback.
 
 ## Validation
 Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any message is a bug.

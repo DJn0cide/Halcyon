@@ -2,6 +2,7 @@ package net.vulkanmod.vulkan.device;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.vulkanmod.Initializer;
+import net.vulkanmod.halcyon.rt.RtSupport;
 import net.vulkanmod.vulkan.VRenderSystem;
 import net.vulkanmod.vulkan.Vulkan;
 import net.vulkanmod.vulkan.queue.*;
@@ -209,7 +210,14 @@ public abstract class DeviceManager {
 //                deviceVulkan13Features.pNext(deviceVulkan11Features.address());
             }
 
-            createInfo.ppEnabledExtensionNames(asPointerBuffer(Vulkan.REQUIRED_EXTENSION));
+            // Ray tracing is optional: added only when the card has it (docs/base).
+            RtSupport.check(physicalDevice);
+            var extensions = new java.util.HashSet<>(Vulkan.REQUIRED_EXTENSION);
+            if (RtSupport.enabled()) {
+                extensions.addAll(RtSupport.EXTENSIONS);
+                RtSupport.addFeatures(createInfo, stack);
+            }
+            createInfo.ppEnabledExtensionNames(asPointerBuffer(extensions));
 
 //            Configuration.DEBUG_FUNCTIONS.set(true);
 

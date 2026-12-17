@@ -21,6 +21,8 @@ loom {
 				vmArg "-Dhalcyon.bench.commit=${project.findProperty('benchCommit') ?: 'unknown'}"
 				programArgs "--width", "2560", "--height", "1440"
 			}
+			// -PhalcyonNoRt: try the plain-raster fallback on a card that can ray trace
+			if (project.hasProperty('halcyonNoRt')) vmArg "-Dhalcyon.rt.forceOff=true"
 			if (project.hasProperty('halcyonValidation')) vmArg "-Dhalcyon.validation=true"
 		}
 	}

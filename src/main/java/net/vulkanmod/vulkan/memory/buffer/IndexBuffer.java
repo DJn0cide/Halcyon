@@ -13,7 +13,7 @@ public class IndexBuffer extends Buffer {
     }
 
     public IndexBuffer(int size, MemoryType type, IndexType indexType) {
-        super(VK_BUFFER_USAGE_INDEX_BUFFER_BIT, type);
+        super(VK_BUFFER_USAGE_INDEX_BUFFER_BIT | net.vulkanmod.halcyon.rt.RtSupport.geometryUsage(), type);   // docs/base
         this.indexType = indexType;
 
         this.createBuffer(size);
