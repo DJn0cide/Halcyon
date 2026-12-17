@@ -16,13 +16,9 @@ Each milestone ends merged into `main`, documented and measured. Each gets its o
 - Detail: `M0-M1-plan.md`. No screenshots here; captures and image comparison move to M3.
 - Done: two runs of the same scene agree within a margin we measure and write down. Raster baseline recorded.
 
-## M2 Settings screen and the world on the GPU
-- 2.0 Settings screen: Halcyon button, category sub-pages, preset selector, tooltips with performance level, greying
-  out by hardware support (rules in `../CLAUDE.md`). Empty categories stay hidden; later milestones add their settings.
-- 2.1 Ray query support and checks. 2.2 Acceleration structures for chunk sections. 2.3 Entities and block entities.
-- 2.4 Debug views (normals, albedo, material).
-- Designed so far terrain can be added later.
-- Done: traced primary rays match the raster image; build and update cost measured.
+## M2 The world on the GPU, then the settings screen
+- Detail: `plans/M2/README.md`; contracts: `plans/M2/design.md`.
+- Done: traced primary rays match the raster image; water volumes closed; build and update cost measured.
 
 ## M3 Path tracer and reference
 - 3.1 Sun, sky, block light. 3.2 Bounces and a first material model. 3.3 Reference mode (accumulation).
@@ -38,6 +34,9 @@ Each milestone ends merged into `main`, documented and measured. Each gets its o
 - Our own, vendor agnostic. Start from the findings in the old `docs/DENOISER_OVERHAUL.md` and `TRACER_AUDIT.md`.
 - 5.1 Temporal. 5.2 Spatial. 5.3 Specular. 5.4 Sun shadows.
 - Done: within budget and an agreed error against the reference. This completes the base.
+
+## Particles (after M3)
+Particle lights, shadows and reflections, each limited to 16 or 32 blocks (`plans/M2/design.md`).
 
 ## After the base (order to be decided)
 Far terrain (LOD), PBR materials, water, sky and volumetrics, ReSTIR, post, Nether and End.
