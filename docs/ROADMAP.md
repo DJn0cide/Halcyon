@@ -1,6 +1,7 @@
-# Halcyon rebuild: base roadmap (M0 + M1 go first; review the rest after M1)
+# Halcyon rebuild: roadmap to version 1 (scope: `VERSION-1.md`)
 
-Each milestone ends merged into `main`, documented and measured. Each gets its own detailed plan before code.
+Each milestone ends merged into `main`, documented and measured. Each gets its own detailed plan before code,
+with its "done" test and what it won't do.
 
 ## M0 Foundation
 - 0.1 Repo, licence files, docs tree, `.gitignore`.
@@ -20,23 +21,34 @@ Each milestone ends merged into `main`, documented and measured. Each gets its o
 - Detail: `plans/M2/README.md`; contracts: `plans/M2/design.md`.
 - Done: traced primary rays match the raster image; water volumes closed; build and update cost measured.
 
-## M3 Path tracer and reference
-- 3.1 Sun, sky, block light. 3.2 Bounces and a first material model. 3.3 Reference mode (accumulation).
+## M3 Path tracer, materials, sky and reference
+- 3.1 Sun, sky (atmosphere and planet curve), block light. 3.2 Bounces and PBR materials. 3.3 Reference mode
+  (accumulation).
 - 3.4 White furnace, Cornell box and test rooms. 3.5 Captures and image comparison (check the metric's licence).
 - Done: reference images of every scene; furnace test passes.
 
-## M4 Real-time inputs
-- 4.1 Material and G-buffer contract (LabPBR fields reserved). 4.2 Motion vectors and jitter.
-- 4.3 Separate diffuse, specular and sun signals. 4.4 Upscaler behind an interface (FSR; check redistribution).
+## M4 Water, glass and real-time inputs
+- 4.1 Water and glass. 4.2 Material and G-buffer contract. 4.3 Motion vectors and jitter.
+- 4.4 Separate diffuse, specular and sun signals. 4.5 Upscaler behind an interface (FSR; check redistribution).
+- 4.6 Exposure and tonemapping.
 - Done: a noisy but correctly upscaled frame, with every denoiser input verified.
 
 ## M5 Denoiser (branch from `main`)
 - Our own, vendor agnostic. Start from the findings in the old `docs/DENOISER_OVERHAUL.md` and `TRACER_AUDIT.md`.
 - 5.1 Temporal. 5.2 Spatial. 5.3 Specular. 5.4 Sun shadows.
-- Done: within budget and an agreed error against the reference. This completes the base.
+- Done: within budget and an agreed error against the reference. Leave frame time free for far terrain.
 
-## Particles (after M3)
-Particle lights, shadows and reflections, each limited to 16 or 32 blocks (`plans/M2/design.md`).
+## M6 Farfield (its own mod; `ModCreation/docs/far-terrain-design.md`)
+- Built only now; until then M2's fake far tile stands in.
+- Scope: the whole singleplayer pipeline (F0 to F4: tiers 0 to 2, edits, chunk saving, storage, caves).
+- Done: every F0 to F4 test passes. M7 does not start before.
 
-## After the base (order to be decided)
-Far terrain (LOD), PBR materials, water, sky and volumetrics, ReSTIR, post, Nether and End.
+## M7 Far terrain in Halcyon
+- Draw Farfield's tiles, with the planet curve and haze.
+
+## M8 Stability, performance, release
+- Done: every "finished means" line in `VERSION-1.md`.
+
+## After version 1 (order to be decided)
+Particle lights, shadows and reflections (`plans/M2/design.md`), clouds and volumetrics, weather, ReSTIR, more
+post effects, Nether and End.

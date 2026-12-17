@@ -10,3 +10,9 @@
 | 2026-12-17 | No ReSTIR, denoiser or history in the base tracer | pure, measurable foundation |
 | 2026-12-17 | No ray tracing hardware: warning, then plain raster | do not refuse to start |
 | 2026-12-17 | Particles drawn by the game; lights, shadows, reflections each Off/16/32 blocks | cheap, bounded |
+| 2026-12-17 | Version 1 scope fixed (`VERSION-1.md`) | finish one playable renderer before extras |
+| 2026-12-17 | Planet curve always on in Geoforge worlds, no setting | Farfield is built for it |
+| 2026-12-17 | No Geoforge: no far terrain, flat world | Farfield needs Geoforge's API |
+| 2026-12-17 | Farfield is built at M6, not in parallel | one milestone at a time |
+| 2026-12-17 | M6 is Farfield's whole singleplayer pipeline (F0 to F4); F5, F6 after version 1 | finish it once |
+| 2026-12-17 | Particle lights, shadows, reflections are after version 1 | scope |
