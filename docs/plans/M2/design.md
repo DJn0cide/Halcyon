@@ -14,6 +14,8 @@ Ray queries in compute shaders. No vendor paths. Unused features are left out of
 - Static geometry: fast-trace + compaction. Entities: refit while vertex count is unchanged, else rebuild.
 - Camera-relative positions; all distances 32-bit float (half floats end at 65,504, far terrain reaches 65,536).
 - Builds go through one scheduler with a per-frame budget, nearest first.
+- Not everything within render distance is built: beyond 8 chunks, unseen sections below ground are left out while the
+  camera is above ground (`README.md`, 2.2b). Later passes must not assume the ground is solid geometry all the way down.
 
 ## Materials
 One table indexed by block state, shared by chunks, entities and far tiles: roughness, metal, emission, medium

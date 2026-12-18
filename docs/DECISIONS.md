@@ -16,3 +16,4 @@
 | 2026-12-17 | Farfield is built at M6, not in parallel | one milestone at a time |
 | 2026-12-17 | M6 is Farfield's whole singleplayer pipeline (F0 to F4); F5, F6 after version 1 | finish it once |
 | 2026-12-17 | Particle lights, shadows, reflections are after version 1 | scope |
+| 2026-12-18 | Beyond 8 chunks, unseen below-ground sections are not built while above ground (provisional until 2.6) | 33% of geometry at distance 12; a runtime flood fill costs too much |
