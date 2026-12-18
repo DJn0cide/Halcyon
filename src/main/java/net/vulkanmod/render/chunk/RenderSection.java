@@ -292,20 +292,21 @@ public class RenderSection {
         return zOffset;
     }
 
+    /** Frees this section's geometry and forgets it was built; returns the vertex bytes. Only for unseen ones. */
+    public long release() {
+        DrawBuffers drawBuffers = this.chunkArea.getDrawBuffers();
+        long bytes = drawBuffers.vertexBytes(this);
+        for (TerrainRenderType renderType : TerrainRenderType.VALUES) drawBuffers.free(this, renderType);
+        this.cancelTasks();
+        this.compileStatus.compiledSection = CompiledSection.UNCOMPILED;
+        this.dirty = true;
+        this.visibility = 0;
+        this.completelyEmpty = true;
+        return bytes;
+    }
+
     public void resetDrawParameters(TerrainRenderType renderType) {
-        for (int i = 0; i < QuadFacing.COUNT; ++i) {
-            DrawBuffers drawBuffers = this.chunkArea.getDrawBuffers();
-            long ptr = DrawParametersBuffer.getParamsPtr(drawBuffers.getDrawParamsPtr(), this.inAreaIndex, renderType.ordinal(), i);
-
-            AreaBuffer areaBuffer = drawBuffers.getAreaBuffer(renderType);
-            int vertexOffset = DrawParametersBuffer.getVertexOffset(ptr);
-            if (areaBuffer != null && vertexOffset != -1) {
-                int segmentOffset = vertexOffset * DrawBuffers.VERTEX_SIZE;
-                areaBuffer.setSegmentFree(segmentOffset);
-            }
-
-            DrawParametersBuffer.resetParameters(ptr);
-        }
+        this.chunkArea.getDrawBuffers().free(this, renderType);
     }
 
     public void setChunkArea(ChunkArea chunkArea) {

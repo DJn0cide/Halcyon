@@ -7,8 +7,11 @@ import net.vulkanmod.render.chunk.WorldRenderer;
 import net.vulkanmod.render.chunk.build.RenderRegionBuilder;
 import net.vulkanmod.render.chunk.build.task.TaskDispatcher;
 
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -21,7 +24,7 @@ import java.util.Set;
  * This meshes the rest, nearest first, and only while the builder threads have nothing else to do, so what is on
  * screen always goes first. Starting a build copies chunk data on the render thread (about 25 us), so the number
  * started is limited per second, not per frame. Sections next to a changed block skip both waits, so an edit out of
- * view is not stuck behind streaming. Off without ray tracing (-Dhalcyon.rt.offView=false turns it off too). docs/base.
+ * view is not stuck behind streaming. {@link CaveCut} leaves far ground out, and it is freed again here. Off without ray tracing (-Dhalcyon.rt.offView=false turns it off too). docs/base.
  */
 public final class OffViewMeshing {
     private static final boolean WANTED = !"false".equals(System.getProperty("halcyon.rt.offView"));
@@ -37,6 +40,13 @@ public final class OffViewMeshing {
     private static final Set<BlockPos> edited = new LinkedHashSet<>();
     private static double allowance;
     private static long lastUpdate;
+    private static boolean underground;
+    /** Vertex bytes freed because the camera moved away (memory log). */
+    private static long releasedBytes;
+
+    public static long releasedBytes() {
+        return releasedBytes;
+    }
 
     /** True once a whole pass over the render distance found nothing left to build (or this is off). */
     public static boolean settled() {
@@ -49,7 +59,7 @@ public final class OffViewMeshing {
 
     /** Once per frame from WorldRenderer, with the camera's section coordinates. */
     public static void update(SectionGrid grid, TaskDispatcher dispatcher, RenderRegionBuilder regions,
-                              int renderDistance, int x, int z, int minSectionY, int sectionsY) {
+                              int renderDistance, int x, int z, int minSectionY, int sectionsY, Vec3 camera) {
         if (!active() || grid == null) return;
         buildEdited(grid, dispatcher, regions);
         long now = System.nanoTime();
@@ -63,6 +73,14 @@ public final class OffViewMeshing {
         if (x != centreX || z != centreZ) {
             centreX = x;
             centreZ = z;
+            restart();
+        }
+        ClientLevel level = WorldRenderer.getLevel();
+        int cameraX = Mth.floor(camera.x), cameraZ = Mth.floor(camera.z);
+        boolean below = CaveCut.underground(underground, camera.y,
+                CaveCut.ground(level.getChunk(x, z), cameraX & 15, cameraZ & 15));
+        if (below != underground) {
+            underground = below;
             restart();
         }
         if (changed) {
@@ -79,11 +97,22 @@ public final class OffViewMeshing {
             int builds = 0;
             int chunkX = centreX + order[cursor][0], chunkZ = centreZ + order[cursor][1];
             if (ChunkStatusMap.INSTANCE.chunkRenderReady(chunkX, chunkZ)) {
-                LevelChunk chunk = WorldRenderer.getLevel().getChunk(chunkX, chunkZ);
+                LevelChunk chunk = level.getChunk(chunkX, chunkZ);
+                int chunks = Math.max(Math.abs(order[cursor][0]), Math.abs(order[cursor][1]));
+                int cutChunks = underground ? 0 : CaveCut.CHUNKS;
+                int lowest = cutChunks > 0 && chunks > cutChunks ? CaveCut.lowestAround(level, chunkX, chunkZ) : 0;
                 for (int y = minSectionY; y < minSectionY + sectionsY; y++) {
                     RenderSection section = grid.getSectionAtBlockPos(chunkX << 4, y << 4, chunkZ << 4);
-                    if (section == null || section.xOffset() != chunkX << 4 || section.zOffset() != chunkZ << 4
-                            || (!section.isDirty() && section.isCompiled())) continue;
+                    if (section == null || section.xOffset() != chunkX << 4 || section.zOffset() != chunkZ << 4) continue;
+                    if (!section.seen && CaveCut.cut(cutChunks, chunks, (y << 4) + 15, lowest)) {
+                        if (!section.isCompiled()) continue;
+                        // Built while it was near. Freed a little further out, so walking to and fro does not churn.
+                        if (CaveCut.cut(cutChunks + 2, chunks, (y << 4) + 15, lowest) && !section.isCompletelyEmpty()) {
+                            releasedBytes += section.release();
+                            continue;
+                        }
+                    }
+                    if (!section.isDirty() && section.isCompiled()) continue;
                     // Air has nothing for a ray to hit, and building it still copies its surroundings. A section that
                     // had blocks and no longer does is not "completely empty" yet, so it is still rebuilt.
                     if (section.isCompletelyEmpty() && chunk.getSection(y - minSectionY).hasOnlyAir()) continue;
@@ -111,7 +140,9 @@ public final class OffViewMeshing {
 
     /** A block changed (render thread): remember the sections whose meshes it can alter. */
     public static void blockChanged(int x, int y, int z) {
-        if (active()) edited.addAll(touched(x, y, z));
+        if (!active()) return;
+        CaveCut.forget(x >> 4, z >> 4);
+        edited.addAll(touched(x, y, z));
     }
 
     /** Section coordinates of the block and of its neighbours: a face next to a section border belongs to two. */

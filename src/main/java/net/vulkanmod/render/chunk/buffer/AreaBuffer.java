@@ -265,6 +265,12 @@ public class AreaBuffer {
         }
     }
 
+    /** Is the used segment at this element offset the one these draw parameters point to? */
+    boolean owns(int elementOffset, long paramsPtr) {
+        Segment segment = this.usedSegments.get(elementOffset * this.elementSize);
+        return segment != null && segment.paramsPtr == paramsPtr;
+    }
+
     /** Bytes held on the GPU, and bytes of it holding geometry (bench report, docs/base). */
     public long reservedBytes() {
         return this.size;

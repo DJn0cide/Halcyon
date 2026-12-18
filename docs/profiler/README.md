@@ -46,3 +46,7 @@ new mesh (`avgMs`, `maxMs`).
 
 `-PhalcyonCensus` adds `census` to the JSON (`SectionCensus`): meshed sections and vertex MB by surface / cave /
 sealed and by ring (0-8 chunks, 9+). `skyOnly` and `sidesOpen` bound what leaves the render distance.
+
+`walk-away` flies 1,200 blocks with `"memoryLog": true`: once a second the JSON `memoryLog` has `releasedMB` (freed so
+far), `usedMB` and `reservedMB` (geometry buffers), `allocatorBlocksMB` (held by the allocator) and `driverMB` (the
+driver's figure for this process). `underground` starts in rock, where the cave cut must be off.

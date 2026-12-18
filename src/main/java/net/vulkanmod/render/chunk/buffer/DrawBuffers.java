@@ -10,6 +10,7 @@ import net.vulkanmod.render.chunk.cull.QuadFacing;
 import net.vulkanmod.render.chunk.util.StaticQueue;
 import net.vulkanmod.render.vertex.CustomVertexFormat;
 import net.vulkanmod.render.vertex.TerrainRenderType;
+import net.vulkanmod.vulkan.memory.MemoryManager;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.memory.buffer.IndirectBuffer;
 import net.vulkanmod.vulkan.shader.Pipeline;
@@ -141,6 +142,26 @@ public class DrawBuffers {
                 indices += DrawParametersBuffer.getIndexCount(DrawParametersBuffer.getParamsPtr(this.drawParamsPtr,
                         section.inAreaIndex, type.ordinal(), face));
         return indices / 6 * 4 * VERTEX_SIZE;
+    }
+
+    /**
+     * Gives back one layer's buffer space, once the frames in flight are done with it. Upstream scaled the offset
+     * twice here, so nothing was freed. docs/base
+     */
+    public void free(RenderSection section, TerrainRenderType renderType) {
+        AreaBuffer vertices = this.vertexBuffers.get(renderType);
+        for (int face = 0; face < QuadFacing.COUNT; face++) {
+            long params = DrawParametersBuffer.getParamsPtr(this.drawParamsPtr, section.inAreaIndex,
+                    renderType.ordinal(), face);
+            int vertexOffset = DrawParametersBuffer.getVertexOffset(params);
+            if (vertices != null && vertexOffset != -1 && vertices.owns(vertexOffset, params))
+                MemoryManager.getInstance().addToFreeSegment(vertices, vertexOffset);
+            int firstIndex = DrawParametersBuffer.getFirstIndex(params);
+            if (this.indexBuffer != null && DrawParametersBuffer.getIndexCount(params) > 0
+                    && this.indexBuffer.owns(firstIndex, params))
+                MemoryManager.getInstance().addToFreeSegment(this.indexBuffer, firstIndex);
+            DrawParametersBuffer.resetParameters(params);
+        }
     }
 
     public AreaBuffer getAreaBuffer(TerrainRenderType r) {

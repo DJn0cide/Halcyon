@@ -24,6 +24,8 @@ public final class Scene {
     /** Block offsets from the camera, toggled in turn while recording (EditProbe). */
     public List<int[]> edits = List.of();
     public double editSeconds = 1;
+    /** Sample memory once a second while recording (MemoryProbe). */
+    public boolean memoryLog;
     public int warmupSeconds = 10;
     public int recordSeconds = 20;
 

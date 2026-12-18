@@ -17,6 +17,7 @@ Mod id stays `vulkanmod`.
 | `render/chunk/WorldRenderer.java` | calls `OffViewMeshing.update` once per frame; `isSectionCompiled` requires `seen` |
 | `render/chunk/RenderSection.java` | `setDirty` wakes `OffViewMeshing`; `seen` flag |
 | `render/chunk/graph/SectionGraph.java` | sets `seen` on sections the walk reaches |
+| `render/chunk/RenderSection.java` (again) | `release()`; `resetDrawParameters(type)` frees through `DrawBuffers.free` (upstream scaled the offset twice and freed nothing) |
 | `render/chunk/buffer/DrawBuffers.java` | vertex buffers start at 16,384 vertices, not 60,000 to 250,000 (-110 MB at distance 12) |
 | `render/chunk/buffer/AreaBuffer.java` | reserved and used byte counts for the bench |
 | `mixin/chunk/LevelRendererMixin.java` | `blockChanged` tells `OffViewMeshing` |
@@ -40,6 +41,10 @@ Off: a toast on the title screen and a log line say why; the game is plain Vulka
 Upstream meshes only what the camera can see; rays need the rest. With ray tracing on, every section within render
 distance is meshed, nearest first, only while the builder threads are idle. Air sections are skipped. Once a full pass
 finds nothing it stops, until the camera changes section or a section is marked dirty.
+- **Below-surface cut (`CaveCut`):** beyond 8 chunks, a section the camera never saw, more than 8 blocks under the
+  lowest ground of its column and the 8 around it, is not built; off while the camera is underground. Ground is the
+  highest solid block, walked down from `WORLD_SURFACE` (the client's height maps stop at water and leaves). Ones built
+  while near are freed beyond 10 chunks. `-PhalcyonCaveCut=<chunks>`, 0 = off. Holes can only be checked at 2.6.
 - **1000 builds per second:** starting one copies chunk data on the render thread (about 25 us), and every arriving
   chunk dirties its neighbours. Unlimited, a fast flight cost 0.08 ms a frame. Above that pace the far side lags.
 - **Block edits:** sections next to a changed block are started at once, past the idle wait and the limit (64 a frame).

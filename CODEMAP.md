@@ -207,8 +207,8 @@ Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L63 `stats(s)`
-- L71 `round(v)`
+- L62 `stats(s)`
+- L70 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
@@ -219,17 +219,17 @@ Unattended scene run: join, set up, settle, warm up, record, quit.
 - L53 `active()`
 - L58 `openWorld(title)` — From the title screen.
 - L84 `frame()` — Once per frame, at the top of Minecraft.runTick.
-- L110 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
-- L122 `setUp(mc)`
-- L144 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
-- L166 `ping(mc, now)`
-- L177 `sampleCpu()`
-- L182 `startRecording()`
-- L188 `fly(mc, t)`
-- L194 `finish(mc)`
-- L206 `run(mc, command)`
-- L211 `enter(next)`
-- L217 `fail(why)`
+- L111 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
+- L123 `setUp(mc)`
+- L145 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
+- L167 `ping(mc, now)`
+- L178 `sampleCpu()`
+- L183 `startRecording()`
+- L189 `fly(mc, t)`
+- L195 `finish(mc)`
+- L207 `run(mc, command)`
+- L212 `enter(next)`
+- L218 `fail(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/EditProbe.java`
@@ -243,11 +243,20 @@ Bench: toggles blocks near the camera and times the remesh.
 - L72 `report()` — The bench JSON entry; null when the scene makes no edits.
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/bench/MemoryProbe.java`
+Bench: per-second memory log.
+<!-- auto -->
+- L24 class `MemoryProbe` — For scenes with "memoryLog": once a second, what was freed, what the geometry buffers hold, what the alloca...
+- L28 `frame(scene, now)`
+- L59 `geometryBytes()` — {reserved, used} bytes of all chunk geometry buffers.
+- L67 `report()`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/bench/Scene.java`
 Scene file fields and loading.
 <!-- auto -->
 - L11 class `Scene` — One saved test scene (bench/scenes/*.json).
-- L30 `load(file)`
+- L32 `load(file)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/SectionCensus.java`
@@ -289,20 +298,34 @@ Vulkan timestamp marks per frame.
 
 ## `src/main/java/net/vulkanmod/halcyon/rt/`
 
+### `src/main/java/net/vulkanmod/halcyon/rt/CaveCut.java`
+Which far below-ground sections are left unbuilt; ground heights.
+<!-- auto -->
+- L16 class `CaveCut` — Leaves unseen geometry far below ground out of memory: beyond a few chunks, a section wholly under the surf...
+- L21 record `Ground`
+- L27 `cut(cutChunks, chunks, sectionTop, lowest...)` — Is a section whose top block is at sectionTop, chunks away, left out?
+- L31 `underground(was, cameraY, ground)`
+- L36 `lowestAround(level, chunkX, chunkZ)` — The lowest ground in a chunk column and its 8 neighbours.
+- L44 `lowest(level, chunkX, chunkZ)`
+- L61 `ground(chunk, x, z)` — Height of the highest solid block in a column.
+- L70 `forget(chunkX, chunkZ)` — A block changed there: its ground may have moved.
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
 Meshes sections the camera cannot see, for ray tracing.
 <!-- auto -->
-- L26 class `OffViewMeshing` — Rays need the world behind the camera and underground, but VulkanMod only meshes what the camera can see.
-- L42 `settled()` — True once a whole pass over the render distance found nothing left to build (or this is off).
-- L46 `active()`
-- L51 `update(grid, dispatcher, regions)` — Once per frame from WorldRenderer, with the camera's section coordinates.
-- L108 `wake()` — A section was marked dirty (block change, chunk arrival): look again.
-- L113 `blockChanged(x, y, z)` — A block changed (render thread): remember the sections whose meshes it can alter.
-- L118 `touched(x, y, z)` — Section coordinates of the block and of its neighbours: a face next to a section border belongs to two.
-- L126 `buildEdited(grid, dispatcher, regions)` — Those the camera sees were already rebuilt by the sight walk and are no longer dirty.
-- L141 `refill(allowance, seconds)`
-- L145 `restart()`
-- L152 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
+- L29 class `OffViewMeshing` — Rays need the world behind the camera and underground, but VulkanMod only meshes what the camera can see.
+- L47 `releasedBytes()`
+- L52 `settled()` — True once a whole pass over the render distance found nothing left to build (or this is off).
+- L56 `active()`
+- L61 `update(grid, dispatcher, regions)` — Once per frame from WorldRenderer, with the camera's section coordinates.
+- L137 `wake()` — A section was marked dirty (block change, chunk arrival): look again.
+- L142 `blockChanged(x, y, z)` — A block changed (render thread): remember the sections whose meshes it can alter.
+- L149 `touched(x, y, z)` — Section coordinates of the block and of its neighbours: a face next to a section border belongs to two.
+- L157 `buildEdited(grid, dispatcher, regions)` — Those the camera sees were already rebuilt by the sight walk and are no longer dirty.
+- L172 `refill(allowance, seconds)`
+- L176 `restart()`
+- L183 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -1062,29 +1085,30 @@ Upstream VulkanMod.
 - L283 `xOffset()`
 - L287 `yOffset()`
 - L291 `zOffset()`
-- L295 `resetDrawParameters(renderType)`
-- L311 `setChunkArea(chunkArea)`
-- L317 `getChunkArea()`
-- L321 `getCompiledSection()`
-- L325 `isCompiled()`
-- L329 `setVisibility(visibility)`
-- L333 `setCompletelyEmpty(b)`
-- L337 `setContainsBlockEntities(b)`
-- L341 `getDirections()`
-- L345 `getVisibilityDirs()`
-- L349 `getVisibility()`
-- L353 `isCompletelyEmpty()`
-- L357 `containsBlockEntities()`
-- L361 `updateGlobalBlockEntities(fullSet)`
-- L377 `reset()`
-- L388 `resetDrawParameters()`
-- L401 `setDirty(playerChanged)`
-- L408 `setCompiledSection(compiledSection)`
-- L412 `setLastFrame(i)`
-- L419 `setLastFrame2(i)`
-- L426 `getLastFrame()`
-- L430 `getLastFrame2()`
-- L434 class `CompileStatus`
+- L296 `release()` — Frees this section's geometry and forgets it was built; returns the vertex bytes.
+- L308 `resetDrawParameters(renderType)`
+- L312 `setChunkArea(chunkArea)`
+- L318 `getChunkArea()`
+- L322 `getCompiledSection()`
+- L326 `isCompiled()`
+- L330 `setVisibility(visibility)`
+- L334 `setCompletelyEmpty(b)`
+- L338 `setContainsBlockEntities(b)`
+- L342 `getDirections()`
+- L346 `getVisibilityDirs()`
+- L350 `getVisibility()`
+- L354 `isCompletelyEmpty()`
+- L358 `containsBlockEntities()`
+- L362 `updateGlobalBlockEntities(fullSet)`
+- L378 `reset()`
+- L389 `resetDrawParameters()`
+- L402 `setDirty(playerChanged)`
+- L409 `setCompiledSection(compiledSection)`
+- L413 `setLastFrame(i)`
+- L420 `setLastFrame2(i)`
+- L427 `getLastFrame()`
+- L431 `getLastFrame2()`
+- L435 class `CompileStatus`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/SectionGrid.java`
@@ -1125,26 +1149,26 @@ Upstream VulkanMod.
 - L127 `getCameraPos()`
 - L131 `benchCallback()`
 - L135 `setupRenderer(camera, frustum, isCapturedFrustum, s...)`
-- L205 `uploadSections()`
-- L224 `isSectionCompiled(blockPos)`
-- L231 `allChanged()`
-- L263 `setLevel(level)`
-- L289 `addOnAllChangedCallback(runnable)`
-- L293 `clearOnAllChangedCallbacks()`
-- L297 `renderSectionLayer(renderType, camX, camY, camZ, modelVi...)`
-- L360 `sortTranslucentSections(camX, camY, camZ)`
-- L386 `renderBlockEntities(poseStack, camX, camY, camZ)`
-- L422 `scheduleGraphUpdate()`
-- L426 `graphNeedsUpdate()`
-- L430 `getVisibleSectionsCount()`
-- L434 `setSectionDirty(x, y, z, flag)`
-- L440 `getSectionGrid()`
-- L444 `getChunkAreaManager()`
-- L448 `getTaskDispatcher()`
-- L452 `getLastFrame()`
-- L456 `getRenderDistance()`
-- L460 `getChunkStatistics()`
-- L464 `cleanUp()`
+- L206 `uploadSections()`
+- L225 `isSectionCompiled(blockPos)`
+- L232 `allChanged()`
+- L264 `setLevel(level)`
+- L290 `addOnAllChangedCallback(runnable)`
+- L294 `clearOnAllChangedCallbacks()`
+- L298 `renderSectionLayer(renderType, camX, camY, camZ, modelVi...)`
+- L361 `sortTranslucentSections(camX, camY, camZ)`
+- L387 `renderBlockEntities(poseStack, camX, camY, camZ)`
+- L423 `scheduleGraphUpdate()`
+- L427 `graphNeedsUpdate()`
+- L431 `getVisibleSectionsCount()`
+- L435 `setSectionDirty(x, y, z, flag)`
+- L441 `getSectionGrid()`
+- L445 `getChunkAreaManager()`
+- L449 `getTaskDispatcher()`
+- L453 `getLastFrame()`
+- L457 `getRenderDistance()`
+- L461 `getChunkStatistics()`
+- L465 `cleanUp()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/render/chunk/buffer/`
@@ -1162,50 +1186,52 @@ Upstream VulkanMod.
 - L224 `setSegmentFree(offset)`
 - L246 `mergeSegments(segment, next)`
 - L259 `updateDrawParams(segment)`
-- L269 `reservedBytes()` — Bytes held on the GPU, and bytes of it holding geometry (bench report, docs/base).
-- L273 `usedBytes()`
-- L280 `getId()`
-- L284 `freeBuffer()`
-- L288 `fragmentation()`
-- L292 `checkSegments()`
-- L356 `getSize()`
-- L360 `getUsed()`
-- L364 class `Segment`
-- L371 `Segment(offset, size)`
-- L376 `getOffset()`
-- L380 `getSize()`
-- L384 `isFree()`
-- L388 `setFree(free)`
-- L392 `bindNext(s)`
-- L399 enum `Usage`
-- L400 `VERTEX(0)`
-- L405 `Usage(i)`
+- L269 `owns(elementOffset, paramsPtr)` — Is the used segment at this element offset the one these draw parameters point to?
+- L275 `reservedBytes()` — Bytes held on the GPU, and bytes of it holding geometry (bench report, docs/base).
+- L279 `usedBytes()`
+- L286 `getId()`
+- L290 `freeBuffer()`
+- L294 `fragmentation()`
+- L298 `checkSegments()`
+- L362 `getSize()`
+- L366 `getUsed()`
+- L370 class `Segment`
+- L377 `Segment(offset, size)`
+- L382 `getOffset()`
+- L386 `getSize()`
+- L390 `isFree()`
+- L394 `setFree(free)`
+- L398 `bindNext(s)`
+- L405 enum `Usage`
+- L406 `VERTEX(0)`
+- L411 `Usage(i)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawBuffers.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L26 class `DrawBuffers`
-- L47 `DrawBuffers(index, origin, minHeight)` — Need ugly minHeight Parameter to fix custom world heights (exceeding 384 Blocks in total)
-- L55 `upload(section, buffer, renderType)`
-- L115 `getAreaBufferOrAlloc(renderType)`
-- L126 `addGeometryBytes(total)` — Adds this area's geometry bytes to {reserved, used} (bench report).
-- L131 `add(b, total)`
-- L137 `vertexBytes(section)` — Vertex bytes of one section, from its draw parameters (section census).
-- L146 `getAreaBuffer(r)`
-- L150 `hasRenderType(r)`
-- L154 `encodeSectionOffset(xOffset, yOffset, zOffset)`
-- L164 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
-- L178 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
-- L288 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
-- L370 `getMask(camera, section)`
-- L387 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
-- L399 `releaseBuffers()`
-- L413 `free()`
-- L419 `isAllocated()`
-- L423 `getVertexBuffers()`
-- L427 `getIndexBuffer()`
-- L431 `getDrawParamsPtr()`
+- L27 class `DrawBuffers`
+- L48 `DrawBuffers(index, origin, minHeight)` — Need ugly minHeight Parameter to fix custom world heights (exceeding 384 Blocks in total)
+- L56 `upload(section, buffer, renderType)`
+- L116 `getAreaBufferOrAlloc(renderType)`
+- L127 `addGeometryBytes(total)` — Adds this area's geometry bytes to {reserved, used} (bench report).
+- L132 `add(b, total)`
+- L138 `vertexBytes(section)` — Vertex bytes of one section, from its draw parameters (section census).
+- L151 `free(section, renderType)` — Gives back one layer's buffer space, once the frames in flight are done with it.
+- L167 `getAreaBuffer(r)`
+- L171 `hasRenderType(r)`
+- L175 `encodeSectionOffset(xOffset, yOffset, zOffset)`
+- L185 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
+- L199 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
+- L309 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
+- L391 `getMask(camera, section)`
+- L408 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
+- L420 `releaseBuffers()`
+- L434 `free()`
+- L440 `isAllocated()`
+- L444 `getVertexBuffers()`
+- L448 `getIndexBuffer()`
+- L452 `getDrawParamsPtr()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawParametersBuffer.java`
@@ -3748,6 +3774,14 @@ Unit tests of FrameStats.
 <!-- /auto -->
 
 ## `src/test/java/net/vulkanmod/halcyon/rt/`
+
+### `src/test/java/net/vulkanmod/halcyon/rt/CaveCutTest.java`
+Unit tests of the cave cut decisions.
+<!-- auto -->
+- L9 class `CaveCutTest` — Which unseen sections are left out, and when the camera counts as underground.
+- L11 `cutsOnlyFarSectionsWhollyBelowTheGround()`
+- L19 `undergroundHasHysteresis()`
+<!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/OffViewMeshingTest.java`
 Unit test of the build order.

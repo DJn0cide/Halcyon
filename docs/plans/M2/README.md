@@ -31,6 +31,9 @@ for water, sky, far terrain and particles. No lighting yet. Contracts: `design.m
   underground scenes before keeping it: seabeds and ravine walls intact, water volumes still closed.
 - M3's reference images are made with the cut off, so the reference never shares its holes.
 
+Result (2026-12-18): geometry -110 to -116 MB in open, forest and village; no surface section lost; path and edit
+scenes within noise; validation clean while freeing. Memory levels off walking away (`debug/world-on-gpu/profile.md`).
+
 ## Branch `settings-screen` (after `world-on-gpu` is merged)
 2.7 Halcyon button, category sub-pages, preset selector, tooltips, greying out (`CLAUDE.md`). At the end of M2 it
 holds only the Debug page; empty categories stay hidden. M1's baseline must not move.

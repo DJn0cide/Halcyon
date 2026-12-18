@@ -102,6 +102,7 @@ public final class BenchRunner {
             double t = (now - stateStart) / (scene.recordSeconds * 1e9);
             if (scene.pathTo != null) fly(mc, Math.min(t, 1));
             EditProbe.frame(mc, scene, now);
+            MemoryProbe.frame(scene, now);
             if (t >= 1) finish(mc);
         }
     }

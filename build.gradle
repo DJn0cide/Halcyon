@@ -27,6 +27,8 @@ loom {
 			if (project.hasProperty('halcyonNoOffView')) vmArg "-Dhalcyon.rt.offView=false"
 			// -PhalcyonCensus: count meshed sections by what can reach them (docs/profiler)
 			if (project.hasProperty('halcyonCensus')) vmArg "-Dhalcyon.bench.census=true"
+			// -PhalcyonCaveCut=<chunks>: distance beyond which unseen ground is not meshed, 0 = off (default 8)
+			if (project.hasProperty('halcyonCaveCut')) vmArg "-Dhalcyon.rt.caveCut=${project.property('halcyonCaveCut')}"
 			if (project.hasProperty('halcyonValidation')) vmArg "-Dhalcyon.validation=true"
 		}
 	}
