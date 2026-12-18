@@ -53,5 +53,5 @@ far), `usedMB` and `reservedMB` (geometry buffers), `allocatorBlocksMB` (held by
 driver's figure for this process). `underground` starts in rock, where the cave cut must be off.
 
 `-PhalcyonShots=<path prefix>` photographs each scene `view` at the end of warm-up to `<prefix>_<scene>_<view>.png`
-(rename to `scene_view_time_weather_before|after`). `-PhalcyonNoRt` gives the "before" look for shading changes.
+(rename to `scene_view_time_weather_before|after`). `-PhalcyonNoRt` or `-PhalcyonBakedShading` give the "before" look for shading changes.
 `-PhalcyonWaterCheck` adds `waterCheck` to the JSON (see docs/base, Materials). Scene `water` needs it.

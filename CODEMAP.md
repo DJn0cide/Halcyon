@@ -290,15 +290,15 @@ One row of the material table (roughness, metal, emission, medium, reserved fiel
 The material table, block state to row lookup, and the "baked shading" switch.
 <!-- auto -->
 - L25 class `Materials` — The material table and the block state to row lookup (docs/plans/M2/design.md).
-- L40 `Materials()`
-- L42 `pack(r, g, b)`
-- L47 `row(m)` — The table row for a material, adding it when new.
-- L61 `material(row)`
-- L67 `rowCount()`
-- L74 `wordForBlock(state)` — The material word written into a vertex for a block (table row in bits 0..15, bits 16..31 spare).
-- L83 `wordForFluid(state, fluid)` — The word for the fluid part of a block (water gets its own medium; lava is a plain emitter).
-- L92 `bakedShading()` — True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing.
-- L96 `classify(state)`
+- L43 `Materials()`
+- L45 `pack(r, g, b)`
+- L50 `row(m)` — The table row for a material, adding it when new.
+- L64 `material(row)`
+- L70 `rowCount()`
+- L77 `wordForBlock(state)` — The material word written into a vertex for a block (table row in bits 0..15, bits 16..31 spare).
+- L86 `wordForFluid(state, fluid)` — The word for the fluid part of a block (water gets its own medium; lava is a plain emitter).
+- L95 `bakedShading()` — True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing.
+- L99 `classify(state)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/prof/`

@@ -68,7 +68,7 @@ At render distance 12: about 18,000 meshed sections instead of 250 to 1,000, and
 - Vertex = position 8, UV 4, colour 4, **material word 4** (row in the low 16 bits, 16 spare bits). Water and glass are
   never in a solid's layer (own render layers); leaves carry `FLAG_FOLIAGE | FLAG_LEAVES` for M4.
 - With ray tracing on (`Materials.bakedShading()` false): no baked AO or face shade, and water gets one face per
-  boundary. With it off (`-PhalcyonNoRt`) meshes are as upstream's. Colour keeps biome tint and the lightmap value.
+  boundary. With it off (`-PhalcyonNoRt`) meshes are as upstream's; `-PhalcyonBakedShading` brings them back with rays on (debug). Colour keeps biome tint and the lightmap value.
 - Water inset: faces sit 0.001 inside their block, so a ray measures N blocks of water to within about 0.002.
 - Test: `-PhalcyonWaterCheck` (`WaterVolumeCheck`) casts a ray down every column of each freshly built section and
   compares its length inside water with the blocks; scene `water` builds pools (depth 1-4, stairs, slab, waterlogged

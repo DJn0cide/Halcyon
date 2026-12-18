@@ -25,6 +25,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class Materials {
     public static final int MAX_ROWS = 1 << 16;
 
+    /** Debug (-Dhalcyon.rt.bakedShading=true): keep baked AO, face shade and flipped water faces with rays on, to compare. */
+    private static final boolean FORCE_BAKED = Boolean.getBoolean("halcyon.rt.bakedShading");
+
     private static final ConcurrentHashMap<Material, Integer> ROW_OF = new ConcurrentHashMap<>();
     private static final List<Material> ROWS = new ArrayList<>();
     private static final ConcurrentHashMap<BlockState, Integer> BLOCKS = new ConcurrentHashMap<>();
@@ -90,7 +93,7 @@ public final class Materials {
      * lighting is computed per pixel, and baked darkening would count twice.
      */
     public static boolean bakedShading() {
-        return !RtSupport.enabled();
+        return FORCE_BAKED || !RtSupport.enabled();
     }
 
     private static Material classify(BlockState state) {

@@ -29,6 +29,8 @@ loom {
 			if (project.hasProperty('halcyonWaterCheck')) vmArg "-Dhalcyon.rt.waterCheck=true"
 			// -PhalcyonShots=<path prefix>: photograph the scene's views before recording (docs/profiler)
 			if (project.hasProperty('halcyonShots')) vmArg "-Dhalcyon.bench.shots=${project.property('halcyonShots')}"
+			// -PhalcyonBakedShading: keep baked AO / face shade / flipped water faces with rays on (debug, to compare)
+			if (project.hasProperty('halcyonBakedShading')) vmArg "-Dhalcyon.rt.bakedShading=true"
 			// -PhalcyonCensus: count meshed sections by what can reach them (docs/profiler)
 			if (project.hasProperty('halcyonCensus')) vmArg "-Dhalcyon.bench.census=true"
 			// -PhalcyonCaveCut=<chunks>: distance beyond which unseen ground is not meshed, 0 = off (default 8)
