@@ -156,7 +156,7 @@ public final class TraceProbe {
             cntBuf = createReadback(allocator, 16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
 
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
-                    .pAccelerationStructures(stack.longs(scene.tlas().handle()));
+                    .pAccelerationStructures(stack.longs(scene.traceHandle()));
             var writes = VkWriteDescriptorSet.calloc(3, stack);
             writes.get(0).sType$Default().dstSet(set).dstBinding(0).descriptorCount(1)
                     .descriptorType(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).pNext(asWrite.address());

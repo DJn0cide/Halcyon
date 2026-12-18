@@ -95,7 +95,11 @@ public final class BenchRunner {
             settle(mc, now);
         } else if (state == State.WARMUP) {
             if (now - stateStart >= scene.warmupSeconds * 1_000_000_000L && Screenshots.frame(mc, scene)) {
-                accel = AccelSpike.run();
+                if (net.vulkanmod.halcyon.rt.AccelFrame.ENABLED) {
+                    if (!LiveAccelProbe.poll()) return;   // keeps rendering until the scheduler is idle and probed
+                } else {
+                    accel = AccelSpike.run();
+                }
                 startRecording();
             }
         } else if (state == State.RECORD) {
@@ -189,6 +193,7 @@ public final class BenchRunner {
 
     private static void startRecording() {
         cpu.clear();
+        net.vulkanmod.halcyon.rt.AccelFrame.resetStats();
         GpuTimers.startRecording();
         enter(State.RECORD);
     }

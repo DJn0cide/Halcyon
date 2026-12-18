@@ -231,8 +231,8 @@ Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L64 `stats(s)`
-- L72 `round(v)`
+- L65 `stats(s)`
+- L73 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
@@ -243,17 +243,17 @@ Unattended scene run: join, set up, settle, warm up, record, quit.
 - L53 `active()`
 - L58 `openWorld(title)` — From the title screen.
 - L84 `frame()` — Once per frame, at the top of Minecraft.runTick.
-- L114 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
-- L126 `setUp(mc)`
-- L148 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
-- L171 `ping(mc, now)`
-- L182 `sampleCpu()`
-- L190 `startRecording()`
-- L196 `fly(mc, t)`
-- L202 `finish(mc)`
-- L218 `run(mc, command)`
-- L223 `enter(next)`
-- L229 `fail(why)`
+- L118 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
+- L130 `setUp(mc)`
+- L152 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
+- L175 `ping(mc, now)`
+- L186 `sampleCpu()`
+- L194 `startRecording()`
+- L201 `fly(mc, t)`
+- L207 `finish(mc)`
+- L223 `run(mc, command)`
+- L228 `enter(next)`
+- L234 `fail(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/EditProbe.java`
@@ -265,6 +265,20 @@ Bench: toggles blocks near the camera and times the remesh.
 - L60 `section(p)`
 - L65 `restore(mc)` — Puts every edited block back, so the next run sees the same world.
 - L72 `report()` — The bench JSON entry; null when the scene makes no edits.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/bench/LiveAccelProbe.java`
+Bench driver for the live scheduler: waits for idle, probes the live top level (far tile, forced rebase), cools down, writes the accelLive report.
+<!-- auto -->
+- L23 class `LiveAccelProbe` — Bench driver for the live scheduler (-PhalcyonAccel): at the end of warm-up it waits until the scheduler ha...
+- L24 enum `Phase`
+- L33 `LiveAccelProbe()`
+- L36 `poll()` — Returns true when all steps are done.
+- L119 `result()`
+- L122 `report()` — Statistics of the recording window plus memory by role.
+- L150 `windowMap(sch, scene)` — Scheduler statistics since the last reset (the whole run for "fill", the recording window for "window").
+- L180 `mb(b)`
+- L181 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/MemoryProbe.java`
@@ -356,10 +370,77 @@ Vulkan timestamp marks per frame.
 
 ## `src/main/java/net/vulkanmod/halcyon/rt/`
 
+### `src/main/java/net/vulkanmod/halcyon/rt/AccelFrame.java`
+The acceleration structures in the frame: record() hook before the main pass, meshChanged() events, shutdown; off unless -PhalcyonAccel.
+<!-- auto -->
+- L14 class `AccelFrame` — The acceleration structures' place in the frame (docs/plans/M2, 2.4).
+- L19 `gcMillis()`
+- L30 `AccelFrame()`
+- L32 `record(cb, slot)`
+- L64 `meshChanged(section)`
+- L69 `scheduler()`
+- L70 `scene()`
+- L71 `failed()`
+- L72 `error()`
+- L75 `shutdown()` — Frees the structures; the device is destroyed right after.
+- L86 `resetStats()`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
 One instance a source gives the scene: BLAS address, 3x4 transform into TLAS space, mask, custom index.
 <!-- auto -->
 - L7 record `AccelInstance` — One instance a source gives the scene: a built bottom-level structure (device address), its 3x4 row-major t...
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/AccelScheduler.java`
+Keeps the chunk BLAS up to date: bucketed keys, nearest-first batched builds under caps, compaction pipeline, delayed freeing, memory and timing statistics.
+<!-- auto -->
+- L42 class `AccelScheduler` — Builds and keeps the bottom-level structures of the chunks (docs/plans/M2, 2.4), inside the frame's command...
+- L55 class `Version` — One acceleration structure and its buffer.
+- L61 class `Blas` — A key's structure: its members, and the version that is in the top level.
+- L71 `Blas(key, water, own)`
+- L78 class `Info`
+- L82 record `Pending`
+- L83 record `Copy`
+- L84 record `Rec`
+- L110 class `Stats` — Counters for the bench report; reset when recording starts.
+- L119 `AccelScheduler()`
+- L154 `stats()`
+- L156 `resetStats()`
+- L167 — memory and structure counts for reports
+- L168 `uncompactedBytes()` — ---- memory and structure counts for reports
+- L169 `compactedBytes()`
+- L170 `peakUncompactedBytes()`
+- L171 `peakTotalBytes()`
+- L172 `structureCount()`
+- L173 `backlog()`
+- L174 `scratchTotalBytes()`
+- L177 `idle()` — True when nothing is waiting: no dirty keys and no compaction work in flight.
+- L183 — AccelSource
+- L185 `name()` — ---- AccelSource
+- L188 `consumeDirty()`
+- L195 `collect(out, rx, ry, rz)`
+- L205 — section events (main thread)
+- L206 `key(cx, cz, idx, water, own)` — ---- section events (main thread)
+- L211 `keyFor(s, tris, water)`
+- L219 `meshChanged(section)` — Called after a section's mesh was uploaded, replaced or freed.
+- L233 `refile(s, oldKey, newKey, water)`
+- L255 `markDirty(b)`
+- L259 `recenter(b)`
+- L285 — the frame
+- L287 `record(cb, slot, camX, camY, camZ)` — ---- the frame Records this frame's acceleration structure work into the command buffer; call outside any r...
+- L322 `finishCopies(slot)`
+- L335 `readQueries(slot)`
+- L357 `createVersion(bytes, compacted)`
+- L372 `retire(v)`
+- L378 `retireDue()`
+- L382 `destroy(v)`
+- L389 `recordBuilds(cb, slot, camX, camY, camZ, t0)`
+- L547 `buildFlags()`
+- L552 `sq(v)`
+- L554 `removeBlas(b)`
+- L563 `gather(b, indexBuffer)`
+- L583 `close()` — Frees everything.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelSource.java`
@@ -367,7 +448,8 @@ Interface for anything that puts geometry in the scene (chunks, entities, far ti
 <!-- auto -->
 - L9 interface `AccelSource` — Something that puts geometry into the scene: chunks, entities, far tiles (docs/plans/M2/design.md).
 - L10 `name()`
-- L13 `collect(out, rebaseX, rebaseY, rebaseZ)` — Adds this source's instances; positions are world coordinates minus (rebaseX, rebaseY, rebaseZ).
+- L13 `consumeDirty()` — True once after the source's instances changed since the last call (the top level must be rebuilt).
+- L16 `collect(out, rebaseX, rebaseY, rebaseZ)` — Adds this source's instances; positions are world coordinates minus (rebaseX, rebaseY, rebaseZ).
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelUtil.java`
@@ -385,6 +467,7 @@ Shared Vulkan helpers for ray tracing structures: VMA buffers, device addresses,
 - L71 `createBuffer(allocator, size, usage, host)` — {buffer, allocation, mapped pointer (host-visible buffers only)}.
 - L88 `driverBytes()` — What the driver says this process uses on device-local heaps (zero without VK_EXT_memory_budget).
 - L102 `createReadback(allocator, size, usage)` — A host-visible buffer the CPU reads back: {buffer, allocation, mapped pointer}.
+- L117 `traceBarrier(cb)` — After the frame's structure builds: makes them visible to ray queries in compute and fragment shaders.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/CaveCut.java`
@@ -456,17 +539,33 @@ Can the card ray trace; extensions, features, buffer usage; fallback reason.
 ### `src/main/java/net/vulkanmod/halcyon/rt/SceneAccel.java`
 Scene entry point: sources register, rebuild() gathers instances into one world-space TLAS rebased on a 1,024-block grid.
 <!-- auto -->
-- L13 class `SceneAccel` — The scene's entry point (docs/plans/M2/design.md): sources register, rebuild() gathers their instances into...
-- L23 `add(source)`
-- L26 `rebuild(camX, camY, camZ)` — Rebuilds the top level for a camera at the given world position (rebases when the camera crossed a grid line).
-- L33 `rebuildAt(rx, ry, rz)` — Rebuilds with an explicit rebase origin (used by tests to force a rebase without moving the camera).
-- L53 `lastRebuildMs()` — Wall time of the last rebuild: collecting instances, writing them, building and waiting (synchronous).
-- L55 `tlas()`
-- L56 `rebaseX()`
-- L57 `rebaseY()`
-- L58 `rebaseZ()`
-- L59 `instanceCounts()`
-- L62 `close()`
+- L25 class `SceneAccel` — The scene's entry point (docs/plans/M2/design.md): sources register, rebuild() gathers their instances into...
+- L35 `add(source)`
+- L37 `remove(source)`
+- L43 `rebuild(camX, camY, camZ)` — Rebuilds the top level for a camera at the given world position (rebases when the camera crossed a grid line).
+- L50 `rebuildAt(rx, ry, rz)` — Rebuilds with an explicit rebase origin (used by tests to force a rebase without moving the camera).
+- L70 `lastRebuildMs()` — Wall time of the last rebuild: collecting instances, writing them, building and waiting (synchronous).
+- L72 — frame loop: one top level per frame slot, rebuilt inside the frame's command buffer when something changed
+- L75 class `Slot` — One top level and its buffers; the instance buffer and scratch are the slot's, so frames never share them.
+- L90 `invalidate()` — Makes the next frame rebuild the top level (a source changed in a way it cannot report).
+- L93 `forceRebase(rx, ry, rz)` — Test hook: use this rebase origin instead of the camera's grid cell until cleared.
+- L101 `clearForcedRebase()`
+- L107 `traceHandle()` — The top level to trace against: the frame loop's when it is running, else the one-shot build.
+- L109 `liveReady()`
+- L110 `liveHandle()`
+- L111 `liveCount()`
+- L112 `liveBytes()`
+- L114 `ringBytes()`
+- L120 `resetFrameStats()`
+- L126 `record(cb, slot, camX, camY, camZ)` — Records the top level build for this slot if anything changed.
+- L183 `ensure(sl, count)`
+- L223 `free(sl)`
+- L233 `tlas()`
+- L234 `rebaseX()`
+- L235 `rebaseY()`
+- L236 `rebaseZ()`
+- L237 `instanceCounts()`
+- L240 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/Tlas.java`
@@ -1272,14 +1371,14 @@ Upstream VulkanMod.
 - L358 `containsBlockEntities()`
 - L362 `updateGlobalBlockEntities(fullSet)`
 - L378 `reset()`
-- L389 `resetDrawParameters()`
-- L402 `setDirty(playerChanged)`
-- L409 `setCompiledSection(compiledSection)`
-- L413 `setLastFrame(i)`
-- L420 `setLastFrame2(i)`
-- L427 `getLastFrame()`
-- L431 `getLastFrame2()`
-- L435 class `CompileStatus`
+- L390 `resetDrawParameters()`
+- L403 `setDirty(playerChanged)`
+- L410 `setCompiledSection(compiledSection)`
+- L414 `setLastFrame(i)`
+- L421 `setLastFrame2(i)`
+- L428 `getLastFrame()`
+- L432 `getLastFrame2()`
+- L436 class `CompileStatus`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/SectionGrid.java`
@@ -1384,27 +1483,27 @@ Upstream VulkanMod.
 - L27 class `DrawBuffers`
 - L48 `DrawBuffers(index, origin, minHeight)` — Need ugly minHeight Parameter to fix custom world heights (exceeding 384 Blocks in total)
 - L56 `upload(section, buffer, renderType)`
-- L116 `getAreaBufferOrAlloc(renderType)`
-- L127 interface `RangeSink` — Receives each non-empty (layer, facing) range of a section: vertex buffer, first vertex, vertex count.
-- L132 `forEachRange(section, sink)` — For ray tracing structures (docs/plans/M2, G0): the vertex ranges a section's meshes occupy in this area.
-- L146 `addGeometryBytes(total)` — Adds this area's geometry bytes to {reserved, used} (bench report).
-- L151 `add(b, total)`
-- L157 `vertexBytes(section)` — Vertex bytes of one section, from its draw parameters (section census).
-- L170 `free(section, renderType)` — Gives back one layer's buffer space, once the frames in flight are done with it.
-- L186 `getAreaBuffer(r)`
-- L190 `hasRenderType(r)`
-- L194 `encodeSectionOffset(xOffset, yOffset, zOffset)`
-- L204 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
-- L218 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
-- L328 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
-- L410 `getMask(camera, section)`
-- L427 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
-- L439 `releaseBuffers()`
-- L453 `free()`
-- L459 `isAllocated()`
-- L463 `getVertexBuffers()`
-- L467 `getIndexBuffer()`
-- L471 `getDrawParamsPtr()`
+- L117 `getAreaBufferOrAlloc(renderType)`
+- L128 interface `RangeSink` — Receives each non-empty (layer, facing) range of a section: vertex buffer, first vertex, vertex count.
+- L133 `forEachRange(section, sink)` — For ray tracing structures (docs/plans/M2, G0): the vertex ranges a section's meshes occupy in this area.
+- L147 `addGeometryBytes(total)` — Adds this area's geometry bytes to {reserved, used} (bench report).
+- L152 `add(b, total)`
+- L158 `vertexBytes(section)` — Vertex bytes of one section, from its draw parameters (section census).
+- L171 `free(section, renderType)` — Gives back one layer's buffer space, once the frames in flight are done with it.
+- L188 `getAreaBuffer(r)`
+- L192 `hasRenderType(r)`
+- L196 `encodeSectionOffset(xOffset, yOffset, zOffset)`
+- L206 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
+- L220 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
+- L330 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
+- L412 `getMask(camera, section)`
+- L429 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
+- L441 `releaseBuffers()`
+- L455 `free()`
+- L461 `isAllocated()`
+- L465 `getVertexBuffers()`
+- L469 `getIndexBuffer()`
+- L473 `getDrawParamsPtr()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawParametersBuffer.java`
@@ -1836,58 +1935,58 @@ Upstream VulkanMod.
 - L67 `getDrawer()`
 - L71 `getCurrentFrame()`
 - L75 `getCurrentImage()`
-- L106 `Renderer()`
-- L111 `setLineWidth(width)`
-- L118 `init()`
-- L136 `allocateCommandBuffers()`
-- L164 `createSyncObjects()`
-- L205 `preInitFrame()`
-- L224 `beginFrame()`
-- L284 `beginRenderPass(stack)`
-- L303 `endFrame()`
-- L322 `submitFrame()`
-- L371 `flushCmds()` — Called in case draw results are needed before the end of the frame
-- L401 `endRenderPass()`
-- L405 `endRenderPass(commandBuffer)`
-- L420 `beginRendering(renderPass, framebuffer)`
-- L436 `addUsedPipeline(pipeline)`
-- L440 `removeUsedPipeline(pipeline)`
-- L444 `waitFences()`
-- L451 `resetDescriptors()`
-- L461 `waitForSwapChain()`
-- L478 `recreateSwapChain()`
-- L515 `cleanUpResources()`
-- L528 `destroySyncObjects()`
-- L536 `addOnResizeCallback(runnable)`
-- L540 `bindGraphicsPipeline(pipeline)`
-- L556 `uploadAndBindUBOs(pipeline)`
-- L561 `pushConstants(pipeline)`
-- L576 `getBoundPipeline()`
-- L580 `setBoundFramebuffer(framebuffer)`
-- L584 `getBoundFramebuffer()`
-- L588 `setBoundRenderPass(boundRenderPass)`
-- L592 `getBoundRenderPass()`
-- L596 `setMainPass(mainPass)`
-- L600 `getMainPass()`
-- L604 `getSwapChain()`
-- L608 `resetDynamicState(commandBuffer)`
-- L614 `setDepthBias(constant, slope)`
-- L620 `clearAttachments(v)`
-- L628 `clearAttachments(v, width, height)`
-- L687 `setInvertedViewport(x, y, width, height)`
-- L691 `resetViewport()`
-- L698 `setViewportState(x, y, width, height)`
-- L702 `setViewport(x, y, width, height)`
-- L708 `setViewport(x, y, width, height, stack)`
-- L723 `setScissor(x, y, width, height)`
-- L740 `resetScissor()`
-- L750 `pushDebugSection(s)`
-- L764 `popDebugSection()`
-- L772 `popPushDebugSection(s)`
-- L777 `getFramesNum()`
-- L781 `getCommandBuffer()`
-- L785 `isRecording()`
-- L789 `scheduleSwapChainUpdate()`
+- L107 `Renderer()`
+- L112 `setLineWidth(width)`
+- L119 `init()`
+- L137 `allocateCommandBuffers()`
+- L165 `createSyncObjects()`
+- L206 `preInitFrame()`
+- L225 `beginFrame()`
+- L285 `beginRenderPass(stack)`
+- L305 `endFrame()`
+- L324 `submitFrame()`
+- L373 `flushCmds()` — Called in case draw results are needed before the end of the frame
+- L405 `endRenderPass()`
+- L409 `endRenderPass(commandBuffer)`
+- L424 `beginRendering(renderPass, framebuffer)`
+- L440 `addUsedPipeline(pipeline)`
+- L444 `removeUsedPipeline(pipeline)`
+- L448 `waitFences()`
+- L455 `resetDescriptors()`
+- L465 `waitForSwapChain()`
+- L482 `recreateSwapChain()`
+- L519 `cleanUpResources()`
+- L533 `destroySyncObjects()`
+- L541 `addOnResizeCallback(runnable)`
+- L545 `bindGraphicsPipeline(pipeline)`
+- L561 `uploadAndBindUBOs(pipeline)`
+- L566 `pushConstants(pipeline)`
+- L581 `getBoundPipeline()`
+- L585 `setBoundFramebuffer(framebuffer)`
+- L589 `getBoundFramebuffer()`
+- L593 `setBoundRenderPass(boundRenderPass)`
+- L597 `getBoundRenderPass()`
+- L601 `setMainPass(mainPass)`
+- L605 `getMainPass()`
+- L609 `getSwapChain()`
+- L613 `resetDynamicState(commandBuffer)`
+- L619 `setDepthBias(constant, slope)`
+- L625 `clearAttachments(v)`
+- L633 `clearAttachments(v, width, height)`
+- L692 `setInvertedViewport(x, y, width, height)`
+- L696 `resetViewport()`
+- L703 `setViewportState(x, y, width, height)`
+- L707 `setViewport(x, y, width, height)`
+- L713 `setViewport(x, y, width, height, stack)`
+- L728 `setScissor(x, y, width, height)`
+- L745 `resetScissor()`
+- L755 `pushDebugSection(s)`
+- L769 `popDebugSection()`
+- L777 `popPushDebugSection(s)`
+- L782 `getFramesNum()`
+- L786 `getCommandBuffer()`
+- L790 `isRecording()`
+- L794 `scheduleSwapChainUpdate()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/Synchronization.java`

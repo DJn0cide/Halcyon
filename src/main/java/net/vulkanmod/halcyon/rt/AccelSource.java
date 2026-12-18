@@ -9,6 +9,9 @@ import java.util.List;
 public interface AccelSource {
     String name();
 
+    /** True once after the source's instances changed since the last call (the top level must be rebuilt). */
+    default boolean consumeDirty() { return false; }
+
     /** Adds this source's instances; positions are world coordinates minus (rebaseX, rebaseY, rebaseZ). */
     void collect(List<AccelInstance> out, long rebaseX, long rebaseY, long rebaseZ);
 }

@@ -112,4 +112,15 @@ public final class AccelUtil {
             return new long[]{pb.get(0), pa.get(0), info.pMappedData()};
         }
     }
+
+    /** After the frame's structure builds: makes them visible to ray queries in compute and fragment shaders. */
+    public static void traceBarrier(VkCommandBuffer cb) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var barrier = VkMemoryBarrier.calloc(1, stack).sType$Default()
+                    .srcAccessMask(VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR)
+                    .dstAccessMask(VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_SHADER_READ_BIT);
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
+                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, barrier, null, null);
+        }
+    }
 }

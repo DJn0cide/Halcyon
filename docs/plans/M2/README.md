@@ -51,6 +51,7 @@ holds only the Debug page; empty categories stay hidden. M1's baseline must not 
 - Screenshots only for 2.3 (AO off) and 2.6 (debug views against raster).
 
 ## 2.4 refinements (2026-12-18, inside 2.4, no new step)
+- **AccelScheduler live** (done 2026-12-19, numbers in `debug/world-on-gpu/profile.md`): events from the mesh code, bucketed structures, batched nearest-first builds under the caps, compaction one slot cycle later, per-slot top level ring, real rebase crossing tested; debug flag `-PhalcyonAccel`. Open: 2.4 toggle question (no player option yet), three-run closeout at the end of M2.
 - **SceneAccel + TraceProbe** (done 2026-12-18, results in `debug/world-on-gpu/profile.md`): sources + one rebased TLAS built from the G0 structures; the probe confirms joined geometry sits where the world says, the water/glass mask split and a fake far tile. Triage done (rebase forced 1,024 blocks: identical; dense views up to 1.39 ms rays only; the 3 outliers were invisible barriers). The scheduler is next.
 - **G0 spike first** (done 2026-12-18, numbers in `debug/world-on-gpu/profile.md`; steady 354 MB, continue and merge small sections) (one-shot in the bench, not in the frame loop): build and compact a BLAS for every meshed
   section of the open scene, zero-copy from the chunk buffers. Log, per census group (surface, cave, sealed): sections,

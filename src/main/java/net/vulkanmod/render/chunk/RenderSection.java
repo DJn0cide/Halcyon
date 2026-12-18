@@ -384,6 +384,7 @@ public class RenderSection {
         this.completelyEmpty = true;
 
         this.resetDrawParameters();
+        net.vulkanmod.halcyon.rt.AccelFrame.meshChanged(this);   // docs/base
     }
 
     private void resetDrawParameters() {

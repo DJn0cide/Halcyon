@@ -44,6 +44,7 @@ final class BenchReport {
         out.put("memoryLog", MemoryProbe.report());
         out.put("census", SectionCensus.run());
         out.put("accel", BenchRunner.accel);
+        out.put("accelLive", LiveAccelProbe.report());
         out.put("waterCheck", net.vulkanmod.halcyon.rt.WaterVolumeCheck.report(scene.position));
         out.put("frames", frames.count());
         out.put("frame", stats(frames));

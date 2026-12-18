@@ -111,6 +111,7 @@ public class DrawBuffers {
         }
 
         buffer.release();
+        net.vulkanmod.halcyon.rt.AccelFrame.meshChanged(section);   // docs/base
     }
 
     private AreaBuffer getAreaBufferOrAlloc(TerrainRenderType renderType) {
@@ -181,6 +182,7 @@ public class DrawBuffers {
                 MemoryManager.getInstance().addToFreeSegment(this.indexBuffer, firstIndex);
             DrawParametersBuffer.resetParameters(params);
         }
+        net.vulkanmod.halcyon.rt.AccelFrame.meshChanged(section);   // docs/base
     }
 
     public AreaBuffer getAreaBuffer(TerrainRenderType r) {

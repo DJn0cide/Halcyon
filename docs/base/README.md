@@ -81,3 +81,5 @@ Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any mess
 - A minimised window never finishes loading.
 - Opening an existing Geoforge world asks to confirm "experimental settings"; the bench answers it.
 - A second launch while one is running fights over `run/`.
+| `vulkan/Renderer.java` | `AccelFrame.record` after `GpuTimers.frameBegin`, outside the render pass, once per frame (a `flushing` flag skips the re-begin in `flushCmds`); `AccelFrame.shutdown` in `cleanUpResources` (2.4) |
+| `render/chunk/buffer/DrawBuffers.java`, `render/chunk/RenderSection.java` | `AccelFrame.meshChanged(section)` after `upload`, after `free(section, type)` and in `reset()`: the scheduler's only inputs (2.4) |

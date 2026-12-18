@@ -94,6 +94,7 @@ public class Renderer {
     private RenderPass boundRenderPass;
 
     private static int currentFrame = 0;
+    private boolean flushing;   // docs/base
     private static int imageIndex;
     private static int lastReset = -1;
     private VkCommandBuffer currentCmdBuffer;
@@ -295,6 +296,7 @@ public class Renderer {
 
         recordingCmds = true;
         net.vulkanmod.halcyon.prof.GpuTimers.frameBegin(commandBuffer);   // docs/base
+        if (!flushing) net.vulkanmod.halcyon.rt.AccelFrame.record(commandBuffer, currentFrame);   // docs/base
         mainPass.begin(commandBuffer, stack);
 
         resetDynamicState(commandBuffer);
@@ -394,7 +396,9 @@ public class Renderer {
 
             vkWaitForFences(device, inFlightFences.get(currentFrame), true, VUtil.UINT64_MAX);
 
+            this.flushing = true;   // docs/base: the frame's acceleration structure work was already recorded
             this.beginRenderPass(stack);
+            this.flushing = false;
         }
     }
 
@@ -514,6 +518,7 @@ public class Renderer {
 
     public void cleanUpResources() {
         net.vulkanmod.halcyon.prof.GpuTimers.destroy();   // docs/base
+        net.vulkanmod.halcyon.rt.AccelFrame.shutdown();   // docs/base
         WorldRenderer.getInstance().cleanUp();
         destroySyncObjects();
 
