@@ -10,8 +10,8 @@ for water, sky, far terrain and particles. No lighting yet. Contracts: `design.m
 | 2.1 | Ray query extensions, checks, buffer flags for chunk vertices. No RT hardware: warning, plain raster | runs on the 9070 XT; fallback forced once with a dev flag |
 | 2.2 | Build chunk meshes for every section within render distance, not only those in view or reachable by sight | **go/no-go**, see below |
 | 2.2b | Below-surface cut beyond 8 chunks (below) | open scene: at least 80 MB less geometry, no surface section lost, edit and path scenes within noise |
-| 2.3 | Material table and material word in vertices; no baked AO or face shade when tracing; no flipped water faces | volume test below passes |
-| 2.4 | Scene interface; chunk BLAS (compacted), TLAS, per-frame build budget; a fake far tile through the interface | **go/no-go**, see below |
+| 2.3 | Material table (with fields reserved for translucency and scattering) and material word in vertices (table index plus 16 spare bits); no baked AO or face shade when tracing; no flipped water faces | volume test below passes |
+| 2.4 | Scene interface (foliage quads kept in their own range, so M4 can move them); chunk BLAS (compacted), TLAS, per-frame build budget; a fake far tile through the interface | **go/no-go**, see below |
 | 2.5 | Entities, block entities, held item (capture at draw, previous positions kept for motion) | suite mobs match raster |
 | 2.6 | G-buffer pass, debug views, depth match number in the bench JSON; overlay hook for particles, text, outlines | criteria below |
 
