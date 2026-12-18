@@ -43,6 +43,7 @@ final class BenchReport {
         out.put("releasedMB", net.vulkanmod.halcyon.rt.OffViewMeshing.releasedBytes() >> 20);
         out.put("memoryLog", MemoryProbe.report());
         out.put("census", SectionCensus.run());
+        out.put("accel", BenchRunner.accel);
         out.put("waterCheck", net.vulkanmod.halcyon.rt.WaterVolumeCheck.report(scene.position));
         out.put("frames", frames.count());
         out.put("frame", stats(frames));

@@ -123,6 +123,25 @@ public class DrawBuffers {
                 renderType, renderType1 -> new AreaBuffer(AreaBuffer.Usage.VERTEX, initialSize, VERTEX_SIZE));
     }
 
+    /** Receives each non-empty (layer, facing) range of a section: vertex buffer, first vertex, vertex count. */
+    public interface RangeSink {
+        void range(TerrainRenderType layer, long vertexBuffer, int firstVertex, int vertexCount);
+    }
+
+    /** For ray tracing structures (docs/plans/M2, G0): the vertex ranges a section's meshes occupy in this area. */
+    public void forEachRange(RenderSection section, RangeSink sink) {
+        for (TerrainRenderType type : TerrainRenderType.VALUES) {
+            AreaBuffer area = this.vertexBuffers.get(type);
+            if (area == null) continue;
+            for (int f = 0; f < QuadFacing.COUNT; f++) {
+                long p = DrawParametersBuffer.getParamsPtr(this.drawParamsPtr, section.inAreaIndex, type.ordinal(), f);
+                int indexCount = DrawParametersBuffer.getIndexCount(p);
+                if (indexCount <= 0) continue;
+                sink.range(type, area.getId(), DrawParametersBuffer.getVertexOffset(p), indexCount / 6 * 4);
+            }
+        }
+    }
+
     /** Adds this area's geometry bytes to {reserved, used} (bench report). */
     public void addGeometryBytes(long[] total) {
         for (AreaBuffer b : this.vertexBuffers.values()) add(b, total);

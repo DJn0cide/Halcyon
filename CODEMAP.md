@@ -202,13 +202,36 @@ Upstream VulkanMod.
 
 ## `src/main/java/net/vulkanmod/halcyon/bench/`
 
+### `src/main/java/net/vulkanmod/halcyon/bench/AccelSpike.java`
+G0 spike (-PhalcyonAccelSpike): one-shot build and compaction of a BLAS per section (solid+cutout, water+glass) and a world-space TLAS; logs `accel` by census group (steady/in-flight/peak), then frees all.
+<!-- auto -->
+- L42 class `AccelSpike` — G0 spike (docs/plans/M2, 2.4): build and compact a bottom-level structure for every meshed section, straigh...
+- L48 record `Range`
+- L50 class `Item`
+- L61 class `Group`
+- L68 `flight(delta)`
+- L73 `run()`
+- L434 `add(to, g)`
+- L444 `describe(g)`
+- L458 `mb(bytes)`
+- L462 `align(v, a)`
+- L466 `check(result, what)`
+- L470 `buildBarrier(cb)`
+- L480 `geometriesFor(item, Map<Long, addressOf)`
+- L498 `bufferAddress(dev, buffer)`
+- L504 `structureAddress(dev, as)`
+- L511 `createStructure(dev, buffer, size, type)`
+- L522 `createBuffer(allocator, size, usage, host)` — {buffer, allocation, mapped pointer (host-visible buffers only)}.
+- L539 `driverBytes()` — What the driver says this process uses on device-local heaps (zero without VK_EXT_memory_budget).
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchReport.java`
 Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L63 `stats(s)`
-- L71 `round(v)`
+- L64 `stats(s)`
+- L72 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
@@ -219,17 +242,17 @@ Unattended scene run: join, set up, settle, warm up, record, quit.
 - L53 `active()`
 - L58 `openWorld(title)` — From the title screen.
 - L84 `frame()` — Once per frame, at the top of Minecraft.runTick.
-- L111 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
-- L123 `setUp(mc)`
-- L145 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
-- L168 `ping(mc, now)`
-- L179 `sampleCpu()`
-- L184 `startRecording()`
-- L190 `fly(mc, t)`
-- L196 `finish(mc)`
-- L212 `run(mc, command)`
-- L217 `enter(next)`
-- L223 `fail(why)`
+- L114 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
+- L126 `setUp(mc)`
+- L148 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
+- L171 `ping(mc, now)`
+- L182 `sampleCpu()`
+- L190 `startRecording()`
+- L196 `fly(mc, t)`
+- L202 `finish(mc)`
+- L218 `run(mc, command)`
+- L223 `enter(next)`
+- L229 `fail(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/EditProbe.java`
@@ -272,8 +295,8 @@ Photographs a scene's views before recording (debug only).
 Bench: meshed sections by what can reach them (surface, cave, sealed).
 <!-- auto -->
 - L22 class `SectionCensus` — One-off measurement (-Dhalcyon.bench.census=true): which meshed sections could a ray from the sky or the su...
-- L23 `run()`
-- L94 `flood(open, width, depth, height, sides)` — Cells of open connected to the top layer (and, with sides, to the four side walls).
+- L26 `run()`
+- L99 `flood(open, width, depth, height, sides)` — Cells of open connected to the top layer (and, with sides, to the four side walls).
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/material/`
@@ -343,6 +366,16 @@ Which far below-ground sections are left unbuilt; ground heights.
 - L44 `lowest(level, chunkX, chunkZ)`
 - L61 `ground(chunk, x, z)` — Height of the highest solid block in a column.
 - L70 `forget(chunkX, chunkZ)` — A block changed there: its ground may have moved.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/ChunkAccelMath.java`
+How chunk vertices are read as R16G16B16A16_SNORM ray geometry: transform scale/offset, shader decode vs structure decode.
+<!-- auto -->
+- L8 class `ChunkAccelMath` — How chunk vertices are read as ray tracing geometry without copying them (docs/plans/M2, G0).
+- L12 `ChunkAccelMath()`
+- L15 `vertexTransform()` — The row-major 3x4 geometry transform (VkTransformMatrixKHR): scale and offset on each axis.
+- L20 `decode(s)` — What the vertex shader computes for a stored short.
+- L25 `asDecode(s)` — What the acceleration structure computes: SNORM conversion, then the geometry transform.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
@@ -1262,24 +1295,26 @@ Upstream VulkanMod.
 - L48 `DrawBuffers(index, origin, minHeight)` — Need ugly minHeight Parameter to fix custom world heights (exceeding 384 Blocks in total)
 - L56 `upload(section, buffer, renderType)`
 - L116 `getAreaBufferOrAlloc(renderType)`
-- L127 `addGeometryBytes(total)` — Adds this area's geometry bytes to {reserved, used} (bench report).
-- L132 `add(b, total)`
-- L138 `vertexBytes(section)` — Vertex bytes of one section, from its draw parameters (section census).
-- L151 `free(section, renderType)` — Gives back one layer's buffer space, once the frames in flight are done with it.
-- L167 `getAreaBuffer(r)`
-- L171 `hasRenderType(r)`
-- L175 `encodeSectionOffset(xOffset, yOffset, zOffset)`
-- L185 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
-- L199 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
-- L309 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
-- L391 `getMask(camera, section)`
-- L408 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
-- L420 `releaseBuffers()`
-- L434 `free()`
-- L440 `isAllocated()`
-- L444 `getVertexBuffers()`
-- L448 `getIndexBuffer()`
-- L452 `getDrawParamsPtr()`
+- L127 interface `RangeSink` — Receives each non-empty (layer, facing) range of a section: vertex buffer, first vertex, vertex count.
+- L132 `forEachRange(section, sink)` — For ray tracing structures (docs/plans/M2, G0): the vertex ranges a section's meshes occupy in this area.
+- L146 `addGeometryBytes(total)` — Adds this area's geometry bytes to {reserved, used} (bench report).
+- L151 `add(b, total)`
+- L157 `vertexBytes(section)` — Vertex bytes of one section, from its draw parameters (section census).
+- L170 `free(section, renderType)` — Gives back one layer's buffer space, once the frames in flight are done with it.
+- L186 `getAreaBuffer(r)`
+- L190 `hasRenderType(r)`
+- L194 `encodeSectionOffset(xOffset, yOffset, zOffset)`
+- L204 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
+- L218 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
+- L328 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
+- L410 `getMask(camera, section)`
+- L427 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
+- L439 `releaseBuffers()`
+- L453 `free()`
+- L459 `isAllocated()`
+- L463 `getVertexBuffers()`
+- L467 `getIndexBuffer()`
+- L471 `getDrawParamsPtr()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawParametersBuffer.java`
@@ -3815,7 +3850,7 @@ Unit tests of the air flood.
 ## `src/test/java/net/vulkanmod/halcyon/material/`
 
 ### `src/test/java/net/vulkanmod/halcyon/material/MaterialsTest.java`
-TODO: summary.
+Unit tests of the material table (row dedup, block/fluid words, reserved fields).
 <!-- auto -->
 - L8 class `MaterialsTest` — The material table: rows are shared and row 0 is the default.
 - L10 `defaultIsRowZero()`
@@ -3844,6 +3879,14 @@ Unit tests of the cave cut decisions.
 - L9 class `CaveCutTest` — Which unseen sections are left out, and when the camera counts as underground.
 - L11 `cutsOnlyFarSectionsWhollyBelowTheGround()`
 - L19 `undergroundHasHysteresis()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/ChunkAccelMathTest.java`
+Unit test: the structure decode matches the vertex shader decode for every stored short; transform layout.
+<!-- auto -->
+- L8 class `ChunkAccelMathTest` — The acceleration structure must see chunk vertices where the vertex shader draws them.
+- L10 `asDecodeMatchesShaderDecodeEverywhereVerticesCanBe()`
+- L18 `transformIsRowMajorScaleAndOffset()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/OffViewMeshingTest.java`

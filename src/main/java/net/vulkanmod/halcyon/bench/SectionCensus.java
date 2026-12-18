@@ -20,8 +20,12 @@ import java.util.Map;
  * render distance are not seen, so it floods a second time with the sides open: the truth lies between the two.
  */
 final class SectionCensus {
+    /** Group of every meshed section (surface, cave, sealed) from the last run's sky-only pass; read by AccelSpike. */
+    static final java.util.IdentityHashMap<RenderSection, String> GROUPS = new java.util.IdentityHashMap<>();
+
     static Map<String, Object> run() {
-        if (!Boolean.getBoolean("halcyon.bench.census")) return null;
+        if (!Boolean.getBoolean("halcyon.bench.census") && !Boolean.getBoolean("halcyon.rt.accelSpike")) return null;
+        GROUPS.clear();
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         int radius = mc.options.getEffectiveRenderDistance();
@@ -78,6 +82,7 @@ final class SectionCensus {
                         }
                 int chunks = Math.max(Math.abs((section.xOffset() >> 4) - (camera.getX() >> 4)),
                         Math.abs((section.zOffset() >> 4) - (camera.getZ() >> 4)));
+                if (!sides) GROUPS.put(section, group);
                 long[] total = groups.get(group + (chunks <= 8 ? " 0-8" : " 9+"));
                 total[0]++;
                 total[1] += section.getChunkArea().getDrawBuffers().vertexBytes(section);

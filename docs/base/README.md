@@ -18,7 +18,7 @@ Mod id stays `vulkanmod`.
 | `render/chunk/RenderSection.java` | `setDirty` wakes `OffViewMeshing`; `seen` flag |
 | `render/chunk/graph/SectionGraph.java` | sets `seen` on sections the walk reaches |
 | `render/chunk/RenderSection.java` (again) | `release()`; `resetDrawParameters(type)` frees through `DrawBuffers.free` (upstream scaled the offset twice and freed nothing) |
-| `render/chunk/buffer/DrawBuffers.java` | vertex buffers start at 16,384 vertices, not 60,000 to 250,000 (-110 MB at distance 12) |
+| `render/chunk/buffer/DrawBuffers.java` | vertex buffers start at 16,384 vertices, not 60,000 to 250,000 (-110 MB at distance 12); `forEachRange(section, sink)` lists a section's (layer, vertex buffer, first vertex, count) ranges for ray tracing structures (G0) |
 | `render/chunk/buffer/AreaBuffer.java` | reserved and used byte counts for the bench |
 | `mixin/chunk/LevelRendererMixin.java` | `blockChanged` tells `OffViewMeshing` |
 | `render/vertex/CustomVertexFormat.java`, `VertexBuilder.java` | terrain vertex 16 -> 20 bytes: `Material` element (ushort table row, ushort spare) at byte 16 |

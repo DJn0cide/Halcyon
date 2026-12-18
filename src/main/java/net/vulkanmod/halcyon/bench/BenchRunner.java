@@ -94,7 +94,10 @@ public final class BenchRunner {
         } else if (state == State.SETTLING) {
             settle(mc, now);
         } else if (state == State.WARMUP) {
-            if (now - stateStart >= scene.warmupSeconds * 1_000_000_000L && Screenshots.frame(mc, scene)) startRecording();
+            if (now - stateStart >= scene.warmupSeconds * 1_000_000_000L && Screenshots.frame(mc, scene)) {
+                accel = AccelSpike.run();
+                startRecording();
+            }
         } else if (state == State.RECORD) {
             frames.add(ms);
             // Upstream's CPU profiler keeps a 200-frame average: take it every 200 frames.
@@ -180,6 +183,9 @@ public final class BenchRunner {
         for (Profiler.Result r : Profiler.getMainProfiler().getProfilerResults().getPartialResults())
             cpu.computeIfAbsent(r.name, x -> new FrameStats()).add(r.value);
     }
+
+    /** G0 result (-PhalcyonAccelSpike), written into the JSON by BenchReport. */
+    static java.util.Map<String, Object> accel;
 
     private static void startRecording() {
         cpu.clear();

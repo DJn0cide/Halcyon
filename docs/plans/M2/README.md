@@ -51,7 +51,7 @@ holds only the Debug page; empty categories stay hidden. M1's baseline must not 
 - Screenshots only for 2.3 (AO off) and 2.6 (debug views against raster).
 
 ## 2.4 refinements (2026-12-18, inside 2.4, no new step)
-- **G0 spike first** (one-shot in the bench, not yet in the frame loop): build and compact a BLAS for every meshed
+- **G0 spike first** (done 2026-12-18, numbers in `debug/world-on-gpu/profile.md`; steady 354 MB, continue and merge small sections) (one-shot in the bench, not in the frame loop): build and compact a BLAS for every meshed
   section of the open scene, zero-copy from the chunk buffers. Log, per census group (surface, cave, sealed): sections,
   BLAS count, triangles, vertex bytes, compacted bytes, bytes per triangle. Pass: steady AS memory at most 350 MB
   (350-550 MB: continue and merge small sections; over 550 MB: no-go, shorter ray distance); sealed and cave bytes per
