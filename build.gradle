@@ -25,6 +25,8 @@ loom {
 			if (project.hasProperty('halcyonNoRt')) vmArg "-Dhalcyon.rt.forceOff=true"
 			// -PhalcyonNoOffView: only mesh what the camera sees, as upstream does (to compare)
 			if (project.hasProperty('halcyonNoOffView')) vmArg "-Dhalcyon.rt.offView=false"
+			// -PhalcyonCensus: count meshed sections by what can reach them (docs/profiler)
+			if (project.hasProperty('halcyonCensus')) vmArg "-Dhalcyon.bench.census=true"
 			if (project.hasProperty('halcyonValidation')) vmArg "-Dhalcyon.validation=true"
 		}
 	}

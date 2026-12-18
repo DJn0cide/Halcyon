@@ -43,3 +43,6 @@ air included), `vramMB` (all device memory), `geometryReservedMB` / `geometryUse
 Scenes with `"edits": [[x,y,z], ...]` (`edit`, `edit-flight`) toggle one block per second at that offset from the
 camera and put it back afterwards. JSON `edits`: count, missed, and the time from the client seeing the block to the
 new mesh (`avgMs`, `maxMs`).
+
+`-PhalcyonCensus` adds `census` to the JSON (`SectionCensus`): meshed sections and vertex MB by surface / cave /
+sealed and by ring (0-8 chunks, 9+). `skyOnly` and `sidesOpen` bound what leaves the render distance.

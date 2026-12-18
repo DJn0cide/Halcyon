@@ -207,8 +207,8 @@ Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L62 `stats(s)`
-- L70 `round(v)`
+- L63 `stats(s)`
+- L71 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
@@ -248,6 +248,14 @@ Scene file fields and loading.
 <!-- auto -->
 - L11 class `Scene` — One saved test scene (bench/scenes/*.json).
 - L30 `load(file)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/bench/SectionCensus.java`
+Bench: meshed sections by what can reach them (surface, cave, sealed).
+<!-- auto -->
+- L22 class `SectionCensus` — One-off measurement (-Dhalcyon.bench.census=true): which meshed sections could a ray from the sky or the su...
+- L23 `run()`
+- L94 `flood(open, width, depth, height, sides)` — Cells of open connected to the top layer (and, with sides, to the four side walls).
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/prof/`
@@ -1183,20 +1191,21 @@ Upstream VulkanMod.
 - L115 `getAreaBufferOrAlloc(renderType)`
 - L126 `addGeometryBytes(total)` — Adds this area's geometry bytes to {reserved, used} (bench report).
 - L131 `add(b, total)`
-- L136 `getAreaBuffer(r)`
-- L140 `hasRenderType(r)`
-- L144 `encodeSectionOffset(xOffset, yOffset, zOffset)`
-- L154 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
-- L168 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
-- L278 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
-- L360 `getMask(camera, section)`
-- L377 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
-- L389 `releaseBuffers()`
-- L403 `free()`
-- L409 `isAllocated()`
-- L413 `getVertexBuffers()`
-- L417 `getIndexBuffer()`
-- L421 `getDrawParamsPtr()`
+- L137 `vertexBytes(section)` — Vertex bytes of one section, from its draw parameters (section census).
+- L146 `getAreaBuffer(r)`
+- L150 `hasRenderType(r)`
+- L154 `encodeSectionOffset(xOffset, yOffset, zOffset)`
+- L164 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
+- L178 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
+- L288 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
+- L370 `getMask(camera, section)`
+- L387 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
+- L399 `releaseBuffers()`
+- L413 `free()`
+- L419 `isAllocated()`
+- L423 `getVertexBuffers()`
+- L427 `getIndexBuffer()`
+- L431 `getDrawParamsPtr()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawParametersBuffer.java`
@@ -3713,6 +3722,17 @@ Upstream VulkanMod.
 Upstream VulkanMod.
 <!-- auto -->
 - L1 `projection_from_position(position)`
+<!-- /auto -->
+
+## `src/test/java/net/vulkanmod/halcyon/bench/`
+
+### `src/test/java/net/vulkanmod/halcyon/bench/SectionCensusTest.java`
+Unit tests of the air flood.
+<!-- auto -->
+- L12 class `SectionCensusTest` — The air flood that tells open caves from sealed ones.
+- L15 `floodReachesConnectedAirOnly()` — 5x5x5 of rock with a shaft from the top down to a gallery, and one buried pocket.
+- L27 `sidesCanCountAsAWayOut()`
+- L34 `at(x, y, z)`
 <!-- /auto -->
 
 ## `src/test/java/net/vulkanmod/halcyon/prof/`

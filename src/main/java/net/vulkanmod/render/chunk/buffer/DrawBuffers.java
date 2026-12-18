@@ -133,6 +133,16 @@ public class DrawBuffers {
         total[1] += b.usedBytes();
     }
 
+    /** Vertex bytes of one section, from its draw parameters (section census). */
+    public long vertexBytes(RenderSection section) {
+        long indices = 0;
+        for (TerrainRenderType type : TerrainRenderType.VALUES)
+            for (int face = 0; face < QuadFacing.COUNT; face++)
+                indices += DrawParametersBuffer.getIndexCount(DrawParametersBuffer.getParamsPtr(this.drawParamsPtr,
+                        section.inAreaIndex, type.ordinal(), face));
+        return indices / 6 * 4 * VERTEX_SIZE;
+    }
+
     public AreaBuffer getAreaBuffer(TerrainRenderType r) {
         return this.vertexBuffers.get(r);
     }
