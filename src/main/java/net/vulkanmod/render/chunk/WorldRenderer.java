@@ -223,7 +223,9 @@ public class WorldRenderer {
 
     public boolean isSectionCompiled(BlockPos blockPos) {
         RenderSection renderSection = this.sectionGrid.getSectionAtBlockPos(blockPos);
-        return renderSection != null && renderSection.isCompiled();
+        // Vanilla skips entities in sections that are not built. Sections built only for rays (never seen by the
+        // camera) still count as unbuilt here, or mobs in caves would be drawn. docs/base
+        return renderSection != null && renderSection.isCompiled() && renderSection.seen;
     }
 
     public void allChanged() {

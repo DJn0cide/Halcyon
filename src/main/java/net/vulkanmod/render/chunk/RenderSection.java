@@ -44,6 +44,8 @@ public class RenderSection {
     private boolean containsBlockEntities = false;
 
     public long visibility;
+    /** The camera's sight walk has reached this section since it was (re)loaded. docs/base */
+    public boolean seen;
 
     public int xOffset, yOffset, zOffset;
 
@@ -375,6 +377,7 @@ public class RenderSection {
     private void reset() {
         this.cancelTasks();
         this.compileStatus.compiledSection = CompiledSection.UNCOMPILED;
+        this.seen = false;
         this.dirty = true;
         this.visibility = 0;
         this.completelyEmpty = true;

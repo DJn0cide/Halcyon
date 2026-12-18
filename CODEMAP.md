@@ -207,8 +207,8 @@ Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L54 `stats(s)`
-- L62 `round(v)`
+- L55 `stats(s)`
+- L63 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
@@ -273,13 +273,14 @@ Vulkan timestamp marks per frame.
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
 Meshes sections the camera cannot see, for ray tracing.
 <!-- auto -->
-- L17 class `OffViewMeshing` — Rays need the world behind the camera and underground, but VulkanMod only meshes what the camera can see.
-- L28 `settled()` — True once a whole pass over the render distance found nothing left to build (or this is off).
-- L32 `active()`
-- L37 `update(grid, dispatcher, regions)` — Once per frame from WorldRenderer, with the camera's section coordinates.
-- L84 `wake()` — A section was marked dirty (block change, chunk arrival): look again.
-- L88 `restart()`
-- L95 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
+- L21 class `OffViewMeshing` — Rays need the world behind the camera and underground, but VulkanMod only meshes what the camera can see.
+- L34 `settled()` — True once a whole pass over the render distance found nothing left to build (or this is off).
+- L38 `active()`
+- L43 `update(grid, dispatcher, regions)` — Once per frame from WorldRenderer, with the camera's section coordinates.
+- L99 `wake()` — A section was marked dirty (block change, chunk arrival): look again.
+- L103 `refill(allowance, seconds)`
+- L107 `restart()`
+- L114 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -1017,51 +1018,51 @@ Upstream VulkanMod.
 Upstream VulkanMod.
 <!-- auto -->
 - L26 class `RenderSection`
-- L57 `RenderSection(index, x, y, z)`
-- L63 `setOrigin(x, y, z)`
-- L71 `addDir(direction)`
-- L75 `setDirections(dirs, direction)`
-- L79 `setDirectionChanges(i)`
-- L83 `hasDirection(dir)`
-- L87 `hasMainDirection()`
-- L91 `setAdjacent(adjacent, direction)`
-- L133 `resetAdjacent(direction)`
-- L194 `addAdjDir(adjacent, direction)`
-- L199 `removeAdjDir(adjacent, direction)`
-- L204 `resortTransparency(taskDispatcher)`
-- L220 `rebuildChunkAsync(dispatcher, renderRegionCache)`
-- L231 `rebuildChunkSync(dispatcher, renderRegionCache)` — TODO: sync rebuild
-- L234 `createCompileTask(renderRegionCache)`
-- L252 `cancelTasks()`
-- L268 `setNotDirty()`
-- L273 `isDirty()`
-- L277 `isDirtyFromPlayer()`
-- L281 `xOffset()`
-- L285 `yOffset()`
-- L289 `zOffset()`
-- L293 `resetDrawParameters(renderType)`
-- L309 `setChunkArea(chunkArea)`
-- L315 `getChunkArea()`
-- L319 `getCompiledSection()`
-- L323 `isCompiled()`
-- L327 `setVisibility(visibility)`
-- L331 `setCompletelyEmpty(b)`
-- L335 `setContainsBlockEntities(b)`
-- L339 `getDirections()`
-- L343 `getVisibilityDirs()`
-- L347 `getVisibility()`
-- L351 `isCompletelyEmpty()`
-- L355 `containsBlockEntities()`
-- L359 `updateGlobalBlockEntities(fullSet)`
-- L375 `reset()`
-- L385 `resetDrawParameters()`
-- L398 `setDirty(playerChanged)`
-- L405 `setCompiledSection(compiledSection)`
-- L409 `setLastFrame(i)`
-- L416 `setLastFrame2(i)`
-- L423 `getLastFrame()`
-- L427 `getLastFrame2()`
-- L431 class `CompileStatus`
+- L59 `RenderSection(index, x, y, z)`
+- L65 `setOrigin(x, y, z)`
+- L73 `addDir(direction)`
+- L77 `setDirections(dirs, direction)`
+- L81 `setDirectionChanges(i)`
+- L85 `hasDirection(dir)`
+- L89 `hasMainDirection()`
+- L93 `setAdjacent(adjacent, direction)`
+- L135 `resetAdjacent(direction)`
+- L196 `addAdjDir(adjacent, direction)`
+- L201 `removeAdjDir(adjacent, direction)`
+- L206 `resortTransparency(taskDispatcher)`
+- L222 `rebuildChunkAsync(dispatcher, renderRegionCache)`
+- L233 `rebuildChunkSync(dispatcher, renderRegionCache)` — TODO: sync rebuild
+- L236 `createCompileTask(renderRegionCache)`
+- L254 `cancelTasks()`
+- L270 `setNotDirty()`
+- L275 `isDirty()`
+- L279 `isDirtyFromPlayer()`
+- L283 `xOffset()`
+- L287 `yOffset()`
+- L291 `zOffset()`
+- L295 `resetDrawParameters(renderType)`
+- L311 `setChunkArea(chunkArea)`
+- L317 `getChunkArea()`
+- L321 `getCompiledSection()`
+- L325 `isCompiled()`
+- L329 `setVisibility(visibility)`
+- L333 `setCompletelyEmpty(b)`
+- L337 `setContainsBlockEntities(b)`
+- L341 `getDirections()`
+- L345 `getVisibilityDirs()`
+- L349 `getVisibility()`
+- L353 `isCompletelyEmpty()`
+- L357 `containsBlockEntities()`
+- L361 `updateGlobalBlockEntities(fullSet)`
+- L377 `reset()`
+- L388 `resetDrawParameters()`
+- L401 `setDirty(playerChanged)`
+- L408 `setCompiledSection(compiledSection)`
+- L412 `setLastFrame(i)`
+- L419 `setLastFrame2(i)`
+- L426 `getLastFrame()`
+- L430 `getLastFrame2()`
+- L434 class `CompileStatus`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/SectionGrid.java`
@@ -1104,24 +1105,24 @@ Upstream VulkanMod.
 - L135 `setupRenderer(camera, frustum, isCapturedFrustum, s...)`
 - L205 `uploadSections()`
 - L224 `isSectionCompiled(blockPos)`
-- L229 `allChanged()`
-- L261 `setLevel(level)`
-- L287 `addOnAllChangedCallback(runnable)`
-- L291 `clearOnAllChangedCallbacks()`
-- L295 `renderSectionLayer(renderType, camX, camY, camZ, modelVi...)`
-- L358 `sortTranslucentSections(camX, camY, camZ)`
-- L384 `renderBlockEntities(poseStack, camX, camY, camZ)`
-- L420 `scheduleGraphUpdate()`
-- L424 `graphNeedsUpdate()`
-- L428 `getVisibleSectionsCount()`
-- L432 `setSectionDirty(x, y, z, flag)`
-- L438 `getSectionGrid()`
-- L442 `getChunkAreaManager()`
-- L446 `getTaskDispatcher()`
-- L450 `getLastFrame()`
-- L454 `getRenderDistance()`
-- L458 `getChunkStatistics()`
-- L462 `cleanUp()`
+- L231 `allChanged()`
+- L263 `setLevel(level)`
+- L289 `addOnAllChangedCallback(runnable)`
+- L293 `clearOnAllChangedCallbacks()`
+- L297 `renderSectionLayer(renderType, camX, camY, camZ, modelVi...)`
+- L360 `sortTranslucentSections(camX, camY, camZ)`
+- L386 `renderBlockEntities(poseStack, camX, camY, camZ)`
+- L422 `scheduleGraphUpdate()`
+- L426 `graphNeedsUpdate()`
+- L430 `getVisibleSectionsCount()`
+- L434 `setSectionDirty(x, y, z, flag)`
+- L440 `getSectionGrid()`
+- L444 `getChunkAreaManager()`
+- L448 `getTaskDispatcher()`
+- L452 `getLastFrame()`
+- L456 `getRenderDistance()`
+- L460 `getChunkStatistics()`
+- L464 `cleanUp()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/render/chunk/buffer/`
@@ -3714,7 +3715,8 @@ Unit tests of FrameStats.
 Unit test of the build order.
 <!-- auto -->
 - L13 class `OffViewMeshingTest` — The order chunk columns are built in when they are out of view.
-- L15 `coversEveryColumnOnceNearestFirst()`
+- L15 `theBuildBudgetFollowsTimeNotFrames()`
+- L24 `coversEveryColumnOnceNearestFirst()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/RtSupportTest.java`

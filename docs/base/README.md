@@ -14,8 +14,9 @@ Mod id stays `vulkanmod`.
 | `vulkan/memory/MemoryManager.java` | `freeLeftovers` |
 | `gl/VkGlFramebuffer.java` | `destroyAll` |
 | `vulkan/memory/buffer/VertexBuffer.java`, `IndexBuffer.java` | `RtSupport.geometryUsage()` added to the usage |
-| `render/chunk/WorldRenderer.java` | calls `OffViewMeshing.update` once per frame |
-| `render/chunk/RenderSection.java` | `setDirty` wakes `OffViewMeshing` |
+| `render/chunk/WorldRenderer.java` | calls `OffViewMeshing.update` once per frame; `isSectionCompiled` requires `seen` |
+| `render/chunk/RenderSection.java` | `setDirty` wakes `OffViewMeshing`; `seen` flag |
+| `render/chunk/graph/SectionGraph.java` | sets `seen` on sections the walk reaches |
 | `vulkanmod.mixins.json` | lists our `halcyon.*` mixins |
 | `build.gradle` | pack's Loader and Fabric API, Loom 1.19.7, suite and bench flags, unit tests |
 | `gradle.properties`, `settings.gradle`, Gradle wrapper (9.9) | toolchain and names |
@@ -34,8 +35,12 @@ Off: a toast on the title screen and a log line say why; the game is plain Vulka
 
 ## Meshing out of view (`halcyon/rt/OffViewMeshing.java`)
 Upstream meshes only what the camera can see; rays need the rest. With ray tracing on, every section within render
-distance is meshed, nearest first, 16 per frame, only while the builder threads are idle. Once a full pass finds
-nothing it stops, until the camera changes section or a section is marked dirty.
+distance is meshed, nearest first, only while the builder threads are idle. Air sections are skipped. Once a full pass
+finds nothing it stops, until the camera changes section or a section is marked dirty.
+- **1000 builds per second:** starting one copies chunk data on the render thread (about 25 us), and every arriving
+  chunk dirties its neighbours. Unlimited, a fast flight cost 0.08 ms a frame. Above that pace the far side lags.
+- **Entities:** vanilla skips those in unbuilt sections. A section only counts as built once the camera's sight walk
+  has reached it (`RenderSection.seen`), or mobs in caves would be drawn.
 At render distance 12: about 18,000 meshed sections instead of 250 to 1,000, and +460 MB of video memory.
 `-PhalcyonNoOffView` turns it off (dev flag, to compare). Edits out of view are not yet tested (`edit` scene).
 

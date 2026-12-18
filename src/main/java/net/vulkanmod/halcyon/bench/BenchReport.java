@@ -32,6 +32,7 @@ final class BenchReport {
         long meshed = java.util.Arrays.stream(WorldRenderer.getInstance().getSectionGrid().sections)
                 .filter(s -> s.isCompiled() && !s.isCompletelyEmpty()).count();
         out.put("meshedSections", meshed);
+        out.put("drawnSections", WorldRenderer.getInstance().getVisibleSectionsCount());
         out.put("settleSeconds", round(settleSeconds));
         out.put("vramMB", MemoryManager.getInstance().getAllocatedDeviceMemoryMB());
         out.put("settleTimedOut", settleTimedOut);
