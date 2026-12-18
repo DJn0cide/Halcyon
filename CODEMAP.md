@@ -207,8 +207,8 @@ Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L55 `stats(s)`
-- L63 `round(v)`
+- L61 `stats(s)`
+- L69 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
@@ -1140,22 +1140,24 @@ Upstream VulkanMod.
 - L224 `setSegmentFree(offset)`
 - L246 `mergeSegments(segment, next)`
 - L259 `updateDrawParams(segment)`
-- L268 `getId()`
-- L272 `freeBuffer()`
-- L276 `fragmentation()`
-- L280 `checkSegments()`
-- L344 `getSize()`
-- L348 `getUsed()`
-- L352 class `Segment`
-- L359 `Segment(offset, size)`
-- L364 `getOffset()`
-- L368 `getSize()`
-- L372 `isFree()`
-- L376 `setFree(free)`
-- L380 `bindNext(s)`
-- L387 enum `Usage`
-- L388 `VERTEX(0)`
-- L393 `Usage(i)`
+- L269 `reservedBytes()` — Bytes held on the GPU, and bytes of it holding geometry (bench report, docs/base).
+- L273 `usedBytes()`
+- L280 `getId()`
+- L284 `freeBuffer()`
+- L288 `fragmentation()`
+- L292 `checkSegments()`
+- L356 `getSize()`
+- L360 `getUsed()`
+- L364 class `Segment`
+- L371 `Segment(offset, size)`
+- L376 `getOffset()`
+- L380 `getSize()`
+- L384 `isFree()`
+- L388 `setFree(free)`
+- L392 `bindNext(s)`
+- L399 enum `Usage`
+- L400 `VERTEX(0)`
+- L405 `Usage(i)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawBuffers.java`
@@ -1165,20 +1167,22 @@ Upstream VulkanMod.
 - L47 `DrawBuffers(index, origin, minHeight)` — Need ugly minHeight Parameter to fix custom world heights (exceeding 384 Blocks in total)
 - L55 `upload(section, buffer, renderType)`
 - L115 `getAreaBufferOrAlloc(renderType)`
-- L128 `getAreaBuffer(r)`
-- L132 `hasRenderType(r)`
-- L136 `encodeSectionOffset(xOffset, yOffset, zOffset)`
-- L146 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
-- L160 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
-- L270 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
-- L352 `getMask(camera, section)`
-- L369 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
-- L381 `releaseBuffers()`
-- L395 `free()`
-- L401 `isAllocated()`
-- L405 `getVertexBuffers()`
-- L409 `getIndexBuffer()`
-- L413 `getDrawParamsPtr()`
+- L129 `addGeometryBytes(total)` — Adds this area's geometry bytes to {reserved, used} (bench report).
+- L134 `add(b, total)`
+- L139 `getAreaBuffer(r)`
+- L143 `hasRenderType(r)`
+- L147 `encodeSectionOffset(xOffset, yOffset, zOffset)`
+- L157 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
+- L171 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
+- L281 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
+- L363 `getMask(camera, section)`
+- L380 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
+- L392 `releaseBuffers()`
+- L406 `free()`
+- L412 `isAllocated()`
+- L416 `getVertexBuffers()`
+- L420 `getIndexBuffer()`
+- L424 `getDrawParamsPtr()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawParametersBuffer.java`

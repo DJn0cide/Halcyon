@@ -125,6 +125,17 @@ public class DrawBuffers {
                 renderType, renderType1 -> new AreaBuffer(AreaBuffer.Usage.VERTEX, initialSize, VERTEX_SIZE));
     }
 
+    /** Adds this area's geometry bytes to {reserved, used} (bench report). */
+    public void addGeometryBytes(long[] total) {
+        for (AreaBuffer b : this.vertexBuffers.values()) add(b, total);
+        if (this.indexBuffer != null) add(this.indexBuffer, total);
+    }
+
+    private static void add(AreaBuffer b, long[] total) {
+        total[0] += b.reservedBytes();
+        total[1] += b.usedBytes();
+    }
+
     public AreaBuffer getAreaBuffer(TerrainRenderType r) {
         return this.vertexBuffers.get(r);
     }

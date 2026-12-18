@@ -34,6 +34,12 @@ final class BenchReport {
         out.put("meshedSections", meshed);
         out.put("drawnSections", WorldRenderer.getInstance().getVisibleSectionsCount());
         out.put("settleSeconds", round(settleSeconds));
+        long[] geometry = new long[2];
+        java.util.Arrays.stream(WorldRenderer.getInstance().getSectionGrid().sections)
+                .map(s -> s.getChunkArea()).filter(java.util.Objects::nonNull).distinct()
+                .forEach(a -> a.getDrawBuffers().addGeometryBytes(geometry));
+        out.put("geometryReservedMB", geometry[0] >> 20);
+        out.put("geometryUsedMB", geometry[1] >> 20);
         out.put("vramMB", MemoryManager.getInstance().getAllocatedDeviceMemoryMB());
         out.put("settleTimedOut", settleTimedOut);
         out.put("frames", frames.count());

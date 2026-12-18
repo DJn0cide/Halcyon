@@ -36,3 +36,6 @@ and no chunk or section change.
 - `settleTimedOut`: true means the world never settled within 10 minutes; don't trust the run.
 
 Off (no `-Dhalcyon.bench.scene`), nothing runs: no query pool and no timestamps.
+
+Memory and section fields in the JSON: `meshedSections` (with geometry), `drawnSections` (walked by the camera,
+air included), `vramMB` (all device memory), `geometryReservedMB` / `geometryUsedMB` (chunk vertex and index buffers).

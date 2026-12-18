@@ -265,6 +265,18 @@ public class AreaBuffer {
         }
     }
 
+    /** Bytes held on the GPU, and bytes of it holding geometry (bench report, docs/base). */
+    public long reservedBytes() {
+        return this.size;
+    }
+
+    public long usedBytes() {
+        long used = 0;
+        for (Segment s = this.first; s != null; s = s.next)
+            if (!s.isFree()) used += s.size;
+        return used;
+    }
+
     public long getId() {
         return this.buffer.getId();
     }
