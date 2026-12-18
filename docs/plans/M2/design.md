@@ -1,7 +1,7 @@
 # M2 design: contracts that later milestones rely on
 
 ## Code layout (`net/vulkanmod/halcyon/rt`), one job per class
-`RtSupport` (checks) · `SceneAccel` (entry point) · `ChunkAccel`, `EntityAccel`, `FarAccel` · `Tlas` ·
+`RtSupport` (checks) · `SceneAccel` (entry point; sources implement `AccelSource`, built `Tlas`, helpers in `AccelUtil`) · `ChunkAccel`, `EntityAccel`, `FarAccel` · `Tlas` · `TraceProbe` (debug) ·
 `Materials` (table) · `GBuffer` (targets, single source of the layout) · `PrimaryPass`, `DebugPass`.
 Ray queries in compute shaders. No vendor paths. Unused features are left out of the shader build
 (specialization constants). Subgroup size is queried, never assumed.

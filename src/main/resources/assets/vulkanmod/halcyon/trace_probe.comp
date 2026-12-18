@@ -1,0 +1,74 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+// TraceProbe (docs/plans/M2, 2.4): mode 0 casts vertical rays over a grid and reports, per ray, the first hit for each
+// instance mask separately (solid 1, water 2, far 4, any 0xFF) and how many water surfaces the ray crosses; mode 1
+// casts primary rays through a camera and only counts hits (timing). Every candidate triangle is confirmed (no alpha).
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
+layout(set = 0, binding = 1, std430) buffer Out { vec4 data[]; } outBuf;
+layout(set = 0, binding = 2, std430) buffer Cnt { uint hits; uint rays; } cnt;
+layout(push_constant) uniform PC {
+    vec4 origin;   // xyz camera in TLAS space, w: 0 grid mode, 1 primary mode
+    vec4 fwd;
+    vec4 right;    // scaled by tan(fov/2) * aspect
+    vec4 up;       // scaled by tan(fov/2)
+    uvec4 dims;    // grid width, grid height, primary width, primary height
+    vec4 grid;     // x0, z0 (TLAS space), spacing, start y
+} pc;
+
+float first(vec3 o, vec3 d, uint mask, float tmin, float tmax, out uint inst) {
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsNoneEXT, mask, o, tmin, d, tmax);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT)
+            rayQueryConfirmIntersectionEXT(rq);
+    }
+    inst = 0u;
+    if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) return -1.0;
+    inst = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true));
+    return rayQueryGetIntersectionTEXT(rq, true);
+}
+
+void main() {
+    uint id = gl_GlobalInvocationID.x;
+    if (pc.origin.w < 0.5) {
+        uint n = pc.dims.x * pc.dims.y;
+        if (id >= n) return;
+        uint gx = id % pc.dims.x, gz = id / pc.dims.x;
+        vec3 o = vec3(pc.grid.x + float(gx) * pc.grid.z + 0.37, pc.grid.w, pc.grid.y + float(gz) * pc.grid.z + 0.61);
+        vec3 d = vec3(0.0, -1.0, 0.0);
+        uint i0, i1, i2, i3;
+        float tSolid = first(o, d, 1u, 0.001, 1000.0, i0);
+        float tFar = first(o, d, 4u, 0.001, 1000.0, i2);
+        float tAny = first(o, d, 255u, 0.001, 1000.0, i3);
+        float tWater = -1.0;
+        uint crossings = 0u;
+        float acc = 0.0;
+        for (int k = 0; k < 8; k++) {
+            float t = first(o + d * acc, d, 2u, 0.0, 1000.0 - acc, i1);
+            if (t < 0.0) break;
+            if (crossings == 0u) tWater = acc + t;
+            crossings++;
+            acc += t + 0.01;
+        }
+        outBuf.data[2u * id] = vec4(tSolid, tWater, float(crossings), tFar);
+        outBuf.data[2u * id + 1u] = vec4(tAny, float(i0), float(i1), 0.0);
+    } else {
+        uint w = pc.dims.z, h = pc.dims.w;
+        if (id >= w * h) return;
+        uint px = id % w, py = id / w;
+        vec2 uv = (vec2(px, py) + 0.5) / vec2(w, h) * 2.0 - 1.0;
+        vec3 d = normalize(pc.fwd.xyz + pc.right.xyz * uv.x - pc.up.xyz * uv.y);
+        uint ii;
+        float t = first(pc.origin.xyz, d, 255u, 0.001, 2000.0, ii);
+        uint hit = t >= 0.0 ? 1u : 0u;
+        uint s = subgroupAdd(hit);
+        uint r = subgroupAdd(1u);
+        if (subgroupElect()) {
+            atomicAdd(cnt.hits, s);
+            atomicAdd(cnt.rays, r);
+        }
+    }
+}

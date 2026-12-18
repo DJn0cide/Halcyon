@@ -1,7 +1,12 @@
 package net.vulkanmod.halcyon.bench;
 
 import net.minecraft.client.Minecraft;
+import net.vulkanmod.halcyon.rt.AccelInstance;
+import net.vulkanmod.halcyon.rt.AccelSource;
 import net.vulkanmod.halcyon.rt.ChunkAccelMath;
+import net.vulkanmod.halcyon.rt.FakeFarSource;
+import net.vulkanmod.halcyon.rt.SceneAccel;
+import net.vulkanmod.halcyon.rt.TraceProbe;
 import net.vulkanmod.halcyon.rt.RtSupport;
 import net.vulkanmod.render.chunk.RenderSection;
 import net.vulkanmod.render.chunk.WorldRenderer;
@@ -22,6 +27,7 @@ import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 import java.util.*;
 
+import static net.vulkanmod.halcyon.rt.AccelUtil.*;
 import static org.lwjgl.vulkan.KHRAccelerationStructure.*;
 import static org.lwjgl.vulkan.VK10.*;
 import static org.lwjgl.vulkan.VK11.vkGetPhysicalDeviceMemoryProperties2;
@@ -329,69 +335,27 @@ final class AccelSpike {
         }
         out.put("rangesSkipped", skipped[0]);
 
-        // 3. Top level: one instance per structure, world space, rebased on a 1,024-block grid
+        // 3. Scene: chunk source + a fake far tile (proves the scene is source-agnostic), one rebased TLAS
         Map<String, Object> tlas = new LinkedHashMap<>();
-        long tlasAs, tlasBuffer, tlasAllocation, instBuffer, instAllocation, tlasScratchBuffer, tlasScratchAllocation;
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            List<Item> built = items.stream().filter(i -> i.compactedAs != 0).toList();
-            int n = built.size();
-            var cam = Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition();
-            long ox = Math.floorDiv(cam.getX(), REBASE) * REBASE, oy = Math.floorDiv(cam.getY(), REBASE) * REBASE,
-                    oz = Math.floorDiv(cam.getZ(), REBASE) * REBASE;
-            long instanceBytes = Math.max(64L, n * 64L);
-            long[] ib = createBuffer(allocator, instanceBytes,
-                    VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR
-                            | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
-            instBuffer = ib[0];
-            instAllocation = ib[1];
-            for (int i = 0; i < n; i++) {
-                Item item = built.get(i);
-                long p = ib[2] + i * 64L;
-                float[] mtx = {1, 0, 0, item.ox - ox, 0, 1, 0, item.oy - oy, 0, 0, 1, item.oz - oz};
-                for (int k = 0; k < 12; k++) MemoryUtil.memPutFloat(p + k * 4L, mtx[k]);
-                MemoryUtil.memPutInt(p + 48, (i & 0xFFFFFF) | (item.water ? 2 : 1) << 24);
-                MemoryUtil.memPutInt(p + 52, VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR << 24);
-                MemoryUtil.memPutLong(p + 56, item.address);
-            }
-            var geometry = VkAccelerationStructureGeometryKHR.calloc(1, stack).sType$Default()
-                    .geometryType(VK_GEOMETRY_TYPE_INSTANCES_KHR).flags(VK_GEOMETRY_OPAQUE_BIT_KHR);
-            geometry.get(0).geometry().instances().sType$Default().arrayOfPointers(false)
-                    .data().deviceAddress(bufferAddress(dev, instBuffer));
-            var info = VkAccelerationStructureBuildGeometryInfoKHR.calloc(1, stack);
-            info.get(0).sType$Default().type(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR)
-                    .flags(VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR)
-                    .mode(VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR).geometryCount(1).pGeometries(geometry);
-            var sizes = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack).sType$Default();
-            vkGetAccelerationStructureBuildSizesKHR(dev, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, info.get(0),
-                    stack.ints(n), sizes);
-            long tlasBytes = align(sizes.accelerationStructureSize(), 256);
-            long tlasScratch = align(sizes.buildScratchSize(), 256) + 4096;
-            long[] tb = createBuffer(allocator, tlasBytes, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR
-                    | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false);
-            tlasBuffer = tb[0];
-            tlasAllocation = tb[1];
-            tlasAs = createStructure(dev, tlasBuffer, tlasBytes, VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR);
-            long[] sb = createBuffer(allocator, tlasScratch, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
-                    | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false);
-            tlasScratchBuffer = sb[0];
-            tlasScratchAllocation = sb[1];
-            flight(tlasScratch);
-            info.get(0).dstAccelerationStructure(tlasAs);
-            info.get(0).scratchData().deviceAddress(align(bufferAddress(dev, tlasScratchBuffer), Math.max(scratchAlign, 256)));
-            var range = VkAccelerationStructureBuildRangeInfoKHR.calloc(1, stack).primitiveCount(n);
-            var cb = DeviceManager.getGraphicsQueue().beginCommands();
-            long b0 = System.nanoTime();
-            vkCmdBuildAccelerationStructuresKHR(cb.handle, info, stack.pointers(range.address()));
-            buildBarrier(cb.handle);
-            DeviceManager.getGraphicsQueue().submitCommands(cb);
-            DeviceManager.getGraphicsQueue().waitIdle();
-            tlas.put("instances", n);
-            tlas.put("buildWaitMs", Math.round((System.nanoTime() - b0) * 1e-4) / 100.0);
-            tlas.put("asMB", mb(tlasBytes));
-            tlas.put("instanceBufferMB", mb(instanceBytes));
-            tlas.put("scratchMB", mb(tlasScratch));
-            steady += tlasBytes + instanceBytes;
-            flight(-tlasScratch);
+        SceneAccel scene = new SceneAccel();
+        var camPos = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        FakeFarSource far = new FakeFarSource((float) Math.floor(camPos.x) + 20, 300f, (float) Math.floor(camPos.z) - 16, 32f);
+        scene.add(new ChunkSource(items));
+        scene.add(far);
+        var top = scene.rebuild(camPos.x, camPos.y, camPos.z);
+        tlas.put("instances", top.count());
+        tlas.put("bySource", scene.instanceCounts());
+        tlas.put("buildMs", Math.round(top.buildMs() * 100) / 100.0);
+        tlas.put("asMB", mb(top.bytes()));
+        tlas.put("instanceBufferMB", mb(top.instanceBytes()));
+        tlas.put("scratchMB", mb(top.scratchBytes()));
+        steady += top.bytes() + top.instanceBytes();
+        peak = Math.max(peak, steady + inFlight + top.scratchBytes());
+        try {
+            out.put("probe", TraceProbe.run(scene, far));
+        } catch (Throwable ex) {
+            ex.printStackTrace();
+            out.put("probe", Map.of("error", String.valueOf(ex)));
         }
         long driverAfter = driverBytes();
 
@@ -450,10 +414,8 @@ final class AccelSpike {
         // 5. Free everything: the spike keeps nothing
         long free0 = System.nanoTime();
         vkDeviceWaitIdle(dev);
-        vkDestroyAccelerationStructureKHR(dev, tlasAs, null);
-        Vma.vmaDestroyBuffer(allocator, tlasBuffer, tlasAllocation);
-        Vma.vmaDestroyBuffer(allocator, instBuffer, instAllocation);
-        Vma.vmaDestroyBuffer(allocator, tlasScratchBuffer, tlasScratchAllocation);
+        scene.close();
+        far.close();
         for (Item item : items) {
             if (item.compactedAs == 0) continue;
             vkDestroyAccelerationStructureKHR(dev, item.compactedAs, null);
@@ -506,6 +468,27 @@ final class AccelSpike {
         return result;
     }
 
+    /** The chunk structures as a scene source: one instance per built structure, mask by kind. */
+    private static final class ChunkSource implements AccelSource {
+        private final List<Item> items;
+
+        ChunkSource(List<Item> items) { this.items = items; }
+
+        @Override
+        public String name() { return "chunks"; }
+
+        @Override
+        public void collect(List<AccelInstance> out, long rx, long ry, long rz) {
+            for (int i = 0; i < items.size(); i++) {
+                Item item = items.get(i);
+                if (item.compactedAs == 0) continue;
+                out.add(new AccelInstance(item.address,
+                        new float[]{1, 0, 0, item.ox - rx, 0, 1, 0, item.oy - ry, 0, 0, 1, item.oz - rz},
+                        item.water ? SceneAccel.MASK_WATER : SceneAccel.MASK_SOLID, i));
+            }
+        }
+    }
+
     private static void add(Group to, Group g) {
         to.sections += g.sections;
         to.blas += g.blas;
@@ -530,27 +513,9 @@ final class AccelSpike {
         return m;
     }
 
-    private static double mb(long bytes) {
-        return Math.round(bytes / 104857.6) / 10.0;
-    }
 
-    private static long align(long v, long a) {
-        return (v + a - 1) / a * a;
-    }
 
-    private static void check(int result, String what) {
-        if (result != VK_SUCCESS) throw new IllegalStateException("G0 spike: " + what + " failed: " + result);
-    }
 
-    private static void buildBarrier(VkCommandBuffer cb) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            var barrier = VkMemoryBarrier.calloc(1, stack).sType$Default()
-                    .srcAccessMask(VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR)
-                    .dstAccessMask(VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR);
-            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
-                    VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, 0, barrier, null, null);
-        }
-    }
 
     private static VkAccelerationStructureGeometryKHR.Buffer geometriesFor(Item item, Map<Long, Long> addressOf,
             VkDevice dev, IndexBuffer indexBuffer, long indexAddress, long transformAddress) {
@@ -570,57 +535,8 @@ final class AccelSpike {
         return geoms;
     }
 
-    private static long bufferAddress(VkDevice dev, long buffer) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            return vkGetBufferDeviceAddress(dev, VkBufferDeviceAddressInfo.calloc(stack).sType$Default().buffer(buffer));
-        }
-    }
 
-    private static long structureAddress(VkDevice dev, long as) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            return vkGetAccelerationStructureDeviceAddressKHR(dev,
-                    VkAccelerationStructureDeviceAddressInfoKHR.calloc(stack).sType$Default().accelerationStructure(as));
-        }
-    }
 
-    private static long createStructure(VkDevice dev, long buffer, long size, int type) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            var info = VkAccelerationStructureCreateInfoKHR.calloc(stack).sType$Default().buffer(buffer).offset(0)
-                    .size(size).type(type);
-            LongBuffer p = stack.mallocLong(1);
-            check(vkCreateAccelerationStructureKHR(dev, info, null, p), "create structure");
-            return p.get(0);
-        }
-    }
 
-    /** {buffer, allocation, mapped pointer (host-visible buffers only)}. */
-    private static long[] createBuffer(long allocator, long size, int usage, boolean host) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            var bi = VkBufferCreateInfo.calloc(stack).sType$Default().size(size).usage(usage)
-                    .sharingMode(VK_SHARING_MODE_EXCLUSIVE);
-            var ai = VmaAllocationCreateInfo.calloc(stack);
-            if (host) ai.usage(Vma.VMA_MEMORY_USAGE_AUTO).flags(Vma.VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT
-                    | Vma.VMA_ALLOCATION_CREATE_MAPPED_BIT);
-            else ai.usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
-            LongBuffer pb = stack.mallocLong(1);
-            PointerBuffer pa = stack.mallocPointer(1);
-            var info = VmaAllocationInfo.calloc(stack);
-            check(Vma.vmaCreateBuffer(allocator, bi, ai, pb, pa, info), "create buffer");
-            return new long[]{pb.get(0), pa.get(0), info.pMappedData()};
-        }
-    }
 
-    /** What the driver says this process uses on device-local heaps (zero without VK_EXT_memory_budget). */
-    private static long driverBytes() {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            var budget = VkPhysicalDeviceMemoryBudgetPropertiesEXT.calloc(stack).sType$Default();
-            var properties = VkPhysicalDeviceMemoryProperties2.calloc(stack).sType$Default().pNext(budget.address());
-            vkGetPhysicalDeviceMemoryProperties2(DeviceManager.physicalDevice, properties);
-            long driver = 0;
-            var memory = properties.memoryProperties();
-            for (int i = 0; i < memory.memoryHeapCount(); i++)
-                if ((memory.memoryHeaps(i).flags() & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0) driver += budget.heapUsage(i);
-            return driver;
-        }
-    }
 }

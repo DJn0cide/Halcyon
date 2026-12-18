@@ -205,30 +205,25 @@ Upstream VulkanMod.
 ### `src/main/java/net/vulkanmod/halcyon/bench/AccelSpike.java`
 G0 spike (-PhalcyonAccelSpike): one-shot build and compaction of a BLAS per section (solid+cutout, water+glass) and a world-space TLAS; logs `accel` by census group (steady/in-flight/peak), then frees all.
 <!-- auto -->
-- L42 class `AccelSpike` — G0 spike (docs/plans/M2, 2.4): build and compact a bottom-level structure for every meshed section, straigh...
-- L49 class `Range` — One (layer, facing) vertex range of a section; dx/dy/dz place its section relative to the structure origin.
-- L55 `Range(layer, buffer, first, count)`
-- L62 `layer()`
-- L63 `buffer()`
-- L64 `first()`
-- L65 `count()`
-- L68 class `Item`
-- L80 class `Group`
-- L87 `flight(delta)`
-- L92 `run()`
-- L471 `merge(items, small)` — Joins small structures of one chunk column (same kind and census group) up to a triangle cap per structure.
-- L509 `add(to, g)`
-- L519 `describe(g)`
-- L533 `mb(bytes)`
-- L537 `align(v, a)`
-- L541 `check(result, what)`
-- L545 `buildBarrier(cb)`
-- L555 `geometriesFor(item, Map<Long, addressOf)`
-- L573 `bufferAddress(dev, buffer)`
-- L579 `structureAddress(dev, as)`
-- L586 `createStructure(dev, buffer, size, type)`
-- L597 `createBuffer(allocator, size, usage, host)` — {buffer, allocation, mapped pointer (host-visible buffers only)}.
-- L614 `driverBytes()` — What the driver says this process uses on device-local heaps (zero without VK_EXT_memory_budget).
+- L48 class `AccelSpike` — G0 spike (docs/plans/M2, 2.4): build and compact a bottom-level structure for every meshed section, straigh...
+- L55 class `Range` — One (layer, facing) vertex range of a section; dx/dy/dz place its section relative to the structure origin.
+- L61 `Range(layer, buffer, first, count)`
+- L68 `layer()`
+- L69 `buffer()`
+- L70 `first()`
+- L71 `count()`
+- L74 class `Item`
+- L86 class `Group`
+- L93 `flight(delta)`
+- L98 `run()`
+- L433 `merge(items, small)` — Joins small structures of one chunk column (same kind and census group) up to a triangle cap per structure.
+- L472 class `ChunkSource` — The chunk structures as a scene source: one instance per built structure, mask by kind.
+- L475 `ChunkSource(items)`
+- L478 `name()`
+- L481 `collect(out, rx, ry, rz)`
+- L492 `add(to, g)`
+- L502 `describe(g)`
+- L520 `geometriesFor(item, Map<Long, addressOf)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchReport.java`
@@ -361,6 +356,37 @@ Vulkan timestamp marks per frame.
 
 ## `src/main/java/net/vulkanmod/halcyon/rt/`
 
+### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
+One instance a source gives the scene: BLAS address, 3x4 transform into TLAS space, mask, custom index.
+<!-- auto -->
+- L7 record `AccelInstance` — One instance a source gives the scene: a built bottom-level structure (device address), its 3x4 row-major t...
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/AccelSource.java`
+Interface for anything that puts geometry in the scene (chunks, entities, far tiles); lists its instances in TLAS space.
+<!-- auto -->
+- L9 interface `AccelSource` — Something that puts geometry into the scene: chunks, entities, far tiles (docs/plans/M2/design.md).
+- L10 `name()`
+- L13 `collect(out, rebaseX, rebaseY, rebaseZ)` — Adds this source's instances; positions are world coordinates minus (rebaseX, rebaseY, rebaseZ).
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/AccelUtil.java`
+Shared Vulkan helpers for ray tracing structures: VMA buffers, device addresses, structure creation, build barrier, driver memory.
+<!-- auto -->
+- L22 class `AccelUtil` — Small Vulkan helpers shared by the ray tracing structures (AccelSpike, Tlas, TraceProbe): buffers through V...
+- L23 `AccelUtil()`
+- L25 `mb(bytes)`
+- L29 `align(v, a)`
+- L33 `check(result, what)`
+- L37 `buildBarrier(cb)`
+- L47 `bufferAddress(dev, buffer)`
+- L53 `structureAddress(dev, as)`
+- L60 `createStructure(dev, buffer, size, type)`
+- L71 `createBuffer(allocator, size, usage, host)` — {buffer, allocation, mapped pointer (host-visible buffers only)}.
+- L88 `driverBytes()` — What the driver says this process uses on device-local heaps (zero without VK_EXT_memory_budget).
+- L102 `createReadback(allocator, size, usage)` — A host-visible buffer the CPU reads back: {buffer, allocation, mapped pointer}.
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/CaveCut.java`
 Which far below-ground sections are left unbuilt; ground heights.
 <!-- auto -->
@@ -382,6 +408,19 @@ How chunk vertices are read as R16G16B16A16_SNORM ray geometry: transform scale/
 - L15 `vertexTransform()` — The row-major 3x4 geometry transform (VkTransformMatrixKHR): scale and offset on each axis.
 - L20 `decode(s)` — What the vertex shader computes for a stored short.
 - L25 `asDecode(s)` — What the acceleration structure computes: SNORM conversion, then the geometry transform.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FakeFarSource.java`
+Test-only far tile (one flat square, own BLAS, mask FAR) proving the scene accepts any source.
+<!-- auto -->
+- L21 class `FakeFarSource` — A fake far tile (test only): one flat square of two triangles built from plain float vertices, to prove the...
+- L26 `FakeFarSource(x0, y, z0, size)`
+- L34 `covers(wx, wz)`
+- L38 `height()`
+- L40 `build()`
+- L93 `name()`
+- L96 `collect(out, rx, ry, rz)`
+- L102 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
@@ -412,6 +451,49 @@ Can the card ray trace; extensions, features, buffer usage; fallback reason.
 - L58 `check(device)`
 - L93 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
 - L103 `off(why)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/SceneAccel.java`
+Scene entry point: sources register, rebuild() gathers instances into one world-space TLAS rebased on a 1,024-block grid.
+<!-- auto -->
+- L13 class `SceneAccel` — The scene's entry point (docs/plans/M2/design.md): sources register, rebuild() gathers their instances into...
+- L22 `add(source)`
+- L25 `rebuild(camX, camY, camZ)` — Rebuilds the top level for a camera at the given world position (rebases when the camera crossed a grid line).
+- L42 `tlas()`
+- L43 `rebaseX()`
+- L44 `rebaseY()`
+- L45 `rebaseZ()`
+- L46 `instanceCounts()`
+- L49 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/Tlas.java`
+A top-level structure built synchronously from an instance list (instances buffer, scratch, build, close).
+<!-- auto -->
+- L21 class `Tlas` — A top-level acceleration structure built synchronously from an instance list (one-shot; the frame-loop sche...
+- L27 `Tlas()`
+- L29 `handle()`
+- L30 `count()`
+- L31 `bytes()`
+- L32 `instanceBytes()`
+- L33 `scratchBytes()`
+- L34 `buildMs()`
+- L36 `build(instances)`
+- L94 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/TraceProbe.java`
+Debug ray query compute pass: vertical grid rays per mask checked against the game (solid, water surface count, far, any-mask) plus a timed 1440p primary-ray frame.
+<!-- auto -->
+- L49 class `TraceProbe` — TraceProbe (docs/plans/M2, 2.4): a minimal ray query compute pass against the scene's TLAS, used to prove t...
+- L56 `TraceProbe()`
+- L59 class `Agree` — Per mask counters: how the GPU agrees with the game.
+- L64 `add(gpu, cpu, block)`
+- L82 `report()`
+- L100 `run(scene, far)`
+- L329 `name(block)`
+- L337 `dispatch(dev, pipeline, pipelineLayout, set, p...)` — Records and runs the dispatch repeats times (compute barrier between), waits, and returns the GPU time per ...
+- L342 `dispatch(dev, pipeline, pipelineLayout, set, p...)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/WaterVolumeCheck.java`
@@ -2768,6 +2850,19 @@ Upstream VulkanMod.
 Upstream VulkanMod.
 <!-- auto -->
 - L3 class `VkResult`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/halcyon/`
+
+### `src/main/resources/assets/vulkanmod/halcyon/trace_probe.comp`
+TraceProbe compute shader: mode 0 grid rays per instance mask with water surface counting, mode 1 primary rays counting hits.
+<!-- auto -->
+- L9 binding 0: accelerationStructureEXT `tlas`
+- L10 binding 1: buffer `Out`
+- L11 binding 2: buffer `Cnt`
+- L12 push constants
+- L21 `first(o, d, mask, tmin, tmax, inst)`
+- L34 `main()`
 <!-- /auto -->
 
 ## `src/main/resources/assets/vulkanmod/shaders/basic/blit/`
