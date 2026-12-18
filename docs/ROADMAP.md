@@ -22,7 +22,8 @@ with its "done" test and what it won't do.
 - Done: traced primary rays match the raster image; water volumes closed; build and update cost measured.
 
 ## M3 Path tracer, materials, sky and reference
-- 3.1 Sun, sky (atmosphere and planet curve), block light. 3.2 Bounces and PBR materials. 3.3 Reference mode
+- 3.1 Sun, sky (atmosphere and planet curve), block light. 3.2 Bounces (spread set by roughness) and PBR materials, with translucent foliage.
+  Material table reserves scattering colour and distance for later subsurface scattering. 3.3 Reference mode
   (accumulation).
 - 3.4 White furnace, Cornell box and test rooms. 3.5 Captures and image comparison (check the metric's licence).
 - Done: reference images of every scene; furnace test passes.
@@ -30,7 +31,7 @@ with its "done" test and what it won't do.
 ## M4 Water, glass and real-time inputs
 - 4.1 Water and glass. 4.2 Material and G-buffer contract. 4.3 Motion vectors and jitter.
 - 4.4 Separate diffuse, specular and sun signals. 4.5 Upscaler behind an interface (FSR; check redistribution).
-- 4.6 Exposure and tonemapping.
+- 4.6 Exposure and tonemapping. 4.7 Moving foliage, with motion vectors.
 - Done: a noisy but correctly upscaled frame, with every denoiser input verified.
 
 ## M5 Denoiser (branch from `main`)
@@ -50,5 +51,5 @@ with its "done" test and what it won't do.
 - Done: every "finished means" line in `VERSION-1.md`.
 
 ## After version 1 (order to be decided)
-Particle lights, shadows and reflections (`plans/M2/design.md`), clouds and volumetrics, weather, ReSTIR, more
+Particle lights, shadows and reflections (`plans/M2/design.md`), full subsurface scattering, clouds and volumetrics, weather, ReSTIR, more
 post effects, Nether and End.

@@ -3,6 +3,10 @@ Agreed 2026-12-17. Changing it is the user's call (`../CLAUDE.md`, Scope control
 
 ## In
 - **Path tracer:** fast, denoised, stable. Torch and lava light, glass, leaves, entities.
+- **Roughness-shaped bounce light:** smooth surfaces send bounced light tightly around the reflected direction,
+  rough ones spread it.
+- **Moving foliage:** leaves, grass and plants sway; their shadows and reflections move with them.
+- **Translucent foliage:** light shines through leaves, grass and flowers.
 - **PBR materials:** defaults for vanilla and modded blocks without PBR textures.
 - **Sky:** precomputed physical atmosphere (Hillaire 2020). Horizon follows the planet curve, sky darkens with
   height, atmosphere thickness comes from world scale, haze over far terrain. Sun, moon, stars.
@@ -12,7 +16,7 @@ Agreed 2026-12-17. Changing it is the user's call (`../CLAUDE.md`, Scope control
 - Upscaler, exposure and tonemapping, settings screen.
 
 ## Out
-Multiplayer far terrain and client-side upload (Farfield F5, F6), clouds, volumetrics, weather, particle lights/shadows/reflections, ReSTIR, ray-traced Nether and End (drawn by
+Full subsurface scattering (snow, ice, thick materials; only its material fields are reserved). Multiplayer far terrain and client-side upload (Farfield F5, F6), clouds, volumetrics, weather, particle lights/shadows/reflections, ReSTIR, ray-traced Nether and End (drawn by
 the plain rasteriser).
 
 ## Planet curve and Geoforge
