@@ -18,14 +18,18 @@ for water, sky, far terrain and particles. No lighting yet. Contracts: `design.m
 ## 2.2b: below-surface cut (added 2026-12-18)
 - Affects only the off-view builder. A section is skipped if it is beyond 8 chunks **and** wholly below the ground
   **and** the camera is above ground. Whatever the camera has seen is built as before, at any distance.
-- Ground: from the game's height data, the lowest of a column and its 8 neighbours, minus a margin, so cliffs and
-  overhangs keep their walls. It must ignore water, or seabeds vanish (the client may not get such a height map: check).
+- Ground: the lowest of a column and its 8 neighbours, minus a margin, so cliffs and overhangs keep their walls.
+  The client only gets `WORLD_SURFACE` and `MOTION_BLOCKING` (checked on 1.21.1), and both stop at water: the seabed
+  must be found by walking down through water (and leaves) from `WORLD_SURFACE`, cached per chunk.
 - Camera underground (below its own column's ground): the cut is off. A little hysteresis at cave mouths.
 - Never-seen sections that the cut would skip are freed beyond 10 chunks, or walking would pile them up again.
-  Area buffers do not shrink when sections are freed: measure what actually comes back.
+  Area buffers do not shrink when sections are freed. Log, while walking away from caves: bytes freed, geometry
+  used and reserved, memory blocks held by the allocator, and the driver's figure for the process
+  (`VK_EXT_memory_budget`; `vramMB` today only counts our own buffers). Reserved must level off (holes reused).
 - Dev flag `-Dhalcyon.rt.caveCut=<chunks>`, 0 = off, default 8. No player setting.
 - Provisional until 2.6: only debug views can show holes. Then check the cliff, overhang, ravine, ocean and
-  underground scenes before keeping it.
+  underground scenes before keeping it: seabeds and ravine walls intact, water volumes still closed.
+- M3's reference images are made with the cut off, so the reference never shares its holes.
 
 ## Branch `settings-screen` (after `world-on-gpu` is merged)
 2.7 Halcyon button, category sub-pages, preset selector, tooltips, greying out (`CLAUDE.md`). At the end of M2 it

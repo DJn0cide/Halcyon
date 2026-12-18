@@ -11,6 +11,7 @@ Ray queries in compute shaders. No vendor paths. Unused features are left out of
   of vertical runs, block ids, biome tint) and are turned into triangles here.
 - Instance masks: opaque, cutout, water, glass, entity, hand, particle (reserved). Water and glass never share
   geometry with solids.
+- Foliage moves from M4 (4.7): keep it separable from static terrain, so it can get its own geometry then.
 - Static geometry: fast-trace + compaction. Entities: refit while vertex count is unchanged, else rebuild.
 - Camera-relative positions; all distances 32-bit float (half floats end at 65,504, far terrain reaches 65,536).
 - Builds go through one scheduler with a per-frame budget, nearest first.
@@ -20,7 +21,8 @@ Ray queries in compute shaders. No vendor paths. Unused features are left out of
 ## Materials
 One table indexed by block state, shared by chunks, entities and far tiles: roughness, metal, emission, medium
 (none, water, glass), absorption and tint, flags. Vertices grow from 16 to 20 bytes to carry the index.
-LabPBR fills the table later.
+LabPBR fills the table later. The roadmap needs room here now, unused until M3: translucency (foliage, 3.2) and
+a scattering colour and distance (subsurface, after version 1).
 
 ## G-buffer (written by the primary pass)
 | Signal | Notes |
