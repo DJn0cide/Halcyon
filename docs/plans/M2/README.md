@@ -34,6 +34,10 @@ for water, sky, far terrain and particles. No lighting yet. Contracts: `design.m
 Result (2026-12-18): geometry -110 to -116 MB in open, forest and village; no surface section lost; path and edit
 scenes within noise; validation clean while freeing. Memory levels off walking away (`debug/world-on-gpu/profile.md`).
 
+Result 2.3 (2026-12-18): water volume test passes: 5,616 plain columns (depth 0.89, 1.89, 2.89, 3.89), worst error
+0.0022; stairs, slab, waterlogged stairs and slab within 0.002. Geometry +55 to +60 MB (+24%, the 4 bytes), frame times
+unchanged. AO and face shade gone in the AO-off screenshots. Validation clean.
+
 ## Branch `settings-screen` (after `world-on-gpu` is merged)
 2.7 Halcyon button, category sub-pages, preset selector, tooltips, greying out (`CLAUDE.md`). At the end of M2 it
 holds only the Debug page; empty categories stay hidden. M1's baseline must not move.

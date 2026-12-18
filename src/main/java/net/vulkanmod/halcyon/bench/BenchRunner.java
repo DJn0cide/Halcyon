@@ -94,7 +94,7 @@ public final class BenchRunner {
         } else if (state == State.SETTLING) {
             settle(mc, now);
         } else if (state == State.WARMUP) {
-            if (now - stateStart >= scene.warmupSeconds * 1_000_000_000L) startRecording();
+            if (now - stateStart >= scene.warmupSeconds * 1_000_000_000L && Screenshots.frame(mc, scene)) startRecording();
         } else if (state == State.RECORD) {
             frames.add(ms);
             // Upstream's CPU profiler keeps a 200-frame average: take it every 200 frames.
@@ -157,6 +157,7 @@ public final class BenchRunner {
         settleTimedOut = now - stateStart > SETTLE_TIMEOUT_NS;
         if (now - stableSince >= SETTLE_NS || settleTimedOut) {
             settleSeconds = (now - stateStart) * 1e-9;
+            scene.rig.forEach(c -> run(mc, c));
             run(mc, "tick freeze");
             GpuTimers.enable();
             Profiler.setActive(true);
@@ -195,6 +196,10 @@ public final class BenchRunner {
     private static void finish(Minecraft mc) {
         enter(State.DONE);
         EditProbe.restore(mc);
+        var server = mc.getSingleplayerServer();
+        for (String c : scene.cleanup) {
+            server.submit(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), c)).join();
+        }
         try {
             BenchReport.write(scene, frames, GpuTimers.stopRecording(), cpu, settleTimedOut,
                     settleSeconds);

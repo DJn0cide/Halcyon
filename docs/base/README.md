@@ -21,6 +21,12 @@ Mod id stays `vulkanmod`.
 | `render/chunk/buffer/DrawBuffers.java` | vertex buffers start at 16,384 vertices, not 60,000 to 250,000 (-110 MB at distance 12) |
 | `render/chunk/buffer/AreaBuffer.java` | reserved and used byte counts for the bench |
 | `mixin/chunk/LevelRendererMixin.java` | `blockChanged` tells `OffViewMeshing` |
+| `render/vertex/CustomVertexFormat.java`, `VertexBuilder.java` | terrain vertex 16 -> 20 bytes: `Material` element (ushort table row, ushort spare) at byte 16 |
+| `render/vertex/TerrainBufferBuilder.java`, `TerrainBuilder.java` | write the material word per vertex; `setBlockAttributes` / `setFluidAttributes` set it from `Materials` |
+| `vulkan/shader/GraphicsPipeline.java` | vertex input: `GENERIC` ushort x2 -> `R16G16_UINT` |
+| `render/chunk/build/renderer/BlockRenderer.java`, `.../frapi/render/AbstractBlockRenderContext.java` | no ambient occlusion and no face shade while ray tracing is on (`Materials.bakedShading()`) |
+| `render/chunk/build/renderer/FluidRenderer.java` | sets the fluid material; while ray tracing: no baked shade, no flipped second face (water counts once) |
+| `render/chunk/build/task/BuildTask.java` | debug only: `WaterVolumeCheck.check` after the quads are written |
 | `vulkanmod.mixins.json` | lists our `halcyon.*` mixins |
 | `build.gradle` | pack's Loader and Fabric API, Loom 1.19.7, suite and bench flags, unit tests |
 | `gradle.properties`, `settings.gradle`, Gradle wrapper (9.9) | toolchain and names |
@@ -53,6 +59,20 @@ finds nothing it stops, until the camera changes section or a section is marked 
   has reached it (`RenderSection.seen`), or mobs in caves would be drawn.
 At render distance 12: about 18,000 meshed sections instead of 250 to 1,000, and +460 MB of video memory.
 `-PhalcyonNoOffView` turns it off (dev flag, to compare). Tested by the `edit` and `edit-flight` scenes.
+
+## Materials and the terrain vertex (`halcyon/material/`, 2.3)
+- `Materials`: the table (`Material` rows, deduplicated; a few dozen rows however many block states) and the block
+  state -> row lookup, guessed from block class, registry name and light emission until LabPBR (M3). Row 0 is the
+  default. Reserved, unread until M3: `translucency`, `scatterColor`, `scatterDistance`. Water and glass absorption
+  are placeholders.
+- Vertex = position 8, UV 4, colour 4, **material word 4** (row in the low 16 bits, 16 spare bits). Water and glass are
+  never in a solid's layer (own render layers); leaves carry `FLAG_FOLIAGE | FLAG_LEAVES` for M4.
+- With ray tracing on (`Materials.bakedShading()` false): no baked AO or face shade, and water gets one face per
+  boundary. With it off (`-PhalcyonNoRt`) meshes are as upstream's. Colour keeps biome tint and the lightmap value.
+- Water inset: faces sit 0.001 inside their block, so a ray measures N blocks of water to within about 0.002.
+- Test: `-PhalcyonWaterCheck` (`WaterVolumeCheck`) casts a ray down every column of each freshly built section and
+  compares its length inside water with the blocks; scene `water` builds pools (depth 1-4, stairs, slab, waterlogged
+  stairs and slab) with its `rig`. JSON `waterCheck`: plain columns must match within 0.01.
 
 ## Validation
 Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any message is a bug.

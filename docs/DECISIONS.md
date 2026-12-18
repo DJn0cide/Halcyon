@@ -18,3 +18,5 @@
 | 2026-12-17 | Particle lights, shadows, reflections are after version 1 | scope |
 | 2026-12-18 | Beyond 8 chunks, unseen below-ground sections are not built while above ground (provisional until 2.6) | 33% of geometry at distance 12; a runtime flood fill costs too much |
 | 2026-12-18 | Step 2.2b added to the frozen M2 plan without removing anything | user accepted the exception: the memory budget needs it |
+| 2026-12-18 | Material table rows are deduplicated materials, not one per block state; the vertex stores the row | 16 bits hold it however many states a modpack adds |
+| 2026-12-18 | Baked AO, face shade and flipped water faces are off exactly when ray tracing is on | no way to ask for them back until the toggle question is answered |

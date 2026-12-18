@@ -21,7 +21,8 @@ python tools/bench.py noise debug/<label>                    # spread between re
 ## Scene fields
 `name`, `position` [x, y, z, yaw, pitch] (required); `pathTo` [x, y, z] flies there while recording;
 `world`, `preset`, `seed` (20261217), `time` (6000), `renderDistance` (12, as in the far terrain design), `commands`,
-`warmupSeconds` (10), `recordSeconds` (20).
+`warmupSeconds` (10), `recordSeconds` (20); `rig` (chat commands run once the world has settled, e.g. a built test
+rig) and `cleanup` (run after recording, puts the world back); `views` [{name, yaw, pitch}] for screenshots.
 
 ## Fixed conditions
 2560x1440, vsync off, fps uncapped, HUD hidden, spectator, noon, clear weather, no mob spawning,
@@ -50,3 +51,7 @@ sealed and by ring (0-8 chunks, 9+). `skyOnly` and `sidesOpen` bound what leaves
 `walk-away` flies 1,200 blocks with `"memoryLog": true`: once a second the JSON `memoryLog` has `releasedMB` (freed so
 far), `usedMB` and `reservedMB` (geometry buffers), `allocatorBlocksMB` (held by the allocator) and `driverMB` (the
 driver's figure for this process). `underground` starts in rock, where the cave cut must be off.
+
+`-PhalcyonShots=<path prefix>` photographs each scene `view` at the end of warm-up to `<prefix>_<scene>_<view>.png`
+(rename to `scene_view_time_weather_before|after`). `-PhalcyonNoRt` gives the "before" look for shading changes.
+`-PhalcyonWaterCheck` adds `waterCheck` to the JSON (see docs/base, Materials). Scene `water` needs it.

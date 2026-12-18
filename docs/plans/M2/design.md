@@ -24,6 +24,7 @@ One table indexed by block state, shared by chunks, entities and far tiles: roug
 LabPBR fills the table later. The roadmap needs room here now, unused until M3: translucency (foliage, 3.2) and
 a scattering colour and distance (subsurface, after version 1). Bounce spread follows roughness (3.2), already a field.
 Of the 4 new vertex bytes, 2 index the table and 2 stay spare (moving foliage may need a sway weight).
+Built in 2.3: rows are shared (many block states, one row), so the table stays small; the vertex stores the row.
 
 ## G-buffer (written by the primary pass)
 | Signal | Notes |

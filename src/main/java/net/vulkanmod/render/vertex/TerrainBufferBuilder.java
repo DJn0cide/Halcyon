@@ -24,11 +24,20 @@ public class TerrainBufferBuilder implements VertexConsumer {
 
     private VertexBuilder vertexBuilder;
 
+    /** Material word of the block being built (table row + 16 spare bits), written at byte 16 of each vertex. */
+    private int material;
+    private final boolean hasMaterial;
+
+    public void setMaterial(int word) {
+        this.material = word;
+    }
+
     public TerrainBufferBuilder(int size, int vertexSize, VertexBuilder vertexBuilder) {
         this.bufferPtr = ALLOCATOR.malloc(size);
         this.capacity = size;
         this.vertexSize = vertexSize;
         this.vertexBuilder = vertexBuilder;
+        this.hasMaterial = vertexSize >= 20;
     }
 
     public void ensureCapacity() {
@@ -61,6 +70,7 @@ public class TerrainBufferBuilder implements VertexConsumer {
     public void vertex(float x, float y, float z, int color, float u, float v, int light, int packedNormal) {
         final long ptr = this.bufferPtr + this.nextElementByte;
         this.vertexBuilder.vertex(ptr, x, y, z, color, u, v, light, packedNormal);
+        if (this.hasMaterial) MemoryUtil.memPutInt(ptr + 16, this.material);
         this.endVertex();
     }
 
@@ -91,6 +101,7 @@ public class TerrainBufferBuilder implements VertexConsumer {
 	@Override
 	public VertexConsumer addVertex(float x, float y, float z) {
 		this.elementPtr = this.bufferPtr + this.nextElementByte;
+		if (this.hasMaterial) MemoryUtil.memPutInt(this.elementPtr + 16, this.material);
 		this.endVertex();
 
 		this.vertexBuilder.position(this.elementPtr, x, y, z);

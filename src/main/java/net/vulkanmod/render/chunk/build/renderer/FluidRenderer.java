@@ -20,6 +20,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.vulkanmod.halcyon.material.Materials;
 import net.vulkanmod.render.chunk.build.light.LightPipeline;
 import net.vulkanmod.render.chunk.build.light.data.QuadLightData;
 import net.vulkanmod.render.chunk.build.thread.BuilderResources;
@@ -62,7 +63,9 @@ public class FluidRenderer implements FluidRendering.DefaultRenderer {
 
         TerrainRenderType renderType = TerrainRenderType.get(ItemBlockRenderTypes.getRenderLayer(fluidState));
         renderType = TerrainRenderType.getRemapped(renderType);
-        TerrainBufferBuilder bufferBuilder = this.resources.builderPack.builder(renderType).getBufferBuilder(QuadFacing.UNDEFINED.ordinal());
+        var terrainBuilder = this.resources.builderPack.builder(renderType);
+        terrainBuilder.setFluidAttributes(blockState, fluidState);
+        TerrainBufferBuilder bufferBuilder = terrainBuilder.getBufferBuilder(QuadFacing.UNDEFINED.ordinal());
 
         // Fallback to water/lava in case there's no handler
         if (handler == null) {
@@ -128,7 +131,7 @@ public class FluidRenderer implements FluidRendering.DefaultRenderer {
         final int posY = blockPos.getY();
         final int posZ = blockPos.getZ();
 
-        boolean useAO = blockState.getLightEmission() == 0 && Minecraft.useAmbientOcclusion();
+        boolean useAO = Materials.bakedShading() && blockState.getLightEmission() == 0 && Minecraft.useAmbientOcclusion();
         LightPipeline lightPipeline = useAO ? this.smoothLightPipeline : this.flatLightPipeline;
 
         BlockState downState = getAdjBlockState(region, posX, posY, posZ, Direction.DOWN);
@@ -243,7 +246,8 @@ public class FluidRenderer implements FluidRendering.DefaultRenderer {
 
             putQuad(modelQuad, bufferBuilder, x0, y0, z0, false);
 
-            if (fluidState.shouldRenderBackwardUpFace(region, blockPos.above())) {
+            // A second, flipped face would make every water surface count twice for a ray.
+            if (Materials.bakedShading() && fluidState.shouldRenderBackwardUpFace(region, blockPos.above())) {
                 putQuad(modelQuad, bufferBuilder, x0, y0, z0, true);
             }
 
@@ -375,7 +379,7 @@ public class FluidRenderer implements FluidRendering.DefaultRenderer {
 
             putQuad(modelQuad, bufferBuilder, x0, y0, z0, false);
 
-            if (!isOverlay) {
+            if (!isOverlay && Materials.bakedShading()) {
                 putQuad(modelQuad, bufferBuilder, x0, y0, z0, true);
             }
 
@@ -477,8 +481,9 @@ public class FluidRenderer implements FluidRendering.DefaultRenderer {
     private void updateColor(float r, float g, float b, float brightness) {
         QuadLightData quadLightData = resources.quadLightData;
 
+        final boolean baked = Materials.bakedShading();
         for (int i = 0; i < 4; i++) {
-            float br = quadLightData.br[i] * brightness;
+            float br = baked ? quadLightData.br[i] * brightness : 1.0f;
             float r1 = r * br;
             float g1 = g * br;
             float b1 = b * br;

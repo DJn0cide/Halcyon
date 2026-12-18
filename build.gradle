@@ -25,6 +25,10 @@ loom {
 			if (project.hasProperty('halcyonNoRt')) vmArg "-Dhalcyon.rt.forceOff=true"
 			// -PhalcyonNoOffView: only mesh what the camera sees, as upstream does (to compare)
 			if (project.hasProperty('halcyonNoOffView')) vmArg "-Dhalcyon.rt.offView=false"
+			// -PhalcyonWaterCheck: test that water is a closed volume while meshing (docs/files/world-on-gpu.md)
+			if (project.hasProperty('halcyonWaterCheck')) vmArg "-Dhalcyon.rt.waterCheck=true"
+			// -PhalcyonShots=<path prefix>: photograph the scene's views before recording (docs/profiler)
+			if (project.hasProperty('halcyonShots')) vmArg "-Dhalcyon.bench.shots=${project.property('halcyonShots')}"
 			// -PhalcyonCensus: count meshed sections by what can reach them (docs/profiler)
 			if (project.hasProperty('halcyonCensus')) vmArg "-Dhalcyon.bench.census=true"
 			// -PhalcyonCaveCut=<chunks>: distance beyond which unseen ground is not meshed, 0 = off (default 8)

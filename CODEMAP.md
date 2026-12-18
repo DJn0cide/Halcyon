@@ -207,8 +207,8 @@ Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L62 `stats(s)`
-- L70 `round(v)`
+- L63 `stats(s)`
+- L71 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
@@ -222,14 +222,14 @@ Unattended scene run: join, set up, settle, warm up, record, quit.
 - L111 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
 - L123 `setUp(mc)`
 - L145 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
-- L167 `ping(mc, now)`
-- L178 `sampleCpu()`
-- L183 `startRecording()`
-- L189 `fly(mc, t)`
-- L195 `finish(mc)`
-- L207 `run(mc, command)`
-- L212 `enter(next)`
-- L218 `fail(why)`
+- L168 `ping(mc, now)`
+- L179 `sampleCpu()`
+- L184 `startRecording()`
+- L190 `fly(mc, t)`
+- L196 `finish(mc)`
+- L212 `run(mc, command)`
+- L217 `enter(next)`
+- L223 `fail(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/EditProbe.java`
@@ -256,7 +256,16 @@ Bench: per-second memory log.
 Scene file fields and loading.
 <!-- auto -->
 - L11 class `Scene` — One saved test scene (bench/scenes/*.json).
-- L32 `load(file)`
+- L33 record `View`
+- L39 `load(file)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
+Photographs a scene's views before recording (debug only).
+<!-- auto -->
+- L15 class `Screenshots` — Photographs a scene's "views" once warm-up is over, for the few steps whose change has to be judged by eye ...
+- L20 `Screenshots()`
+- L23 `frame(mc, scene)` — Call once per frame during warm-up; true when there is nothing (more) to photograph.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/SectionCensus.java`
@@ -265,6 +274,31 @@ Bench: meshed sections by what can reach them (surface, cave, sealed).
 - L22 class `SectionCensus` — One-off measurement (-Dhalcyon.bench.census=true): which meshed sections could a ray from the sky or the su...
 - L23 `run()`
 - L94 `flood(open, width, depth, height, sides)` — Cells of open connected to the top layer (and, with sides, to the four side walls).
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/halcyon/material/`
+
+### `src/main/java/net/vulkanmod/halcyon/material/Material.java`
+One row of the material table (roughness, metal, emission, medium, reserved fields).
+<!-- auto -->
+- L18 record `Material` — One row of the material table (docs/plans/M2/design.md).
+- L20 enum `Medium`
+- L28 `withEmission(level)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/material/Materials.java`
+The material table, block state to row lookup, and the "baked shading" switch.
+<!-- auto -->
+- L25 class `Materials` — The material table and the block state to row lookup (docs/plans/M2/design.md).
+- L40 `Materials()`
+- L42 `pack(r, g, b)`
+- L47 `row(m)` — The table row for a material, adding it when new.
+- L61 `material(row)`
+- L67 `rowCount()`
+- L74 `wordForBlock(state)` — The material word written into a vertex for a block (table row in bits 0..15, bits 16..31 spare).
+- L83 `wordForFluid(state, fluid)` — The word for the fluid part of a block (water gets its own medium; lava is a plain emitter).
+- L92 `bakedShading()` — True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing.
+- L96 `classify(state)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/prof/`
@@ -339,6 +373,20 @@ Can the card ray trace; extensions, features, buffer usage; fallback reason.
 - L58 `check(device)`
 - L93 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
 - L103 `off(why)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/WaterVolumeCheck.java`
+Debug test: is water a closed volume? Rays down each section column vs the blocks.
+<!-- auto -->
+- L28 class `WaterVolumeCheck` — Debug test for 2.3 (-Dhalcyon.rt.waterCheck=true): is water a closed volume?
+- L32 record `Row`
+- L39 `WaterVolumeCheck()`
+- L42 `check(builders, region, ox, oy, oz)` — Called by the chunk builder once a section's quads are written, before upload.
+- L103 `name(s)`
+- L107 `collect(b, water, solid)`
+- L125 `measure(water, solid, cx, cz, inside)` — Length of the ray's path inside water, from the section top (16) down to its bottom (0).
+- L144 `hit(q, x, z, water, out)` — Both triangles of a quad (0,1,2 and 2,3,0), seen from above: the height at the point if it lies inside.
+- L163 `report(near)` — For the bench JSON; null when the check is off.
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -1516,53 +1564,56 @@ Upstream VulkanMod.
 Upstream VulkanMod.
 <!-- auto -->
 - L11 class `TerrainBufferBuilder`
-- L27 `TerrainBufferBuilder(size, vertexSize, vertexBuilder)`
-- L34 `ensureCapacity()`
-- L38 `ensureCapacity(size)`
-- L46 `resize(i)`
-- L56 `endVertex()`
-- L61 `vertex(x, y, z, color, u, v, light, packedNo...)`
-- L67 `end()`
-- L70 `clear()`
-- L75 `getBuffer()`
-- L79 `getPtr()`
-- L83 `getVertices()`
-- L87 `getNextElementByte()`
-- L92 `addVertex(x, y, z)`
-- L102 `setColor(r, g, b, a)`
-- L111 `setUv(u, v)`
-- L117 `setLight(i)`
-- L124 `setNormal(f, g, h)`
-- L133 `setUv1(i, j)`
-- L138 `setUv2(i, j)`
+- L31 `setMaterial(word)`
+- L35 `TerrainBufferBuilder(size, vertexSize, vertexBuilder)`
+- L43 `ensureCapacity()`
+- L47 `ensureCapacity(size)`
+- L55 `resize(i)`
+- L65 `endVertex()`
+- L70 `vertex(x, y, z, color, u, v, light, packedNo...)`
+- L77 `end()`
+- L80 `clear()`
+- L85 `getBuffer()`
+- L89 `getPtr()`
+- L93 `getVertices()`
+- L97 `getNextElementByte()`
+- L102 `addVertex(x, y, z)`
+- L113 `setColor(r, g, b, a)`
+- L122 `setUv(u, v)`
+- L128 `setLight(i)`
+- L135 `setNormal(f, g, h)`
+- L144 `setUv1(i, j)`
+- L149 `setUv2(i, j)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/vertex/TerrainBuilder.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L13 class `TerrainBuilder`
-- L35 `TerrainBuilder(size)`
-- L52 `getBufferBuilder(i)`
-- L56 `ensureIndexCapacity(size)`
-- L64 `resizeIndexBuffer(i)`
-- L74 `setupQuadSorting(x, y, z)`
-- L79 `getSortState()`
-- L83 `restoreSortState(sortState)`
-- L89 `setIndexOnly()`
-- L93 `begin()`
-- L101 `setupQuadSortingPoints()`
-- L109 `endDrawing()`
-- L137 `getIndexBuffer()` — TODO hardcoded index type size
-- L143 `ensureDrawing()`
-- L149 `reset()`
-- L156 `clear()`
-- L164 `setBlockAttributes(blockState)`
-- L167 record `DrawState`
-- L170 `indexBufferSize()`
-- L174 `indexCount()`
-- L178 `indexType()`
-- L182 `indexOnly()`
-- L186 `sequentialIndex()`
+- L15 class `TerrainBuilder`
+- L37 `TerrainBuilder(size)`
+- L54 `getBufferBuilder(i)`
+- L58 `ensureIndexCapacity(size)`
+- L66 `resizeIndexBuffer(i)`
+- L76 `setupQuadSorting(x, y, z)`
+- L81 `getSortState()`
+- L85 `restoreSortState(sortState)`
+- L91 `setIndexOnly()`
+- L95 `begin()`
+- L103 `setupQuadSortingPoints()`
+- L111 `endDrawing()`
+- L139 `getIndexBuffer()` — TODO hardcoded index type size
+- L145 `ensureDrawing()`
+- L151 `reset()`
+- L158 `clear()`
+- L167 `setBlockAttributes(blockState)` — Sets the material word every vertex of this block gets (a table row from the material table).
+- L172 `setFluidAttributes(blockState, fluidState)` — The same for the fluid part of a block.
+- L176 `setMaterialWord(word)`
+- L180 record `DrawState`
+- L183 `indexBufferSize()`
+- L187 `indexCount()`
+- L191 `indexType()`
+- L195 `indexOnly()`
+- L199 `sequentialIndex()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/vertex/TerrainRenderType.java`
@@ -3759,6 +3810,18 @@ Unit tests of the air flood.
 - L15 `floodReachesConnectedAirOnly()` — 5x5x5 of rock with a shaft from the top down to a gallery, and one buried pocket.
 - L27 `sidesCanCountAsAWayOut()`
 - L34 `at(x, y, z)`
+<!-- /auto -->
+
+## `src/test/java/net/vulkanmod/halcyon/material/`
+
+### `src/test/java/net/vulkanmod/halcyon/material/MaterialsTest.java`
+TODO: summary.
+<!-- auto -->
+- L8 class `MaterialsTest` — The material table: rows are shared and row 0 is the default.
+- L10 `defaultIsRowZero()`
+- L16 `equalMaterialsShareARow()`
+- L25 `differentMaterialsGetDifferentRowsBelowTheLimit()`
+- L33 `unknownRowFallsBackToDefault()`
 <!-- /auto -->
 
 ## `src/test/java/net/vulkanmod/halcyon/prof/`
