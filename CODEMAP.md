@@ -206,23 +206,29 @@ Upstream VulkanMod.
 G0 spike (-PhalcyonAccelSpike): one-shot build and compaction of a BLAS per section (solid+cutout, water+glass) and a world-space TLAS; logs `accel` by census group (steady/in-flight/peak), then frees all.
 <!-- auto -->
 - L42 class `AccelSpike` — G0 spike (docs/plans/M2, 2.4): build and compact a bottom-level structure for every meshed section, straigh...
-- L48 record `Range`
-- L50 class `Item`
-- L61 class `Group`
-- L68 `flight(delta)`
-- L73 `run()`
-- L434 `add(to, g)`
-- L444 `describe(g)`
-- L458 `mb(bytes)`
-- L462 `align(v, a)`
-- L466 `check(result, what)`
-- L470 `buildBarrier(cb)`
-- L480 `geometriesFor(item, Map<Long, addressOf)`
-- L498 `bufferAddress(dev, buffer)`
-- L504 `structureAddress(dev, as)`
-- L511 `createStructure(dev, buffer, size, type)`
-- L522 `createBuffer(allocator, size, usage, host)` — {buffer, allocation, mapped pointer (host-visible buffers only)}.
-- L539 `driverBytes()` — What the driver says this process uses on device-local heaps (zero without VK_EXT_memory_budget).
+- L49 class `Range` — One (layer, facing) vertex range of a section; dx/dy/dz place its section relative to the structure origin.
+- L55 `Range(layer, buffer, first, count)`
+- L62 `layer()`
+- L63 `buffer()`
+- L64 `first()`
+- L65 `count()`
+- L68 class `Item`
+- L80 class `Group`
+- L87 `flight(delta)`
+- L92 `run()`
+- L471 `merge(items, small)` — Joins small structures of one chunk column (same kind and census group) up to a triangle cap per structure.
+- L509 `add(to, g)`
+- L519 `describe(g)`
+- L533 `mb(bytes)`
+- L537 `align(v, a)`
+- L541 `check(result, what)`
+- L545 `buildBarrier(cb)`
+- L555 `geometriesFor(item, Map<Long, addressOf)`
+- L573 `bufferAddress(dev, buffer)`
+- L579 `structureAddress(dev, as)`
+- L586 `createStructure(dev, buffer, size, type)`
+- L597 `createBuffer(allocator, size, usage, host)` — {buffer, allocation, mapped pointer (host-visible buffers only)}.
+- L614 `driverBytes()` — What the driver says this process uses on device-local heaps (zero without VK_EXT_memory_budget).
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchReport.java`

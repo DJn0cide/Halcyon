@@ -60,7 +60,7 @@ holds only the Debug page; empty categories stay hidden. M1's baseline must not 
   empty), in flight (scratch, uncompacted BLAS, query data) and peak (high-water of both). The 1 GB gate uses steady;
   in-flight is capped (scratch 64 MB, uncompacted 128 MB, to tune) and reported on its own. Also logged: BLAS count and
   CPU time per build call (handle and host overhead), and the driver's own memory figure.
-- **BLAS layout:** two per section (solid + cutout + foliage range; water + glass), because masks are per instance.
+- **BLAS layout:** two kinds per section (solid + cutout + foliage range; water + glass), because masks are per instance. Small ones (up to 3,000 triangles) of one chunk column, kind and census group are joined into one structure (cap 40,000 triangles, one geometry per section with its own offset transform): G0 8,489 -> 1,663 structures, steady 354 -> 327 MB. Cost: an edit rebuilds its whole joined structure (at most 40,000 triangles).
 - **TLAS** is in world space, rebased on a 1,024-block grid; the shaders get the camera offset. Rebuilt only when the
   instance set changes or on a rebase. Test the worst frame and frames over 16.6 ms right on a rebase.
 - **Builds:** one batched build call per frame with disjoint scratch ranges; one barrier per phase (BLAS, TLAS, trace).

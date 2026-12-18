@@ -21,3 +21,4 @@
 | 2026-12-18 | Material table rows are deduplicated materials, not one per block state; the vertex stores the row | 16 bits hold it however many states a modpack adds |
 | 2026-12-18 | TLAS in world space rebased on a 1,024-block grid; two BLAS per section; AS memory gated on steady state, in-flight capped | camera-relative TLAS rebuilds every frame; builds must not look like leaks |
 | 2026-12-18 | Baked AO, face shade and flipped water faces are off exactly when ray tracing is on | debug flag `-PhalcyonBakedShading` brings them back to compare; no player option |
+| 2026-12-18 | Small BLAS (<= 3,000 triangles) of one chunk column, kind and census group are joined (cap 40,000 triangles); two kinds per section stays | G0: 8,489 -> 1,663 structures, steady -27 MB, TLAS 2.7 -> 0.5 MB; an edit rebuilds the joined structure; `-PhalcyonAccelMerge=<n>` (debug) to compare |

@@ -16,7 +16,7 @@ Ray queries in compute shaders. No vendor paths. Unused features are left out of
 - World-space TLAS rebased on a 1,024-block grid; the camera offset goes to the shaders (camera-relative instance
   transforms would force a rebuild every frame). All distances 32-bit float (half floats end at 65,504, far terrain
   reaches 65,536).
-- Two BLAS per section: solid + cutout + foliage range (opaque geometry flag on the solid part), and water + glass, so
+- Two kinds of BLAS per section (small ones of a column are joined, see README 2.4 refinements; instance origin is then the column, each geometry has its own transform): solid + cutout + foliage range (opaque geometry flag on the solid part), and water + glass, so
   shadow and visibility rays can skip water by instance mask. Chunk BLAS read the chunk buffers directly
   (`R16G16B16A16_SNORM`, stride 20, geometry transform 32767/2048 and +4).
 - Builds go through one scheduler with a per-frame budget, nearest first.

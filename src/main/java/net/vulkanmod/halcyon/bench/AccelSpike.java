@@ -45,10 +45,29 @@ final class AccelSpike {
     private static final int VERTEX_STRIDE = 20;
     private static final long REBASE = 1024;
 
-    private record Range(TerrainRenderType layer, long buffer, int first, int count) {}
+    /** One (layer, facing) vertex range of a section; dx/dy/dz place its section relative to the structure origin. */
+    private static final class Range {
+        final TerrainRenderType layer;
+        final long buffer;
+        final int first, count;
+        int dx, dy, dz, idx;
+
+        Range(TerrainRenderType layer, long buffer, int first, int count) {
+            this.layer = layer;
+            this.buffer = buffer;
+            this.first = first;
+            this.count = count;
+        }
+
+        TerrainRenderType layer() { return layer; }
+        long buffer() { return buffer; }
+        int first() { return first; }
+        int count() { return count; }
+    }
 
     private static final class Item {
-        RenderSection section;
+        final List<RenderSection> sections = new ArrayList<>();
+        int ox, oy, oz; // structure origin (block coordinates)
         String group = "other";
         boolean water;
         final List<Range> ranges = new ArrayList<>();
@@ -94,7 +113,11 @@ final class AccelSpike {
         for (RenderSection section : WorldRenderer.getInstance().getSectionGrid().sections) {
             if (!section.isCompiled() || section.isCompletelyEmpty()) continue;
             Item solid = new Item(), water = new Item();
-            solid.section = water.section = section;
+            solid.sections.add(section);
+            water.sections.add(section);
+            solid.ox = water.ox = section.xOffset();
+            solid.oy = water.oy = section.yOffset();
+            solid.oz = water.oz = section.zOffset();
             water.water = true;
             String group = SectionCensus.GROUPS.getOrDefault(section, "other");
             solid.group = water.group = group;
@@ -112,7 +135,13 @@ final class AccelSpike {
             if (!solid.ranges.isEmpty()) items.add(solid);
             if (!water.ranges.isEmpty()) items.add(water);
         }
+        int small = Integer.getInteger("halcyon.rt.accelMerge", 3000);
+        out.put("mergeSmallTriangles", small);
+        out.put("itemsBeforeMerge", items.size());
+        if (small > 0) items = merge(items, small);
         out.put("itemsGathered", items.size());
+        int totalRanges = 0;
+        for (Item item : items) for (Range r : item.ranges) r.idx = totalRanges++;
 
         // 2. Build, query, compact, in batches limited by the scratch cap
         long indexAddress, transformAddress, scratchAddress;
@@ -127,13 +156,21 @@ final class AccelSpike {
 
             indexAddress = bufferAddress(dev, indexBuffer.getId());
 
-            long[] t = createBuffer(allocator, 64, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR
+            long[] t = createBuffer(allocator, Math.max(64L, totalRanges * 48L),
+                    VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR
                     | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
             transformBuffer = t[0];
             transformAllocation = t[1];
             transformAddress = bufferAddress(dev, transformBuffer);
-            float[] m = ChunkAccelMath.vertexTransform();
-            for (int i = 0; i < 12; i++) MemoryUtil.memPutFloat(t[2] + i * 4L, m[i]);
+            for (Item item : items) {
+                for (Range r : item.ranges) {
+                    float[] m = ChunkAccelMath.vertexTransform();
+                    m[3] += r.dx;
+                    m[7] += r.dy;
+                    m[11] += r.dz;
+                    for (int i = 0; i < 12; i++) MemoryUtil.memPutFloat(t[2] + r.idx * 48L + i * 4L, m[i]);
+                }
+            }
 
             long[] s = createBuffer(allocator, SCRATCH_CAP + 4096, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
                     | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false);
@@ -310,8 +347,7 @@ final class AccelSpike {
             for (int i = 0; i < n; i++) {
                 Item item = built.get(i);
                 long p = ib[2] + i * 64L;
-                float[] mtx = {1, 0, 0, item.section.xOffset() - ox, 0, 1, 0, item.section.yOffset() - oy, 0, 0, 1,
-                        item.section.zOffset() - oz};
+                float[] mtx = {1, 0, 0, item.ox - ox, 0, 1, 0, item.oy - oy, 0, 0, 1, item.oz - oz};
                 for (int k = 0; k < 12; k++) MemoryUtil.memPutFloat(p + k * 4L, mtx[k]);
                 MemoryUtil.memPutInt(p + 48, (i & 0xFFFFFF) | (item.water ? 2 : 1) << 24);
                 MemoryUtil.memPutInt(p + 52, VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR << 24);
@@ -364,7 +400,7 @@ final class AccelSpike {
         for (Item item : items) {
             if (item.compactedAs == 0) continue;
             Group g = groups.computeIfAbsent(item.group + (item.water ? " water" : " solid"), k -> new Group());
-            if (g.seen.add(item.section)) g.sections++;
+            for (RenderSection s : item.sections) if (g.seen.add(s)) g.sections++;
             g.blas++;
             g.geometries += item.ranges.size();
             g.triangles += item.triangles;
@@ -431,6 +467,45 @@ final class AccelSpike {
         return out;
     }
 
+    /** Joins small structures of one chunk column (same kind and census group) up to a triangle cap per structure. */
+    private static List<Item> merge(List<Item> items, int small) {
+        final int cap = 40000;
+        List<Item> result = new ArrayList<>();
+        Map<String, List<Item>> columns = new LinkedHashMap<>();
+        for (Item it : items) {
+            if (it.triangles > small) {
+                result.add(it);
+                continue;
+            }
+            String key = Math.floorDiv(it.ox, 16) + "," + Math.floorDiv(it.oz, 16) + "," + it.water + "," + it.group;
+            columns.computeIfAbsent(key, k -> new ArrayList<>()).add(it);
+        }
+        for (List<Item> list : columns.values()) {
+            Item cur = null;
+            for (Item it : list) {
+                if (cur == null || cur.triangles + it.triangles > cap) {
+                    cur = new Item();
+                    cur.water = it.water;
+                    cur.group = it.group;
+                    cur.ox = Math.floorDiv(it.ox, 16) * 16;
+                    cur.oy = 0;
+                    cur.oz = Math.floorDiv(it.oz, 16) * 16;
+                    result.add(cur);
+                }
+                for (Range r : it.ranges) {
+                    r.dx = it.ox - cur.ox;
+                    r.dy = it.oy - cur.oy;
+                    r.dz = it.oz - cur.oz;
+                    cur.ranges.add(r);
+                }
+                cur.sections.addAll(it.sections);
+                cur.triangles += it.triangles;
+                cur.vertexBytes += it.vertexBytes;
+            }
+        }
+        return result;
+    }
+
     private static void add(Group to, Group g) {
         to.sections += g.sections;
         to.blas += g.blas;
@@ -490,7 +565,7 @@ final class AccelSpike {
                     .maxVertex(r.count() - 1).indexType(indexBuffer.indexType.value);
             tri.vertexData().deviceAddress(base + (long) r.first() * VERTEX_STRIDE);
             tri.indexData().deviceAddress(indexAddress);
-            tri.transformData().deviceAddress(transformAddress);
+            tri.transformData().deviceAddress(transformAddress + r.idx * 48L);
         }
         return geoms;
     }

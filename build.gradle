@@ -33,6 +33,8 @@ loom {
 			if (project.hasProperty('halcyonBakedShading')) vmArg "-Dhalcyon.rt.bakedShading=true"
 			// -PhalcyonAccelSpike: G0, build and compact a BLAS for every meshed section once, log memory (docs/plans/M2)
 			if (project.hasProperty('halcyonAccelSpike')) vmArg "-Dhalcyon.rt.accelSpike=true"
+			// -PhalcyonAccelMerge=<triangles>: G0 merges structures with at most this many triangles per chunk column (default 3000, 0 = off)
+			if (project.hasProperty('halcyonAccelMerge')) vmArg "-Dhalcyon.rt.accelMerge=${project.property('halcyonAccelMerge')}"
 			// -PhalcyonCensus: count meshed sections by what can reach them (docs/profiler)
 			if (project.hasProperty('halcyonCensus')) vmArg "-Dhalcyon.bench.census=true"
 			// -PhalcyonCaveCut=<chunks>: distance beyond which unseen ground is not meshed, 0 = off (default 8)
