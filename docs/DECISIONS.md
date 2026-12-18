@@ -19,4 +19,5 @@
 | 2026-12-18 | Beyond 8 chunks, unseen below-ground sections are not built while above ground (provisional until 2.6) | 33% of geometry at distance 12; a runtime flood fill costs too much |
 | 2026-12-18 | Step 2.2b added to the frozen M2 plan without removing anything | user accepted the exception: the memory budget needs it |
 | 2026-12-18 | Material table rows are deduplicated materials, not one per block state; the vertex stores the row | 16 bits hold it however many states a modpack adds |
+| 2026-12-18 | TLAS in world space rebased on a 1,024-block grid; two BLAS per section; AS memory gated on steady state, in-flight capped | camera-relative TLAS rebuilds every frame; builds must not look like leaks |
 | 2026-12-18 | Baked AO, face shade and flipped water faces are off exactly when ray tracing is on | debug flag `-PhalcyonBakedShading` brings them back to compare; no player option |

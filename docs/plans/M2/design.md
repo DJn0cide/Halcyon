@@ -13,7 +13,12 @@ Ray queries in compute shaders. No vendor paths. Unused features are left out of
   geometry with solids.
 - Foliage moves from M4 (4.7): keep it separable from static terrain (its quads in their own range of the section), so it can get its own geometry then. Its shadows and reflections move too, and it needs motion vectors.
 - Static geometry: fast-trace + compaction. Entities: refit while vertex count is unchanged, else rebuild.
-- Camera-relative positions; all distances 32-bit float (half floats end at 65,504, far terrain reaches 65,536).
+- World-space TLAS rebased on a 1,024-block grid; the camera offset goes to the shaders (camera-relative instance
+  transforms would force a rebuild every frame). All distances 32-bit float (half floats end at 65,504, far terrain
+  reaches 65,536).
+- Two BLAS per section: solid + cutout + foliage range (opaque geometry flag on the solid part), and water + glass, so
+  shadow and visibility rays can skip water by instance mask. Chunk BLAS read the chunk buffers directly
+  (`R16G16B16A16_SNORM`, stride 20, geometry transform 32767/2048 and +4).
 - Builds go through one scheduler with a per-frame budget, nearest first.
 - Not everything within render distance is built: beyond 8 chunks, unseen sections below ground are left out while the
   camera is above ground (`README.md`, 2.2b). Later passes must not assume the ground is solid geometry all the way down.

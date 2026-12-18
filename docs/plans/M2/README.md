@@ -11,7 +11,7 @@ for water, sky, far terrain and particles. No lighting yet. Contracts: `design.m
 | 2.2 | Build chunk meshes for every section within render distance, not only those in view or reachable by sight | **go/no-go**, see below |
 | 2.2b | Below-surface cut beyond 8 chunks (below) | open scene: at least 80 MB less geometry, no surface section lost, edit and path scenes within noise |
 | 2.3 | Material table (with fields reserved for translucency and scattering) and material word in vertices (table index plus 16 spare bits); no baked AO or face shade when tracing; no flipped water faces | volume test below passes |
-| 2.4 | Scene interface (foliage quads kept in their own range, so M4 can move them); chunk BLAS (compacted), TLAS, per-frame build budget; a fake far tile through the interface | **go/no-go**, see below |
+| 2.4 | Scene interface (foliage quads kept in their own range, so M4 can move them); chunk BLAS (compacted), TLAS, per-frame build budget; a fake far tile through the interface. **Starts with the G0 spike** (below) | **go/no-go**, see below |
 | 2.5 | Entities, block entities, held item (capture at draw, previous positions kept for motion) | suite mobs match raster |
 | 2.6 | G-buffer pass, debug views, depth match number in the bench JSON; overlay hook for particles, text, outlines | criteria below |
 
@@ -49,6 +49,29 @@ holds only the Debug page; empty categories stay hidden. M1's baseline must not 
 - 2.4 splits AS memory and BLAS count by census group (surface, cave, sealed), against vertex bytes, to show whether
   small structures carry a fixed cost. If they do: merge small sections into shared structures.
 - Screenshots only for 2.3 (AO off) and 2.6 (debug views against raster).
+
+## 2.4 refinements (2026-12-18, inside 2.4, no new step)
+- **G0 spike first** (one-shot in the bench, not yet in the frame loop): build and compact a BLAS for every meshed
+  section of the open scene, zero-copy from the chunk buffers. Log, per census group (surface, cave, sealed): sections,
+  BLAS count, triangles, vertex bytes, compacted bytes, bytes per triangle. Pass: steady AS memory at most 350 MB
+  (350-550 MB: continue and merge small sections; over 550 MB: no-go, shorter ray distance); sealed and cave bytes per
+  triangle within 1.5x of surface; compacted positions match the CPU decode (unit test); validation clean.
+- **Memory is logged three ways:** steady (compacted BLAS + TLAS + tables, after settle with the compaction queue
+  empty), in flight (scratch, uncompacted BLAS, query data) and peak (high-water of both). The 1 GB gate uses steady;
+  in-flight is capped (scratch 64 MB, uncompacted 128 MB, to tune) and reported on its own. Also logged: BLAS count and
+  CPU time per build call (handle and host overhead), and the driver's own memory figure.
+- **BLAS layout:** two per section (solid + cutout + foliage range; water + glass), because masks are per instance.
+- **TLAS** is in world space, rebased on a 1,024-block grid; the shaders get the camera offset. Rebuilt only when the
+  instance set changes or on a rebase. Test the worst frame and frames over 16.6 ms right on a rebase.
+- **Builds:** one batched build call per frame with disjoint scratch ranges; one barrier per phase (BLAS, TLAS, trace).
+  Compaction: query, read back two frames later, copy, free the original.
+- **Early checks:** `R16G16B16A16_SNORM` zero-copy input (stride 20, geometry transform 32767/2048 and +4) is validated
+  in G0, before the scheduler exists. The water/glass instance split is checked with `TraceProbe` and the water volume
+  test for double counting.
+- **Order:** G0 numbers first; fake far tile and a minimal `TraceProbe` must not delay them. M2 closeout stays: three
+  runs with mean and spread, and the walk-away driver-memory comparison with the cut off.
+- **Budget:** the 1 GB growth ceiling also carries the 2.6 G-buffer (about 100-150 MB, estimate), so acceleration
+  structures get about 550 MB.
 
 ## Go/no-go (working values, agreed at each step, not promises)
 | After | Continue if | Otherwise |
