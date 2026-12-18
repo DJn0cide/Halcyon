@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -192,8 +193,8 @@ public final class TraceProbe {
         long maskInconsistent = 0;
         long[] crossingHist = new long[4];
         long waterExpectedRays = 0, crossingsAgree = 0, crossingsMore = 0, crossingsFewer = 0, cubeRays = 0,
-                cubeExact = 0, cubeWithin = 0;
-        List<String> crossingSamples = new ArrayList<>();
+                cubeExact = 0, cubeWithin = 0, invisibleHits = 0;
+        List<String> crossingSamples = new ArrayList<>(), cubeOutliers = new ArrayList<>();
         for (int i = 0; i < gridRays; i++) {
             double wx = gx0 + (i % GRID) * (double) SPACING + 0.37, wz = gz0 + (i / GRID) * (double) SPACING + 0.61;
             double tSolid = data.get(i * 8), tWater = data.get(i * 8 + 1), tFar = data.get(i * 8 + 3),
@@ -205,13 +206,22 @@ public final class TraceProbe {
             boolean hit1 = r1.getType() == HitResult.Type.BLOCK;
             double cSolid = hit1 ? START_Y - r1.getLocation().y : -1;
             String b1 = hit1 ? name(level.getBlockState(r1.getBlockPos()).getBlock()) : "none";
-            if (hit1) {
+            boolean invisible = hit1 && level.getBlockState(r1.getBlockPos()).getRenderShape() == RenderShape.INVISIBLE;
+            if (invisible) invisibleHits++;
+            if (hit1 && !invisible) {
                 var st = level.getBlockState(r1.getBlockPos());
                 if (st.isCollisionShapeFullBlock(level, r1.getBlockPos()) && tSolid >= 0) {
                     cubeRays++;
                     double d = Math.abs(tSolid - cSolid);
                     if (d <= 0.02) cubeExact++;
                     if (d <= TOLERANCE) cubeWithin++;
+                    else if (cubeOutliers.size() < 8) {
+                        var above = level.getBlockState(BlockPos.containing(wx, START_Y - tSolid + 0.01, wz));
+                        var at = level.getBlockState(BlockPos.containing(wx, START_Y - tSolid - 0.01, wz));
+                        cubeOutliers.add(String.format("x=%.1f z=%.1f gpuT=%.3f (y=%.2f) gameT=%.3f (y=%.2f) gameBlock=%s "
+                                + "blockAtGpuHitAbove=%s blockAtGpuHitBelow=%s", wx, wz, tSolid, START_Y - tSolid, cSolid,
+                                START_Y - cSolid, b1, name(above.getBlock()), name(at.getBlock())));
+                    }
                 }
             }
             // water: scan the column for entries into water or a translucent block; each is one expected surface
@@ -241,7 +251,7 @@ public final class TraceProbe {
                 if (crossingSamples.size() < 6)
                     crossingSamples.add(String.format("x=%.1f z=%.1f gpu=%d expected=%d column: %s", wx, wz, crossings, expected, chain));
             }
-            solid.add(tSolid, cSolid, tSolid >= 0 && !hit1 ? name(level.getBlockState(BlockPos.containing(wx,
+            if (!invisible) solid.add(tSolid, cSolid, tSolid >= 0 && !hit1 ? name(level.getBlockState(BlockPos.containing(wx,
                     START_Y - tSolid - 0.01, wz)).getBlock()) : b1);
             water.add(tWater, cWater, tWater >= 0 && cWater < 0 ? name(level.getBlockState(BlockPos.containing(wx,
                     START_Y - tWater - 0.01, wz)).getBlock()) : (cWater >= 0 ? "water" : b1));
@@ -258,6 +268,7 @@ public final class TraceProbe {
         grid.put("spacingBlocks", SPACING);
         grid.put("tolerance", TOLERANCE);
         grid.put("solid", solid.report());
+        grid.put("solidRaysExcludedInvisibleBlocks", invisibleHits);
         grid.put("water", water.report());
         grid.put("waterRaysExpectedByGame", waterExpectedRays);
         Map<String, Object> cross = new LinkedHashMap<>();
@@ -270,6 +281,7 @@ public final class TraceProbe {
         cube.put("raysHittingFullCubes", cubeRays);
         cube.put("within0.02", cubeExact);
         cube.put("within1.0", cubeWithin);
+        cube.put("outliersOver1.0", cubeOutliers);
         grid.put("solidFullCubesOnly", cube);
         Map<String, Long> ch = new LinkedHashMap<>();
         ch.put("0", crossingHist[0]);
@@ -281,37 +293,48 @@ public final class TraceProbe {
         grid.put("anyMaskNotNearestOfMasks", maskInconsistent);
         out.put("grid", grid);
 
-        // 2. primary rays, timed
+        // 2. primary rays, timed, from three views (the scene's, straight down, level) to get dense and sparse hit rates
+        Map<String, Object> primary = new LinkedHashMap<>();
+        primary.put("resolution", PRIMARY_W + "x" + PRIMARY_H);
+        primary.put("repeats", PRIMARY_REPEATS);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             double fov = Math.toRadians(mc.options.fov().get());
             float tanHalf = (float) Math.tan(fov / 2);
             float aspect = PRIMARY_W / (float) PRIMARY_H;
             var look = camera.getLookVector();
-            var upv = camera.getUpVector();
             var left = camera.getLeftVector();
-            ByteBuffer pc = stack.malloc(96).order(ByteOrder.nativeOrder());
-            pc.putFloat((float) (cam.x - rx)).putFloat((float) (cam.y - ry)).putFloat((float) (cam.z - rz)).putFloat(1f);
-            pc.putFloat(look.x()).putFloat(look.y()).putFloat(look.z()).putFloat(0f);
-            pc.putFloat(-left.x() * tanHalf * aspect).putFloat(-left.y() * tanHalf * aspect)
-                    .putFloat(-left.z() * tanHalf * aspect).putFloat(0f);
-            pc.putFloat(upv.x() * tanHalf).putFloat(upv.y() * tanHalf).putFloat(upv.z() * tanHalf).putFloat(0f);
-            pc.putInt(GRID).putInt(GRID).putInt(PRIMARY_W).putInt(PRIMARY_H);
-            pc.putFloat(0f).putFloat(0f).putFloat(0f).putFloat(0f);
-            pc.flip();
+            float hl = (float) Math.sqrt(look.x() * look.x() + look.z() * look.z());
+            float[][] fwds = {{look.x(), look.y(), look.z()}, {0, -1, 0}, {look.x() / hl, 0, look.z() / hl}};
+            String[] names = {"sceneView", "straightDown", "level"};
             int groups = (PRIMARY_W * PRIMARY_H + 63) / 64;
-            for (int i = 0; i < 4; i++) MemoryUtil.memPutInt(cntBuf[2] + i * 4L, 0);
-            dispatch(dev, pipeline, pipelineLayout, set, pc, groups, 1, null, 0); // warm-up
-            Vma.vmaInvalidateAllocation(allocator, cntBuf[1], 0, VK_WHOLE_SIZE);
-            long hits = MemoryUtil.memGetInt(cntBuf[2]) & 0xFFFFFFFFL, rays = MemoryUtil.memGetInt(cntBuf[2] + 4) & 0xFFFFFFFFL;
-            double ms = dispatch(dev, pipeline, pipelineLayout, set, pc, groups, PRIMARY_REPEATS, queryPool, 0);
-            Map<String, Object> primary = new LinkedHashMap<>();
-            primary.put("resolution", PRIMARY_W + "x" + PRIMARY_H);
-            primary.put("rays", rays);
-            primary.put("hitFraction", rays == 0 ? 0 : Math.round(1000.0 * hits / rays) / 1000.0);
-            primary.put("gpuMsPerFrame", Math.round(ms * 1000) / 1000.0);
-            primary.put("repeats", PRIMARY_REPEATS);
-            out.put("primary", primary);
+            for (int v = 0; v < 3; v++) {
+                float[] f = fwds[v];
+                float rxv = -f[2], rzv = f[0], rl = (float) Math.sqrt(rxv * rxv + rzv * rzv);
+                float[] r = rl < 1e-3f ? new float[]{-left.x(), -left.y(), -left.z()} : new float[]{rxv / rl, 0, rzv / rl};
+                float[] u = {r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]};
+                ByteBuffer pc = stack.malloc(96).order(ByteOrder.nativeOrder());
+                pc.putFloat((float) (cam.x - rx)).putFloat((float) (cam.y - ry)).putFloat((float) (cam.z - rz)).putFloat(1f);
+                pc.putFloat(f[0]).putFloat(f[1]).putFloat(f[2]).putFloat(0f);
+                pc.putFloat(r[0] * tanHalf * aspect).putFloat(r[1] * tanHalf * aspect).putFloat(r[2] * tanHalf * aspect)
+                        .putFloat(0f);
+                pc.putFloat(u[0] * tanHalf).putFloat(u[1] * tanHalf).putFloat(u[2] * tanHalf).putFloat(0f);
+                pc.putInt(GRID).putInt(GRID).putInt(PRIMARY_W).putInt(PRIMARY_H);
+                pc.putFloat(0f).putFloat(0f).putFloat(0f).putFloat(0f);
+                pc.flip();
+                for (int i = 0; i < 4; i++) MemoryUtil.memPutInt(cntBuf[2] + i * 4L, 0);
+                dispatch(dev, pipeline, pipelineLayout, set, pc, groups, 1, null, 0); // warm-up, also gives the counts
+                Vma.vmaInvalidateAllocation(allocator, cntBuf[1], 0, VK_WHOLE_SIZE);
+                long hits = MemoryUtil.memGetInt(cntBuf[2]) & 0xFFFFFFFFL;
+                long rays = MemoryUtil.memGetInt(cntBuf[2] + 4) & 0xFFFFFFFFL;
+                double ms = dispatch(dev, pipeline, pipelineLayout, set, pc, groups, PRIMARY_REPEATS, queryPool, 0);
+                Map<String, Object> view = new LinkedHashMap<>();
+                view.put("rays", rays);
+                view.put("hitFraction", rays == 0 ? 0 : Math.round(1000.0 * hits / rays) / 1000.0);
+                view.put("gpuMsPerFrame", Math.round(ms * 1000) / 1000.0);
+                primary.put(names[v], view);
+            }
         }
+        out.put("primary", primary);
 
         vkDeviceWaitIdle(dev);
         vkDestroyQueryPool(dev, queryPool, null);

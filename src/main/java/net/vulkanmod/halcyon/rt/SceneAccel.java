@@ -16,6 +16,7 @@ public final class SceneAccel implements AutoCloseable {
 
     private final List<AccelSource> sources = new ArrayList<>();
     private Tlas tlas;
+    private double lastRebuildMs;
     private long rebaseX, rebaseY, rebaseZ;
     private final Map<String, Integer> counts = new LinkedHashMap<>();
 
@@ -23,9 +24,17 @@ public final class SceneAccel implements AutoCloseable {
 
     /** Rebuilds the top level for a camera at the given world position (rebases when the camera crossed a grid line). */
     public Tlas rebuild(double camX, double camY, double camZ) {
-        rebaseX = Math.floorDiv((long) Math.floor(camX), REBASE_GRID) * REBASE_GRID;
-        rebaseY = Math.floorDiv((long) Math.floor(camY), REBASE_GRID) * REBASE_GRID;
-        rebaseZ = Math.floorDiv((long) Math.floor(camZ), REBASE_GRID) * REBASE_GRID;
+        return rebuildAt(Math.floorDiv((long) Math.floor(camX), REBASE_GRID) * REBASE_GRID,
+                Math.floorDiv((long) Math.floor(camY), REBASE_GRID) * REBASE_GRID,
+                Math.floorDiv((long) Math.floor(camZ), REBASE_GRID) * REBASE_GRID);
+    }
+
+    /** Rebuilds with an explicit rebase origin (used by tests to force a rebase without moving the camera). */
+    public Tlas rebuildAt(long rx, long ry, long rz) {
+        long t0 = System.nanoTime();
+        rebaseX = rx;
+        rebaseY = ry;
+        rebaseZ = rz;
         List<AccelInstance> all = new ArrayList<>();
         counts.clear();
         for (AccelSource s : sources) {
@@ -36,8 +45,12 @@ public final class SceneAccel implements AutoCloseable {
         Tlas old = tlas;
         tlas = Tlas.build(all);
         if (old != null) old.close();
+        lastRebuildMs = (System.nanoTime() - t0) * 1e-6;
         return tlas;
     }
+
+    /** Wall time of the last rebuild: collecting instances, writing them, building and waiting (synchronous). */
+    public double lastRebuildMs() { return lastRebuildMs; }
 
     public Tlas tlas() { return tlas; }
     public long rebaseX() { return rebaseX; }

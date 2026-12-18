@@ -352,7 +352,18 @@ final class AccelSpike {
         steady += top.bytes() + top.instanceBytes();
         peak = Math.max(peak, steady + inFlight + top.scratchBytes());
         try {
-            out.put("probe", TraceProbe.run(scene, far));
+            Map<String, Object> probe = TraceProbe.run(scene, far);
+            out.put("probe", probe);
+            // Rebase check: the same camera and world, a top level rebased 1,024 blocks away on x and z. Hits must not move.
+            scene.rebuildAt(scene.rebaseX() - 1024, scene.rebaseY(), scene.rebaseZ() + 1024);
+            Map<String, Object> rebase = new LinkedHashMap<>();
+            rebase.put("rebaseOrigin", scene.rebaseX() + "," + scene.rebaseY() + "," + scene.rebaseZ());
+            rebase.put("rebuildWallMs", Math.round(scene.lastRebuildMs() * 100) / 100.0);
+            Map<String, Object> probe2 = TraceProbe.run(scene, far);
+            rebase.put("gridIdenticalToFirst", probe.get("grid").equals(probe2.get("grid")));
+            rebase.put("grid", probe2.get("grid"));
+            rebase.put("primary", probe2.get("primary"));
+            out.put("rebaseCheck", rebase);
         } catch (Throwable ex) {
             ex.printStackTrace();
             out.put("probe", Map.of("error", String.valueOf(ex)));

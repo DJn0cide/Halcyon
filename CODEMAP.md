@@ -216,14 +216,14 @@ G0 spike (-PhalcyonAccelSpike): one-shot build and compaction of a BLAS per sect
 - L86 class `Group`
 - L93 `flight(delta)`
 - L98 `run()`
-- L433 `merge(items, small)` — Joins small structures of one chunk column (same kind and census group) up to a triangle cap per structure.
-- L472 class `ChunkSource` — The chunk structures as a scene source: one instance per built structure, mask by kind.
-- L475 `ChunkSource(items)`
-- L478 `name()`
-- L481 `collect(out, rx, ry, rz)`
-- L492 `add(to, g)`
-- L502 `describe(g)`
-- L520 `geometriesFor(item, Map<Long, addressOf)`
+- L444 `merge(items, small)` — Joins small structures of one chunk column (same kind and census group) up to a triangle cap per structure.
+- L483 class `ChunkSource` — The chunk structures as a scene source: one instance per built structure, mask by kind.
+- L486 `ChunkSource(items)`
+- L489 `name()`
+- L492 `collect(out, rx, ry, rz)`
+- L503 `add(to, g)`
+- L513 `describe(g)`
+- L531 `geometriesFor(item, Map<Long, addressOf)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchReport.java`
@@ -457,14 +457,16 @@ Can the card ray trace; extensions, features, buffer usage; fallback reason.
 Scene entry point: sources register, rebuild() gathers instances into one world-space TLAS rebased on a 1,024-block grid.
 <!-- auto -->
 - L13 class `SceneAccel` — The scene's entry point (docs/plans/M2/design.md): sources register, rebuild() gathers their instances into...
-- L22 `add(source)`
-- L25 `rebuild(camX, camY, camZ)` — Rebuilds the top level for a camera at the given world position (rebases when the camera crossed a grid line).
-- L42 `tlas()`
-- L43 `rebaseX()`
-- L44 `rebaseY()`
-- L45 `rebaseZ()`
-- L46 `instanceCounts()`
-- L49 `close()`
+- L23 `add(source)`
+- L26 `rebuild(camX, camY, camZ)` — Rebuilds the top level for a camera at the given world position (rebases when the camera crossed a grid line).
+- L33 `rebuildAt(rx, ry, rz)` — Rebuilds with an explicit rebase origin (used by tests to force a rebase without moving the camera).
+- L53 `lastRebuildMs()` — Wall time of the last rebuild: collecting instances, writing them, building and waiting (synchronous).
+- L55 `tlas()`
+- L56 `rebaseX()`
+- L57 `rebaseY()`
+- L58 `rebaseZ()`
+- L59 `instanceCounts()`
+- L62 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/Tlas.java`
@@ -485,15 +487,15 @@ A top-level structure built synchronously from an instance list (instances buffe
 ### `src/main/java/net/vulkanmod/halcyon/rt/TraceProbe.java`
 Debug ray query compute pass: vertical grid rays per mask checked against the game (solid, water surface count, far, any-mask) plus a timed 1440p primary-ray frame.
 <!-- auto -->
-- L49 class `TraceProbe` — TraceProbe (docs/plans/M2, 2.4): a minimal ray query compute pass against the scene's TLAS, used to prove t...
-- L56 `TraceProbe()`
-- L59 class `Agree` — Per mask counters: how the GPU agrees with the game.
-- L64 `add(gpu, cpu, block)`
-- L82 `report()`
-- L100 `run(scene, far)`
-- L329 `name(block)`
-- L337 `dispatch(dev, pipeline, pipelineLayout, set, p...)` — Records and runs the dispatch repeats times (compute barrier between), waits, and returns the GPU time per ...
-- L342 `dispatch(dev, pipeline, pipelineLayout, set, p...)`
+- L50 class `TraceProbe` — TraceProbe (docs/plans/M2, 2.4): a minimal ray query compute pass against the scene's TLAS, used to prove t...
+- L57 `TraceProbe()`
+- L60 class `Agree` — Per mask counters: how the GPU agrees with the game.
+- L65 `add(gpu, cpu, block)`
+- L83 `report()`
+- L101 `run(scene, far)`
+- L352 `name(block)`
+- L360 `dispatch(dev, pipeline, pipelineLayout, set, p...)` — Records and runs the dispatch repeats times (compute barrier between), waits, and returns the GPU time per ...
+- L365 `dispatch(dev, pipeline, pipelineLayout, set, p...)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/WaterVolumeCheck.java`
