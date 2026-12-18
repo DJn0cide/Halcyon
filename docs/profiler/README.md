@@ -39,3 +39,7 @@ Off (no `-Dhalcyon.bench.scene`), nothing runs: no query pool and no timestamps.
 
 Memory and section fields in the JSON: `meshedSections` (with geometry), `drawnSections` (walked by the camera,
 air included), `vramMB` (all device memory), `geometryReservedMB` / `geometryUsedMB` (chunk vertex and index buffers).
+
+Scenes with `"edits": [[x,y,z], ...]` (`edit`, `edit-flight`) toggle one block per second at that offset from the
+camera and put it back afterwards. JSON `edits`: count, missed, and the time from the client seeing the block to the
+new mesh (`avgMs`, `maxMs`).

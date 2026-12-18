@@ -207,8 +207,8 @@ Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L61 `stats(s)`
-- L69 `round(v)`
+- L62 `stats(s)`
+- L70 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
@@ -219,24 +219,35 @@ Unattended scene run: join, set up, settle, warm up, record, quit.
 - L53 `active()`
 - L58 `openWorld(title)` — From the title screen.
 - L84 `frame()` — Once per frame, at the top of Minecraft.runTick.
-- L109 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
-- L121 `setUp(mc)`
-- L143 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
-- L165 `ping(mc, now)`
-- L176 `sampleCpu()`
-- L181 `startRecording()`
-- L187 `fly(mc, t)`
-- L193 `finish(mc)`
-- L204 `run(mc, command)`
-- L209 `enter(next)`
-- L215 `fail(why)`
+- L110 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
+- L122 `setUp(mc)`
+- L144 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
+- L166 `ping(mc, now)`
+- L177 `sampleCpu()`
+- L182 `startRecording()`
+- L188 `fly(mc, t)`
+- L194 `finish(mc)`
+- L206 `run(mc, command)`
+- L211 `enter(next)`
+- L217 `fail(why)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/bench/EditProbe.java`
+Bench: toggles blocks near the camera and times the remesh.
+<!-- auto -->
+- L18 class `EditProbe` — For scenes with "edits": toggles one block at a time next to the camera and times how long its section take...
+- L27 `frame(mc, scene, now)`
+- L40 `edit(mc, scene, now)`
+- L60 `section(p)`
+- L65 `restore(mc)` — Puts every edited block back, so the next run sees the same world.
+- L72 `report()` — The bench JSON entry; null when the scene makes no edits.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Scene.java`
 Scene file fields and loading.
 <!-- auto -->
 - L11 class `Scene` — One saved test scene (bench/scenes/*.json).
-- L27 `load(file)`
+- L30 `load(file)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/prof/`
@@ -273,14 +284,17 @@ Vulkan timestamp marks per frame.
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
 Meshes sections the camera cannot see, for ray tracing.
 <!-- auto -->
-- L21 class `OffViewMeshing` — Rays need the world behind the camera and underground, but VulkanMod only meshes what the camera can see.
-- L34 `settled()` — True once a whole pass over the render distance found nothing left to build (or this is off).
-- L38 `active()`
-- L43 `update(grid, dispatcher, regions)` — Once per frame from WorldRenderer, with the camera's section coordinates.
-- L99 `wake()` — A section was marked dirty (block change, chunk arrival): look again.
-- L103 `refill(allowance, seconds)`
-- L107 `restart()`
-- L114 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
+- L26 class `OffViewMeshing` — Rays need the world behind the camera and underground, but VulkanMod only meshes what the camera can see.
+- L42 `settled()` — True once a whole pass over the render distance found nothing left to build (or this is off).
+- L46 `active()`
+- L51 `update(grid, dispatcher, regions)` — Once per frame from WorldRenderer, with the camera's section coordinates.
+- L108 `wake()` — A section was marked dirty (block change, chunk arrival): look again.
+- L113 `blockChanged(x, y, z)` — A block changed (render thread): remember the sections whose meshes it can alter.
+- L118 `touched(x, y, z)` — Section coordinates of the block and of its neighbours: a face next to a section border belongs to two.
+- L126 `buildEdited(grid, dispatcher, regions)` — Those the camera sees were already rebuilt by the sight walk and are no longer dirty.
+- L141 `refill(allowance, seconds)`
+- L145 `restart()`
+- L152 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -399,7 +413,7 @@ Upstream VulkanMod.
 ### `src/main/java/net/vulkanmod/mixin/chunk/LevelRendererMixin.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L28 class `LevelRendererMixin`
+- L30 class `LevelRendererMixin`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/mixin/chunk/SectionBufferBuilderPoolM.java`
@@ -1167,22 +1181,22 @@ Upstream VulkanMod.
 - L47 `DrawBuffers(index, origin, minHeight)` — Need ugly minHeight Parameter to fix custom world heights (exceeding 384 Blocks in total)
 - L55 `upload(section, buffer, renderType)`
 - L115 `getAreaBufferOrAlloc(renderType)`
-- L129 `addGeometryBytes(total)` — Adds this area's geometry bytes to {reserved, used} (bench report).
-- L134 `add(b, total)`
-- L139 `getAreaBuffer(r)`
-- L143 `hasRenderType(r)`
-- L147 `encodeSectionOffset(xOffset, yOffset, zOffset)`
-- L157 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
-- L171 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
-- L281 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
-- L363 `getMask(camera, section)`
-- L380 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
-- L392 `releaseBuffers()`
-- L406 `free()`
-- L412 `isAllocated()`
-- L416 `getVertexBuffers()`
-- L420 `getIndexBuffer()`
-- L424 `getDrawParamsPtr()`
+- L126 `addGeometryBytes(total)` — Adds this area's geometry bytes to {reserved, used} (bench report).
+- L131 `add(b, total)`
+- L136 `getAreaBuffer(r)`
+- L140 `hasRenderType(r)`
+- L144 `encodeSectionOffset(xOffset, yOffset, zOffset)`
+- L154 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
+- L168 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
+- L278 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
+- L360 `getMask(camera, section)`
+- L377 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
+- L389 `releaseBuffers()`
+- L403 `free()`
+- L409 `isAllocated()`
+- L413 `getVertexBuffers()`
+- L417 `getIndexBuffer()`
+- L421 `getDrawParamsPtr()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawParametersBuffer.java`
@@ -3720,7 +3734,8 @@ Unit test of the build order.
 <!-- auto -->
 - L13 class `OffViewMeshingTest` — The order chunk columns are built in when they are out of view.
 - L15 `theBuildBudgetFollowsTimeNotFrames()`
-- L24 `coversEveryColumnOnceNearestFirst()`
+- L24 `aBlockChangeTouchesTheSectionsThatShareItsFaces()`
+- L31 `coversEveryColumnOnceNearestFirst()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/RtSupportTest.java`

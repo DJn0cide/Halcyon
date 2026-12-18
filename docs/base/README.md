@@ -17,6 +17,9 @@ Mod id stays `vulkanmod`.
 | `render/chunk/WorldRenderer.java` | calls `OffViewMeshing.update` once per frame; `isSectionCompiled` requires `seen` |
 | `render/chunk/RenderSection.java` | `setDirty` wakes `OffViewMeshing`; `seen` flag |
 | `render/chunk/graph/SectionGraph.java` | sets `seen` on sections the walk reaches |
+| `render/chunk/buffer/DrawBuffers.java` | vertex buffers start at 16,384 vertices, not 60,000 to 250,000 (-110 MB at distance 12) |
+| `render/chunk/buffer/AreaBuffer.java` | reserved and used byte counts for the bench |
+| `mixin/chunk/LevelRendererMixin.java` | `blockChanged` tells `OffViewMeshing` |
 | `vulkanmod.mixins.json` | lists our `halcyon.*` mixins |
 | `build.gradle` | pack's Loader and Fabric API, Loom 1.19.7, suite and bench flags, unit tests |
 | `gradle.properties`, `settings.gradle`, Gradle wrapper (9.9) | toolchain and names |
@@ -39,10 +42,12 @@ distance is meshed, nearest first, only while the builder threads are idle. Air 
 finds nothing it stops, until the camera changes section or a section is marked dirty.
 - **1000 builds per second:** starting one copies chunk data on the render thread (about 25 us), and every arriving
   chunk dirties its neighbours. Unlimited, a fast flight cost 0.08 ms a frame. Above that pace the far side lags.
+- **Block edits:** sections next to a changed block are started at once, past the idle wait and the limit (64 a frame).
+  Flying, an edit behind the camera took 16 ms to mesh (worst 33) without this, 0.8 ms (worst 1.6) with it.
 - **Entities:** vanilla skips those in unbuilt sections. A section only counts as built once the camera's sight walk
   has reached it (`RenderSection.seen`), or mobs in caves would be drawn.
 At render distance 12: about 18,000 meshed sections instead of 250 to 1,000, and +460 MB of video memory.
-`-PhalcyonNoOffView` turns it off (dev flag, to compare). Edits out of view are not yet tested (`edit` scene).
+`-PhalcyonNoOffView` turns it off (dev flag, to compare). Tested by the `edit` and `edit-flight` scenes.
 
 ## Validation
 Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any message is a bug.

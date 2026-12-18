@@ -21,6 +21,13 @@ class OffViewMeshingTest {
     }
 
     @Test
+    void aBlockChangeTouchesTheSectionsThatShareItsFaces() {
+        assertEquals(1, OffViewMeshing.touched(8, 8, 8).size());
+        assertEquals(2, OffViewMeshing.touched(0, 8, 8).size());
+        assertEquals(8, OffViewMeshing.touched(15, 0, -1).size());
+    }
+
+    @Test
     void coversEveryColumnOnceNearestFirst() {
         int[][] order = OffViewMeshing.nearestFirst(3);
         assertEquals(49, order.length);

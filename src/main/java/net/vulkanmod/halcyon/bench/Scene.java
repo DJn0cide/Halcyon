@@ -21,6 +21,9 @@ public final class Scene {
     public double[] pathTo;
     /** Chat commands run after the teleport. */
     public List<String> commands = List.of();
+    /** Block offsets from the camera, toggled in turn while recording (EditProbe). */
+    public List<int[]> edits = List.of();
+    public double editSeconds = 1;
     public int warmupSeconds = 10;
     public int recordSeconds = 20;
 

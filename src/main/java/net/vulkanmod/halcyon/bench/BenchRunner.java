@@ -101,6 +101,7 @@ public final class BenchRunner {
             if (frames.count() % 200 == 0) sampleCpu();
             double t = (now - stateStart) / (scene.recordSeconds * 1e9);
             if (scene.pathTo != null) fly(mc, Math.min(t, 1));
+            EditProbe.frame(mc, scene, now);
             if (t >= 1) finish(mc);
         }
     }
@@ -192,6 +193,7 @@ public final class BenchRunner {
 
     private static void finish(Minecraft mc) {
         enter(State.DONE);
+        EditProbe.restore(mc);
         try {
             BenchReport.write(scene, frames, GpuTimers.stopRecording(), cpu, settleTimedOut,
                     settleSeconds);

@@ -115,11 +115,8 @@ public class DrawBuffers {
     private AreaBuffer getAreaBufferOrAlloc(TerrainRenderType renderType) {
         this.allocated = true;
 
-        int initialSize = switch (renderType) {
-            case SOLID, CUTOUT -> 100000;
-            case CUTOUT_MIPPED -> 250000;
-            case TRANSLUCENT, TRIPWIRE -> 60000;
-        };
+        // Small start: many areas hold little, and the buffer grows as needed. Upstream starts at 1 to 4 MB (docs/base).
+        int initialSize = 16384;
 
         return this.vertexBuffers.computeIfAbsent(
                 renderType, renderType1 -> new AreaBuffer(AreaBuffer.Usage.VERTEX, initialSize, VERTEX_SIZE));

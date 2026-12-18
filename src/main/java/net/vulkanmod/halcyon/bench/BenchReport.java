@@ -42,6 +42,7 @@ final class BenchReport {
         out.put("geometryUsedMB", geometry[1] >> 20);
         out.put("vramMB", MemoryManager.getInstance().getAllocatedDeviceMemoryMB());
         out.put("settleTimedOut", settleTimedOut);
+        out.put("edits", EditProbe.report());
         out.put("frames", frames.count());
         out.put("frame", stats(frames));
 
