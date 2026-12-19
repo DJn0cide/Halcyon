@@ -73,6 +73,7 @@ public final class EntityCapture implements AccelSource {
     private static final class Buf {
         long vertexBuf, vertexAlloc, vertexPtr, asBuf, asAlloc, as, asAddress, scratchBuf, scratchAlloc, scratchAddr;
         long asBytes, scratchBytes;
+        long addrOfBuf, vertexAddr;   // device address of vertexBuf (cached per buffer)
         int capacity;      // vertices
         int count;         // vertices written this frame
         int lastCount;     // vertices of this slot's previous use
@@ -395,8 +396,13 @@ public final class EntityCapture implements AccelSource {
         for (int k = 0; k < KINDS; k++) {
             Buf b = set[k];
             if (b == null || b.count < 4 || b.as == 0) continue;
+            if (b.addrOfBuf != b.vertexBuf) {
+                b.addrOfBuf = b.vertexBuf;
+                b.vertexAddr = bufferAddress(Vulkan.getVkDevice(), b.vertexBuf);
+            }
             out.add(new AccelInstance(b.asAddress, new float[]{1, 0, 0, (float) (camX - rx), 0, 1, 0, (float) (camY - ry),
-                    0, 0, 1, (float) (camZ - rz)}, MASK[k], CUSTOM[k]));
+                    0, 0, 1, (float) (camZ - rz)}, MASK[k], CUSTOM[k], new long[]{b.vertexAddr},
+                    AccelInstance.STRIDE_POSITION));
         }
     }
 }

@@ -39,6 +39,9 @@ loom {
 			if (project.hasProperty('halcyonAccelSlowLog')) vmArg "-Dhalcyon.rt.accelSlowLog=true"   // logs frames where the structure work took over 4 ms
 			// -PhalcyonNoEntities: leave entities, block entities and the held item out of the ray tracing scene (to compare)
 			if (project.hasProperty('halcyonNoEntities')) vmArg "-Dhalcyon.rt.noEntities=true"
+			// -PhalcyonPrimary: run the primary pass (G-buffer, depth comparison); -PhalcyonDebugView=<name> also draws a debug view
+			if (project.hasProperty('halcyonPrimary')) vmArg "-Dhalcyon.rt.primary=true"
+			if (project.hasProperty('halcyonDebugView')) vmArg "-Dhalcyon.rt.debugView=${project.property('halcyonDebugView')}"
 			// -PhalcyonNoRefit: rebuild the entity structures every frame instead of refitting them (to compare)
 			if (project.hasProperty('halcyonNoRefit')) vmArg "-Dhalcyon.rt.noRefit=true"
 			if (project.hasProperty('halcyonAccelBucket')) vmArg "-Dhalcyon.rt.accelBucket=${project.property('halcyonAccelBucket')}"

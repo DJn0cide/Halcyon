@@ -13,7 +13,7 @@ for water, sky, far terrain and particles. No lighting yet. Contracts: `design.m
 | 2.3 | Material table (with fields reserved for translucency and scattering) and material word in vertices (table index plus 16 spare bits); no baked AO or face shade when tracing; no flipped water faces | volume test below passes |
 | 2.4 | Scene interface (foliage quads kept in their own range, so M4 can move them); chunk BLAS (compacted), TLAS, per-frame build budget; a fake far tile through the interface. **Starts with the G0 spike** (below) | **go/no-go**, see below |
 | 2.5 | Entities, block entities, held item (capture at draw, previous positions kept for motion). **Done 2026-12-19** (`debug/world-on-gpu/profile.md`) | suite mobs match raster: checked by rays against the game's boxes (no RT view before 2.6) |
-| 2.6 | G-buffer pass, debug views, depth match number in the bench JSON; overlay hook for particles, text, outlines | criteria below |
+| 2.6 | G-buffer pass, debug views, depth match number in the bench JSON; overlay hook for particles, text, outlines. **Done 2026-12-19, with the open points in `gbuffer.md` and BACKLOG** (`debug/world-on-gpu/profile.md`) | criteria below |
 
 ## 2.2b: below-surface cut (added 2026-12-18)
 - Affects only the off-view builder. A section is skipped if it is beyond 8 chunks **and** wholly below the ground

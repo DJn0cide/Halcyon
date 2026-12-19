@@ -127,7 +127,7 @@ final class AccelSpike {
             water.water = true;
             String group = SectionCensus.GROUPS.getOrDefault(section, "other");
             solid.group = water.group = group;
-            section.getChunkArea().getDrawBuffers().forEachRange(section, (layer, vb, first, count) -> {
+            section.getChunkArea().getDrawBuffers().forEachRange(section, (layer, vb, area, first, count) -> {
                 if (count % 4 != 0 || count == 0
                         || (indexBuffer.indexType == IndexBuffer.IndexType.UINT16 && count > 65536)) {
                     skipped[0]++;

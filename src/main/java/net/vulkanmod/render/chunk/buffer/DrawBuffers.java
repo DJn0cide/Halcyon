@@ -126,7 +126,7 @@ public class DrawBuffers {
 
     /** Receives each non-empty (layer, facing) range of a section: vertex buffer, first vertex, vertex count. */
     public interface RangeSink {
-        void range(TerrainRenderType layer, long vertexBuffer, int firstVertex, int vertexCount);
+        void range(TerrainRenderType layer, long vertexBuffer, int area, int firstVertex, int vertexCount);
     }
 
     /** For ray tracing structures (docs/plans/M2, G0): the vertex ranges a section's meshes occupy in this area. */
@@ -138,7 +138,7 @@ public class DrawBuffers {
                 long p = DrawParametersBuffer.getParamsPtr(this.drawParamsPtr, section.inAreaIndex, type.ordinal(), f);
                 int indexCount = DrawParametersBuffer.getIndexCount(p);
                 if (indexCount <= 0) continue;
-                sink.range(type, area.getId(), DrawParametersBuffer.getVertexOffset(p), indexCount / 6 * 4);
+                sink.range(type, area.getId(), area.getStableId(), DrawParametersBuffer.getVertexOffset(p), indexCount / 6 * 4);
             }
         }
     }

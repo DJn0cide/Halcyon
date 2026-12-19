@@ -54,6 +54,7 @@ public final class AccelScheduler implements AccelSource {
     /** One acceleration structure and its buffer. */
     private static final class Version {
         long as, buffer, allocation, bytes, address, retireAt;
+        long[] geom;        // first vertex address of each geometry, in order (for shading)
         boolean compacted;
     }
 
@@ -81,7 +82,7 @@ public final class AccelScheduler implements AccelSource {
 
     private record Pending(Blas blas, Version version) {}
     private record Copy(Blas blas, Version from, Version to) {}
-    private record Rec(long buffer, int first, int count, boolean opaque, int dx, int dy, int dz) {}
+    private record Rec(long buffer, int area, int first, int count, boolean opaque, int dx, int dy, int dz) {}
 
     private final VkDevice dev = Vulkan.getVkDevice();
     private final long allocator = Vulkan.getAllocator();
@@ -198,7 +199,8 @@ public final class AccelScheduler implements AccelSource {
             if (v == null) continue;
             out.add(new AccelInstance(v.address,
                     new float[]{1, 0, 0, b.ox - rx, 0, 1, 0, b.oy - ry, 0, 0, 1, b.oz - rz},
-                    b.water ? SceneAccel.MASK_WATER : SceneAccel.MASK_SOLID, b.customIndex));
+                    b.water ? SceneAccel.MASK_WATER : SceneAccel.MASK_SOLID, b.customIndex, v.geom,
+                    AccelInstance.STRIDE_CHUNK));
         }
     }
 
@@ -221,7 +223,7 @@ public final class AccelScheduler implements AccelSource {
         int[] tris = new int[2];
         var area = section.getChunkArea();   // null while a section is being moved
         if (area != null)
-            area.getDrawBuffers().forEachRange(section, (layer, vb, first, count) ->
+            area.getDrawBuffers().forEachRange(section, (layer, vb, ar, first, count) ->
                     tris[layer == TerrainRenderType.TRANSLUCENT ? 1 : 0] += count / 2);
         Info info = infos.computeIfAbsent(section, k -> new Info());
         long ns = keyFor(section, tris[0], false), nw = keyFor(section, tris[1], true);
@@ -346,6 +348,7 @@ public final class AccelScheduler implements AccelSource {
                 long cs = align(Math.max(256, res.get(i)), 256);
                 if (cs >= p.version.bytes) continue;       // nothing to gain
                 Version v2 = createVersion(cs, true);
+                v2.geom = p.version.geom;
                 copies.add(new Copy(p.blas, p.version, v2));
             }
         } finally {
@@ -430,6 +433,7 @@ public final class AccelScheduler implements AccelSource {
                     break;
                 }
                 var geoms = VkAccelerationStructureGeometryKHR.calloc(recs.size());
+                long[] firstVertex = new long[recs.size()];
                 IntBuffer counts = MemoryUtil.memAllocInt(recs.size());
                 long tris = 0;
                 for (int i = 0; i < recs.size(); i++) {
@@ -449,7 +453,9 @@ public final class AccelScheduler implements AccelSource {
                             .flags(r.opaque() ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0);
                     var tri = g.geometry().triangles().sType$Default().vertexFormat(VK_FORMAT_R16G16B16A16_SNORM)
                             .vertexStride(VERTEX_STRIDE).maxVertex(r.count() - 1).indexType(indexBuffer.indexType.value);
-                    tri.vertexData().deviceAddress(base + (long) r.first() * VERTEX_STRIDE);
+                    firstVertex[i] = base + (long) r.first() * VERTEX_STRIDE;
+                    tri.vertexData().deviceAddress(firstVertex[i]);
+                    firstVertex[i] = AreaAddresses.encode(r.area(), (long) r.first() * VERTEX_STRIDE);   // what the shader keeps
                     tri.indexData().deviceAddress(indexAddress);
                     tri.transformData().deviceAddress(xfAddr[slot] + ti * 48L);
                     counts.put(i, r.count() / 2);
@@ -485,6 +491,7 @@ public final class AccelScheduler implements AccelSource {
                     break;
                 }
                 Version v = createVersion(size, false);
+                v.geom = firstVertex;
                 geometries.add(geoms);
                 var rinfo = VkAccelerationStructureBuildRangeInfoKHR.calloc(recs.size());
                 for (int i = 0; i < recs.size(); i++) rinfo.get(i).primitiveCount(recs.get(i).count() / 2);
@@ -566,14 +573,14 @@ public final class AccelScheduler implements AccelSource {
             if (!s.isCompiled()) continue;
             int dx = s.xOffset() - b.ox, dy = s.yOffset() - b.oy, dz = s.zOffset() - b.oz;
             if (s.getChunkArea() == null) continue;
-            s.getChunkArea().getDrawBuffers().forEachRange(s, (layer, vb, first, count) -> {
+            s.getChunkArea().getDrawBuffers().forEachRange(s, (layer, vb, area, first, count) -> {
                 if ((layer == TerrainRenderType.TRANSLUCENT) != b.water) return;
                 if (count % 4 != 0 || count == 0
                         || (indexBuffer.indexType == IndexBuffer.IndexType.UINT16 && count > 65536)) {
                     stats.rangesSkipped++;
                     return;
                 }
-                out.add(new Rec(vb, first, count, layer == TerrainRenderType.SOLID, dx, dy, dz));
+                out.add(new Rec(vb, area, first, count, layer == TerrainRenderType.SOLID, dx, dy, dz));
             });
         }
         return out;

@@ -90,6 +90,7 @@ public final class AccelFrame {
             long rebases = scene.rebases;
             scene.record(cb, slot, cam.x, cam.y, cam.z);
             stampEnd(cb, slot);
+            PrimaryPass.record(cb, slot, scene);
             if (SLOW_LOG && (System.nanoTime() - t0) * 1e-6 > 4)
                 System.out.printf("AccelFrame slow: late entities %.2f ms, top level %.2f ms (rebased %b, instances %d, gc %d ms)%n",
                         (t1 - t0) * 1e-6, (System.nanoTime() - t1) * 1e-6, scene.rebases != rebases, scene.liveCount(),
@@ -159,6 +160,7 @@ public final class AccelFrame {
     /** Frees the structures; the device is destroyed right after. */
     public static void shutdown() {
         try {
+            PrimaryPass.shutdown();
             if (scene != null) scene.close();
             if (scheduler != null) scheduler.close();
             if (ENTITIES) EntityCapture.get().close();
@@ -175,5 +177,6 @@ public final class AccelFrame {
         if (scheduler != null) scheduler.resetStats();
         if (scene != null) scene.resetFrameStats();
         if (ENTITIES) EntityCapture.get().resetStats();
+        PrimaryPass.resetStats();
     }
 }

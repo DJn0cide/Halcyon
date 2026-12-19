@@ -633,6 +633,7 @@ public class Renderer {
     public static void clearAttachments(int v, int width, int height) {
         if (skipRendering)
             return;
+        if (v == GL_DEPTH_BUFFER_BIT) net.vulkanmod.halcyon.rt.PrimaryPass.captureDepth();   // docs/base: the game clears depth before the hand; last look at the world's
 
         try (MemoryStack stack = stackPush()) {
             //ClearValues have to be different for each attachment to clear,

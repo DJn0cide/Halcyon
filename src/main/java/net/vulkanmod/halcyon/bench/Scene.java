@@ -35,6 +35,9 @@ public final class Scene {
     public boolean memoryLog;
     /** Hide the HUD (default). Vanilla draws the held item only with the HUD shown, so the entities scene turns this off. */
     public boolean hideGui = true;
+    /** Primary pass debug view for the run (PrimaryPass.VIEWS names) and an optional camera for it: x, y, z, yaw, pitch. */
+    public String debugView = "off";
+    public double[] rtCamera;
     public int warmupSeconds = 10;
     public int recordSeconds = 20;
 

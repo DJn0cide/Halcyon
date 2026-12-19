@@ -133,6 +133,11 @@ public final class BenchRunner {
         mc.options.framerateLimit().set(260);   // 260 = unlimited
         mc.options.renderDistance().set(scene.renderDistance);
         mc.options.hideGui = scene.hideGui;
+        if (!"off".equals(scene.debugView)) net.vulkanmod.halcyon.rt.PrimaryPass.debugView =
+                net.vulkanmod.halcyon.rt.PrimaryPass.parseView(scene.debugView);
+        net.vulkanmod.halcyon.rt.PrimaryPass.setCamera(scene.rtCamera);
+        // clouds draw into the raster depth buffer but are not in the ray tracing scene: leave them out of depth comparisons
+        if (net.vulkanmod.halcyon.rt.PrimaryPass.enabled()) mc.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
         mc.getWindow().updateVsync(false);
 
         run(mc, "gamerule doDaylightCycle false");

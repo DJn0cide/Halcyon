@@ -85,3 +85,7 @@ Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any mess
 | `render/chunk/buffer/DrawBuffers.java`, `render/chunk/RenderSection.java` | `AccelFrame.meshChanged(section)` after `upload`, after `free(section, type)` and in `reset()`: the scheduler's only inputs (2.4) |
 | `mixin/render/BufferUploaderM.java` | `EntityCapture.capture(meshData)` before the draw in `drawWithShader`: a ray tracing copy of entity draws (2.5) |
 | `vulkan/pass/DefaultMainPass.java` | `AccelFrame.recordLate` between `endRenderPass` and the present transition: entity structures and the top level, outside any render pass (2.5) |
+| `vulkan/Renderer.java` | `PrimaryPass.captureDepth()` in `clearAttachments` on a depth clear: the raster depth buffer is copied before the game clears it for the hand (2.6) |
+| `vulkan/framebuffer/SwapChain.java` | colour image usage + TRANSFER_DST, depth + TRANSFER_SRC (debug view blit, depth copy); `getDepthAttachment()` (2.6) |
+| `render/chunk/buffer/AreaBuffer.java` | stable area number (`AreaAddresses`), set on every (re)allocation and cleared in `freeBuffer`; the primary pass follows reallocated buffers (2.6) |
+| `render/chunk/buffer/DrawBuffers.java` | `forEachRange` also reports the area number (2.6) |

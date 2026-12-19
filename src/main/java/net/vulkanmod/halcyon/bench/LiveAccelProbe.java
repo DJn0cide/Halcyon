@@ -159,6 +159,14 @@ final class LiveAccelProbe {
         if (AccelFrame.failed()) out.put("error", AccelFrame.error());
         Map<String, Object> w = windowMap(sch, scene);
         out.put("window", w);
+        if (net.vulkanmod.halcyon.rt.PrimaryPass.enabled()) {
+            var pr = new LinkedHashMap<String, Object>(net.vulkanmod.halcyon.rt.PrimaryPass.report());
+            var gb = net.vulkanmod.halcyon.rt.PrimaryPass.gbuffer();
+            pr.put("gbufferMB", gb == null ? 0 : Math.round(gb.bytes() / 1048.576) / 1000.0);
+            pr.put("debugView", net.vulkanmod.halcyon.rt.PrimaryPass.VIEWS[net.vulkanmod.halcyon.rt.PrimaryPass.debugView]);
+            pr.put("failed", net.vulkanmod.halcyon.rt.PrimaryPass.failed());
+            out.put("primary", pr);
+        }
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("structures", sch.structureCount());
         m.put("instances", scene.liveCount());
