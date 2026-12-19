@@ -27,6 +27,7 @@ Status: **approved 2026-12-19** (with the two adjustments below).
 - **Risk:** 4.2-4.4 change what the G-buffer carries; every later pass depends on it. Freeze the contract in a doc before wiring (see 4.2).
 
 4.0 done 2026-12-19: `scenes.md` (scenes, baseline numbers, Village ray closed).
+4.1 done 2026-12-20: `water.md` (transparent walk, absorption, Fresnel, 4-layer cap, underwater basic; furnace 1.006, worst case 2.7 ms, validation 0).
 
 ## Steps (each ends with a go/no-go on the numbers; checkpoint before each: reread `CLAUDE.md` and this plan)
 - **4.0 Scenes and numbers.** Scenes: `water` (exists: column, glass stack, underwater), a pond edge, a window room (day and night), ice sheet,

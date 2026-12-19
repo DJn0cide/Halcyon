@@ -38,7 +38,7 @@ layout(set = 0, binding = 15) uniform sampler2D transLut;
 // member count + total weight), then from MEMBER_BASE the members (position + weight)
 layout(set = 0, binding = 16, std430) readonly buffer Lights { uvec4 head; vec4 d[]; } lights;
 const uint MEMBER_BASE = 3072u;   // LightList.MEMBER_BASE
-layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint pad2; } pc;
+layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; } pc;
 
 #include "rtcommon.glsl"
 #include "skycommon.glsl"
@@ -72,6 +72,9 @@ vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59
 // pc.flags bit 0: white furnace (docs/plans/M3/furnace.md): uniform sky of radiance 1, no sun, moon or block light, every albedo 1;
 // the picture then shows radiance x 0.5 without tone mapping, and every pixel of an energy conserving estimator is 127.5 out of 255
 bool furnace() { return (pc.flags & 1u) != 0u; }
+// pc.flags bit 1: the camera is in water (set from the game's camera). pc.layers: water/glass crossings one ray may bend or reflect at
+// (docs/plans/M4/water.md); a deeper stack is passed straight through.
+bool camWater() { return (pc.flags & 2u) != 0u; }
 const float EMIT_RADIANCE = 4.0;   // what a level-15 block shows to a camera looking straight at it (before its texture colour)
 const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of an emitter's sphere, so its own block does not shadow it
 const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
@@ -132,20 +135,23 @@ vec3 blockLight(vec3 o, vec3 n) {
     return le * (omega * nl * win * win * vis / 3.1415927) * (wsum / wsel);
 }
 
-// What a bounce ray found: its point, the facing normal, the surface colour, the material row, and what kind of geometry it was.
-struct Hit { vec3 p; vec3 n; vec3 albedo; uint row; float t; };
+// What a ray found: its point, the facing normal, the surface colour, the material row, the distance, and for water and glass the
+// instance mask, the side it hit (front = from outside), the texture alpha and the vertex colour.
+struct Hit { vec3 p; vec3 n; vec3 albedo; uint row; float t; uint mask; bool front; float alpha; };
 
-// Closest opaque hit along d (water and glass are not in the mask: they are M4's); the alpha test is the slim one.
-bool traceHit(vec3 o, vec3 d, out Hit h) {
+// Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test is the slim one.
+bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, tlas, 0u, MASK_SOLID | MASK_FAR | MASK_ENTITY, o, 0.001, d, (pc.ablate & 4u) != 0u ? 48.0 : F.atlas.w);
+    float len = ((pc.ablate & 4u) != 0u && tmax >= F.atlas.w) ? 48.0 : tmax;
+    rayQueryInitializeEXT(rq, tlas, 0u, mask, o, 0.001, d, len);
     while (rayQueryProceedEXT(rq)) {
         if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT
                 && ((pc.ablate & 8u) != 0u && rayQueryGetIntersectionTEXT(rq, false) > 10.0 || alphaPassSlim(rq))) rayQueryConfirmIntersectionEXT(rq);
     }
-    h.p = vec3(0.0); h.n = vec3(0.0, 1.0, 0.0); h.albedo = vec3(0.5); h.row = 0u; h.t = -1.0;
+    h.p = vec3(0.0); h.n = vec3(0.0, 1.0, 0.0); h.albedo = vec3(0.5); h.row = 0u; h.t = -1.0; h.mask = MASK_SOLID; h.front = true; h.alpha = 1.0;
     if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) return false;
     h.t = rayQueryGetIntersectionTEXT(rq, true);
+    h.front = rayQueryGetIntersectionFrontFaceEXT(rq, true);
     uint inst = uint(rayQueryGetIntersectionInstanceIdEXT(rq, true));
     uint geom = uint(rayQueryGetIntersectionGeometryIndexEXT(rq, true));
     uint prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true));
@@ -154,6 +160,7 @@ bool traceHit(vec3 o, vec3 d, out Hit h) {
     Tri tri;
     if (!fetchTri(inst, geom, prim, tri)) return true;
     h.row = tri.mat;
+    h.mask = tri.mask;
     h.n = normalize(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
     if (dot(h.n, d) > 0.0) h.n = -h.n;
     h.albedo = tri.mask == MASK_ENTITY ? vec3(0.6) : vec3(0.5);
@@ -162,7 +169,9 @@ bool traceHit(vec3 o, vec3 d, out Hit h) {
         vec2 uv = tri.uv[0] * w0 + tri.uv[1] * bary.x + tri.uv[2] * bary.y;
         vec4 col = tri.col[0] * w0 + tri.col[1] * bary.x + tri.col[2] * bary.y;
         // a bounce ray's footprint grows with the distance it has travelled
-        h.albedo = srgbToLinear(textureLod(atlasTex, uv, max(gVisLod, min(4.0, log2(1.0 + h.t * 0.5)))).rgb * col.rgb);
+        vec4 tex = textureLod(atlasTex, uv, max(gVisLod, min(4.0, log2(1.0 + h.t * 0.5))));
+        h.albedo = srgbToLinear(tex.rgb * col.rgb);
+        h.alpha = tex.a * col.a;
     }
     return true;
 }
@@ -209,6 +218,54 @@ vec3 sampleVndf(vec3 ve, float a, float u1, float u2) {
     return normalize(vec3(a * nh.x, a * nh.y, max(0.0, nh.z)));
 }
 
+// ---- water and glass (docs/plans/M4/water.md) ----
+const float WATER_IOR = 1.333, GLASS_IOR = 1.5;
+const vec3 WATER_SIGMA = vec3(100.0, 20.0, 8.0) / 255.0;   // the default water row's absorption per block (Materials.WATER), for a camera already in water
+
+// Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted. 1 when the ray cannot be transmitted.
+float fresnelDielectric(float cosi, float eta) {
+    float sint2 = eta * eta * (1.0 - cosi * cosi);
+    if (sint2 >= 1.0) return 1.0;
+    float cost = sqrt(1.0 - sint2);
+    float rs = (eta * cosi - cost) / (eta * cosi + cost), rp = (cosi - eta * cost) / (cosi + eta * cost);
+    return 0.5 * (rs * rs + rp * rp);
+}
+// Per-block absorption of a material row (red in the top byte of the second word, then green, blue).
+vec3 sigmaOf(uint row) { uint y = mats.rows[row].y; return vec3(float(y >> 24), float((y >> 16) & 255u), float((y >> 8) & 255u)) / 255.0; }
+bool isWaterRow(uint row) { return ((mats.rows[row].x >> 24) & 255u) == 1u; }
+
+// Where the shading point sits for the sun ray: in water (and with which absorption) or not; set by the walk, cleared after the first vertex.
+bool gMedium = false;
+vec3 gSigma = vec3(0.0);
+
+// Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while inside water, the tint of
+// glass (front faces), and the Fresnel loss at each surface. No bending: a shadow ray cannot connect through a refraction, and the
+// caustics that would come of it are out of version 1.
+vec3 waterTransmit(vec3 o, vec3 d, float tmax, bool inW, vec3 sig) {
+    vec3 T = vec3(1.0);
+    if (furnace()) return T;
+    float travelled = 0.0;
+    for (uint i = 0u; i < 2u * pc.layers + 2u && travelled < tmax; i++) {
+        Hit h;
+        if (!traceHit(o, d, MASK_WATER, tmax - travelled, h)) break;
+        if (inW) T *= exp(-sig * h.t);
+        if (h.alpha >= 0.02) {
+            float cosi = abs(dot(h.n, d));
+            if (isWaterRow(h.row)) {
+                T *= 1.0 - fresnelDielectric(cosi, h.front ? 1.0 / WATER_IOR : WATER_IOR);
+                inW = h.front;
+                if (inW) sig = sigmaOf(h.row);
+            } else {
+                if (h.front) T *= mix(vec3(1.0), h.albedo, h.alpha);
+                T *= 1.0 - fresnelDielectric(cosi, 1.0 / GLASS_IOR);
+            }
+        }
+        travelled += h.t;
+        o = h.p + d * 0.002;
+    }
+    return T;
+}
+
 // Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one shadow ray, as
 // diffuse + a GGX highlight, plus a little light through leaves, plus one block light (diffuse only). v points at the viewer.
 vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
@@ -232,13 +289,15 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     if ((skip & 2u) == 0u && lum(lightRad) > 1e-5) {
         if (nl > 0.0) {
             float vis = visibility(o, L, F.atlas.w);
-            if (vis > 0.0) {
+            vec3 T = vec3(vis);
+            if (vis > 0.0) T = waterTransmit(o, L, F.atlas.w, gMedium, gSigma);
+            if (lum(T) > 0.0) {
                 vec3 h = normalize(L + v);
                 float nv = max(dot(n, v), 1e-3), a = max(s.rough * s.rough, 0.03), a2 = a * a;
                 vec3 f = fresnelSchlick(mix(vec3(0.04), s.albedo, s.metal), dot(v, h));
                 float g2 = 1.0 / (1.0 + ggxLambda(nv, a2) + ggxLambda(nl, a2));
                 vec3 spec = f * comp * (ggxD(max(dot(n, h), 0.0), a2) * g2 / (4.0 * nv));   // times nl, which cancels
-                sun = lightRad * vis * (diffuse * nl + spec);
+                sun = lightRad * T * (diffuse * nl + spec);
             }
         } else if (s.transl > 0.5 && nl < 0.0) {
             // leaves: light that reaches the back of the leaf, tinted by the leaf, from a ray that starts behind the surface
@@ -246,6 +305,106 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
         }
     }
     return sun + ((skip & 1u) == 0u ? diffuse * blockLight(o, n) : vec3(0.0));
+}
+
+// Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection (chosen by the
+// Fresnel share of the surface's response) or a cosine ray, which leaves the world (sky) or hits a surface that becomes the
+// next vertex. throughput is the product of the weights met so far. Block light is next-event only, so a glowing surface is
+// added when a *specular* ray hits it (nothing else counted it) and never when a diffuse ray does.
+vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
+    vec3 sum = vec3(0.0);
+    bool specPrev = false;
+    for (uint b = 0u; ; b++) {
+        if (b > 0u && specPrev) sum += throughput * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
+        sum += throughput * directLight(vo, vn, V, cur, b == 0u ? 0u : pc.ablate);
+        gMedium = false;   // the sun ray's start medium is only known for the first vertex
+        if (b >= pc.bounces) break;
+        vec3 f0 = mix(vec3(0.04), cur.albedo, cur.metal);
+        vec2 ab = envAB(cur.rough, max(dot(vn, V), 1e-3));
+        vec3 fv = f0 * ab.x + ab.y;   // what the specular lobe reflects in total
+        vec3 comp = vec3(1.0) + f0 * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0);
+        float ws = lum(fv * comp), wd = lum(cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - fv));
+        float ps = wd < 1e-4 ? 1.0 : clamp(ws / (ws + wd), 0.05, 0.95);
+        vec3 nt, nb;
+        basis(vn, nt, nb);
+        vec3 S, weight;
+        if (rnd() < ps) {
+            float a = max(cur.rough * cur.rough, 0.002), a2 = a * a;
+            vec3 ve = vec3(dot(V, nt), dot(V, nb), dot(V, vn));
+            vec3 hl = sampleVndf(ve, a, rnd(), rnd());
+            vec3 H = nt * hl.x + nb * hl.y + vn * hl.z;
+            S = reflect(-V, H);
+            float nl = dot(vn, S);
+            if (nl <= 0.0) break;   // the reflection points into the surface: the path ends
+            float nv = max(dot(vn, V), 1e-3);
+            float g1 = 1.0 + ggxLambda(nv, a2), g2 = g1 + ggxLambda(nl, a2);
+            weight = fresnelSchlick(f0, dot(V, H)) * comp * (g1 / g2) / ps;
+            specPrev = true;
+        } else {
+            float r = sqrt(rnd()), a = 6.2831853 * rnd();
+            S = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + vn * sqrt(max(0.0, 1.0 - r * r)));
+            weight = cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - fv) / (1.0 - ps);
+            specPrev = false;
+        }
+        Hit h;
+        if (!traceHit(vo, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, h)) {
+            sum += throughput * weight * (furnace() ? vec3(1.0) : skyRadiance(S));
+            break;
+        }
+        throughput *= weight;
+        cur = surfOf(h.row, h.albedo); vn = h.n; vo = h.p + h.n * (0.01 + 0.002 * h.t); V = -S;
+    }
+    return sum;
+}
+
+// A ray from the camera (or a reflection of it) through water and glass (docs/plans/M4/water.md): at each water surface it reflects or
+// refracts (chosen by the Fresnel share, so no weight is needed), inside water it loses light to absorption, a glass surface tints it
+// (front faces) and passes straight, an opaque surface ends the walk with the full path shading. Up to pc.layers crossings bend the ray;
+// later ones are skipped. Radiance is not scaled by the index of refraction squared: entering and leaving cancel.
+vec3 transparentWalk(vec3 o, vec3 d, bool inW) {
+    vec3 sum = vec3(0.0), thr = vec3(1.0), sig = WATER_SIGMA;
+    uint crossings = 0u;
+    float dist = 0.0;
+    for (uint it = 0u; it < 24u; it++) {
+        Hit h;
+        uint mask = MASK_SOLID | MASK_FAR | MASK_ENTITY | (crossings < pc.layers ? MASK_WATER : 0u);
+        if (!traceHit(o, d, mask, F.atlas.w, h)) {
+            vec3 s = furnace() ? vec3(1.0) : skyRadiance(d);
+            sum += thr * (furnace() ? s : s + celestial(d, s));
+            break;
+        }
+        if (inW && !furnace()) thr *= exp(-sig * h.t);
+        dist += h.t;
+        if (h.mask != MASK_WATER) {
+            Surf cur = surfOf(h.row, h.albedo);
+            gMedium = inW; gSigma = sig;
+            sum += thr * shadePath(h.p + h.n * (0.01 + 0.002 * dist), h.n, -d, cur, vec3(1.0));
+            if (!furnace()) sum += thr * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
+            break;
+        }
+        if (h.alpha < 0.02) { o = h.p + d * 0.002; continue; }   // the clear part of a pane
+        float cosi = abs(dot(h.n, d));
+        if (isWaterRow(h.row)) {
+            float eta = h.front ? 1.0 / WATER_IOR : WATER_IOR;
+            float f = fresnelDielectric(cosi, eta);
+            crossings++;
+            if (rnd() < f) { d = reflect(d, h.n); o = h.p + h.n * 0.002; }
+            else {
+                d = refract(d, h.n, eta);
+                o = h.p - h.n * 0.002;
+                inW = h.front;
+                if (inW) sig = sigmaOf(h.row);
+            }
+        } else {
+            if (h.front) crossings++;   // a pane has a front and a back face: only the way in counts against the cap
+            if (rnd() < fresnelDielectric(cosi, 1.0 / GLASS_IOR)) { d = reflect(d, h.n); o = h.p + h.n * 0.002; }
+            else {
+                if (h.front && !furnace()) thr *= mix(vec3(1.0), h.albedo, h.alpha);
+                o = h.p + d * 0.002;
+            }
+        }
+    }
+    return sum;
 }
 
 void main() {
@@ -264,63 +423,22 @@ void main() {
     vec4 far = F.invViewProj * vec4(ndc, 0.5, 1.0);
     vec3 dir = normalize(far.xyz / far.w - F.eye.xyz);
     vec3 rad;
-    if (t < 0.0) {
+    if (t >= 0.0 && kind == KIND_HAND) {
+        rad = srgbToLinear(imageLoad(gAlbedo, px).rgb);   // the hand is not in the scene's lighting yet
+    } else if (camWater() || (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS))) {
+        rad = transparentWalk(F.camPos.xyz, dir, camWater());   // the G-buffer's first hit is not used: the walk traces its own
+    } else if (t < 0.0) {
         vec3 s = furnace() ? vec3(1.0) : skyRadiance(dir);
         rad = furnace() ? s : s + celestial(dir, s);
-    } else if (kind == KIND_HAND) {
-        rad = srgbToLinear(imageLoad(gAlbedo, px).rgb);   // the hand is not in the scene's lighting yet
     } else {
         vec3 albedo = srgbToLinear(imageLoad(gAlbedo, px).rgb);
         vec3 n = octDecode(imageLoad(gNormal, px).rg);
         vec3 o = F.camPos.xyz + dir * t + n * (0.01 + 0.002 * t);
 
-        // Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection (chosen by the
-        // Fresnel share of the surface's response) or a cosine ray, which leaves the world (sky) or hits a surface that becomes the
-        // next vertex. throughput is the product of the weights met so far. Block light is next-event only, so a glowing surface is
-        // added when a *specular* ray hits it (nothing else counted it) and never when a diffuse ray does.
         uint row0 = imageLoad(gIds, px).r >> 8;
         Surf cur = surfOf(row0, albedo);
-        vec3 sum = vec3(0.0), throughput = vec3(1.0), vn = n, vo = o, V = -dir;
-        bool specPrev = false;
-        for (uint b = 0u; ; b++) {
-            if (b > 0u && specPrev) sum += throughput * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
-            sum += throughput * directLight(vo, vn, V, cur, b == 0u ? 0u : pc.ablate);
-            if (b >= pc.bounces) break;
-            vec3 f0 = mix(vec3(0.04), cur.albedo, cur.metal);
-            vec2 ab = envAB(cur.rough, max(dot(vn, V), 1e-3));
-            vec3 fv = f0 * ab.x + ab.y;   // what the specular lobe reflects in total
-            vec3 comp = vec3(1.0) + f0 * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0);
-            float ws = lum(fv * comp), wd = lum(cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - fv));
-            float ps = wd < 1e-4 ? 1.0 : clamp(ws / (ws + wd), 0.05, 0.95);
-            vec3 nt, nb;
-            basis(vn, nt, nb);
-            vec3 S, weight;
-            if (rnd() < ps) {
-                float a = max(cur.rough * cur.rough, 0.002), a2 = a * a;
-                vec3 ve = vec3(dot(V, nt), dot(V, nb), dot(V, vn));
-                vec3 hl = sampleVndf(ve, a, rnd(), rnd());
-                vec3 H = nt * hl.x + nb * hl.y + vn * hl.z;
-                S = reflect(-V, H);
-                float nl = dot(vn, S);
-                if (nl <= 0.0) break;   // the reflection points into the surface: the path ends
-                float nv = max(dot(vn, V), 1e-3);
-                float g1 = 1.0 + ggxLambda(nv, a2), g2 = g1 + ggxLambda(nl, a2);
-                weight = fresnelSchlick(f0, dot(V, H)) * comp * (g1 / g2) / ps;
-                specPrev = true;
-            } else {
-                float r = sqrt(rnd()), a = 6.2831853 * rnd();
-                S = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + vn * sqrt(max(0.0, 1.0 - r * r)));
-                weight = cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - fv) / (1.0 - ps);
-                specPrev = false;
-            }
-            Hit h;
-            if (!traceHit(vo, S, h)) {
-                sum += throughput * weight * (furnace() ? vec3(1.0) : skyRadiance(S));
-                break;
-            }
-            throughput *= weight;
-            cur = surfOf(h.row, h.albedo); vn = h.n; vo = h.p + h.n * (0.01 + 0.002 * h.t); V = -S;
-        }
+        gMedium = false;
+        vec3 sum = shadePath(o, n, -dir, cur, vec3(1.0));
         vec3 glow = albedo * (EMIT_RADIANCE * (imageLoad(gMaterial, px).b * imageLoad(gMaterial, px).b));   // a glowing block seen directly
         rad = furnace() ? sum : sum + glow;
     }

@@ -24,6 +24,8 @@
   "setblock 3910 201 -1708 sea_lantern",
   "fill 3906 201 -1710 3907 203 -1709 stone",
   "fill 3913 201 -1706 3914 202 -1705 gravel",
+  "gamemode creative @p",
+  "fill 3902 208 -1716 3918 208 -1702 air",
   "tp @p 3910 204 -1713 0 0",
   "gamemode creative @p"
  ],

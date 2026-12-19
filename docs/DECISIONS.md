@@ -50,3 +50,4 @@
 | 2026-12-19 | M4 draft plan written; version 1 scope unchanged: no caustics, no ice/snow subsurface scattering, no dispersion; optional cheap water shimmer as a debug flag | user, after the M3 question on translucent and refractive surfaces |
 | 2026-12-19 | M4 approved with: 4.7 stays last; underwater view is basic inside 4.1 with a 4.1b split for hard edge cases; layer cap 4 is a dev constant | user |
 | 2026-12-19 | Village water ray closed: water over air (two faces) and a thin pane (off-centre miss) | probe now names the block below; no renderer bug |
+| 2026-12-20 | 4.1: water and glass are walked by the shade pass from the camera, not from the G-buffer; a crossing counts against the 4-layer cap on the way in only; Fresnel picks reflect or refract by probability | no weights, cap predictable, the G-buffer stays opaque-only for the denoiser inputs (4.4) |

@@ -728,20 +728,21 @@ Scene entry point: sources register, rebuild() gathers instances into one world-
 The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with sun and constant sky (shade.comp), views shaded and reference (frame averaging, reset on camera change); own GPU timestamps 5/6.
 <!-- auto -->
 - L27 class `ShadePass` — The shading pass (docs/plans/M3/shading.md, 3.1): after the primary pass has filled the G-buffer, lights ev...
-- L48 `ShadePass()`
-- L50 `wants(view)`
-- L51 `dispatchedLastRecord()`
-- L53 `newRecord()` — Called when a frame's recording starts, so a frame that skips the pass does not report the last one's dispa...
-- L55 `accumulatedFrames()` — Frames averaged into the reference so far (0 when not in reference mode).
-- L57 `addGpuMs(ms)`
-- L63 `resetStats()`
-- L68 `gpuMsPerFrame()`
-- L69 `gpuMsMax()`
-- L71 `init()`
-- L126 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
-- L153 `freeAccum()`
-- L163 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L242 `shutdown()`
+- L37 `cameraInWater()` — -Dhalcyon.rt.furnace: the white furnace energy test (shade.comp, docs/plans/M3/furnace.md).
+- L55 `ShadePass()`
+- L57 `wants(view)`
+- L58 `dispatchedLastRecord()`
+- L60 `newRecord()` — Called when a frame's recording starts, so a frame that skips the pass does not report the last one's dispa...
+- L62 `accumulatedFrames()` — Frames averaged into the reference so far (0 when not in reference mode).
+- L64 `addGpuMs(ms)`
+- L70 `resetStats()`
+- L75 `gpuMsPerFrame()`
+- L76 `gpuMsMax()`
+- L78 `init()`
+- L133 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L160 `freeAccum()`
+- L170 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L249 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -3361,13 +3362,18 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L47 `octDecode(e)`
 - L53 `pcg(v)`
 - L61 `basis(n, t, b)`
-- L82 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L139 `traceHit(o, d, h)` — Closest opaque hit along d (water and glass are not in the mask: they are M4's); the alpha test is the slim...
-- L172 `surfOf(row, albedo)`
-- L191 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L199 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L214 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L251 `main()`
+- L85 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L143 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
+- L181 `surfOf(row, albedo)`
+- L200 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L208 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L221 — water and glass (docs/plans/M4/water.md)
+- L226 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L244 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L271 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L314 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L364 `transparentWalk(o, d, inW)` — A ray from the camera (or a reflection of it) through water and glass (docs/plans/M4/water.md): at each wat...
+- L410 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
