@@ -40,6 +40,7 @@ unchanged. AO and face shade gone in the AO-off screenshots. Validation clean.
 
 ## Branch `settings-screen` (after `world-on-gpu` is merged)
 2.7 Halcyon button, category sub-pages, preset selector, tooltips, greying out (`CLAUDE.md`). At the end of M2 it
+  Also in 2.7 (decided 2026-12-19): move the ray tracing hooks into mixins applied only when ray tracing is on (`CLAUDE.md`: a switched-off feature is not compiled in); shrinks `docs/base/`.
 holds only the Debug page; empty categories stay hidden. M1's baseline must not move.
 
 ## Scenes and measurements
