@@ -39,7 +39,7 @@ import static org.lwjgl.vulkan.VK10.*;
  * debug camera (setCamera) to look at what the structure holds outside the player's view.
  */
 public final class PrimaryPass {
-    public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz"};
+    public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz", "sunvis"};
     public static volatile int debugView = parseView(System.getProperty("halcyon.rt.debugView", "off"));
     private static final boolean PRIMARY = Boolean.getBoolean("halcyon.rt.primary");
     private static final float RAY_LENGTH = 4096f;

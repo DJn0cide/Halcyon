@@ -14,6 +14,8 @@ Branch: `lighting` from `main`. Approved with notes: treat the 5.2 ms envelope a
   composition 0.5; total about 5.2 ms, leaving room for the denoiser (M5) and far terrain (M7).
 
 ## Steps (each ends with a go/no-go on the numbers)
+- **Status:** 3.0 done 2026-12-19 (`rays.md`): visibility ray +0.38 ms high sun, +0.66 ms low sun in the forest at native 1440p.
+  Passes with a high sun, misses the 0.5 ms gate with a low one; carried into 3.1.
 - **3.0 Profile scene and cheap secondary rays.** Fixed scenes (open, forest, village, a cave, a Cornell box room),
   time 6000 and clear weather. Then the ray query helpers: `visibility(from, to)` with terminate-on-first-hit and an opaque
   fast path; slim candidate fetch for the alpha test (uv and material only); a flag that skips the alpha test for

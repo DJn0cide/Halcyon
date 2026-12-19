@@ -3215,15 +3215,18 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 - L35 binding 14: image2D `gDebug`
 - L36 binding 15: buffer `Areas`
 - L52 `quadCorners(prim, v0, v1, v2)` — Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.
-- L59 `fetchTri(instId, geom, prim, t)`
-- L103 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
-- L114 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
-- L129 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
-- L148 `octEncode(n)`
-- L155 `hash3(x)`
-- L160 `ramp(v)`
-- L167 `shade(id)`
-- L282 `main()`
+- L60 `geometryBase(instId, geom, addr, stride, mask)` — Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
+- L78 `fetchTri(instId, geom, prim, t)`
+- L110 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
+- L121 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
+- L136 `alphaPassSlim(rq)`
+- L155 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
+- L168 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
+- L187 `octEncode(n)`
+- L194 `hash3(x)`
+- L199 `ramp(v)`
+- L206 `shade(id)`
+- L327 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/trace_probe.comp`
