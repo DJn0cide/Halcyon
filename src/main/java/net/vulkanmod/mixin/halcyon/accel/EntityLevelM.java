@@ -1,4 +1,4 @@
-package net.vulkanmod.mixin.halcyon;
+package net.vulkanmod.mixin.halcyon.accel;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;

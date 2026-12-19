@@ -20,6 +20,7 @@ public abstract class Option<T> {
     protected Function<T, Component> translator;
 
     protected boolean active;
+    protected String disabledReason;   // docs/base: greyed out with a reason (Halcyon settings), null = usable
     protected Runnable onChange;
 
     public Option(Component name, Consumer<T> setter, Supplier<T> getter, Function<T, Component> translator) {
@@ -104,7 +105,20 @@ public abstract class Option<T> {
         return this;
     }
 
+    /** Greys the option out; the tooltip then says why (from what the driver reports). */
+    public Option<T> setDisabled(String reason) {
+        this.disabledReason = reason;
+        return this;
+    }
+
+    public boolean isEnabled() {
+        return this.disabledReason == null;
+    }
+
     public Component getTooltip() {
-        return this.tooltip;
+        if (this.disabledReason == null)
+            return this.tooltip;
+        Component reason = Component.literal("\nUnavailable: " + this.disabledReason).withStyle(net.minecraft.ChatFormatting.GRAY);
+        return this.tooltip == null ? reason : this.tooltip.copy().append(reason);
     }
 }

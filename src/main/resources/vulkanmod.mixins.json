@@ -36,8 +36,6 @@
     "matrix.PoseAccessor",
 
     "halcyon.BenchLevelM",
-    "halcyon.EntityHandM",
-    "halcyon.EntityLevelM",
     "halcyon.BenchMinecraftM",
     "halcyon.BenchTitleM",
     "halcyon.RtWarningM",
@@ -105,7 +103,17 @@
     "compatibility.PostChainM",
     "compatibility.PostPassM",
 
-    "voxel.VoxelShapeMixin"
+    "voxel.VoxelShapeMixin",
+    "halcyon.accel.EntityHandM",
+    "halcyon.accel.EntityLevelM",
+    "halcyon.accel.RendererM",
+    "halcyon.accel.MainPassM",
+    "halcyon.accel.BufferUploaderAccelM",
+    "halcyon.accel.DrawBuffersM",
+    "halcyon.accel.RenderSectionM",
+    "halcyon.accel.WorldRendererM",
+    "halcyon.accel.LevelBlockChangedM",
+    "halcyon.accel.AreaBufferM"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -37,6 +37,8 @@ public final class Scene {
     public boolean hideGui = true;
     /** Primary pass debug view for the run (PrimaryPass.VIEWS names) and an optional camera for it: x, y, z, yaw, pitch. */
     public String debugView = "off";
+    /** "halcyon" / "video": the Halcyon settings screen / VulkanMod's video settings is opened over the world before the photograph. */
+    public String screen;
     public double[] rtCamera;
     public int warmupSeconds = 10;
     public int recordSeconds = 20;

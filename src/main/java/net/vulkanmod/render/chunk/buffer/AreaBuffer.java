@@ -25,7 +25,6 @@ public class AreaBuffer {
     Segment first, last;
 
     private Buffer buffer;
-    private final int stableId = net.vulkanmod.halcyon.rt.AreaAddresses.register();   // docs/base: survives reallocation
 
     int size, used = 0;
     int segments = 0;
@@ -50,12 +49,7 @@ public class AreaBuffer {
         } else {
             buffer = new IndexBuffer(this.size, MEMORY_TYPE);
         }
-        net.vulkanmod.halcyon.rt.AreaAddresses.set(this.stableId, buffer.getId());
         return buffer;
-    }
-
-    public int getStableId() {
-        return this.stableId;
     }
 
     public Segment upload(ByteBuffer byteBuffer, int oldOffset, long paramsPtr) {
@@ -294,7 +288,6 @@ public class AreaBuffer {
     }
 
     public void freeBuffer() {
-        net.vulkanmod.halcyon.rt.AreaAddresses.set(this.stableId, 0);   // docs/base: the ray tracing pass must not read it any more
         this.buffer.scheduleFree();
     }
 

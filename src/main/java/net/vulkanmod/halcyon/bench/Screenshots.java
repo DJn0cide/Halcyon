@@ -23,6 +23,11 @@ final class Screenshots {
     static boolean frame(Minecraft mc, Scene scene) {
         if (PREFIX == null || view >= scene.views.size()) return true;
         var v = scene.views.get(view);
+        if ("halcyon".equals(scene.screen) && mc.screen == null)
+            mc.setScreen(new net.vulkanmod.config.gui.VOptionScreen(net.minecraft.network.chat.Component.literal("Halcyon"), null,
+                    net.vulkanmod.halcyon.ui.HalcyonPages::pages));
+        if ("video".equals(scene.screen) && mc.screen == null)
+            mc.setScreen(new net.vulkanmod.config.gui.VOptionScreen(net.minecraft.network.chat.Component.literal("Video Setting"), null));
         if (wait == 0) {
             mc.player.setYRot(v.yaw());
             mc.player.setXRot(v.pitch());

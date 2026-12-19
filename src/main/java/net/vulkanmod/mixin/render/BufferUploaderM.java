@@ -47,7 +47,6 @@ public abstract class BufferUploaderM {
                                               RenderSystem.getProjectionMatrix(), Minecraft.getInstance().getWindow());
             shaderInstance.apply();
 
-            net.vulkanmod.halcyon.rt.EntityCapture.capture(meshData);   // docs/base: ray tracing copy of entity draws
             Renderer.getDrawer().draw(meshData.vertexBuffer(), meshData.indexBuffer(), parameters.mode(), parameters.format(), parameters.vertexCount());
         }
 

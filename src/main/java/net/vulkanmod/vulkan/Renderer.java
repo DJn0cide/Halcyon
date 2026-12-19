@@ -296,7 +296,6 @@ public class Renderer {
 
         recordingCmds = true;
         net.vulkanmod.halcyon.prof.GpuTimers.frameBegin(commandBuffer);   // docs/base
-        if (!flushing) net.vulkanmod.halcyon.rt.AccelFrame.record(commandBuffer, currentFrame);   // docs/base
         mainPass.begin(commandBuffer, stack);
 
         resetDynamicState(commandBuffer);
@@ -518,7 +517,6 @@ public class Renderer {
 
     public void cleanUpResources() {
         net.vulkanmod.halcyon.prof.GpuTimers.destroy();   // docs/base
-        net.vulkanmod.halcyon.rt.AccelFrame.shutdown();   // docs/base
         WorldRenderer.getInstance().cleanUp();
         destroySyncObjects();
 
@@ -633,7 +631,6 @@ public class Renderer {
     public static void clearAttachments(int v, int width, int height) {
         if (skipRendering)
             return;
-        if (v == GL_DEPTH_BUFFER_BIT) net.vulkanmod.halcyon.rt.PrimaryPass.captureDepth();   // docs/base: the game clears depth before the hand; last look at the world's
 
         try (MemoryStack stack = stackPush()) {
             //ClearValues have to be different for each attachment to clear,

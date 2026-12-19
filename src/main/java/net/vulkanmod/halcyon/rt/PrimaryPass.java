@@ -292,7 +292,9 @@ public final class PrimaryPass {
             vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
             dispatched = true;
             depthCaptured = false;
-            if (debugView != 0) blitDebug(cb, swap, w, h, stack);
+            // The debug image replaces the picture, GUI included: with a screen open (the settings screen that picks the
+            // view) it is not shown, or the screen would vanish under it.
+            if (debugView != 0 && net.minecraft.client.Minecraft.getInstance().screen == null) blitDebug(cb, swap, w, h, stack);
         } catch (Throwable t) {
             failed = true;
             t.printStackTrace();

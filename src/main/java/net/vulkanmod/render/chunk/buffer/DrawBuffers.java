@@ -111,7 +111,6 @@ public class DrawBuffers {
         }
 
         buffer.release();
-        net.vulkanmod.halcyon.rt.AccelFrame.meshChanged(section);   // docs/base
     }
 
     private AreaBuffer getAreaBufferOrAlloc(TerrainRenderType renderType) {
@@ -138,7 +137,7 @@ public class DrawBuffers {
                 long p = DrawParametersBuffer.getParamsPtr(this.drawParamsPtr, section.inAreaIndex, type.ordinal(), f);
                 int indexCount = DrawParametersBuffer.getIndexCount(p);
                 if (indexCount <= 0) continue;
-                sink.range(type, area.getId(), area.getStableId(), DrawParametersBuffer.getVertexOffset(p), indexCount / 6 * 4);
+                sink.range(type, area.getId(), ((net.vulkanmod.halcyon.rt.StableArea) area).halcyon$stableId(), DrawParametersBuffer.getVertexOffset(p), indexCount / 6 * 4);
             }
         }
     }
@@ -182,7 +181,6 @@ public class DrawBuffers {
                 MemoryManager.getInstance().addToFreeSegment(this.indexBuffer, firstIndex);
             DrawParametersBuffer.resetParameters(params);
         }
-        net.vulkanmod.halcyon.rt.AccelFrame.meshChanged(section);   // docs/base
     }
 
     public AreaBuffer getAreaBuffer(TerrainRenderType r) {

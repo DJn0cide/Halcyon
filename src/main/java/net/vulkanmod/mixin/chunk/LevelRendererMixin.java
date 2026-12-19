@@ -87,13 +87,6 @@ public abstract class LevelRendererMixin {
         this.worldRenderer.renderSectionLayer(renderType, camX, camY, camZ, modelView, projectionMatrix);
     }
 
-    // Halcyon: edits out of view are meshed ahead of streaming (docs/base).
-    @Inject(method = "blockChanged", at = @At("HEAD"))
-    private void halcyon$blockChanged(BlockGetter level, BlockPos pos, BlockState oldState, BlockState newState,
-                                      int flags, CallbackInfo ci) {
-        net.vulkanmod.halcyon.rt.OffViewMeshing.blockChanged(pos.getX(), pos.getY(), pos.getZ());
-    }
-
     /**
      * @author
      * @reason

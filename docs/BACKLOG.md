@@ -14,3 +14,4 @@ Parked ideas, one line each (date, idea). Reviewed between milestones only (`../
 | 2026-12-19 | Cliff, ravine, ocean scenes need Geoforge coordinates (a `/locate`-style command or a fixed seed list) before the 2.2b cut can be called permanent |
 | 2026-12-19 | (done) The primary pass has its own GPU span in `accelLive.primary` (`gpuMsPerFrame`); the profiler GPU total still leaves it out |
 | 2026-12-19 | Alpha test is 0.6 ms of the 1.5 ms primary pass in the forest. Ideas: slimmer candidate fetch (uv + material only), per-section flag for cutout geometry that is mostly solid, opaque far leaves only together with the raster doing the same (LOD) |
+| 2026-12-19 | Settings screen: tooltip on hover not photographed; `water` and `underground` validation re-run after 2.7; WaterVolumeCheck hook in BuildTask still branched over (six locals); a bench scene could hover options for tooltip checks |
