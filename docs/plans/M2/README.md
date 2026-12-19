@@ -84,6 +84,7 @@ holds only the Debug page; empty categories stay hidden. M1's baseline must not 
 | 2.4 | AS work averages under 1 ms; moving path worst frame not above baseline; trace of primary rays under 2 ms at 1440p; video memory growth at distance 12 under 1 GB | tune budget, merge sections, compare TLAS build flags |
 
 ## Done (M2)
+Closeout run 2026-12-19 on `world-on-gpu` (`debug/world-on-gpu/profile.md`, three runs, 0 VUID); 2.7 and the merge remain.
 - Depth mismatch under 0.5% of pixels in static scenes (differences listed and explained).
 - Water volumes are closed: a test ray through N water blocks measures N blocks within 0.01.
 - Validation clean, budgets met, docs and CODEMAP updated, `after` recorded, suite tested.
