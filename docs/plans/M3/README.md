@@ -18,6 +18,8 @@ Branch: `lighting` from `main`. Approved with notes: treat the 5.2 ms envelope a
   Passes with a high sun, misses the 0.5 ms gate with a low one; carried into 3.1.
   3.1 done 2026-12-19 (`shading.md`): reference mode converges (41.4 dB between independent runs); shaded pass 2.10 ms in the
   forest, of which the sky ray 1.8 (it becomes the bounce ray in 3.4).
+  3.6 done 2026-12-19 (`captures.md`): `tools/captures.py` run/compare, 20 reference images in 12 scenes, SSIM/PSNR/RMSE/MAE written from the formulas
+  (no licence), noise floor measured; found and fixed a cave scene inside rock and far terrain still loading at the shot.
   3.5 done 2026-12-19 (`furnace.md`): `-PhalcyonFurnace` white furnace; found and fixed two energy errors (diffuse under specular, GGX
   single scattering); flat scenes 1.00, open box 1.01, forest 0.98; Cornell box and furnace box scenes; one bounce in an enclosed room
   is 91% of six; the energy fix costs about +0.08 ms.

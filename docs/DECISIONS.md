@@ -46,3 +46,4 @@
 | 2026-12-19 | 3.3 fix: a cluster light samples one of its real emitter blocks, not a sphere at its centre | the centre can be in empty air and a big sphere zeroes every point inside it (dark discs, light from nowhere) |
 | 2026-12-19 | Goal (user): in the end no limit on light distance or shadow distance, by optimising hard or by lights that cost almost nothing more as they grow; today's caps (64 lights, 64-block scan, 48-block bounce option) are steps | stated after 3.3 |
 | 2026-12-19 | 3.5: specular uses split-sum albedo + multiple scattering compensation, diffuse is scaled by what the specular lobe does not reflect | the furnace showed 7-20% energy loss in the path tracer |
+| 2026-12-19 | 3.6 metrics (MAE, RMSE, PSNR, SSIM) are written here from published formulas; no FLIP/LPIPS yet | no licence or model to track; perceptual metric revisited in M5 |
