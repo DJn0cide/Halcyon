@@ -39,11 +39,12 @@ import static org.lwjgl.vulkan.VK10.*;
  * debug camera (setCamera) to look at what the structure holds outside the player's view.
  */
 public final class PrimaryPass {
-    public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz"};
+    public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz", "sunvis", "shaded", "reference"};
     public static volatile int debugView = parseView(System.getProperty("halcyon.rt.debugView", "off"));
     private static final boolean PRIMARY = Boolean.getBoolean("halcyon.rt.primary");
     private static final float RAY_LENGTH = 4096f;
     private static final int COUNTERS = 64;
+    private static final int UBO_BYTES = 272;   // the frame block: matrices, camera, dims, atlas, eye offset
 
     /** Debug camera: x, y, z, yaw, pitch (degrees, the game's convention); null uses the player's camera. */
     private static volatile double[] camera;
@@ -100,6 +101,14 @@ public final class PrimaryPass {
         stats.cpuMsSum = stats.cpuMsMax = 0;
         stats.gpuSamples = 0;
         stats.gpuMsSum = stats.gpuMsMax = 0;
+        ShadePass.resetStats();
+        SkyPass.resetStats();
+    }
+
+    /** Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included). */
+    static org.joml.Vector3f eyeOffset(Matrix4f invViewProj) {
+        org.joml.Vector4f c = invViewProj.getColumn(2, new org.joml.Vector4f());
+        return new org.joml.Vector3f(c.x / c.w, c.y / c.w, c.z / c.w);
     }
 
     /** The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then). */
@@ -134,12 +143,7 @@ public final class PrimaryPass {
         VkDevice dev = Vulkan.getVkDevice();
         long allocator = Vulkan.getAllocator();
         int frames = Math.max(1, Renderer.getFramesNum());
-        String source;
-        try (InputStream in = PrimaryPass.class.getResourceAsStream("/assets/vulkanmod/halcyon/primary.comp")) {
-            source = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new IllegalStateException("primary.comp missing", e);
-        }
+        String source = ShaderSource.load("primary.comp");
         SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("primary.comp", source, SPIRVUtils.ShaderKind.COMPUTE_SHADER);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             int[] types = {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -207,6 +211,8 @@ public final class PrimaryPass {
     /** Records the pass into the frame's command buffer, after the top level is built and before the present transition. */
     public static void record(VkCommandBuffer cb, int slot, SceneAccel scene) {
         dispatched = false;
+        ShadePass.newRecord();
+        SkyPass.newRecord();
         if (!enabled() || failed || !FrameCamera.valid || scene.liveTable() == 0 || !Float.isFinite(FrameCamera.proj.m00())
                 || !Float.isFinite(FrameCamera.proj.m11())) return;   // the title screen's panorama has no usable projection
         long t0 = System.nanoTime();
@@ -239,15 +245,19 @@ public final class PrimaryPass {
             prevViewProj.get(64, bb);
             invProj.get(128, bb);
             float spread = 2f / (proj.m11() * h);
-            bb.putFloat(192, (float) (cam[0] - scene.rebaseX())).putFloat(196, (float) (cam[1] - scene.rebaseY()))
-                    .putFloat(200, (float) (cam[2] - scene.rebaseZ())).putFloat(204, spread);
+            // The view bobbing is a small shift of the eye that the game folds into its matrices (into the projection since 1.20):
+            // rays start there, like the raster's. The eye is the point the whole matrix maps to clip w = 0: column 2 of its inverse.
+            org.joml.Vector3f eye = eyeOffset(invViewProj);
+            bb.putFloat(192, (float) (cam[0] - scene.rebaseX()) + eye.x).putFloat(196, (float) (cam[1] - scene.rebaseY()) + eye.y)
+                    .putFloat(200, (float) (cam[2] - scene.rebaseZ()) + eye.z).putFloat(204, spread);
             bb.putFloat(208, (float) cam[3]).putFloat(212, (float) cam[4]).putFloat(216, (float) cam[5])
                     .putFloat(220, hasPrev[0] ? 1f : 0f);
             long entryBase = SceneAccel.tableEntryBaseWords(scene);
             bb.putInt(224, w).putInt(228, h).putInt(232, debugView).putInt(236, (int) entryBase);
             bb.putFloat(240, atlasImage == null ? 1f : atlasImage.width).putFloat(244, atlasImage == null ? 1f : atlasImage.height)
                     .putFloat(248, depthCaptured && camera == null ? 1f : 0f).putFloat(252, RAY_LENGTH);
-            Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, 256);
+            bb.putFloat(256, eye.x).putFloat(260, eye.y).putFloat(264, eye.z).putFloat(268, 0f);
+            Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO_BYTES);
             int rows = Math.min(Materials.rowCount(), Materials.MAX_ROWS);
             for (int r = 0; r < rows; r++) {
                 Material m = Materials.material(r);
@@ -264,7 +274,7 @@ public final class PrimaryPass {
             long set = sets[slot];
             writes.get(0).sType$Default().dstSet(set).dstBinding(0).descriptorCount(1)
                     .descriptorType(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).pNext(asWrite.address());
-            buffer(writes.get(1), set, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uboBuf[slot], 256, stack);
+            buffer(writes.get(1), set, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uboBuf[slot], UBO_BYTES, stack);
             buffer(writes.get(2), set, 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, scene.liveTable(), VK_WHOLE_SIZE, stack);
             if (atlasImage == null) throw new IllegalStateException("block atlas has no Vulkan image");
             sampled(writes.get(3), set, 3, atlasImage.getImageView(), atlasImage.getSampler(), stack);
@@ -292,6 +302,9 @@ public final class PrimaryPass {
             vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
             dispatched = true;
             depthCaptured = false;
+            if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack))
+                ShadePass.record(cb, slot, scene, gbuffer, debugView, invViewProj, cam, uboBuf[slot], UBO_BYTES, matBuf[slot], areaBuf[slot],
+                        AREA_TABLE * 8L, atlasImage, stack);
             // The debug image replaces the picture, GUI included: with a screen open (the settings screen that picks the
             // view) it is not shown, or the screen would vanish under it.
             if (debugView != 0 && net.minecraft.client.Minecraft.getInstance().screen == null) blitDebug(cb, swap, w, h, stack);
@@ -372,19 +385,26 @@ public final class PrimaryPass {
         return gl == null ? null : gl.getVulkanImage();
     }
 
-    private static void buffer(VkWriteDescriptorSet w, long set, int binding, int type, long buf, long range, MemoryStack stack) {
+    static void buffer(VkWriteDescriptorSet w, long set, int binding, int type, long buf, long range, MemoryStack stack) {
         w.sType$Default().dstSet(set).dstBinding(binding).descriptorCount(1).descriptorType(type)
                 .pBufferInfo(VkDescriptorBufferInfo.calloc(1, stack).buffer(buf).offset(0).range(range));
     }
 
-    private static void sampled(VkWriteDescriptorSet w, long set, int binding, long view, long samp, MemoryStack stack) {
+    static void sampled(VkWriteDescriptorSet w, long set, int binding, long view, long samp, MemoryStack stack) {
         w.sType$Default().dstSet(set).dstBinding(binding).descriptorCount(1)
                 .descriptorType(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)
                 .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).imageView(view).sampler(samp)
                         .imageLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
     }
 
-    private static void storageImage(VkWriteDescriptorSet w, long set, int binding, long view, MemoryStack stack) {
+    /** A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes). */
+    static void sampledGeneral(VkWriteDescriptorSet w, long set, int binding, long view, long samp, MemoryStack stack) {
+        w.sType$Default().dstSet(set).dstBinding(binding).descriptorCount(1)
+                .descriptorType(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)
+                .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).imageView(view).sampler(samp).imageLayout(VK_IMAGE_LAYOUT_GENERAL));
+    }
+
+    static void storageImage(VkWriteDescriptorSet w, long set, int binding, long view, MemoryStack stack) {
         w.sType$Default().dstSet(set).dstBinding(binding).descriptorCount(1).descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)
                 .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).imageView(view).imageLayout(VK_IMAGE_LAYOUT_GENERAL));
     }
@@ -458,6 +478,17 @@ public final class PrimaryPass {
         m.put("mismatchWhere", way);
         m.put("gpuMsPerFrame", stats.gpuSamples == 0 ? 0 : Math.round(stats.gpuMsSum / stats.gpuSamples * 1000) / 1000.0);
         m.put("gpuMsMax", Math.round(stats.gpuMsMax * 1000) / 1000.0);
+        if (ShadePass.wants(debugView)) {
+            m.put("shadeGpuMsPerFrame", Math.round(ShadePass.gpuMsPerFrame() * 1000) / 1000.0);
+            m.put("shadeGpuMsMax", Math.round(ShadePass.gpuMsMax() * 1000) / 1000.0);
+            m.put("referenceFrames", ShadePass.accumulatedFrames());
+            m.put("skyGpuMsPerFrame", Math.round(SkyPass.gpuMsPerFrame() * 1000) / 1000.0);
+            m.put("skyGpuMsMax", Math.round(SkyPass.gpuMsMax() * 1000) / 1000.0);
+            m.put("lightsUsed", LightList.used());
+            m.put("lightClusters", LightList.clusterCount());
+            m.put("lightSections", LightList.sectionsWithLights());
+            m.put("lightScanMsPerFrame", Math.round(LightList.scanMsPerFrame() * 1000) / 1000.0);
+        }
         m.put("cpuMsPerFrame", stats.frames == 0 ? 0 : Math.round(stats.cpuMsSum / frames * 1000) / 1000.0);
         return m;
     }
@@ -470,6 +501,8 @@ public final class PrimaryPass {
 
     public static void shutdown() {
         VkDevice dev = Vulkan.getVkDevice();
+        ShadePass.shutdown();
+        SkyPass.shutdown();
         if (gbuffer != null) gbuffer.close();
         gbuffer = null;
         if (sets == null) return;

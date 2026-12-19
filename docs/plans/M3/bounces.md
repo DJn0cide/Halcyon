@@ -1,0 +1,53 @@
+# M3 step 3.4: bounces and PBR materials
+
+## What exists (`shade.comp`, push constants `bounces`, `ablate`)
+- The shading pass is a short **path tracer**. At every vertex: direct light (sun or moon, one shadow ray; plus one block light,
+  see lights.md), then one ray to the next vertex. A ray that leaves the world adds the sky; one that hits a surface makes that
+  surface the next vertex (closest opaque hit, slim alpha test, water and glass not in the mask: M4's). Vertices after the first
+  surface: `-PhalcyonBounces` (default 1) in the shaded view, `-PhalcyonRefBounces` (default 6) in the reference view.
+- **Lobe choice** per vertex: specular with probability `ps` = Fresnel share of the response (clamped 0.05..0.95, 1 for pure
+  metal), else diffuse. Diffuse: cosine ray, weight = albedo x (1 - metal) / (1 - ps). Specular: GGX visible-normal sampling
+  (Heitz 2018), weight = F x G1/G2 / ps, alpha = roughness squared (mirror clamp 0.002). A reflection that points into the
+  surface ends the path.
+- **Sun highlight**: the sun's shadow ray is shaded with diffuse + GGX (alpha clamped to 0.03 for the sun's finite disc).
+- **Materials**: roughness, metal, emission, leaves flag come from the material table row (`Materials.classify`: leaves/foliage
+  255, metals 64/140, polished stone and quartz 77, obsidian 30, ice 10/38, default 204). Defaults only; LabPBR textures fill the
+  table later (not started: it needs the atlas' `_s`/`_n` layers).
+- **Translucent leaves**: a leaf whose back faces the sun gets 0.35 x |n.l| x albedo^2 x sun, from a shadow ray that starts just
+  behind the leaf.
+- **Emission**: block light is next-event only, so a surface's glow is added to a path only when a *specular* ray reaches it
+  (nothing counted it); a diffuse bounce that hits a lamp adds nothing (the light list did).
+- Distances: bounce rays use the frame's ray length (`F.atlas.w`). Albedo at a bounce hit is read at a mip that grows with the
+  distance travelled.
+
+## Numbers (forest, time 6000, clear, shaded view, validation off)
+| size | bounces | shade GPU | frame avg | 1% low |
+|---|---|---|---|---|
+| 2560x1440 | 0 (sun + lights only) | 0.73 | 2.8-3.0 | 5.6-6.2 |
+| 2560x1440 | 1, diffuse only | 4.33-4.36 | 6.6-6.7 | 13.1-13.5 |
+| 2560x1440 | 1, with GGX + leaves | 4.63-4.80 | 6.9-7.1 | 14.1-14.3 |
+| 1707x960 (0.44x, FSR Quality's internal size) | 0 | 0.34 | 1.5 | 2.9-3.0 |
+| 1707x960 | 1, diffuse only | 1.95 | 3.19 | 6.3-6.6 |
+| 1707x960 | 1, with GGX + leaves | 2.10-2.24 | 3.3-3.5 | 6.6-7.1 |
+Village 1707x960: shade 1.89, frame 2.95, 1% low 7.9. Open: 0.78, 1.32, 2.6.
+Cost of one bounce at the FSR size: about 1.8 ms of shading; the envelope for it was 2.0 (+0.5 sun at the hit, +0.5 lights).
+**Go**, at the upscaled size; at native it is over the working target (1% low 14 ms, under the 16.6 ms limit), which is not the
+configuration the target is measured in. Remaining room at the FSR size: 8.3 - 7.1 = 1.2 ms for the upscaler, the denoiser (M5),
+far terrain (M7), water (M4). That is tight: the cheaper paths below are ready.
+Where the bounce cost goes (diffuse only, native forest, shade ms off the 4.33): no block light at the hit -0.18, no sun ray at the
+hit -0.49, bounce rays stop at 48 blocks -0.57, leaves opaque beyond 10 blocks for the bounce ray -0.55, all four -1.48. The closest-hit
+trace itself is the bulk (about 2.1 ms of the 3.6 a bounce adds). Flags: `-PhalcyonBounceAblate=<bits>` (1 no hit light, 2 no hit
+sun, 4 ray stops at 48, 8 far leaves opaque), dev only, bounce vertex only.
+
+## Bias of one bounce against six (reference view, forest, 1024 frames)
+Six bounces vs six, two seeds: 37.9 dB. Six vs one bounce: 32.9 dB, mean absolute difference 2.0 / 255 (RMSE 5.8): the missing
+energy of the second bounce and the sky seen from the bounce vertex is about 1% of the picture in an open, sunlit scene. It will
+be larger under a canopy or in a cave; 3.5's test rooms measure it. Photographs `debug/lighting/shots/reference-forest_a_6000_clear_{6,1}bounce.png`.
+Materials rig (iron, gold, copper, polished andesite, obsidian, packed ice, stone, leaves, quartz): `pbr-rig_row_2500_clear_after.png`.
+
+## Gotchas
+- A reflection sampled below the horizon of the shading normal must end the path, not be flipped: flipping brightens grazing views.
+- `Surf.transl` is the leaves flag only; moving foliage (M4) and subsurface scattering (after version 1) are separate fields.
+- Specular light from block lights is not sampled (diffuse only): an iron block next to a torch shows the torch only if a
+  reflection ray reaches the lamp. BACKLOG.
+- `-PhalcyonRes=<w>x<h>` (build.gradle) sets the bench window: 1707x960 is the FSR Quality pixel count at 1440p.

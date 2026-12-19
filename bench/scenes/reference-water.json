@@ -1,0 +1,57 @@
+{
+ "name": "reference-water",
+ "position": [
+  3906,
+  215,
+  -1706,
+  0,
+  60
+ ],
+ "warmupSeconds": 20,
+ "recordSeconds": 10,
+ "rig": [
+  "fill 3896 199 -1722 3925 215 -1695 air",
+  "fill 3896 199 -1722 3925 199 -1695 stone",
+  "fill 3898 200 -1720 3902 201 -1716 stone",
+  "fill 3899 200 -1719 3901 201 -1717 air",
+  "fill 3899 200 -1719 3901 200 -1717 water",
+  "fill 3904 200 -1720 3908 202 -1716 stone",
+  "fill 3905 200 -1719 3907 202 -1717 air",
+  "fill 3905 200 -1719 3907 201 -1717 water",
+  "fill 3910 200 -1720 3914 203 -1716 stone",
+  "fill 3911 200 -1719 3913 203 -1717 air",
+  "fill 3911 200 -1719 3913 202 -1717 water",
+  "fill 3916 200 -1720 3920 204 -1716 stone",
+  "fill 3917 200 -1719 3919 204 -1717 air",
+  "fill 3917 200 -1719 3919 203 -1717 water",
+  "fill 3898 200 -1710 3902 203 -1706 stone",
+  "fill 3899 200 -1709 3901 203 -1707 air",
+  "fill 3899 200 -1709 3901 202 -1707 water",
+  "setblock 3899 200 -1709 oak_stairs[facing=east]",
+  "setblock 3901 201 -1707 oak_slab[type=bottom]",
+  "fill 3904 200 -1710 3908 203 -1706 stone",
+  "fill 3905 200 -1709 3907 203 -1707 air",
+  "fill 3905 200 -1709 3907 202 -1707 water",
+  "setblock 3905 201 -1709 oak_stairs[waterlogged=true]",
+  "setblock 3907 200 -1707 oak_slab[type=bottom,waterlogged=true]"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1722 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "pools",
+   "yaw": 0,
+   "pitch": 60
+  },
+  {
+   "name": "side",
+   "yaw": -90,
+   "pitch": 25
+  }
+ ],
+ "debugView": "reference",
+ "shotFrames": 400,
+ "time": 6000,
+ "hideGui": true
+}

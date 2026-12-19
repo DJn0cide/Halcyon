@@ -1,0 +1,39 @@
+{
+ "name": "cornell",
+ "position": [
+  3909,
+  204,
+  -1713,
+  0,
+  0
+ ],
+ "time": 18000,
+ "hideGui": true,
+ "warmupSeconds": 6,
+ "recordSeconds": 3,
+ "debugView": "reference",
+ "shotFrames": 500,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3904 199 -1711 3914 209 -1701 white_concrete",
+  "fill 3905 200 -1711 3913 208 -1702 air",
+  "fill 3904 200 -1710 3904 208 -1702 red_concrete",
+  "fill 3914 200 -1710 3914 208 -1702 green_concrete",
+  "fill 3906 200 -1707 3907 201 -1706 white_concrete",
+  "fill 3911 200 -1708 3912 203 -1707 white_concrete",
+  "fill 3908 208 -1708 3910 208 -1704 glowstone",
+  "tp @p 3909 204 -1713 0 0",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "front",
+   "yaw": 0,
+   "pitch": 0
+  }
+ ]
+}

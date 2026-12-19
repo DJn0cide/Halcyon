@@ -1,0 +1,27 @@
+{
+ "name": "sky-noon",
+ "position": [
+  -96,
+  105,
+  32,
+  90,
+  0
+ ],
+ "time": 6000,
+ "recordSeconds": 3,
+ "debugView": "reference",
+ "shotFrames": 300,
+ "views": [
+  {
+   "name": "w",
+   "yaw": 90,
+   "pitch": 0
+  },
+  {
+   "name": "up",
+   "yaw": 90,
+   "pitch": -60
+  }
+ ],
+ "warmupSeconds": 20
+}

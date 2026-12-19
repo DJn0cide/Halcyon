@@ -19,7 +19,9 @@ loom {
 				vmArg "-Dhalcyon.bench.scene=${project.file(project.bench)}"
 				vmArg "-Dhalcyon.bench.out=${project.file(project.findProperty('benchOut') ?: 'debug/bench-result.json')}"
 				vmArg "-Dhalcyon.bench.commit=${project.findProperty('benchCommit') ?: 'unknown'}"
-				programArgs "--width", "2560", "--height", "1440"
+				// -PhalcyonRes=<w>x<h>: another window size (1707x960 is the 0.44x pixel count FSR Quality shades at 1440p)
+				def res = (project.findProperty('halcyonRes') ?: '2560x1440').split('x')
+				programArgs "--width", res[0], "--height", res[1]
 			}
 			// -PhalcyonNoRt: try the plain-raster fallback on a card that can ray trace
 			if (project.hasProperty('halcyonNoRt')) vmArg "-Dhalcyon.rt.forceOff=true"
@@ -41,6 +43,17 @@ loom {
 			if (project.hasProperty('halcyonNoEntities')) vmArg "-Dhalcyon.rt.noEntities=true"
 			// -PhalcyonPrimary: run the primary pass (G-buffer, depth comparison); -PhalcyonDebugView=<name> also draws a debug view
 			if (project.hasProperty('halcyonPrimary')) vmArg "-Dhalcyon.rt.primary=true"
+			// -PhalcyonSeed=<n>: offsets the shading pass's random sequence (two runs then are independent estimates)
+			if (project.hasProperty('halcyonSeed')) vmArg "-Dhalcyon.rt.seed=${project.property('halcyonSeed')}"
+			// -PhalcyonBlockLights=<n>: lights the shaded view uses (nearest first, default 64, 0 = none); -PhalcyonBlockLightPower=<f>: intensity of a level-15 white block (default 14)
+			// -PhalcyonBounces=<n>: path vertices after the first surface in the shaded view (default 1); -PhalcyonRefBounces=<n> in the reference (default 6)
+			if (project.hasProperty('halcyonBounces')) vmArg "-Dhalcyon.rt.bounces=${project.property('halcyonBounces')}"
+			if (project.hasProperty('halcyonRefBounces')) vmArg "-Dhalcyon.rt.refBounces=${project.property('halcyonRefBounces')}"
+			if (project.hasProperty('halcyonBounceAblate')) vmArg "-Dhalcyon.rt.bounceAblate=${project.property('halcyonBounceAblate')}"
+			// -PhalcyonFurnace: white furnace energy test (uniform sky of radiance 1, albedo 1, no other light; docs/plans/M3/furnace.md)
+			if (project.hasProperty('halcyonFurnace')) vmArg "-Dhalcyon.rt.furnace=true"
+			if (project.hasProperty('halcyonBlockLights')) vmArg "-Dhalcyon.rt.blockLights=${project.property('halcyonBlockLights')}"
+			if (project.hasProperty('halcyonBlockLightPower')) vmArg "-Dhalcyon.rt.blockLightPower=${project.property('halcyonBlockLightPower')}"
 			if (project.hasProperty('halcyonDebugView')) vmArg "-Dhalcyon.rt.debugView=${project.property('halcyonDebugView')}"
 			// -PhalcyonNoRefit: rebuild the entity structures every frame instead of refitting them (to compare)
 			if (project.hasProperty('halcyonNoRefit')) vmArg "-Dhalcyon.rt.noRefit=true"

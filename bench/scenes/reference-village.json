@@ -1,0 +1,23 @@
+{
+ "name": "reference-village",
+ "position": [
+  3872,
+  130,
+  -1720,
+  0,
+  35
+ ],
+ "debugView": "reference",
+ "shotFrames": 400,
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 35
+  }
+ ]
+}

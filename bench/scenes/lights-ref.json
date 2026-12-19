@@ -1,0 +1,53 @@
+{
+ "name": "lights-ref",
+ "position": [
+  3910,
+  201,
+  -1722,
+  0,
+  5
+ ],
+ "time": 18000,
+ "hideGui": true,
+ "warmupSeconds": 6,
+ "recordSeconds": 3,
+ "debugView": "reference",
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "fill 3898 200 -1704 3922 207 -1704 stone",
+  "setblock 3900 200 -1709 torch",
+  "setblock 3904 200 -1709 lantern",
+  "setblock 3908 200 -1709 soul_lantern",
+  "setblock 3912 200 -1709 glowstone",
+  "setblock 3916 200 -1709 sea_lantern",
+  "fill 3919 199 -1710 3921 199 -1708 lava",
+  "setblock 3902 200 -1708 stone",
+  "setblock 3902 201 -1708 stone",
+  "setblock 3902 202 -1708 stone",
+  "tp @p 3910 201 -1722 0 5",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "shotFrames": 400,
+ "views": [
+  {
+   "name": "row",
+   "yaw": 0,
+   "pitch": 5
+  },
+  {
+   "name": "left",
+   "yaw": -25,
+   "pitch": 5
+  },
+  {
+   "name": "right",
+   "yaw": 25,
+   "pitch": 5
+  }
+ ]
+}

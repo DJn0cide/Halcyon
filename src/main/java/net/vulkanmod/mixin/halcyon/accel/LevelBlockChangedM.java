@@ -4,6 +4,7 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
+import net.vulkanmod.halcyon.rt.LightList;
 import net.vulkanmod.halcyon.rt.OffViewMeshing;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,5 +18,6 @@ public class LevelBlockChangedM {
     private void halcyon$blockChanged(BlockGetter level, BlockPos pos, BlockState oldState, BlockState newState,
                                       int flags, CallbackInfo ci) {
         OffViewMeshing.blockChanged(pos.getX(), pos.getY(), pos.getZ());
+        LightList.blockChanged(pos.getX(), pos.getY(), pos.getZ());
     }
 }

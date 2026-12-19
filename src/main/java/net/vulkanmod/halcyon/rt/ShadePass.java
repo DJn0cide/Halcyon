@@ -1,0 +1,261 @@
+package net.vulkanmod.halcyon.rt;
+
+import net.vulkanmod.vulkan.Renderer;
+import net.vulkanmod.vulkan.Vulkan;
+import net.vulkanmod.vulkan.shader.SPIRVUtils;
+import net.vulkanmod.vulkan.texture.VulkanImage;
+import org.joml.Matrix4f;
+import org.lwjgl.PointerBuffer;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.util.vma.Vma;
+import org.lwjgl.util.vma.VmaAllocationCreateInfo;
+import org.lwjgl.vulkan.*;
+
+import java.nio.LongBuffer;
+
+import static net.vulkanmod.halcyon.rt.AccelUtil.check;
+import static org.lwjgl.vulkan.KHRAccelerationStructure.*;
+import static org.lwjgl.vulkan.VK10.*;
+
+/**
+ * The shading pass (docs/plans/M3/shading.md, 3.1): after the primary pass has filled the G-buffer, lights every pixel
+ * with the sun and a constant sky (shade.comp) and writes the result into the G-buffer's debug image, which PrimaryPass
+ * blits to the screen. Views "shaded" (one sample per frame) and "reference" (samples averaged over frames, reset when
+ * the camera, the view or the size changes; assumes a static world). Debug views until the Lighting page exists (3.4).
+ * Shares the frame's uniform buffer, shading table, area table and material table with PrimaryPass.
+ */
+final class ShadePass {
+    static final int SHADED = 12, REFERENCE = 13;
+    private static final int PUSH_BYTES = 32;
+    /** -Dhalcyon.rt.seed: offsets the random sequence, so two runs can be compared as independent estimates. */
+    private static final int SEED = Integer.getInteger("halcyon.rt.seed", 0);
+    /** -Dhalcyon.rt.bounces: path vertices after the first surface in the shaded view (default 1); -Dhalcyon.rt.refBounces in the reference (default 6). */
+    private static final int BOUNCES = Math.max(0, Integer.getInteger("halcyon.rt.bounces", 1));
+    /** -Dhalcyon.rt.bounceAblate (dev): bit 0 no block light, bit 1 no sun ray, bit 2 bounce rays stop at 48 blocks; at the bounce vertex only. */
+    private static final int ABLATE = Integer.getInteger("halcyon.rt.bounceAblate", 0);
+    /** -Dhalcyon.rt.furnace: the white furnace energy test (shade.comp, docs/plans/M3/furnace.md). */
+    private static final boolean FURNACE = Boolean.getBoolean("halcyon.rt.furnace");
+    private static final int REF_BOUNCES = Math.max(0, Integer.getInteger("halcyon.rt.refBounces", 6));
+
+    private static long layout, pipelineLayout, module, pipeline, pool, accum, accumView, accumAlloc;
+    private static long[] sets, lightBuf, lightAlloc, lightPtr;
+    private static int accumW, accumH, accumulated, frame, lastView = -1;
+    private static float[] lastCam;
+    private static boolean accumInit, failed, dispatched;
+    private static double gpuMsSum, gpuMsMax;
+    private static long gpuSamples;
+
+    private ShadePass() {}
+
+    static boolean wants(int view) { return view == SHADED || view == REFERENCE; }
+    static boolean dispatchedLastRecord() { return dispatched; }
+    /** Called when a frame's recording starts, so a frame that skips the pass does not report the last one's dispatch. */
+    static void newRecord() { dispatched = false; }
+    /** Frames averaged into the reference so far (0 when not in reference mode). */
+    static int accumulatedFrames() { return accumulated; }
+
+    static void addGpuMs(double ms) {
+        gpuSamples++;
+        gpuMsSum += ms;
+        gpuMsMax = Math.max(gpuMsMax, ms);
+    }
+
+    static void resetStats() {
+        gpuSamples = 0;
+        gpuMsSum = gpuMsMax = 0;
+    }
+
+    static double gpuMsPerFrame() { return gpuSamples == 0 ? 0 : gpuMsSum / gpuSamples; }
+    static double gpuMsMax() { return gpuMsMax; }
+
+    private static void init() {
+        VkDevice dev = Vulkan.getVkDevice();
+        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", ShaderSource.load("shade.comp"), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
+        int frames = Math.max(1, Renderer.getFramesNum());
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            int[] types = {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
+            var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
+            for (int i = 0; i < types.length; i++)
+                bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
+            LongBuffer p = stack.mallocLong(1);
+            check(vkCreateDescriptorSetLayout(dev, VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default().pBindings(bindings),
+                    null, p), "shade set layout");
+            layout = p.get(0);
+            var push = VkPushConstantRange.calloc(1, stack).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT).offset(0).size(PUSH_BYTES);
+            check(vkCreatePipelineLayout(dev, VkPipelineLayoutCreateInfo.calloc(stack).sType$Default()
+                    .pSetLayouts(stack.longs(layout)).pPushConstantRanges(push), null, p), "shade pipeline layout");
+            pipelineLayout = p.get(0);
+            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p),
+                    "shade shader module");
+            module = p.get(0);
+            var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
+            ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(module).pName(stack.UTF8("main"));
+            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "shade pipeline");
+            pipeline = p.get(0);
+
+            var sizes = VkDescriptorPoolSize.calloc(5, stack);   // 2 uniform buffers, 3 samplers (atlas, sky view, transmittance)
+            sizes.get(0).type(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).descriptorCount(frames);
+            sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(2 * frames);
+            sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(4 * frames);
+            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(3 * frames);
+            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(7 * frames);
+            check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
+                    .pPoolSizes(sizes), null, p), "shade pool");
+            pool = p.get(0);
+            lightBuf = new long[frames]; lightAlloc = new long[frames]; lightPtr = new long[frames];
+            for (int s = 0; s < frames; s++) {
+                long[] lb = AccelUtil.createBuffer(Vulkan.getAllocator(), LightList.BUFFER_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
+                lightBuf[s] = lb[0]; lightAlloc[s] = lb[1]; lightPtr[s] = lb[2];
+            }
+            sets = new long[frames];
+            for (int s = 0; s < frames; s++) {
+                check(vkAllocateDescriptorSets(dev, VkDescriptorSetAllocateInfo.calloc(stack).sType$Default()
+                        .descriptorPool(pool).pSetLayouts(stack.longs(layout)), p), "shade set");
+                sets[s] = p.get(0);
+            }
+        }
+    }
+
+    /** The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resize or mode change. */
+    private static void ensureAccum(int w, int h) {
+        if (accum != 0 && accumW == w && accumH == h) return;
+        freeAccum();
+        long allocator = Vulkan.getAllocator();
+        VkDevice dev = Vulkan.getVkDevice();
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var ii = VkImageCreateInfo.calloc(stack).sType$Default().imageType(VK_IMAGE_TYPE_2D).format(VK_FORMAT_R32G32B32A32_SFLOAT)
+                    .extent(e -> e.width(w).height(h).depth(1)).mipLevels(1).arrayLayers(1).samples(VK_SAMPLE_COUNT_1_BIT)
+                    .tiling(VK_IMAGE_TILING_OPTIMAL).usage(VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
+                    .sharingMode(VK_SHARING_MODE_EXCLUSIVE).initialLayout(VK_IMAGE_LAYOUT_UNDEFINED);
+            var ai = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
+            LongBuffer pi = stack.mallocLong(1);
+            PointerBuffer pa = stack.mallocPointer(1);
+            check(Vma.vmaCreateImage(allocator, ii, ai, pi, pa, null), "create reference accumulation image");
+            accum = pi.get(0);
+            accumAlloc = pa.get(0);
+            var vi = VkImageViewCreateInfo.calloc(stack).sType$Default().image(accum).viewType(VK_IMAGE_VIEW_TYPE_2D)
+                    .format(VK_FORMAT_R32G32B32A32_SFLOAT);
+            vi.subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1);
+            check(vkCreateImageView(dev, vi, null, pi), "reference accumulation view");
+            accumView = pi.get(0);
+        }
+        accumW = w;
+        accumH = h;
+        accumInit = false;
+    }
+
+    private static void freeAccum() {
+        if (accum == 0) return;
+        VkDevice dev = Vulkan.getVkDevice();
+        vkDeviceWaitIdle(dev);
+        vkDestroyImageView(dev, accumView, null);
+        Vma.vmaDestroyImage(Vulkan.getAllocator(), accum, accumAlloc);
+        accum = accumView = accumAlloc = 0;
+    }
+
+    /** Records the pass; the caller has just dispatched the primary pass. Returns false when it did not record. */
+    static boolean record(VkCommandBuffer cb, int slot, SceneAccel scene, GBuffer g, int view, Matrix4f invViewProj, double[] cam,
+                          long ubo, long uboRange, long mats, long areas, long areaRange, VulkanImage atlas, MemoryStack stack) {
+        dispatched = false;
+        if (failed || atlas == null || !SkyPass.ready()) return false;
+        try {
+            VkDevice dev = Vulkan.getVkDevice();
+            if (sets == null) init();
+            boolean reference = view == REFERENCE;
+            ensureAccum(reference ? g.width : 1, reference ? g.height : 1);   // shaded mode binds a 1x1 stand-in: the binding needs a float image
+
+            // the reference restarts whenever what it averages could have changed
+            float[] now = new float[19];
+            invViewProj.get(now);
+            now[16] = (float) cam[0];
+            now[17] = (float) cam[1];
+            now[18] = (float) cam[2];
+            boolean same = lastCam != null && java.util.Arrays.equals(lastCam, now) && lastView == view;
+            lastCam = now;
+            lastView = view;
+            accumulated = same ? accumulated : 0;
+            frame++;
+
+            var writes = VkWriteDescriptorSet.calloc(17, stack);
+            long set = sets[slot];
+            var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
+                    .pAccelerationStructures(stack.longs(scene.liveHandle()));
+            writes.get(0).sType$Default().dstSet(set).dstBinding(0).descriptorCount(1)
+                    .descriptorType(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).pNext(asWrite.address());
+            PrimaryPass.buffer(writes.get(1), set, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, ubo, uboRange, stack);
+            PrimaryPass.buffer(writes.get(2), set, 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, scene.liveTable(), VK_WHOLE_SIZE, stack);
+            PrimaryPass.sampled(writes.get(3), set, 3, atlas.getImageView(), atlas.getSampler(), stack);
+            PrimaryPass.buffer(writes.get(4), set, 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, areas, areaRange, stack);
+            PrimaryPass.buffer(writes.get(5), set, 5, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, mats, VK_WHOLE_SIZE, stack);
+            int[] targets = {GBuffer.HIT_T, GBuffer.ALBEDO, GBuffer.NORMAL, GBuffer.MATERIAL, GBuffer.IDS};
+            for (int i = 0; i < targets.length; i++) PrimaryPass.storageImage(writes.get(6 + i), set, 6 + i, g.view[targets[i]], stack);
+            PrimaryPass.storageImage(writes.get(11), set, 11, accumView, stack);
+            PrimaryPass.storageImage(writes.get(12), set, 12, g.view[GBuffer.DEBUG], stack);
+            PrimaryPass.buffer(writes.get(13), set, 13, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SkyPass.ubo(slot), 64, stack);
+            PrimaryPass.sampledGeneral(writes.get(14), set, 14, SkyPass.skyViewView(), SkyPass.sampler(), stack);
+            PrimaryPass.sampledGeneral(writes.get(15), set, 15, SkyPass.transView(), SkyPass.sampler(), stack);
+            // block lights: the nearest ones (all, up to MAX, in the reference, which ignores the cap)
+            LightList.upload(lightPtr[slot], reference ? LightList.MAX : LightList.CAP, cam[0], cam[1], cam[2],
+                    scene.rebaseX(), scene.rebaseY(), scene.rebaseZ());
+            Vma.vmaFlushAllocation(Vulkan.getAllocator(), lightAlloc[slot], 0, LightList.BUFFER_BYTES);
+            PrimaryPass.buffer(writes.get(16), set, 16, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, lightBuf[slot], LightList.BUFFER_BYTES, stack);
+            vkUpdateDescriptorSets(dev, writes, null);
+
+            if (!accumInit) {
+                var b = VkImageMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(0)
+                        .dstAccessMask(VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT)
+                        .oldLayout(VK_IMAGE_LAYOUT_UNDEFINED).newLayout(VK_IMAGE_LAYOUT_GENERAL)
+                        .srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).image(accum);
+                b.get(0).subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1);
+                vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, null, null, b);
+                accumInit = true;
+            }
+            // the primary pass's G-buffer writes (and the frame's other compute work) must be visible
+            var mem = VkMemoryBarrier.calloc(1, stack).sType$Default()
+                    .srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
+            AccelFrame.stamp(cb, slot, 5);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+            vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
+            var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
+            pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : 0)
+                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, FURNACE ? 1 : 0).putInt(28, 0);
+            vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
+            vkCmdDispatch(cb, (g.width + 7) / 8, (g.height + 7) / 8, 1);
+            AccelFrame.stamp(cb, slot, 6);
+            if (reference) accumulated++;
+            dispatched = true;
+            return true;
+        } catch (Throwable t) {
+            failed = true;
+            t.printStackTrace();
+            return false;
+        }
+    }
+
+    static void shutdown() {
+        if (sets == null && accum == 0) return;
+        VkDevice dev = Vulkan.getVkDevice();
+        vkDeviceWaitIdle(dev);
+        freeAccum();
+        if (lightBuf != null) {
+            for (int s = 0; s < lightBuf.length; s++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), lightBuf[s], lightAlloc[s]);
+            lightBuf = null;
+        }
+        LightList.clear();
+        if (sets != null) {
+            vkDestroyDescriptorPool(dev, pool, null);
+            vkDestroyPipeline(dev, pipeline, null);
+            vkDestroyShaderModule(dev, module, null);
+            vkDestroyPipelineLayout(dev, pipelineLayout, null);
+            vkDestroyDescriptorSetLayout(dev, layout, null);
+        }
+        sets = null;
+    }
+}

@@ -1,0 +1,43 @@
+{
+ "name": "pbr-rig",
+ "position": [
+  3914,
+  201,
+  -1722,
+  0,
+  5
+ ],
+ "time": 2500,
+ "hideGui": true,
+ "warmupSeconds": 6,
+ "recordSeconds": 3,
+ "debugView": "reference",
+ "shotFrames": 500,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "fill 3896 200 -1704 3925 208 -1704 white_concrete",
+  "fill 3902 200 -1710 3903 201 -1709 iron_block",
+  "fill 3905 200 -1710 3906 201 -1709 gold_block",
+  "fill 3908 200 -1710 3909 201 -1709 copper_block",
+  "fill 3911 200 -1710 3912 201 -1709 polished_andesite",
+  "fill 3914 200 -1710 3915 201 -1709 obsidian",
+  "fill 3917 200 -1710 3918 201 -1709 packed_ice",
+  "fill 3920 200 -1710 3921 201 -1709 stone",
+  "fill 3923 200 -1710 3924 201 -1709 oak_leaves",
+  "fill 3926 200 -1710 3927 201 -1709 smooth_quartz",
+  "tp @p 3914 201 -1722 0 5",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "row",
+   "yaw": 0,
+   "pitch": 5
+  }
+ ]
+}

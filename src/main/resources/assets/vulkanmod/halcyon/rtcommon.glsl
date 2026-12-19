@@ -1,0 +1,106 @@
+// Shared by the ray tracing compute shaders (primary.comp, shade.comp); included by ShaderSource, so the file never
+// compiles alone. The including shader declares, before the include: tlas, Frame F (dims.w = table entry base, atlas.xy,
+// camPos.w), table, atlasTex, mats, areas. Surface kinds, instance masks, triangle fetch from the shading table (SceneAccel)
+// and the cheap secondary rays of M3 3.0 (docs/plans/M3/rays.md) live here.
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words { uint w[]; };
+
+const uint KIND_SKY = 0u, KIND_TERRAIN = 1u, KIND_WATER = 2u, KIND_GLASS = 3u, KIND_ENTITY = 4u, KIND_HAND = 5u, KIND_FAR = 6u;
+const uint MASK_SOLID = 1u, MASK_WATER = 2u, MASK_FAR = 4u, MASK_ENTITY = 8u, MASK_HAND = 16u;
+const uint MASK_OPAQUE = MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_HAND;
+
+struct Tri {
+    vec3 p[3];
+    vec2 uv[3];
+    vec4 col[3];
+    uint mat;
+    uint mask;
+    bool hasUv;
+};
+
+// Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.
+void quadCorners(uint prim, out uint v0, out uint v1, out uint v2) {
+    uint q = prim >> 1u;
+    v0 = q * 4u;
+    v1 = q * 4u + 1u + (prim & 1u);
+    v2 = q * 4u + 2u + (prim & 1u);
+}
+
+// Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
+bool geometryBase(uint instId, uint geom, out uvec2 addr, out uint stride, out uint mask) {
+    uint start = table.words[instId];
+    if (start == 0xFFFFFFFFu) return false;
+    uint e = F.dims.w + (start + geom) * 4u;
+    uint lo = table.words[e], hi = table.words[e + 1u];
+    // chunk geometry: (area, byte offset) so a reallocated area buffer is followed; entities: the address itself
+    addr = uvec2(lo, hi);
+    if ((hi & 0x80000000u) != 0u) {
+        uvec2 base = areas.base[hi & 0x7FFFFFFFu];
+        if ((base.x | base.y) == 0u) return false;   // the area was freed while an older top level still points at it
+        uint sum = base.x + lo;
+        addr = uvec2(sum, base.y + (sum < base.x ? 1u : 0u));
+    }
+    stride = table.words[e + 2u];
+    mask = table.words[e + 3u];
+    return true;
+}
+
+bool fetchTri(uint instId, uint geom, uint prim, out Tri t) {
+    t.mat = 0u;
+    t.mask = MASK_SOLID;
+    t.hasUv = false;
+    uvec2 addr; uint stride;
+    if (!geometryBase(instId, geom, addr, stride, t.mask)) { t.mask = MASK_SOLID; return false; }
+    Words wd = Words(addr);
+    uint vi[3];
+    quadCorners(prim, vi[0], vi[1], vi[2]);
+    for (int k = 0; k < 3; k++) {
+        if (stride == 20u) {
+            uint b = vi[k] * 5u;
+            uint a = wd.w[b], z = wd.w[b + 1u], uvw = wd.w[b + 2u];
+            t.p[k] = vec3(float(int(a << 16) >> 16), float(int(a) >> 16), float(int(z << 16) >> 16)) / 2048.0 + 4.0;
+            t.uv[k] = vec2(float(uvw & 0xFFFFu), float(uvw >> 16)) / 32768.0;
+            t.col[k] = unpackUnorm4x8(wd.w[b + 3u]);
+            if (k == 0) t.mat = wd.w[b + 4u] & 0xFFFFu;
+            t.hasUv = true;
+        } else {
+            uint b = vi[k] * 3u;
+            t.p[k] = vec3(uintBitsToFloat(wd.w[b]), uintBitsToFloat(wd.w[b + 1u]), uintBitsToFloat(wd.w[b + 2u]));
+            t.uv[k] = vec2(0.0);
+            t.col[k] = vec4(1.0);
+        }
+    }
+    return true;
+}
+
+// Alpha test of a visibility ray (docs/plans/M3, 3.0): only what the test needs, four words instead of fifteen
+// (three uv words and the material row), at a fixed mip level instead of the ray cone's.
+float gVisLod = 1.0;   // mip level of the visibility rays' alpha test; shade.comp raises detail in reference mode
+bool alphaPassSlim(rayQueryEXT rq) {
+    uvec2 addr; uint stride, mask;
+    if (!geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)),
+                      uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)), addr, stride, mask)) return true;
+    if (mask != MASK_SOLID || stride != 20u) return true;
+    Words wd = Words(addr);
+    uint v0, v1, v2;
+    quadCorners(uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), v0, v1, v2);
+    uint u0 = wd.w[v0 * 5u + 2u], u1 = wd.w[v1 * 5u + 2u], u2 = wd.w[v2 * 5u + 2u];
+    uint mat = wd.w[v0 * 5u + 4u] & 0xFFFFu;
+    vec2 b = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+    vec2 uv = (vec2(float(u0 & 0xFFFFu), float(u0 >> 16)) * (1.0 - b.x - b.y) + vec2(float(u1 & 0xFFFFu), float(u1 >> 16)) * b.x
+             + vec2(float(u2 & 0xFFFFu), float(u2 >> 16)) * b.y) / 32768.0;
+    float threshold = (mats.rows[mat].y & 2u) != 0u ? 0.5 : 0.1;
+    return textureLod(atlasTex, uv, gVisLod).a > threshold;
+}
+
+// 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
+// Terminates on the first hit; the alpha test runs only for cutout geometry (solid geometry is flagged opaque).
+float visibility(vec3 o, vec3 d, float tmax) {
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, MASK_SOLID | MASK_FAR | MASK_ENTITY, o, 0.001, d, tmax);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT
+                && alphaPassSlim(rq)) rayQueryConfirmIntersectionEXT(rq);
+    }
+    return rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
+}
+

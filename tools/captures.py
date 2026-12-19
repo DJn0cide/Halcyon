@@ -1,0 +1,104 @@
+"""M3 3.6: scripted reference captures and image comparison (docs/plans/M3/captures.md).
+
+  python tools/captures.py run <label> [scene ...]    photograph the reference scenes into debug/lighting/reference/<label>/
+  python tools/captures.py compare <labelA> <labelB>  per image: MAE, RMSE, PSNR (sRGB, of 255) and SSIM (luma), for every image in both
+  python tools/captures.py list                       the scenes of the set
+
+Run without -I (needs Pillow). The metrics are written here from their published formulas (no code or dependency taken), so there is no
+licence to track: MAE/RMSE/PSNR as in tools/imgdiff.py; SSIM of Wang et al. 2004 on 8x8 blocks of the luma at half size, constants
+(0.01*255)^2 and (0.03*255)^2, mean over blocks.
+"""
+import json, math, os, shutil, subprocess, sys
+from pathlib import Path
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "debug" / "lighting" / "reference"
+# One entry per scene of the reference set; every scene file sets debugView "reference" and its own views.
+SCENES = ["reference-open", "reference-forest", "reference-village", "reference-cave", "reference-water", "sky-noon", "sky-sunset",
+          "sky-night", "lights-ref", "lights-many-ref", "pbr-rig", "cornell"]
+
+
+def shots_of(scene):
+    d = json.loads((ROOT / "bench/scenes" / f"{scene}.json").read_text(encoding="utf-8"))
+    return [f"{scene}_{v['name']}" for v in d.get("views", [])]
+
+
+def run(label, scenes):
+    dest = OUT / label
+    dest.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, ORG_GRADLE_PROJECT_halcyonAccel="true", ORG_GRADLE_PROJECT_halcyonPrimary="true",
+               ORG_GRADLE_PROJECT_halcyonCaveCut="0")   # the reference never shares the 2.2b cut's holes (plans/M2/README.md)
+    for k in ("halcyonDebugView", "halcyonValidation", "halcyonRes", "halcyonFurnace", "halcyonBounces"):
+        env.pop("ORG_GRADLE_PROJECT_" + k, None)
+    for scene in scenes:
+        prefix = f"debug/lighting/shots/cap_{label}"
+        env["ORG_GRADLE_PROJECT_halcyonShots"] = prefix
+        r = subprocess.run([sys.executable, "-I", str(ROOT / "tools/bench.py"), "run", f"lighting/cap_{label}", scene],
+                           cwd=ROOT, env=env, capture_output=True, text=True)
+        got = 0
+        for s in shots_of(scene):
+            src = ROOT / "run" / f"{prefix}_{s}.png"
+            if src.exists():
+                shutil.move(str(src), str(dest / f"{s}.png"))
+                got += 1
+        print(f"{scene}: {got}/{len(shots_of(scene))} images", "" if got else "  FAILED: " + r.stdout[-200:])
+
+
+def luma(im):
+    g = im.convert("L")
+    return g.resize((g.width // 2, g.height // 2), Image.BILINEAR)
+
+
+def ssim(a, b):
+    c1, c2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
+    la, lb = luma(a), luma(b)
+    w, h = la.size
+    da, db = la.tobytes(), lb.tobytes()
+    tot, n = 0.0, 0
+    for by in range(0, h - 7, 8):
+        for bx in range(0, w - 7, 8):
+            xs, ys = [], []
+            for y in range(by, by + 8):
+                o = y * w + bx
+                xs.extend(da[o:o + 8]); ys.extend(db[o:o + 8])
+            mx, my = sum(xs) / 64, sum(ys) / 64
+            vx = sum((v - mx) ** 2 for v in xs) / 63
+            vy = sum((v - my) ** 2 for v in ys) / 63
+            cv = sum((p - mx) * (q - my) for p, q in zip(xs, ys)) / 63
+            tot += ((2 * mx * my + c1) * (2 * cv + c2)) / ((mx * mx + my * my + c1) * (vx + vy + c2))
+            n += 1
+    return tot / n
+
+
+def metrics(pa, pb):
+    a, b = Image.open(pa).convert("RGB"), Image.open(pb).convert("RGB")
+    if a.size != b.size:
+        return None
+    da, db = a.tobytes(), b.tobytes()
+    s_abs = sum(abs(x - y) for x, y in zip(da, db))
+    s_sq = sum((x - y) ** 2 for x, y in zip(da, db))
+    n = len(da)
+    mae, rmse = s_abs / n, math.sqrt(s_sq / n)
+    psnr = float("inf") if rmse == 0 else 20 * math.log10(255 / rmse)
+    return mae, rmse, psnr, ssim(a, b)
+
+
+def compare(la, lb):
+    names = sorted(p.name for p in (OUT / la).glob("*.png") if (OUT / lb / p.name).exists())
+    print(f"{'image':36} {'MAE':>7} {'RMSE':>7} {'PSNR dB':>8} {'SSIM':>6}")
+    for nme in names:
+        m = metrics(OUT / la / nme, OUT / lb / nme)
+        print(f"{nme[:-4]:36} " + ("size differs" if m is None else f"{m[0]:7.3f} {m[1]:7.3f} {m[2]:8.2f} {m[3]:6.4f}"))
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["run"]:
+        run(a[1], a[2:] or SCENES)
+    elif a[:1] == ["compare"]:
+        compare(a[1], a[2])
+    elif a[:1] == ["list"]:
+        print("\n".join(SCENES))
+    else:
+        sys.exit(__doc__)

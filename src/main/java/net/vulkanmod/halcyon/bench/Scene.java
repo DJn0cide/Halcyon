@@ -30,6 +30,8 @@ public final class Scene {
     public double editSeconds = 1;
     /** Extra camera views to photograph before recording (only with -Dhalcyon.bench.shots=<file prefix>). */
     public List<View> views = List.of();
+    /** Frames to wait after turning to a view before photographing it (at least 30); the reference view needs hundreds. */
+    public int shotFrames = 30;
     public record View(String name, float yaw, float pitch) {}
     /** Sample memory once a second while recording (MemoryProbe). */
     public boolean memoryLog;

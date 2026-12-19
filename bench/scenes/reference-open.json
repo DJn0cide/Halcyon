@@ -1,0 +1,23 @@
+{
+ "name": "reference-open",
+ "position": [
+  0,
+  220,
+  0,
+  0,
+  25
+ ],
+ "debugView": "reference",
+ "shotFrames": 400,
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 25
+  }
+ ]
+}

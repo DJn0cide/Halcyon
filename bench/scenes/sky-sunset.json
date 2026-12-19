@@ -1,0 +1,32 @@
+{
+ "name": "sky-sunset",
+ "position": [
+  -96,
+  105,
+  32,
+  90,
+  0
+ ],
+ "time": 11800,
+ "recordSeconds": 3,
+ "debugView": "reference",
+ "shotFrames": 300,
+ "views": [
+  {
+   "name": "w",
+   "yaw": 90,
+   "pitch": 0
+  },
+  {
+   "name": "up",
+   "yaw": 90,
+   "pitch": -40
+  },
+  {
+   "name": "e",
+   "yaw": 270,
+   "pitch": -10
+  }
+ ],
+ "warmupSeconds": 20
+}

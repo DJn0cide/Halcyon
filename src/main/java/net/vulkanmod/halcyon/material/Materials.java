@@ -96,6 +96,24 @@ public final class Materials {
         return FORCE_BAKED || !RtSupport.enabled();
     }
 
+    /**
+     * The colour of the light a glowing block casts, packed 0xRRGGBB (docs/plans/M3/lights.md). Chosen by name; blocks the
+     * list does not know give a warm white. What a camera sees on the block itself is its texture, not this.
+     */
+    public static int emissionColour(BlockState state) {
+        String p = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+        if (p.contains("soul")) return 0x4DB3FF;
+        if (p.contains("redstone") || p.contains("powered_rail")) return 0xFF2619;
+        if (p.contains("sea_lantern") || p.contains("conduit")) return 0xB3F2FF;
+        if (p.contains("amethyst") || p.contains("crying_obsidian") || p.contains("portal") || p.contains("end_gateway")) return 0xB366FF;
+        if (p.contains("verdant")) return 0x80FF80;
+        if (p.contains("pearlescent")) return 0xFF99E6;
+        if (p.contains("glowstone") || p.contains("ochre") || p.contains("end_rod") || p.contains("beacon")) return 0xFFD173;
+        if (p.contains("candle") || p.contains("torch") || p.contains("lantern") || p.contains("campfire") || p.contains("fire")
+                || p.contains("lava") || p.contains("magma") || p.contains("shroomlight")) return 0xFF8C33;
+        return 0xFFD99A;
+    }
+
     private static Material classify(BlockState state) {
         var block = state.getBlock();
         int emission = state.getLightEmission();
