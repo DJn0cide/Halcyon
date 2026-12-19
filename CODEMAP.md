@@ -295,8 +295,8 @@ Bench: per-second memory log.
 Scene file fields and loading.
 <!-- auto -->
 - L11 class `Scene` — One saved test scene (bench/scenes/*.json).
-- L33 record `View`
-- L46 `load(file)`
+- L35 record `View`
+- L48 `load(file)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
@@ -380,17 +380,18 @@ The acceleration structures in the frame: record() hook before the main pass, me
 - L49 `ready()`
 - L56 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
 - L80 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
-- L106 `fail(t)`
-- L112 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L113 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L150 `stampEnd(cb, slot)`
-- L155 `meshChanged(section)`
-- L160 `scheduler()`
-- L161 `scene()`
-- L162 `failed()`
-- L163 `error()`
-- L166 `shutdown()` — Frees the structures; the device is destroyed right after.
-- L181 `resetStats()`
+- L111 `fail(t)`
+- L117 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L118 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L158 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass); no-op before the pool exists.
+- L162 `stampEnd(cb, slot)`
+- L167 `meshChanged(section)`
+- L172 `scheduler()`
+- L173 `scene()`
+- L174 `failed()`
+- L175 `error()`
+- L178 `shutdown()` — Frees the structures; the device is destroyed right after.
+- L193 `resetStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
@@ -604,12 +605,12 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L94 `stats()`
 - L95 `failed()`
 - L97 `resetStats()`
-- L106 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
-- L133 `init()`
-- L208 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
-- L224 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L260 — descriptors
-- L281 — commands
+- L107 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
+- L134 `init()`
+- L204 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L221 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L257 — descriptors
+- L278 — commands
 - L317 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
 - L319 `captureDepth()`
 - L369 `atlas()`
@@ -621,8 +622,8 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L416 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
 - L420 `readCounters(slot)`
 - L429 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L465 `byKind(c, base, frames)`
-- L471 `shutdown()`
+- L470 `byKind(c, base, frames)`
+- L476 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -674,6 +675,35 @@ Scene entry point: sources register, rebuild() gathers instances into one world-
 - L338 `rebaseZ()`
 - L339 `instanceCounts()`
 - L342 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/ShadePass.java`
+The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with sun and constant sky (shade.comp), views shaded and reference (frame averaging, reset on camera change); own GPU timestamps 5/6.
+<!-- auto -->
+- L27 class `ShadePass` — The shading pass (docs/plans/M3/shading.md, 3.1): after the primary pass has filled the G-buffer, lights ev...
+- L41 `ShadePass()`
+- L43 `wants(view)`
+- L44 `dispatchedLastRecord()`
+- L46 `newRecord()` — Called when a frame's recording starts, so a frame that skips the pass does not report the last one's dispa...
+- L48 `accumulatedFrames()` — Frames averaged into the reference so far (0 when not in reference mode).
+- L50 `addGpuMs(ms)`
+- L56 `resetStats()`
+- L61 `gpuMsPerFrame()`
+- L62 `gpuMsMax()`
+- L64 `init()`
+- L112 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L139 `freeAccum()`
+- L149 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L219 `shutdown()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
+Loads a Halcyon compute shader and expands its #include lines (the runtime compiler has no include callback).
+<!-- auto -->
+- L11 class `ShaderSource` — Reads a compute shader from the Halcyon asset folder and expands its #include "file" lines (one level, same...
+- L14 `ShaderSource()`
+- L16 `load(name)`
+- L27 `read(name)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/StableArea.java`
@@ -749,13 +779,13 @@ Cost levels (Negligible..Extreme) from measured ms, with colour and the written-
 The pages of the Halcyon settings screen (Debug only at the end of M2), measured-cost tooltips, greying from the driver.
 <!-- auto -->
 - L24 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
-- L28 `HalcyonPages()`
-- L31 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
-- L35 `pages()`
-- L41 `available()`
-- L45 `debug()`
-- L56 `grey(option, reason)`
-- L61 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L29 `HalcyonPages()`
+- L32 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
+- L36 `pages()`
+- L42 `available()`
+- L46 `debug()`
+- L60 `grey(option, reason)`
+- L65 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -3198,35 +3228,66 @@ Upstream VulkanMod.
 ### `src/main/resources/assets/vulkanmod/halcyon/primary.comp`
 Primary pass compute shader: ray query per pixel, alpha test, vertex fetch through the shading table and area addresses, G-buffer writes, depth comparison counters, debug views (2.6).
 <!-- auto -->
-- L13 binding 0: accelerationStructureEXT `tlas`
-- L14 binding 1: uniform `Frame`
-- L23 binding 2: buffer `Table`
-- L24 binding 3: sampler2D `atlasTex`
-- L25 binding 4: sampler2D `rasterDepth`
-- L26 binding 5: image2D `gHitT`
-- L27 binding 6: image2D `gBehind`
-- L28 binding 7: image2D `gAlbedo`
-- L29 binding 8: image2D `gNormal`
-- L30 binding 9: image2D `gMaterial`
-- L31 binding 10: uimage2D `gIds`
-- L32 binding 11: image2D `gMotion`
-- L33 binding 12: buffer `Cnt`
-- L34 binding 13: buffer `Mats`
-- L35 binding 14: image2D `gDebug`
-- L36 binding 15: buffer `Areas`
-- L52 `quadCorners(prim, v0, v1, v2)` — Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.
-- L60 `geometryBase(instId, geom, addr, stride, mask)` — Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
-- L78 `fetchTri(instId, geom, prim, t)`
-- L110 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
-- L121 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
-- L136 `alphaPassSlim(rq)`
-- L155 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
-- L168 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
-- L187 `octEncode(n)`
-- L194 `hash3(x)`
-- L199 `ramp(v)`
-- L206 `shade(id)`
-- L327 `main()`
+- L12 binding 0: accelerationStructureEXT `tlas`
+- L13 binding 1: uniform `Frame`
+- L22 binding 2: buffer `Table`
+- L23 binding 3: sampler2D `atlasTex`
+- L24 binding 4: sampler2D `rasterDepth`
+- L25 binding 5: image2D `gHitT`
+- L26 binding 6: image2D `gBehind`
+- L27 binding 7: image2D `gAlbedo`
+- L28 binding 8: image2D `gNormal`
+- L29 binding 9: image2D `gMaterial`
+- L30 binding 10: uimage2D `gIds`
+- L31 binding 11: image2D `gMotion`
+- L32 binding 12: buffer `Cnt`
+- L33 binding 13: buffer `Mats`
+- L34 binding 14: image2D `gDebug`
+- L35 binding 15: buffer `Areas`
+- L37 include rtcommon.glsl
+- L43 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
+- L54 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
+- L69 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
+- L88 `octEncode(n)`
+- L95 `hash3(x)`
+- L100 `ramp(v)`
+- L107 `shade(id)`
+- L228 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`
+Shared ray code of primary.comp and shade.comp: kinds, masks, triangle fetch from the shading table, slim alpha test, visibility().
+<!-- auto -->
+- L21 `quadCorners(prim, v0, v1, v2)` — Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.
+- L29 `geometryBase(instId, geom, addr, stride, mask)` — Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
+- L47 `fetchTri(instId, geom, prim, t)`
+- L78 `alphaPassSlim(rq)`
+- L97 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/shade.comp`
+Shading compute shader: one sun ray and one cosine sky ray per pixel and frame from the G-buffer; mode 1 accumulates the reference in a float image.
+<!-- auto -->
+- L12 binding 0: accelerationStructureEXT `tlas`
+- L13 binding 1: uniform `Frame`
+- L22 binding 2: buffer `Table`
+- L23 binding 3: sampler2D `atlasTex`
+- L24 binding 4: buffer `Areas`
+- L25 binding 5: buffer `Mats`
+- L26 binding 6: image2D `gHitT`
+- L27 binding 7: image2D `gAlbedo`
+- L28 binding 8: image2D `gNormal`
+- L29 binding 9: image2D `gMaterial`
+- L30 binding 10: uimage2D `gIds`
+- L31 binding 11: image2D `accum`
+- L32 binding 12: image2D `gDebug`
+- L33 push constants
+- L35 include rtcommon.glsl
+- L37 — placeholders until 3.2: a fixed sun and a constant sky (radiance), linear
+- L43 `octDecode(e)`
+- L49 `pcg(v)`
+- L57 `basis(n, t, b)`
+- L68 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/trace_probe.comp`
@@ -4392,10 +4453,18 @@ Unit tests of the support decision.
 - L28 `anExtensionWithoutItsFeatureIsNotEnough()`
 <!-- /auto -->
 
+### `src/test/java/net/vulkanmod/halcyon/rt/ShaderSourceTest.java`
+Checks that both compute shaders expand their includes and keep one #version line.
+<!-- auto -->
+- L8 class `ShaderSourceTest` — The compute shaders are assembled from a shared include (ShaderSource); a broken include would only show in...
+- L10 `includesAreExpandedInBothShaders()`
+- L21 `versionLineStaysFirst()`
+<!-- /auto -->
+
 ## `src/test/java/net/vulkanmod/halcyon/ui/`
 
 ### `src/test/java/net/vulkanmod/halcyon/ui/SettingsModelTest.java`
-TODO: summary.
+Unit tests of the settings model: cost levels, colour and words, presets.
 <!-- auto -->
 - L13 class `SettingsModelTest`
 - L15 `levelsFollowTheMeasuredBands()`

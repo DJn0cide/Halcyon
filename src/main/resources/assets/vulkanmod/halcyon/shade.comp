@@ -1,0 +1,119 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+// Shading pass (docs/plans/M3/shading.md, 3.1): reads the G-buffer the primary pass wrote and lights each pixel with the
+// sun and a constant sky: one sun visibility ray (a point on the sun's disc) and one sky visibility ray (cosine weighted
+// over the hemisphere) per pixel and frame. Mode 0 shows that single sample. Mode 1 is the reference: the samples are
+// averaged over frames in a float image (reset when the camera moves), which is the yardstick every later lighting step
+// is judged against. The sun and sky below are placeholders for 3.2 (Hillaire sky); block light and bounces come in 3.3/3.4.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
+layout(set = 0, binding = 1, std140) uniform Frame {
+    mat4 invViewProj;   // clip -> camera-relative world
+    mat4 prevViewProj;
+    mat4 invProj;
+    vec4 camPos;        // xyz camera in TLAS space, w world size of one pixel at distance 1
+    vec4 camDelta;
+    uvec4 dims;         // width, height, debug view, entry base (in words)
+    vec4 atlas;         // atlas width, height, 0, ray length
+} F;
+layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
+layout(set = 0, binding = 3) uniform sampler2D atlasTex;
+layout(set = 0, binding = 4, std430) readonly buffer Areas { uvec2 base[]; } areas;
+layout(set = 0, binding = 5, std430) readonly buffer Mats { uvec2 rows[]; } mats;
+layout(set = 0, binding = 6, r32f) uniform readonly image2D gHitT;
+layout(set = 0, binding = 7, rgba8) uniform readonly image2D gAlbedo;
+layout(set = 0, binding = 8, rg16_snorm) uniform readonly image2D gNormal;
+layout(set = 0, binding = 9, rgba8) uniform readonly image2D gMaterial;
+layout(set = 0, binding = 10, r32ui) uniform readonly uimage2D gIds;
+layout(set = 0, binding = 11, rgba32f) uniform image2D accum;
+layout(set = 0, binding = 12, rgba8) uniform writeonly image2D gDebug;
+layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; } pc;
+
+#include "rtcommon.glsl"
+
+// ---- placeholders until 3.2: a fixed sun and a constant sky (radiance), linear
+const vec3 SUN_DIR = normalize(vec3(0.4, 0.8, 0.45));
+const float SUN_ANGULAR_RADIUS = 0.00465;      // 0.267 degrees, the real sun
+const vec3 SUN_RADIANCE = vec3(2.6, 2.45, 2.2);   // already divided by pi: diffuse out = albedo * this * cos
+const vec3 SKY_RADIANCE = vec3(0.30, 0.42, 0.68);
+
+vec3 octDecode(vec2 e) {
+    vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(n);
+}
+
+uint pcg(uint v) {
+    uint s = v * 747796405u + 2891336453u;
+    uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+uint rngState;
+float rnd() { rngState = pcg(rngState); return float(rngState) * (1.0 / 4294967296.0); }
+
+void basis(vec3 n, out vec3 t, out vec3 b) {
+    float s = n.z >= 0.0 ? 1.0 : -1.0;
+    float a = -1.0 / (s + n.z), c = n.x * n.y * a;
+    t = vec3(1.0 + s * n.x * n.x * a, s * c, -s * n.x);
+    b = vec3(c, s + n.y * n.y * a, -n.y);
+}
+
+vec3 srgbToLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 linearToSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+
+void main() {
+    uvec2 id = gl_GlobalInvocationID.xy;
+    uint W = F.dims.x, H = F.dims.y;
+    if (id.x >= W || id.y >= H) return;
+    ivec2 px = ivec2(id);
+    bool reference = pc.mode == 1u;
+    gVisLod = reference ? 0.0 : 1.0;
+    rngState = pcg(id.x + pcg(id.y + pcg(pc.frame + pcg(pc.seed))));
+
+    float t = imageLoad(gHitT, px).r;
+    uint kind = imageLoad(gIds, px).r & 255u;
+    vec3 rad;
+    if (t < 0.0) {
+        rad = SKY_RADIANCE;
+    } else if (kind == KIND_HAND) {
+        rad = srgbToLinear(imageLoad(gAlbedo, px).rgb);   // the hand is not in the scene's lighting yet
+    } else {
+        vec3 albedo = srgbToLinear(imageLoad(gAlbedo, px).rgb);
+        vec3 n = octDecode(imageLoad(gNormal, px).rg);
+        vec2 ndc = (vec2(id) + 0.5) / vec2(W, H) * 2.0 - 1.0;
+        ndc.y = -ndc.y;
+        vec4 far = F.invViewProj * vec4(ndc, 0.5, 1.0);
+        vec3 dir = normalize(far.xyz / far.w);
+        vec3 o = F.camPos.xyz + dir * t + n * (0.01 + 0.002 * t);
+
+        // sun: a uniformly chosen direction inside the disc
+        vec3 st, sb;
+        basis(SUN_DIR, st, sb);
+        float cosMax = cos(SUN_ANGULAR_RADIUS);
+        float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
+        vec3 L = normalize(st * (sz * cos(ph)) + sb * (sz * sin(ph)) + SUN_DIR * cz);
+        float nl = dot(n, L);
+        vec3 sun = vec3(0.0);
+        if (nl > 0.0) sun = SUN_RADIANCE * nl * visibility(o, L, F.atlas.w);
+
+        // sky: cosine weighted hemisphere, constant radiance, so the estimate is radiance * visibility
+        vec3 nt, nb;
+        basis(n, nt, nb);
+        float r = sqrt(rnd()), a = 6.2831853 * rnd();
+        vec3 S = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + n * sqrt(max(0.0, 1.0 - r * r)));
+        vec3 sky = SKY_RADIANCE * visibility(o, S, F.atlas.w);
+
+        rad = albedo * (sun + sky);
+    }
+
+    if (reference) {
+        vec3 prev = imageLoad(accum, px).rgb;
+        rad = pc.accumulated == 0u ? rad : mix(prev, rad, 1.0 / float(pc.accumulated + 1u));
+        imageStore(accum, px, vec4(rad, 1.0));
+    }
+    imageStore(gDebug, px, vec4(linearToSrgb(aces(rad)), 1.0));
+}

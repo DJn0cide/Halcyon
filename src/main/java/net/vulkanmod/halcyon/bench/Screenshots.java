@@ -32,7 +32,7 @@ final class Screenshots {
             mc.player.setYRot(v.yaw());
             mc.player.setXRot(v.pitch());
         }
-        if (++wait < SETTLE_FRAMES) return false;
+        if (++wait < Math.max(SETTLE_FRAMES, scene.shotFrames)) return false;
         try {
             Path file = Path.of(PREFIX + "_" + scene.name + "_" + v.name() + ".png");
             Files.createDirectories(file.getParent());

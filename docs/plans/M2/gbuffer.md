@@ -42,5 +42,5 @@ discards: 70% of the mismatch in the forest. Cause of the texel differences is n
 
 ## Debug views
 `-PhalcyonDebugView=<name>`: albedo, normal, depth, material, kind, motion, depthdiff (green match, blue ray nearer, red
-ray farther, yellow ray only, magenta raster only), solid (behind water), instance, rasterz, sunvis (M3: a visibility ray to a fixed sun; grey 0.1 = facing away). `PrimaryPass.setCamera` and the
+ray farther, yellow ray only, magenta raster only), solid (behind water), instance, rasterz, sunvis (M3: a visibility ray to a fixed sun; grey 0.1 = facing away), shaded and reference (M3 3.1, `shade.comp`, docs/plans/M3/shading.md). `PrimaryPass.setCamera` and the
 scene field `rtCamera` look at the structure from another position. The Debug settings page gets the choice in 2.7.

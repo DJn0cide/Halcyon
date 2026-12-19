@@ -21,3 +21,5 @@ Parked ideas, one line each (date, idea). Reviewed between milestones only (`../
 | 2026-12-19 | Adaptive sampling (sky early-out, variance gating, half-res GI): decide in M3/M5 once bounce cost is measured |
 | 2026-12-19 | Entity shading data is positions only (no texture, colour, normal, light): secondary rays hitting mobs and held items in M3 need a clean fallback or an exclusion until material capture is wired |
 | 2026-12-19 | Visibility ray at a low sun costs +0.66 ms in the forest (native 1440p, gate 0.5): measure at the FSR internal resolution; levers: half rate shadow rays, opacity micromaps (query `VK_EXT_opacity_micromap` on the dev card), shadow rays from the raster's depth only for visible pixels |
+| 2026-12-19 | Sky/bounce ray costs 1.8 ms in the forest at native 1440p (3.1): random directions do not trace coherently; candidates: shading at the upscaler's internal resolution, sorting or binning rays by direction, a shorter ray length, splitting sun and bounce shading rates |
+| 2026-12-19 | Pixel jitter for the primary rays (reference anti-aliasing, and the upscaler in M4) |

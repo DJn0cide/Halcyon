@@ -41,6 +41,8 @@ loom {
 			if (project.hasProperty('halcyonNoEntities')) vmArg "-Dhalcyon.rt.noEntities=true"
 			// -PhalcyonPrimary: run the primary pass (G-buffer, depth comparison); -PhalcyonDebugView=<name> also draws a debug view
 			if (project.hasProperty('halcyonPrimary')) vmArg "-Dhalcyon.rt.primary=true"
+			// -PhalcyonSeed=<n>: offsets the shading pass's random sequence (two runs then are independent estimates)
+			if (project.hasProperty('halcyonSeed')) vmArg "-Dhalcyon.rt.seed=${project.property('halcyonSeed')}"
 			if (project.hasProperty('halcyonDebugView')) vmArg "-Dhalcyon.rt.debugView=${project.property('halcyonDebugView')}"
 			// -PhalcyonNoRefit: rebuild the entity structures every frame instead of refitting them (to compare)
 			if (project.hasProperty('halcyonNoRefit')) vmArg "-Dhalcyon.rt.noRefit=true"
