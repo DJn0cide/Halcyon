@@ -70,3 +70,4 @@ Entities (2.5): scene `entities` builds a stone platform at 3896..3925 / -1730..
 `-PhalcyonSeed=<n>` offsets the random sequence; scene field `shotFrames` waits that many frames before a photograph (`bench/scenes/reference-forest.json`
 uses 1024); `python tools/imgdiff.py a.png b.png` prints mean abs diff, RMSE and PSNR. Report: `accelLive.primary.shadeGpuMsPerFrame`, `referenceFrames`.
 Cost and numbers: docs/plans/M3/shading.md.
+Sky scenes (3.2): `sky-noon`, `sky-sunset`, `sky-night` (scene field `time`, reference view); report fields `skyGpuMsPerFrame`, `skyGpuMsMax`. Details: docs/plans/M3/sky.md.

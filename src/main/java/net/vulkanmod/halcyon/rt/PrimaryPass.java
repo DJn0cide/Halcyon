@@ -101,6 +101,7 @@ public final class PrimaryPass {
         stats.gpuSamples = 0;
         stats.gpuMsSum = stats.gpuMsMax = 0;
         ShadePass.resetStats();
+        SkyPass.resetStats();
     }
 
     /** The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then). */
@@ -204,6 +205,7 @@ public final class PrimaryPass {
     public static void record(VkCommandBuffer cb, int slot, SceneAccel scene) {
         dispatched = false;
         ShadePass.newRecord();
+        SkyPass.newRecord();
         if (!enabled() || failed || !FrameCamera.valid || scene.liveTable() == 0 || !Float.isFinite(FrameCamera.proj.m00())
                 || !Float.isFinite(FrameCamera.proj.m11())) return;   // the title screen's panorama has no usable projection
         long t0 = System.nanoTime();
@@ -289,7 +291,7 @@ public final class PrimaryPass {
             vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
             dispatched = true;
             depthCaptured = false;
-            if (ShadePass.wants(debugView))
+            if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack))
                 ShadePass.record(cb, slot, scene, gbuffer, debugView, invViewProj, cam, uboBuf[slot], 256, matBuf[slot], areaBuf[slot],
                         AREA_TABLE * 8L, atlasImage, stack);
             // The debug image replaces the picture, GUI included: with a screen open (the settings screen that picks the
@@ -384,6 +386,13 @@ public final class PrimaryPass {
                         .imageLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
     }
 
+    /** A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes). */
+    static void sampledGeneral(VkWriteDescriptorSet w, long set, int binding, long view, long samp, MemoryStack stack) {
+        w.sType$Default().dstSet(set).dstBinding(binding).descriptorCount(1)
+                .descriptorType(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)
+                .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).imageView(view).sampler(samp).imageLayout(VK_IMAGE_LAYOUT_GENERAL));
+    }
+
     static void storageImage(VkWriteDescriptorSet w, long set, int binding, long view, MemoryStack stack) {
         w.sType$Default().dstSet(set).dstBinding(binding).descriptorCount(1).descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)
                 .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).imageView(view).imageLayout(VK_IMAGE_LAYOUT_GENERAL));
@@ -462,6 +471,8 @@ public final class PrimaryPass {
             m.put("shadeGpuMsPerFrame", Math.round(ShadePass.gpuMsPerFrame() * 1000) / 1000.0);
             m.put("shadeGpuMsMax", Math.round(ShadePass.gpuMsMax() * 1000) / 1000.0);
             m.put("referenceFrames", ShadePass.accumulatedFrames());
+            m.put("skyGpuMsPerFrame", Math.round(SkyPass.gpuMsPerFrame() * 1000) / 1000.0);
+            m.put("skyGpuMsMax", Math.round(SkyPass.gpuMsMax() * 1000) / 1000.0);
         }
         m.put("cpuMsPerFrame", stats.frames == 0 ? 0 : Math.round(stats.cpuMsSum / frames * 1000) / 1000.0);
         return m;
@@ -476,6 +487,7 @@ public final class PrimaryPass {
     public static void shutdown() {
         VkDevice dev = Vulkan.getVkDevice();
         ShadePass.shutdown();
+        SkyPass.shutdown();
         if (gbuffer != null) gbuffer.close();
         gbuffer = null;
         if (sets == null) return;

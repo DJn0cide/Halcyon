@@ -70,7 +70,8 @@ final class ShadePass {
                     VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                     VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-                    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
+                    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER};
             var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
             for (int i = 0; i < types.length; i++)
                 bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
@@ -90,11 +91,11 @@ final class ShadePass {
             check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "shade pipeline");
             pipeline = p.get(0);
 
-            var sizes = VkDescriptorPoolSize.calloc(5, stack);
+            var sizes = VkDescriptorPoolSize.calloc(5, stack);   // 2 uniform buffers, 3 samplers (atlas, sky view, transmittance)
             sizes.get(0).type(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).descriptorCount(frames);
-            sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(frames);
+            sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(2 * frames);
             sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(3 * frames);
-            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(frames);
+            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(3 * frames);
             sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(7 * frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
                     .pPoolSizes(sizes), null, p), "shade pool");
@@ -149,7 +150,7 @@ final class ShadePass {
     static boolean record(VkCommandBuffer cb, int slot, SceneAccel scene, GBuffer g, int view, Matrix4f invViewProj, double[] cam,
                           long ubo, long uboRange, long mats, long areas, long areaRange, VulkanImage atlas, MemoryStack stack) {
         dispatched = false;
-        if (failed || atlas == null) return false;
+        if (failed || atlas == null || !SkyPass.ready()) return false;
         try {
             VkDevice dev = Vulkan.getVkDevice();
             if (sets == null) init();
@@ -168,7 +169,7 @@ final class ShadePass {
             accumulated = same ? accumulated : 0;
             frame++;
 
-            var writes = VkWriteDescriptorSet.calloc(13, stack);
+            var writes = VkWriteDescriptorSet.calloc(16, stack);
             long set = sets[slot];
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));
@@ -183,6 +184,9 @@ final class ShadePass {
             for (int i = 0; i < targets.length; i++) PrimaryPass.storageImage(writes.get(6 + i), set, 6 + i, g.view[targets[i]], stack);
             PrimaryPass.storageImage(writes.get(11), set, 11, accumView, stack);
             PrimaryPass.storageImage(writes.get(12), set, 12, g.view[GBuffer.DEBUG], stack);
+            PrimaryPass.buffer(writes.get(13), set, 13, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SkyPass.ubo(slot), 64, stack);
+            PrimaryPass.sampledGeneral(writes.get(14), set, 14, SkyPass.skyViewView(), SkyPass.sampler(), stack);
+            PrimaryPass.sampledGeneral(writes.get(15), set, 15, SkyPass.transView(), SkyPass.sampler(), stack);
             vkUpdateDescriptorSets(dev, writes, null);
 
             if (!accumInit) {

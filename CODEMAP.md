@@ -380,18 +380,18 @@ The acceleration structures in the frame: record() hook before the main pass, me
 - L49 `ready()`
 - L56 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
 - L80 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
-- L111 `fail(t)`
-- L117 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L118 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L158 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass); no-op before the pool exists.
-- L162 `stampEnd(cb, slot)`
-- L167 `meshChanged(section)`
-- L172 `scheduler()`
-- L173 `scene()`
-- L174 `failed()`
-- L175 `error()`
-- L178 `shutdown()` — Frees the structures; the device is destroyed right after.
-- L193 `resetStats()`
+- L116 `fail(t)`
+- L122 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L123 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L165 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass, 7 and 8 the sky tables); no-op before th...
+- L169 `stampEnd(cb, slot)`
+- L174 `meshChanged(section)`
+- L179 `scheduler()`
+- L180 `scene()`
+- L181 `failed()`
+- L182 `error()`
+- L185 `shutdown()` — Frees the structures; the device is destroyed right after.
+- L200 `resetStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
@@ -590,6 +590,16 @@ Meshes sections the camera cannot see, for ray tracing.
 - L185 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/PlanetModel.java`
+Stand-in for Farfield's planet interface: radius (dev property), surface height, block to Earth-km scale, camera radius.
+<!-- auto -->
+- L8 class `PlanetModel` — The planet the sky is drawn for.
+- L14 `PlanetModel()`
+- L16 `radiusBlocks()`
+- L19 `blockKm()` — Earth kilometres one block stands for: the world is a scaled-down Earth, so the Earth-sized atmosphere shri...
+- L22 `cameraRadiusKm(y)` — Camera distance from the planet's centre in LUT kilometres, for a camera at world height y.
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/PrimaryPass.java`
 One primary ray per pixel against the live top level: writes the G-buffer, compares with the raster depth, draws debug views, reports counters (2.6, docs/plans/M2/gbuffer.md).
 <!-- auto -->
@@ -605,25 +615,26 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L94 `stats()`
 - L95 `failed()`
 - L97 `resetStats()`
-- L107 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
-- L134 `init()`
-- L204 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
-- L221 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L257 — descriptors
-- L278 — commands
-- L317 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L319 `captureDepth()`
-- L369 `atlas()`
-- L375 `buffer(w, set, binding, type, buf, range, stack)`
-- L380 `sampled(w, set, binding, view, samp, stack)`
-- L387 `storageImage(w, set, binding, view, stack)`
-- L392 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L403 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L416 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
-- L420 `readCounters(slot)`
-- L429 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L470 `byKind(c, base, frames)`
-- L476 `shutdown()`
+- L108 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
+- L135 `init()`
+- L205 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L223 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L259 — descriptors
+- L280 — commands
+- L319 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L321 `captureDepth()`
+- L371 `atlas()`
+- L377 `buffer(w, set, binding, type, buf, range, stack)`
+- L382 `sampled(w, set, binding, view, samp, stack)`
+- L390 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L396 `storageImage(w, set, binding, view, stack)`
+- L401 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L412 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L425 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
+- L429 `readCounters(slot)`
+- L438 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L481 `byKind(c, base, frames)`
+- L487 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -691,10 +702,10 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L61 `gpuMsPerFrame()`
 - L62 `gpuMsMax()`
 - L64 `init()`
-- L112 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
-- L139 `freeAccum()`
-- L149 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L219 `shutdown()`
+- L113 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L140 `freeAccum()`
+- L150 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L223 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -704,6 +715,28 @@ Loads a Halcyon compute shader and expands its #include lines (the runtime compi
 - L14 `ShaderSource()`
 - L16 `load(name)`
 - L27 `read(name)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/SkyPass.java`
+The sky (M3 3.2, docs/plans/M3/sky.md): builds the Hillaire 2020 transmittance, multiple scattering and sky view tables; sun and moon from the game clock; stamps 7/8.
+<!-- auto -->
+- L28 class `SkyPass` — The sky (docs/plans/M3/sky.md, 3.2): the Hillaire 2020 look-up tables, built by three small compute kernels.
+- L48 `SkyPass()`
+- L50 `skyViewView()`
+- L51 `transView()`
+- L52 `sampler()`
+- L53 `ubo(slot)`
+- L54 `ready()`
+- L55 `dispatchedLastRecord()`
+- L56 `newRecord()`
+- L58 `addGpuMs(ms)`
+- L64 `resetStats()`
+- L69 `gpuMsPerFrame()`
+- L70 `gpuMsMax()`
+- L72 `init()`
+- L146 `sunDirection(timeOfDay, out)` — The sun's direction in world space from the game's clock: noon straight up, turning about the east-west axis.
+- L152 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
+- L222 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/StableArea.java`
@@ -3281,13 +3314,81 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L30 binding 10: uimage2D `gIds`
 - L31 binding 11: image2D `accum`
 - L32 binding 12: image2D `gDebug`
-- L33 push constants
-- L35 include rtcommon.glsl
-- L37 — placeholders until 3.2: a fixed sun and a constant sky (radiance), linear
-- L43 `octDecode(e)`
-- L49 `pcg(v)`
-- L57 `basis(n, t, b)`
-- L68 `main()`
+- L33 binding 13: uniform `SkyParams`
+- L34 binding 14: sampler2D `skyViewLut`
+- L35 binding 15: sampler2D `transLut`
+- L36 push constants
+- L38 include rtcommon.glsl
+- L39 include skycommon.glsl
+- L40 include skylookup.glsl
+- L44 `octDecode(e)`
+- L50 `pcg(v)`
+- L58 `basis(n, t, b)`
+- L69 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
+Sky kernel 2: multiple scattering table, 64 directions per workgroup.
+<!-- auto -->
+- L5 binding 0: uniform `SkyParams`
+- L6 binding 1: sampler2D `transLut`
+- L7 binding 2: sampler2D `msLut`
+- L8 binding 4: image2D `outMs`
+- L9 include skycommon.glsl
+- L10 include skyintegrate.glsl
+- L15 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/sky_transmittance.comp`
+Sky kernel 1: transmittance table, once per planet.
+<!-- auto -->
+- L4 binding 0: uniform `SkyParams`
+- L5 binding 1: sampler2D `transLut`
+- L6 binding 2: sampler2D `msLut`
+- L7 binding 3: image2D `outTrans`
+- L8 include skycommon.glsl
+- L10 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/sky_view.comp`
+Sky kernel 3: sky view table around the camera for the current sun.
+<!-- auto -->
+- L5 binding 0: uniform `SkyParams`
+- L6 binding 1: sampler2D `transLut`
+- L7 binding 2: sampler2D `msLut`
+- L8 binding 5: image2D `outSky`
+- L9 include skycommon.glsl
+- L10 include skyintegrate.glsl
+- L12 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/skycommon.glsl`
+Atmosphere constants, medium, phases, ray-sphere and the three LUT parameter mappings (Earth km).
+<!-- auto -->
+- L16 `medium(h)`
+- L33 `raySphere(o, d, r)` — Nearest non-negative hit of a sphere at the origin, or -1 (from inside: the exit).
+- L43 — transmittance LUT (256 x 64): (view height, view zenith cosine) <-> uv
+- L44 `transUvToParams(uv, r, mu)` — ---- transmittance LUT (256 x 64): (view height, view zenith cosine) <-> uv
+- L50 `transParamsToUv(r, mu)`
+- L60 — sky view LUT (192 x 108): (view zenith, angle between view and sun azimuth) <-> uv, dense at the horizon
+- L62 `skyUvToParams(uv, r, cosZ, lightViewCos)`
+- L75 `skyParamsToUv(r, cosZ, lightViewCos)`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/skyintegrate.glsl`
+Scattering integration shared by the multiple scattering and sky view kernels.
+<!-- auto -->
+- L3 `msLookup(sunCos, r)` — Scattering integration shared by the multiple scattering and sky view kernels (Hillaire 2020).
+- L10 `integrateScattering(P0, D, sunDir, ground, N, useMs)`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/skylookup.glsl`
+What shade.comp takes from the sky tables: skyRadiance, sunLight, moonLight, celestial (discs and stars).
+<!-- auto -->
+- L9 `skyRadiance(d)` — Atmosphere radiance seen along world direction d (a ray that leaves the world), from the camera's sky view ...
+- L21 `aboveHorizon(mu)` — 1 when a direction with elevation sine mu is above the planet's horizon seen from the camera, else 0.
+- L31 `hash13(p)`
+- L38 `celestial(d, skyLum)` — Sun disc, moon disc and stars for a primary ray that leaves the world (not for lighting: that is sunLight /...
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/trace_probe.comp`

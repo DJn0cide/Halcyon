@@ -3,7 +3,7 @@
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_buffer_reference_uvec2 : require
 // Shading pass (docs/plans/M3/shading.md, 3.1): reads the G-buffer the primary pass wrote and lights each pixel with the
-// sun and a constant sky: one sun visibility ray (a point on the sun's disc) and one sky visibility ray (cosine weighted
+// sun and the sky: one sun visibility ray (a point on the sun's disc) and one sky visibility ray (cosine weighted
 // over the hemisphere) per pixel and frame. Mode 0 shows that single sample. Mode 1 is the reference: the samples are
 // averaged over frames in a float image (reset when the camera moves), which is the yardstick every later lighting step
 // is judged against. The sun and sky below are placeholders for 3.2 (Hillaire sky); block light and bounces come in 3.3/3.4.
@@ -30,15 +30,16 @@ layout(set = 0, binding = 9, rgba8) uniform readonly image2D gMaterial;
 layout(set = 0, binding = 10, r32ui) uniform readonly uimage2D gIds;
 layout(set = 0, binding = 11, rgba32f) uniform image2D accum;
 layout(set = 0, binding = 12, rgba8) uniform writeonly image2D gDebug;
+layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+layout(set = 0, binding = 14) uniform sampler2D skyViewLut;
+layout(set = 0, binding = 15) uniform sampler2D transLut;
 layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; } pc;
 
 #include "rtcommon.glsl"
+#include "skycommon.glsl"
+#include "skylookup.glsl"
 
-// ---- placeholders until 3.2: a fixed sun and a constant sky (radiance), linear
-const vec3 SUN_DIR = normalize(vec3(0.4, 0.8, 0.45));
-const float SUN_ANGULAR_RADIUS = 0.00465;      // 0.267 degrees, the real sun
-const vec3 SUN_RADIANCE = vec3(2.6, 2.45, 2.2);   // already divided by pi: diffuse out = albedo * this * cos
-const vec3 SKY_RADIANCE = vec3(0.30, 0.42, 0.68);
+const float SUN_ANGULAR_RADIUS = 0.00465;      // 0.267 degrees, the real sun; the moon's disc is the same size
 
 vec3 octDecode(vec2 e) {
     vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
@@ -76,38 +77,43 @@ void main() {
 
     float t = imageLoad(gHitT, px).r;
     uint kind = imageLoad(gIds, px).r & 255u;
+    vec2 ndc = (vec2(id) + 0.5) / vec2(W, H) * 2.0 - 1.0;
+    ndc.y = -ndc.y;
+    vec4 far = F.invViewProj * vec4(ndc, 0.5, 1.0);
+    vec3 dir = normalize(far.xyz / far.w);
     vec3 rad;
     if (t < 0.0) {
-        rad = SKY_RADIANCE;
+        vec3 s = skyRadiance(dir);
+        rad = s + celestial(dir, s);
     } else if (kind == KIND_HAND) {
         rad = srgbToLinear(imageLoad(gAlbedo, px).rgb);   // the hand is not in the scene's lighting yet
     } else {
         vec3 albedo = srgbToLinear(imageLoad(gAlbedo, px).rgb);
         vec3 n = octDecode(imageLoad(gNormal, px).rg);
-        vec2 ndc = (vec2(id) + 0.5) / vec2(W, H) * 2.0 - 1.0;
-        ndc.y = -ndc.y;
-        vec4 far = F.invViewProj * vec4(ndc, 0.5, 1.0);
-        vec3 dir = normalize(far.xyz / far.w);
         vec3 o = F.camPos.xyz + dir * t + n * (0.01 + 0.002 * t);
 
-        // sun: a uniformly chosen direction inside the disc
+        // the main light is the sun, or the moon while the sun is down: a uniformly chosen direction inside its disc
+        vec3 sl = sunLight(), ml = moonLight();
+        bool useSun = lum(sl) >= lum(ml);
+        vec3 lightRad = useSun ? sl : ml;
+        vec3 lightDir = useSun ? sky.sunDir.xyz : sky.moonDir.xyz;
         vec3 st, sb;
-        basis(SUN_DIR, st, sb);
+        basis(lightDir, st, sb);
         float cosMax = cos(SUN_ANGULAR_RADIUS);
         float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
-        vec3 L = normalize(st * (sz * cos(ph)) + sb * (sz * sin(ph)) + SUN_DIR * cz);
+        vec3 L = normalize(st * (sz * cos(ph)) + sb * (sz * sin(ph)) + lightDir * cz);
         float nl = dot(n, L);
         vec3 sun = vec3(0.0);
-        if (nl > 0.0) sun = SUN_RADIANCE * nl * visibility(o, L, F.atlas.w);
+        if (nl > 0.0 && lum(lightRad) > 1e-5) sun = lightRad * nl * visibility(o, L, F.atlas.w);
 
-        // sky: cosine weighted hemisphere, constant radiance, so the estimate is radiance * visibility
+        // sky: cosine weighted hemisphere; the radiance of the direction a ray leaves the world by, times visibility
         vec3 nt, nb;
         basis(n, nt, nb);
         float r = sqrt(rnd()), a = 6.2831853 * rnd();
         vec3 S = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + n * sqrt(max(0.0, 1.0 - r * r)));
-        vec3 sky = SKY_RADIANCE * visibility(o, S, F.atlas.w);
+        vec3 skyL = skyRadiance(S) * visibility(o, S, F.atlas.w);
 
-        rad = albedo * (sun + sky);
+        rad = albedo * (sun + skyL);
     }
 
     if (reference) {
