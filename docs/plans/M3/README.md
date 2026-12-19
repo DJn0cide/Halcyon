@@ -18,6 +18,8 @@ Branch: `lighting` from `main`. Approved with notes: treat the 5.2 ms envelope a
   Passes with a high sun, misses the 0.5 ms gate with a low one; carried into 3.1.
   3.1 done 2026-12-19 (`shading.md`): reference mode converges (41.4 dB between independent runs); shaded pass 2.10 ms in the
   forest, of which the sky ray 1.8 (it becomes the bounce ray in 3.4).
+  3.3 done 2026-12-19 (`lights.md`): block lights from a capped, clustered list, one picked per pixel; 64 lights cost +0.49 ms
+  in a lantern field, +0.1 ms in the forest.
   3.2 done 2026-12-19 (`sky.md`): LUT update 0.04-0.13 ms, sun/moon/stars, planet stand-in; aerial perspective moved to M7.
 - **3.0 Profile scene and cheap secondary rays.** Fixed scenes (open, forest, village, a cave, a Cornell box room),
   time 6000 and clear weather. Then the ray query helpers: `visibility(from, to)` with terminate-on-first-hit and an opaque

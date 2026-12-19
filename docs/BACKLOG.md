@@ -26,3 +26,4 @@ Parked ideas, one line each (date, idea). Reviewed between milestones only (`../
 | 2026-12-19 | Aerial perspective table (Hillaire froxel volume) belongs with far terrain in M7; at 200 blocks the scaled atmosphere gives ~2% haze |
 | 2026-12-19 | Sky check against an independent reference (Blender sky texture, multiple scattering) in 3.5/3.6; moon phase shape; below-horizon stand-in (0.35 x horizon haze) until far terrain |
 | 2026-12-19 | User saw untextured mobs and blocks in the lit views: mobs, held items and block entities are positions-only until entity material capture (M4); which blocks are untextured is open - ask for a position |
+| 2026-12-19 | Block lights: a light grid (lights near each hit instead of near the camera), lights of entities (burning mobs, held torches) and particles, emission colour from the texture instead of the block name |

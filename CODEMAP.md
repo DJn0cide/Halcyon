@@ -337,7 +337,8 @@ The material table, block state to row lookup, and the "baked shading" switch.
 - L77 `wordForBlock(state)` — The material word written into a vertex for a block (table row in bits 0..15, bits 16..31 spare).
 - L86 `wordForFluid(state, fluid)` — The word for the fluid part of a block (water gets its own medium; lava is a plain emitter).
 - L95 `bakedShading()` — True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing.
-- L99 `classify(state)`
+- L103 `emissionColour(state)` — The colour of the light a glowing block casts, packed 0xRRGGBB (docs/plans/M3/lights.md).
+- L117 `classify(state)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/prof/`
@@ -573,6 +574,39 @@ The G-buffer images (layout, formats, kinds) and the raster depth copy; one plac
 - L106 `close()`
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/LightClusters.java`
+Turns the glowing blocks of a section into few sphere lights (4x4x4 cell and colour), pure arithmetic.
+<!-- auto -->
+- L13 class `LightClusters` — Turns the emissive blocks of one section into a few sphere lights (docs/plans/M3/lights.md, 3.3).
+- L15 record `Emitter` — One glowing block: position, block light level 1..15, colour packed 0xRRGGBB.
+- L21 record `Light` — One sphere light.
+- L24 `weight(level)` — Light level to relative power: the level squared, so a level 14 torch is 0.87 of a level 15 lamp and a leve...
+- L30 `cluster(emitters, power)` — power is the intensity of one level-15 block of white light.
+- L31 record `Key`
+- L32 class `Acc`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/LightList.java`
+Block lights for the shading pass (3.3): lazy section scan, cache, nearest lights uploaded each frame.
+<!-- auto -->
+- L30 class `LightList` — Block lights for the shading pass (docs/plans/M3/lights.md, 3.3): the glowing blocks near the camera as a s...
+- L49 `LightList()`
+- L52 `blockChanged(x, y, z)` — A block changed: its section is scanned again when it is next in range.
+- L58 `used()`
+- L59 `clusterCount()`
+- L60 `sectionsWithLights()`
+- L61 `rescans()`
+- L62 `scanMsPerFrame()`
+- L63 `resetStats()`
+- L69 `upload(dst, cap, camX, camY, camZ, originX, ...)` — Scans what is due, picks the nearest cap lights to the camera and writes them to dst (HEADER_BYTES, then EN...
+- L114 `dist2(l, x, y, z)`
+- L120 `scan(level, camX, camY, camZ)` — Scans sections in range that have no entry yet, for at most #SCAN_NANOS; drops entries far outside the range.
+- L157 `scanSection(section, bx, by, bz)`
+- L173 `buried(section, x, y, z)` — A glowing block with a glowing or solid block on all six sides inside the section can not be seen from outs...
+- L180 `hides(s)`
+- L184 `clear()`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
 Meshes sections the camera cannot see, for ray tracing.
 <!-- auto -->
@@ -634,8 +668,8 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L436 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
 - L440 `readCounters(slot)`
 - L449 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L492 `byKind(c, base, frames)`
-- L498 `shutdown()`
+- L496 `byKind(c, base, frames)`
+- L502 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -703,10 +737,10 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L61 `gpuMsPerFrame()`
 - L62 `gpuMsMax()`
 - L64 `init()`
-- L113 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
-- L140 `freeAccum()`
-- L150 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L223 `shutdown()`
+- L119 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L146 `freeAccum()`
+- L156 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L234 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -1128,8 +1162,8 @@ Marks the world render for EntityCapture and captures the frame camera.
 ### `src/main/java/net/vulkanmod/mixin/halcyon/accel/LevelBlockChangedM.java`
 Block edits out of view are meshed ahead of streaming.
 <!-- auto -->
-- L15 class `LevelBlockChangedM` — Edits out of view are meshed ahead of streaming.
-- L17 `halcyon$blockChanged(level, pos, oldState, newState)`
+- L16 class `LevelBlockChangedM` — Edits out of view are meshed ahead of streaming.
+- L18 `halcyon$blockChanged(level, pos, oldState, newState)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/mixin/halcyon/accel/MainPassM.java`
@@ -3318,14 +3352,16 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L34 binding 13: uniform `SkyParams`
 - L35 binding 14: sampler2D `skyViewLut`
 - L36 binding 15: sampler2D `transLut`
-- L37 push constants
-- L39 include rtcommon.glsl
-- L40 include skycommon.glsl
-- L41 include skylookup.glsl
-- L43 `octDecode(e)`
-- L49 `pcg(v)`
-- L57 `basis(n, t, b)`
-- L68 `main()`
+- L38 binding 16: buffer `Lights`
+- L39 push constants
+- L41 include rtcommon.glsl
+- L42 include skycommon.glsl
+- L43 include skylookup.glsl
+- L45 `octDecode(e)`
+- L51 `pcg(v)`
+- L59 `basis(n, t, b)`
+- L75 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries): one ligh...
+- L114 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -4543,6 +4579,17 @@ Shows that the view bobbing's eye shift swings a naively rebuilt ray by over 5 d
 - L17 `direction(view, proj, nx, ny, subtractEye)`
 - L26 `bobbingDoesNotSwingTheRay()`
 - L39 `eyeIsTheCameraWithoutBobbing()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/LightClustersTest.java`
+Clusters keep the total power and the place of the emitters they replace, and never mix colours.
+<!-- auto -->
+- L11 class `LightClustersTest` — Block lights (docs/plans/M3/lights.md): clusters keep the power and the place of what they replace.
+- L15 `aSingleTorchIsOneLightAtItsCentre()`
+- L23 `assertEquals(LightClusters.weight(14)`
+- L28 `aLavaLakeBecomesFewLightsAndKeepsItsTotalPower()`
+- L39 `coloursAreNotMixed()`
+- L46 `dimmerBlocksPullTheCentreLess()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/OffViewMeshingTest.java`

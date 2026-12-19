@@ -484,6 +484,10 @@ public final class PrimaryPass {
             m.put("referenceFrames", ShadePass.accumulatedFrames());
             m.put("skyGpuMsPerFrame", Math.round(SkyPass.gpuMsPerFrame() * 1000) / 1000.0);
             m.put("skyGpuMsMax", Math.round(SkyPass.gpuMsMax() * 1000) / 1000.0);
+            m.put("lightsUsed", LightList.used());
+            m.put("lightClusters", LightList.clusterCount());
+            m.put("lightSections", LightList.sectionsWithLights());
+            m.put("lightScanMsPerFrame", Math.round(LightList.scanMsPerFrame() * 1000) / 1000.0);
         }
         m.put("cpuMsPerFrame", stats.frames == 0 ? 0 : Math.round(stats.cpuMsSum / frames * 1000) / 1000.0);
         return m;

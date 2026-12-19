@@ -40,3 +40,4 @@
 | 2026-12-19 | 3.1: the reference converges by averaging in an RGBA32F image (59 MB, reference view only); go/no-go is PSNR between two seeds, not a fixed frame count | judged by the noise actually left |
 | 2026-12-19 | 3.2: Hillaire 2020 LUTs, in Earth km with one block = 6360/radius km (planet radius from `PlanetModel`, a Farfield stand-in); aerial perspective table deferred to M7 | the atmosphere scales onto the small planet with the published coefficients; haze over far terrain needs far terrain |
 | 2026-12-19 | 3.2: moon is a second directional light at 1/60 of the sun, picked instead of the sun when the sun is down (one ray) | night stays readable and costs no extra ray |
+| 2026-12-19 | 3.3: block light is next-event only (one sphere light picked per pixel from the nearest 64, clustered per 4x4x4 cell and colour, found by a lazy section scan); bounce rays must not add the emission they hit | no double counting, and the cost stays a single ray |

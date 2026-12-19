@@ -34,6 +34,8 @@ layout(set = 0, binding = 12, rgba8) uniform writeonly image2D gDebug;
 layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 layout(set = 0, binding = 14) uniform sampler2D skyViewLut;
 layout(set = 0, binding = 15) uniform sampler2D transLut;
+// the block lights (LightList): count, then per light two vec4: sphere centre + radius, colour times power + reach
+layout(set = 0, binding = 16, std430) readonly buffer Lights { uvec4 head; vec4 d[]; } lights;
 layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; } pc;
 
 #include "rtcommon.glsl"
@@ -64,6 +66,50 @@ void basis(vec3 n, out vec3 t, out vec3 b) {
 vec3 srgbToLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 vec3 linearToSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+
+const float EMIT_RADIANCE = 4.0;   // what a level-15 block shows to a camera looking straight at it (before its texture colour)
+const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of a light's sphere, so the lamp's own block does not shadow it
+
+// Block light at the point o with normal n, divided by pi (the same factor the sun's light carries): one light picked per call
+// by its estimated contribution, one visibility ray to a point inside the cone the sphere fills. The caller multiplies by the albedo.
+vec3 blockLight(vec3 o, vec3 n) {
+    uint count = lights.head.x;
+    float wsum = 0.0, wsel = 0.0;
+    uint sel = 0u;
+    for (uint i = 0u; i < count; i++) {
+        vec4 a = lights.d[2u * i], b = lights.d[2u * i + 1u];
+        vec3 v = a.xyz - o;
+        float d2 = dot(v, v), d = sqrt(d2);
+        if (d >= b.w) continue;
+        float q = d / b.w;
+        float win = 1.0 - q * q * q * q;
+        float w = max(b.r + b.g + b.b, 0.0) * win * win * max(dot(n, v) / d + a.w / d, 0.0) / (d2 + a.w * a.w);
+        if (w <= 0.0) continue;
+        wsum += w;
+        if (rnd() * wsum < w) { sel = i; wsel = w; }
+    }
+    if (wsum <= 0.0) return vec3(0.0);
+    vec4 a = lights.d[2u * sel], b = lights.d[2u * sel + 1u];
+    vec3 v = a.xyz - o;
+    float d = length(v);
+    if (d <= a.w) return vec3(0.0);   // inside the sphere: the lamp's own block
+    vec3 L0 = v / d;
+    float sinMax = a.w / d, cosMax = sqrt(max(0.0, 1.0 - sinMax * sinMax));
+    vec3 lt, lb;
+    basis(L0, lt, lb);
+    float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
+    vec3 L = normalize(lt * (sz * cos(ph)) + lb * (sz * sin(ph)) + L0 * cz);
+    float nl = dot(n, L);
+    if (nl <= 0.0) return vec3(0.0);
+    // distance along L to the sphere's near surface
+    float tc = d * cz, tEnd = tc - sqrt(max(0.0, a.w * a.w - d * d * (1.0 - cz * cz))) - LIGHT_PAD;
+    float vis = tEnd <= 0.05 ? 1.0 : visibility(o, L, tEnd);
+    if (vis <= 0.0) return vec3(0.0);
+    float q = d / b.w, win = 1.0 - q * q * q * q;
+    float omega = 6.2831853 * (1.0 - cosMax);
+    vec3 le = b.rgb / (3.1415927 * a.w * a.w);   // radiance of the sphere's surface
+    return le * (omega * nl * win * win * vis / 3.1415927) * (wsum / wsel);
+}
 
 void main() {
     uvec2 id = gl_GlobalInvocationID.xy;
@@ -112,7 +158,8 @@ void main() {
         vec3 S = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + n * sqrt(max(0.0, 1.0 - r * r)));
         vec3 skyL = skyRadiance(S) * visibility(o, S, F.atlas.w);
 
-        rad = albedo * (sun + skyL);
+        vec3 glow = albedo * (EMIT_RADIANCE * (imageLoad(gMaterial, px).b * imageLoad(gMaterial, px).b));   // a glowing block seen directly
+        rad = albedo * (sun + skyL + blockLight(o, n)) + glow;
     }
 
     if (reference) {

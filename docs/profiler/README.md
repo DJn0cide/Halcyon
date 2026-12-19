@@ -71,3 +71,4 @@ Entities (2.5): scene `entities` builds a stone platform at 3896..3925 / -1730..
 uses 1024); `python tools/imgdiff.py a.png b.png` prints mean abs diff, RMSE and PSNR. Report: `accelLive.primary.shadeGpuMsPerFrame`, `referenceFrames`.
 Cost and numbers: docs/plans/M3/shading.md.
 Sky scenes (3.2): `sky-noon`, `sky-sunset`, `sky-night` (scene field `time`, reference view); report fields `skyGpuMsPerFrame`, `skyGpuMsMax`. Details: docs/plans/M3/sky.md.
+Light scenes (3.3): `lights-rig`, `lights-many` (shaded) and `lights-ref` (reference), time 18000, rig built by commands; report fields `lightsUsed`, `lightClusters`, `lightSections`, `lightScanMsPerFrame`. Flags `-PhalcyonBlockLights=<n>`, `-PhalcyonBlockLightPower=<f>`. docs/plans/M3/lights.md.

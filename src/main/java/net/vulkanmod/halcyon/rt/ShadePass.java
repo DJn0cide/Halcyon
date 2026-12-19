@@ -31,7 +31,7 @@ final class ShadePass {
     private static final int SEED = Integer.getInteger("halcyon.rt.seed", 0);
 
     private static long layout, pipelineLayout, module, pipeline, pool, accum, accumView, accumAlloc;
-    private static long[] sets;
+    private static long[] sets, lightBuf, lightAlloc, lightPtr;
     private static int accumW, accumH, accumulated, frame, lastView = -1;
     private static float[] lastCam;
     private static boolean accumInit, failed, dispatched;
@@ -71,7 +71,8 @@ final class ShadePass {
                     VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-                    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER};
+                    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
             var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
             for (int i = 0; i < types.length; i++)
                 bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
@@ -94,12 +95,17 @@ final class ShadePass {
             var sizes = VkDescriptorPoolSize.calloc(5, stack);   // 2 uniform buffers, 3 samplers (atlas, sky view, transmittance)
             sizes.get(0).type(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).descriptorCount(frames);
             sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(2 * frames);
-            sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(3 * frames);
+            sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(4 * frames);
             sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(3 * frames);
             sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(7 * frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
                     .pPoolSizes(sizes), null, p), "shade pool");
             pool = p.get(0);
+            lightBuf = new long[frames]; lightAlloc = new long[frames]; lightPtr = new long[frames];
+            for (int s = 0; s < frames; s++) {
+                long[] lb = AccelUtil.createBuffer(Vulkan.getAllocator(), LightList.BUFFER_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
+                lightBuf[s] = lb[0]; lightAlloc[s] = lb[1]; lightPtr[s] = lb[2];
+            }
             sets = new long[frames];
             for (int s = 0; s < frames; s++) {
                 check(vkAllocateDescriptorSets(dev, VkDescriptorSetAllocateInfo.calloc(stack).sType$Default()
@@ -169,7 +175,7 @@ final class ShadePass {
             accumulated = same ? accumulated : 0;
             frame++;
 
-            var writes = VkWriteDescriptorSet.calloc(16, stack);
+            var writes = VkWriteDescriptorSet.calloc(17, stack);
             long set = sets[slot];
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));
@@ -187,6 +193,11 @@ final class ShadePass {
             PrimaryPass.buffer(writes.get(13), set, 13, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SkyPass.ubo(slot), 64, stack);
             PrimaryPass.sampledGeneral(writes.get(14), set, 14, SkyPass.skyViewView(), SkyPass.sampler(), stack);
             PrimaryPass.sampledGeneral(writes.get(15), set, 15, SkyPass.transView(), SkyPass.sampler(), stack);
+            // block lights: the nearest ones (all, up to MAX, in the reference, which ignores the cap)
+            LightList.upload(lightPtr[slot], reference ? LightList.MAX : LightList.CAP, cam[0], cam[1], cam[2],
+                    scene.rebaseX(), scene.rebaseY(), scene.rebaseZ());
+            Vma.vmaFlushAllocation(Vulkan.getAllocator(), lightAlloc[slot], 0, LightList.BUFFER_BYTES);
+            PrimaryPass.buffer(writes.get(16), set, 16, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, lightBuf[slot], LightList.BUFFER_BYTES, stack);
             vkUpdateDescriptorSets(dev, writes, null);
 
             if (!accumInit) {
@@ -225,6 +236,11 @@ final class ShadePass {
         VkDevice dev = Vulkan.getVkDevice();
         vkDeviceWaitIdle(dev);
         freeAccum();
+        if (lightBuf != null) {
+            for (int s = 0; s < lightBuf.length; s++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), lightBuf[s], lightAlloc[s]);
+            lightBuf = null;
+        }
+        LightList.clear();
         if (sets != null) {
             vkDestroyDescriptorPool(dev, pool, null);
             vkDestroyPipeline(dev, pipeline, null);
