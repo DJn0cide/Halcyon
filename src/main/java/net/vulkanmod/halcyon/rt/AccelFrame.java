@@ -35,7 +35,7 @@ public final class AccelFrame {
     private static boolean failed;
     private static String error;
     private static long[] stampPools;
-    private static boolean[] stampUsed;
+    private static boolean[] stampUsed, primaryStamped;
     private static double timestampPeriod;
 
     private AccelFrame() {}
@@ -90,7 +90,10 @@ public final class AccelFrame {
             long rebases = scene.rebases;
             scene.record(cb, slot, cam.x, cam.y, cam.z);
             stampEnd(cb, slot);
+            vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, stampPools[slot], 3);
             PrimaryPass.record(cb, slot, scene);
+            vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stampPools[slot], 4);   // the primary pass, its own span
+            primaryStamped[slot] = PrimaryPass.dispatchedLastRecord();
             if (SLOW_LOG && (System.nanoTime() - t0) * 1e-6 > 4)
                 System.out.printf("AccelFrame slow: late entities %.2f ms, top level %.2f ms (rebased %b, instances %d, gc %d ms)%n",
                         (t1 - t0) * 1e-6, (System.nanoTime() - t1) * 1e-6, scene.rebases != rebases, scene.liveCount(),
@@ -112,11 +115,12 @@ public final class AccelFrame {
             int frames = Math.max(1, Renderer.getFramesNum());
             stampPools = new long[frames];
             stampUsed = new boolean[frames];
+            primaryStamped = new boolean[frames];
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 LongBuffer p = stack.mallocLong(1);
                 for (int s = 0; s < frames; s++) {
                     AccelUtil.check(vkCreateQueryPool(Vulkan.getVkDevice(), VkQueryPoolCreateInfo.calloc(stack).sType$Default()
-                            .queryType(VK_QUERY_TYPE_TIMESTAMP).queryCount(3), null, p), "accel timestamps");
+                            .queryType(VK_QUERY_TYPE_TIMESTAMP).queryCount(5), null, p), "accel timestamps");
                     stampPools[s] = p.get(0);
                 }
                 var props = VkPhysicalDeviceProperties.calloc(stack);
@@ -126,8 +130,9 @@ public final class AccelFrame {
         }
         if (stampUsed[slot]) {
             try (MemoryStack stack = MemoryStack.stackPush()) {
-                LongBuffer r = stack.mallocLong(3);
-                if (vkGetQueryPoolResults(Vulkan.getVkDevice(), stampPools[slot], 0, 3, r, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+                LongBuffer r = stack.mallocLong(5);
+                if (vkGetQueryPoolResults(Vulkan.getVkDevice(), stampPools[slot], 0, 5, r, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+                    if (primaryStamped[slot]) PrimaryPass.addGpuMs((r.get(4) - r.get(3)) * timestampPeriod * 1e-6);
                     double ms = (r.get(2) - r.get(0)) * timestampPeriod * 1e-6;
                     var st0 = EntityCapture.get().stats();
                     st0.gpuEntityMsSum += (r.get(1) - r.get(0)) * timestampPeriod * 1e-6;
@@ -138,7 +143,7 @@ public final class AccelFrame {
                 }
             }
         }
-        vkCmdResetQueryPool(cb, stampPools[slot], 0, 3);
+        vkCmdResetQueryPool(cb, stampPools[slot], 0, 5);
         vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, stampPools[slot], 0);
     }
 

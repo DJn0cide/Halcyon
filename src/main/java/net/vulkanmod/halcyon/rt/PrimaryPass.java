@@ -62,6 +62,19 @@ public final class PrimaryPass {
         public long frames;
         public final long[] counters = new long[COUNTERS];
         public double cpuMsSum, cpuMsMax;
+        public long gpuSamples;
+        public double gpuMsSum, gpuMsMax;   // the pass on the GPU: counter clear, dispatch, debug blit (AccelFrame's own span)
+    }
+
+    private static boolean dispatched;
+
+    /** True when the last record() put a dispatch in the command buffer (AccelFrame reads its timestamps then). */
+    public static boolean dispatchedLastRecord() { return dispatched; }
+
+    public static void addGpuMs(double ms) {
+        stats.gpuSamples++;
+        stats.gpuMsSum += ms;
+        stats.gpuMsMax = Math.max(stats.gpuMsMax, ms);
     }
 
     public static int parseView(String s) {
@@ -85,6 +98,8 @@ public final class PrimaryPass {
         stats.frames = 0;
         java.util.Arrays.fill(stats.counters, 0);
         stats.cpuMsSum = stats.cpuMsMax = 0;
+        stats.gpuSamples = 0;
+        stats.gpuMsSum = stats.gpuMsMax = 0;
     }
 
     /** The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then). */
@@ -191,6 +206,7 @@ public final class PrimaryPass {
 
     /** Records the pass into the frame's command buffer, after the top level is built and before the present transition. */
     public static void record(VkCommandBuffer cb, int slot, SceneAccel scene) {
+        dispatched = false;
         if (!enabled() || failed || !FrameCamera.valid || scene.liveTable() == 0 || !Float.isFinite(FrameCamera.proj.m00())
                 || !Float.isFinite(FrameCamera.proj.m11())) return;   // the title screen's panorama has no usable projection
         long t0 = System.nanoTime();
@@ -274,6 +290,7 @@ public final class PrimaryPass {
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
+            dispatched = true;
             depthCaptured = false;
             if (debugView != 0) blitDebug(cb, swap, w, h, stack);
         } catch (Throwable t) {
@@ -437,6 +454,8 @@ public final class PrimaryPass {
         String[] wn = {"rayNearer<1", "rayFarther<1", "rayNearer>=1", "rayFarther>=1", "raster<32", "raster<64", "raster<128", "raster>=128", "mismatchFront", "mismatchBack", "hitFront", "hitBack", "mismatchFoliage", "mismatchOther", "matchFoliage", "matchOther"};
         for (int i = 0; i < 16; i++) way.put(wn[i], c[48 + i] / frames);
         m.put("mismatchWhere", way);
+        m.put("gpuMsPerFrame", stats.gpuSamples == 0 ? 0 : Math.round(stats.gpuMsSum / stats.gpuSamples * 1000) / 1000.0);
+        m.put("gpuMsMax", Math.round(stats.gpuMsMax * 1000) / 1000.0);
         m.put("cpuMsPerFrame", stats.frames == 0 ? 0 : Math.round(stats.cpuMsSum / frames * 1000) / 1000.0);
         return m;
     }

@@ -57,7 +57,7 @@ driver's figure for this process). `underground` starts in rock, where the cave 
 `-PhalcyonWaterCheck` adds `waterCheck` to the JSON (see docs/base, Materials). Scene `water` needs it.
 
 `-PhalcyonPrimary` runs the G-buffer pass (needs `-PhalcyonAccel`; `docs/plans/M2/gbuffer.md`) and adds `accelLive.primary`
-(depth match against the raster, hits by kind, `gbufferMB`). `-PhalcyonDebugView=<name>` shows one G-buffer view instead of
+(depth match against the raster, hits by kind, `gbufferMB`, `gpuMsPerFrame` / `gpuMsMax` for the pass's own GPU span). `-PhalcyonDebugView=<name>` shows one G-buffer view instead of
 the frame (it shows in `-PhalcyonShots` pictures). Scene fields `debugView` and `rtCamera` [x,y,z,yaw,pitch] set them per
 scene; `gbuffer-open`, `gbuffer-forest`, `gbuffer-village` are the shot scenes. Clouds are turned off while the pass runs.
 
