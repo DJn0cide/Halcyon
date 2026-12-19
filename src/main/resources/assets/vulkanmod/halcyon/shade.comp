@@ -18,6 +18,7 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     vec4 camDelta;
     uvec4 dims;         // width, height, debug view, entry base (in words)
     vec4 atlas;         // atlas width, height, 0, ray length
+    vec4 eye;           // xyz eye offset from the camera position (view bobbing), already part of camPos
 } F;
 layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
 layout(set = 0, binding = 3) uniform sampler2D atlasTex;
@@ -38,8 +39,6 @@ layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; ui
 #include "rtcommon.glsl"
 #include "skycommon.glsl"
 #include "skylookup.glsl"
-
-const float SUN_ANGULAR_RADIUS = 0.00465;      // 0.267 degrees, the real sun; the moon's disc is the same size
 
 vec3 octDecode(vec2 e) {
     vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
@@ -80,7 +79,7 @@ void main() {
     vec2 ndc = (vec2(id) + 0.5) / vec2(W, H) * 2.0 - 1.0;
     ndc.y = -ndc.y;
     vec4 far = F.invViewProj * vec4(ndc, 0.5, 1.0);
-    vec3 dir = normalize(far.xyz / far.w);
+    vec3 dir = normalize(far.xyz / far.w - F.eye.xyz);
     vec3 rad;
     if (t < 0.0) {
         vec3 s = skyRadiance(dir);
@@ -99,7 +98,7 @@ void main() {
         vec3 lightDir = useSun ? sky.sunDir.xyz : sky.moonDir.xyz;
         vec3 st, sb;
         basis(lightDir, st, sb);
-        float cosMax = cos(SUN_ANGULAR_RADIUS);
+        float cosMax = cos(sky.sunDir.w);   // the sun's and the moon's disc radius (SkyPass)
         float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
         vec3 L = normalize(st * (sz * cos(ph)) + sb * (sz * sin(ph)) + lightDir * cz);
         float nl = dot(n, L);

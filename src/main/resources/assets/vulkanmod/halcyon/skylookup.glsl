@@ -45,7 +45,7 @@ vec3 celestial(vec3 d, vec3 skyLum) {
     vec3 s = vec3(d.x * ca + d.y * sa, -d.x * sa + d.y * ca, d.z) * 90.0;
     vec3 cell = floor(s), f = fract(s) - 0.5;
     float h = hash13(cell);
-    float star = step(0.985, h) * smoothstep(0.35, 0.0, length(f)) * (0.4 + 0.6 * hash13(cell + 7.0));
+    float star = step(0.985, h) * smoothstep(0.14, 0.0, length(f)) * (0.4 + 0.6 * hash13(cell + 7.0));
     float dark = clamp(1.0 - lum(skyLum) * 60.0, 0.0, 1.0);
     c += vec3(0.9, 0.95, 1.0) * star * sky.misc.y * dark * aboveHorizon(d.y);
     return c;

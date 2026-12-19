@@ -14,6 +14,7 @@
 - Sun direction from the game clock: `(-sin a, cos a, 0)` with `a = level.getTimeOfDay() * 2 pi` (the game's own nonlinear day:
   tick 11800 is a sun 13 degrees up, not 3). Moon opposite, brightness by the game's moon phase, 1/60 of the sun (a game choice,
   the real 1/400000 would be black). Stars fixed on a sphere that turns with the sun. Own GPU span: stamps 7 and 8.
+- Sun and moon discs are 1.5x the real size (radius 0.40 degrees) so they read against the stars; stars are 3 px dots at 1440p.
 - Dev knobs: `-Dhalcyon.rt.sunIlluminance` (default 10.2 = a clear noon sun gives 2.6 radiance on white), scenes `sky-noon`,
   `sky-sunset` (time 11800), `sky-night` (time 18000), all in reference mode with 300 frames before the photographs.
 

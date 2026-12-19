@@ -40,6 +40,13 @@ in 3.4 one cosine ray per pixel carries sky and bounce light together, so it rep
 baseline before any shading at the hit. A bounce then needs sun visibility at the hit (a second ray), so the 2.0 ms line for
 one bounce looks tight at native resolution (about 0.9 ms at the FSR Quality size, an estimate). To be settled in 3.4.
 
+## Gotchas
+- **View bobbing swung the picture.** The pixel's ray was rebuilt from the point unprojected at depth 0.5, which is only 0.1 blocks
+  ahead of the eye (infinite far plane), while the game's view matrix also carries the bobbing as a shift of a few hundredths of a
+  block: the shift dominated the direction (over 5 degrees, test `EyeOffsetTest`). Rays now start at camera + eye offset (frame
+  block `eye`, offset 256) and the direction is that point minus the eye offset. Not yet checked live while walking (the bench player
+  does not walk); the depth match is unchanged (1.43% forest).
+
 ## Not done on purpose
 No pixel jitter (the primary pass traces pixel centres, so the reference is not anti-aliased; the upscaler in M4 needs jitter
 anyway). Water and glass are shaded as plain surfaces; entities use their flat grey albedo (positions only, BACKLOG).

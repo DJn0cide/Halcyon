@@ -604,37 +604,37 @@ Stand-in for Farfield's planet interface: radius (dev property), surface height,
 One primary ray per pixel against the live top level: writes the G-buffer, compares with the raster depth, draws debug views, reports counters (2.6, docs/plans/M2/gbuffer.md).
 <!-- auto -->
 - L41 class `PrimaryPass` — The primary pass (docs/plans/M2/gbuffer.md, 2.6): after the frame's top level is built, one ray per pixel w...
-- L58 `PrimaryPass()`
-- L61 class `Stats` — Counters of the depth comparison and timing, summed over the frames since resetStats().
-- L72 `dispatchedLastRecord()` — True when the last record() put a dispatch in the command buffer (AccelFrame reads its timestamps then).
-- L74 `addGpuMs(ms)`
-- L80 `parseView(s)`
-- L90 `enabled()` — On with -PhalcyonPrimary, or whenever a debug view is selected (by flag or by a bench scene).
-- L92 `setCamera(pose)`
-- L93 `gbuffer()`
-- L94 `stats()`
-- L95 `failed()`
-- L97 `resetStats()`
-- L108 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
-- L135 `init()`
-- L205 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
-- L223 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L259 — descriptors
-- L280 — commands
-- L319 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L321 `captureDepth()`
-- L371 `atlas()`
-- L377 `buffer(w, set, binding, type, buf, range, stack)`
-- L382 `sampled(w, set, binding, view, samp, stack)`
-- L390 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L396 `storageImage(w, set, binding, view, stack)`
-- L401 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L412 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L425 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
-- L429 `readCounters(slot)`
-- L438 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L481 `byKind(c, base, frames)`
-- L487 `shutdown()`
+- L59 `PrimaryPass()`
+- L62 class `Stats` — Counters of the depth comparison and timing, summed over the frames since resetStats().
+- L73 `dispatchedLastRecord()` — True when the last record() put a dispatch in the command buffer (AccelFrame reads its timestamps then).
+- L75 `addGpuMs(ms)`
+- L81 `parseView(s)`
+- L91 `enabled()` — On with -PhalcyonPrimary, or whenever a debug view is selected (by flag or by a bench scene).
+- L93 `setCamera(pose)`
+- L94 `gbuffer()`
+- L95 `stats()`
+- L96 `failed()`
+- L98 `resetStats()`
+- L109 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
+- L136 `init()`
+- L206 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L224 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L263 — descriptors
+- L284 — commands
+- L323 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L325 `captureDepth()`
+- L375 `atlas()`
+- L381 `buffer(w, set, binding, type, buf, range, stack)`
+- L386 `sampled(w, set, binding, view, samp, stack)`
+- L394 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L400 `storageImage(w, set, binding, view, stack)`
+- L405 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L416 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L429 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
+- L433 `readCounters(slot)`
+- L442 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L485 `byKind(c, base, frames)`
+- L491 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -3263,29 +3263,29 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 <!-- auto -->
 - L12 binding 0: accelerationStructureEXT `tlas`
 - L13 binding 1: uniform `Frame`
-- L22 binding 2: buffer `Table`
-- L23 binding 3: sampler2D `atlasTex`
-- L24 binding 4: sampler2D `rasterDepth`
-- L25 binding 5: image2D `gHitT`
-- L26 binding 6: image2D `gBehind`
-- L27 binding 7: image2D `gAlbedo`
-- L28 binding 8: image2D `gNormal`
-- L29 binding 9: image2D `gMaterial`
-- L30 binding 10: uimage2D `gIds`
-- L31 binding 11: image2D `gMotion`
-- L32 binding 12: buffer `Cnt`
-- L33 binding 13: buffer `Mats`
-- L34 binding 14: image2D `gDebug`
-- L35 binding 15: buffer `Areas`
-- L37 include rtcommon.glsl
-- L43 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
-- L54 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
-- L69 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
-- L88 `octEncode(n)`
-- L95 `hash3(x)`
-- L100 `ramp(v)`
-- L107 `shade(id)`
-- L228 `main()`
+- L23 binding 2: buffer `Table`
+- L24 binding 3: sampler2D `atlasTex`
+- L25 binding 4: sampler2D `rasterDepth`
+- L26 binding 5: image2D `gHitT`
+- L27 binding 6: image2D `gBehind`
+- L28 binding 7: image2D `gAlbedo`
+- L29 binding 8: image2D `gNormal`
+- L30 binding 9: image2D `gMaterial`
+- L31 binding 10: uimage2D `gIds`
+- L32 binding 11: image2D `gMotion`
+- L33 binding 12: buffer `Cnt`
+- L34 binding 13: buffer `Mats`
+- L35 binding 14: image2D `gDebug`
+- L36 binding 15: buffer `Areas`
+- L38 include rtcommon.glsl
+- L44 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
+- L55 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
+- L70 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
+- L89 `octEncode(n)`
+- L96 `hash3(x)`
+- L101 `ramp(v)`
+- L108 `shade(id)`
+- L229 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`
@@ -3303,28 +3303,28 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 <!-- auto -->
 - L12 binding 0: accelerationStructureEXT `tlas`
 - L13 binding 1: uniform `Frame`
-- L22 binding 2: buffer `Table`
-- L23 binding 3: sampler2D `atlasTex`
-- L24 binding 4: buffer `Areas`
-- L25 binding 5: buffer `Mats`
-- L26 binding 6: image2D `gHitT`
-- L27 binding 7: image2D `gAlbedo`
-- L28 binding 8: image2D `gNormal`
-- L29 binding 9: image2D `gMaterial`
-- L30 binding 10: uimage2D `gIds`
-- L31 binding 11: image2D `accum`
-- L32 binding 12: image2D `gDebug`
-- L33 binding 13: uniform `SkyParams`
-- L34 binding 14: sampler2D `skyViewLut`
-- L35 binding 15: sampler2D `transLut`
-- L36 push constants
-- L38 include rtcommon.glsl
-- L39 include skycommon.glsl
-- L40 include skylookup.glsl
-- L44 `octDecode(e)`
-- L50 `pcg(v)`
-- L58 `basis(n, t, b)`
-- L69 `main()`
+- L23 binding 2: buffer `Table`
+- L24 binding 3: sampler2D `atlasTex`
+- L25 binding 4: buffer `Areas`
+- L26 binding 5: buffer `Mats`
+- L27 binding 6: image2D `gHitT`
+- L28 binding 7: image2D `gAlbedo`
+- L29 binding 8: image2D `gNormal`
+- L30 binding 9: image2D `gMaterial`
+- L31 binding 10: uimage2D `gIds`
+- L32 binding 11: image2D `accum`
+- L33 binding 12: image2D `gDebug`
+- L34 binding 13: uniform `SkyParams`
+- L35 binding 14: sampler2D `skyViewLut`
+- L36 binding 15: sampler2D `transLut`
+- L37 push constants
+- L39 include rtcommon.glsl
+- L40 include skycommon.glsl
+- L41 include skylookup.glsl
+- L43 `octDecode(e)`
+- L49 `pcg(v)`
+- L57 `basis(n, t, b)`
+- L68 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -4533,6 +4533,14 @@ Unit test: the structure decode matches the vertex shader decode for every store
 - L8 class `ChunkAccelMathTest` — The acceleration structure must see chunk vertices where the vertex shader draws them.
 - L10 `asDecodeMatchesShaderDecodeEverywhereVerticesCanBe()`
 - L18 `transformIsRowMajorScaleAndOffset()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/EyeOffsetTest.java`
+TODO: summary.
+<!-- auto -->
+- L15 class `EyeOffsetTest` — The shaders rebuild a pixel's ray from the unprojected point at depth 0.5, which is only 0.1 blocks ahead o...
+- L16 `direction(view, proj, nx, ny, subtractEye)`
+- L25 `bobbingDoesNotSwingTheRay()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/OffViewMeshingTest.java`

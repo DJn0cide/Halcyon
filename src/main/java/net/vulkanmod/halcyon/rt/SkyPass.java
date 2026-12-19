@@ -29,7 +29,7 @@ final class SkyPass {
     static final int TRANS_W = 256, TRANS_H = 64, MS = 32, SKY_W = 192, SKY_H = 108;
     /** Sun illuminance at the top of the atmosphere in render units: a clear noon sun gives about 2.6 radiance on white. */
     private static final float SUN_ILLUMINANCE = Float.parseFloat(System.getProperty("halcyon.rt.sunIlluminance", "10.2"));
-    private static final float SUN_ANGULAR_RADIUS = 0.00465f;
+    private static final float SUN_ANGULAR_RADIUS = 0.00465f * 1.5f;   // the real sun is 0.267 degrees; 1.5x so it reads against the stars
     /** Moonlight against sunlight (a game choice: the real ratio is about 1/400000 and would be black). */
     private static final float MOON_STRENGTH = 1f / 60f;
     private static final float STAR_BRIGHTNESS = 2.5f;
