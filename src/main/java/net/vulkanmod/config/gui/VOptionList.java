@@ -51,7 +51,9 @@ public class VOptionList extends GuiElement {
 
                 int margin = this.itemMargin;
 
-                this.addEntry(new Entry(option.createOptionWidget(x0, 0, width, height), margin));
+                var widget = option.createOptionWidget(x0, 0, width, height);
+                widget.active = option.isEnabled();   // docs/base: greyed out options
+                this.addEntry(new Entry(widget, margin));
             }
 
             this.addEntry(new Entry(null, 12));

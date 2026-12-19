@@ -7,27 +7,29 @@ Mod id stays `vulkanmod`.
 ## Edits to upstream files (keep this list complete)
 | File | Edit |
 |---|---|
-| `vulkan/Renderer.java` | `GpuTimers.frameBegin` before `mainPass.begin`, `frameEnd` before `mainPass.end`, `destroy` in `cleanUpResources` |
+| `vulkan/Renderer.java` | `GpuTimers.frameBegin` before `mainPass.begin`, `frameEnd` before `mainPass.end`, `destroy` in `cleanUpResources` (the profiler is always on). The ray tracing calls are no longer here: `RendererM` (below) |
 | `vulkan/Vulkan.java` | validation layers follow `-Dhalcyon.validation`; frees leftovers at exit; allocator gives device addresses |
 | `vulkan/Renderer.java` | one render-finished semaphore per swapchain image (not per frame slot) |
 | `vulkan/device/DeviceManager.java` | no device layers; `RtSupport.check`, ray tracing extensions and features |
 | `vulkan/memory/MemoryManager.java` | `freeLeftovers` |
 | `gl/VkGlFramebuffer.java` | `destroyAll` |
 | `vulkan/memory/buffer/VertexBuffer.java`, `IndexBuffer.java` | `RtSupport.geometryUsage()` added to the usage |
-| `render/chunk/WorldRenderer.java` | calls `OffViewMeshing.update` once per frame; `isSectionCompiled` requires `seen` |
-| `render/chunk/RenderSection.java` | `setDirty` wakes `OffViewMeshing`; `seen` flag |
+| `render/chunk/WorldRenderer.java` | `isSectionCompiled` requires `seen` (the `OffViewMeshing.update` call is `WorldRendererM`) |
+| `render/chunk/RenderSection.java` | `seen` flag (`setDirty` waking `OffViewMeshing` and `reset` telling the scheduler are `RenderSectionM`) |
 | `render/chunk/graph/SectionGraph.java` | sets `seen` on sections the walk reaches |
 | `render/chunk/RenderSection.java` (again) | `release()`; `resetDrawParameters(type)` frees through `DrawBuffers.free` (upstream scaled the offset twice and freed nothing) |
-| `render/chunk/buffer/DrawBuffers.java` | vertex buffers start at 16,384 vertices, not 60,000 to 250,000 (-110 MB at distance 12); `forEachRange(section, sink)` lists a section's (layer, vertex buffer, first vertex, count) ranges for ray tracing structures (G0) |
-| `render/chunk/buffer/AreaBuffer.java` | reserved and used byte counts for the bench |
-| `mixin/chunk/LevelRendererMixin.java` | `blockChanged` tells `OffViewMeshing` |
+| `render/chunk/buffer/DrawBuffers.java` | vertex buffers start at 16,384 vertices, not 60,000 to 250,000 (-110 MB at distance 12); `forEachRange(section, sink)` lists a section's (layer, vertex buffer, first vertex, count) ranges for ray tracing structures (reads the area number through `StableArea`; the upload and free events are `DrawBuffersM`) (G0) |
+| `render/chunk/buffer/AreaBuffer.java` | reserved and used byte counts for the bench (the stable area number is `AreaBufferM`) |
+| `mixin/render/BufferUploaderM.java` | none any more: the entity draw copy is `BufferUploaderAccelM` (priority 1100, Mixin refuses to inject into another mixin's overwrite otherwise) |
 | `render/vertex/CustomVertexFormat.java`, `VertexBuilder.java` | terrain vertex 16 -> 20 bytes: `Material` element (ushort table row, ushort spare) at byte 16 |
 | `render/vertex/TerrainBufferBuilder.java`, `TerrainBuilder.java` | write the material word per vertex; `setBlockAttributes` / `setFluidAttributes` set it from `Materials` |
 | `vulkan/shader/GraphicsPipeline.java` | vertex input: `GENERIC` ushort x2 -> `R16G16_UINT` |
 | `render/chunk/build/renderer/BlockRenderer.java`, `.../frapi/render/AbstractBlockRenderContext.java` | no ambient occlusion and no face shade while ray tracing is on (`Materials.bakedShading()`) |
 | `render/chunk/build/renderer/FluidRenderer.java` | sets the fluid material; while ray tracing: no baked shade, no flipped second face (water counts once) |
 | `render/chunk/build/task/BuildTask.java` | debug only: `WaterVolumeCheck.check` after the quads are written |
-| `vulkanmod.mixins.json` | lists our `halcyon.*` mixins |
+| `vulkanmod.mixins.json` | lists our `halcyon.*` mixins; the ray tracing ones are `halcyon.accel.*` |
+| `mixin/MixinPlugin.java` | `halcyon.accel.*` mixins apply only with `-Dhalcyon.rt.accel` (see "Ray tracing mixins") |
+| `config/gui/VOptionScreen.java`, `VOptionList.java`, `config/option/Option.java` | a screen can take its pages from a supplier; a Halcyon button when Halcyon has a category; options can be greyed out with a reason (`setDisabled`) |
 | `build.gradle` | pack's Loader and Fabric API, Loom 1.19.7, suite and bench flags, unit tests |
 | `gradle.properties`, `settings.gradle`, Gradle wrapper (9.9) | toolchain and names |
 
@@ -36,6 +38,18 @@ Mod id stays `vulkanmod`.
 - Suite: `./gradlew runClient -PwithGeoforge` (needs `ModCreation/mod/build/libs/geoforge-0.1.0.jar`).
 - Validation layers: `-PhalcyonValidation=true`.
 - Left out of the suite: Sodium, Iris and the other render mods (they cannot run on Vulkan).
+
+## Ray tracing mixins (`mixin/halcyon/accel/`, since 2.7)
+A feature that is switched off is not compiled in (CLAUDE.md). The frame work of ray tracing (`-PhalcyonAccel`) hooks the
+game only through mixins in `halcyon.accel.*`, which `MixinPlugin` applies only when `-Dhalcyon.rt.accel=true` is set at
+launch: `RendererM` (structures before the main pass, depth capture, shutdown), `MainPassM` (late work after the pass),
+`BufferUploaderAccelM` (entity draw copy), `DrawBuffersM`, `RenderSectionM`, `WorldRendererM`, `LevelBlockChangedM`
+(section events, out of view meshing), `AreaBufferM` (stable area number), `EntityHandM`, `EntityLevelM` (capture phases).
+Injections are `require = 1`: a wrong target stops the game at start, not silently.
+What stays in upstream files on purpose: the device layer (`RtSupport`, `DeviceManager`, `Vulkan`, geometry usage on
+`VertexBuffer`/`IndexBuffer`, the 20 byte vertex), because ray tracing support is a product requirement and is decided
+by the driver, not by a flag; the profiler hooks (M1); and `WaterVolumeCheck` in `BuildTask`, a test hook with its own
+flag that needs six locals. Everything else of `docs/base` is a read-only accessor or a counter.
 
 ## Ray tracing support (`halcyon/rt/RtSupport.java`)
 Decided once before the device is created, from the driver's extensions and features (never GPU names). On: acceleration

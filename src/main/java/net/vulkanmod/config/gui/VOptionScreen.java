@@ -25,6 +25,7 @@ public class VOptionScreen extends Screen {
     final ResourceLocation ICON = ResourceLocation.fromNamespaceAndPath("vulkanmod", "vlogo_transparent.png");
 
     private final Screen parent;
+    private final java.util.function.Supplier<List<OptionPage>> pageSource;   // docs/base: Halcyon's screen reuses this one
 
     private final List<OptionPage> optionPages;
 
@@ -43,14 +44,24 @@ public class VOptionScreen extends Screen {
     private final List<VButtonWidget> buttons = Lists.newArrayList();
 
     public VOptionScreen(Component title, Screen parent) {
+        this(title, parent, null);
+    }
+
+    public VOptionScreen(Component title, Screen parent, java.util.function.Supplier<List<OptionPage>> pageSource) {
         super(title);
         this.parent = parent;
+        this.pageSource = pageSource;
 
         this.optionPages = new ArrayList<>();
     }
 
     private void addPages() {
         this.optionPages.clear();
+
+        if (this.pageSource != null) {
+            this.optionPages.addAll(this.pageSource.get());
+            return;
+        }
 
         OptionPage page = new OptionPage(
                 Component.translatable("vulkanmod.options.pages.video").getString(),
@@ -188,11 +199,25 @@ public class VOptionScreen extends Screen {
 
         this.buttons.add(this.applyButton);
         this.buttons.add(this.doneButton);
-        this.buttons.add(this.supportButton);
-
         this.addWidget(this.applyButton);
         this.addWidget(this.doneButton);
+
+        if (this.pageSource != null)
+            return;   // Halcyon's own screen: no support link, no Halcyon button
+
+        this.buttons.add(this.supportButton);
         this.addWidget(this.supportButton);
+
+        // docs/base: the Halcyon button, shown only when Halcyon has at least one category
+        if (net.vulkanmod.halcyon.ui.HalcyonPages.available()) {
+            Component name = Component.literal("Halcyon");
+            int w = minecraft.font.width(name) + 10;
+            VButtonWidget halcyon = new VButtonWidget(x0 - w - 5, 6, w, buttonHeight, name,
+                    button -> this.minecraft.setScreen(new VOptionScreen(name, this,
+                            net.vulkanmod.halcyon.ui.HalcyonPages::pages)));
+            this.buttons.add(halcyon);
+            this.addWidget(halcyon);
+        }
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {

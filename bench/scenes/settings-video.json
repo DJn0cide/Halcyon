@@ -1,0 +1,2 @@
+{ "name":"settings-video", "position":[0,220,0,0,25], "recordSeconds":4, "screen":"video",
+  "views":[{"name":"a","yaw":0,"pitch":25}] }
