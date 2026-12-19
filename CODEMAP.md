@@ -728,20 +728,20 @@ Scene entry point: sources register, rebuild() gathers instances into one world-
 The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with sun and constant sky (shade.comp), views shaded and reference (frame averaging, reset on camera change); own GPU timestamps 5/6.
 <!-- auto -->
 - L27 class `ShadePass` — The shading pass (docs/plans/M3/shading.md, 3.1): after the primary pass has filled the G-buffer, lights ev...
-- L46 `ShadePass()`
-- L48 `wants(view)`
-- L49 `dispatchedLastRecord()`
-- L51 `newRecord()` — Called when a frame's recording starts, so a frame that skips the pass does not report the last one's dispa...
-- L53 `accumulatedFrames()` — Frames averaged into the reference so far (0 when not in reference mode).
-- L55 `addGpuMs(ms)`
-- L61 `resetStats()`
-- L66 `gpuMsPerFrame()`
-- L67 `gpuMsMax()`
-- L69 `init()`
-- L124 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
-- L151 `freeAccum()`
-- L161 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L240 `shutdown()`
+- L48 `ShadePass()`
+- L50 `wants(view)`
+- L51 `dispatchedLastRecord()`
+- L53 `newRecord()` — Called when a frame's recording starts, so a frame that skips the pass does not report the last one's dispa...
+- L55 `accumulatedFrames()` — Frames averaged into the reference so far (0 when not in reference mode).
+- L57 `addGpuMs(ms)`
+- L63 `resetStats()`
+- L68 `gpuMsPerFrame()`
+- L69 `gpuMsMax()`
+- L71 `init()`
+- L126 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L153 `freeAccum()`
+- L163 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L242 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -3361,12 +3361,13 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L47 `octDecode(e)`
 - L53 `pcg(v)`
 - L61 `basis(n, t, b)`
-- L79 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L136 `traceHit(o, d, h)` — Closest opaque hit along d (water and glass are not in the mask: they are M4's); the alpha test is the slim...
-- L169 `surfOf(row, albedo)`
-- L186 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L201 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L233 `main()`
+- L82 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L139 `traceHit(o, d, h)` — Closest opaque hit along d (water and glass are not in the mask: they are M4's); the alpha test is the slim...
+- L172 `surfOf(row, albedo)`
+- L191 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L199 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L214 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L251 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

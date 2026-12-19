@@ -50,6 +50,8 @@ loom {
 			if (project.hasProperty('halcyonBounces')) vmArg "-Dhalcyon.rt.bounces=${project.property('halcyonBounces')}"
 			if (project.hasProperty('halcyonRefBounces')) vmArg "-Dhalcyon.rt.refBounces=${project.property('halcyonRefBounces')}"
 			if (project.hasProperty('halcyonBounceAblate')) vmArg "-Dhalcyon.rt.bounceAblate=${project.property('halcyonBounceAblate')}"
+			// -PhalcyonFurnace: white furnace energy test (uniform sky of radiance 1, albedo 1, no other light; docs/plans/M3/furnace.md)
+			if (project.hasProperty('halcyonFurnace')) vmArg "-Dhalcyon.rt.furnace=true"
 			if (project.hasProperty('halcyonBlockLights')) vmArg "-Dhalcyon.rt.blockLights=${project.property('halcyonBlockLights')}"
 			if (project.hasProperty('halcyonBlockLightPower')) vmArg "-Dhalcyon.rt.blockLightPower=${project.property('halcyonBlockLightPower')}"
 			if (project.hasProperty('halcyonDebugView')) vmArg "-Dhalcyon.rt.debugView=${project.property('halcyonDebugView')}"

@@ -33,6 +33,8 @@ final class ShadePass {
     private static final int BOUNCES = Math.max(0, Integer.getInteger("halcyon.rt.bounces", 1));
     /** -Dhalcyon.rt.bounceAblate (dev): bit 0 no block light, bit 1 no sun ray, bit 2 bounce rays stop at 48 blocks; at the bounce vertex only. */
     private static final int ABLATE = Integer.getInteger("halcyon.rt.bounceAblate", 0);
+    /** -Dhalcyon.rt.furnace: the white furnace energy test (shade.comp, docs/plans/M3/furnace.md). */
+    private static final boolean FURNACE = Boolean.getBoolean("halcyon.rt.furnace");
     private static final int REF_BOUNCES = Math.max(0, Integer.getInteger("halcyon.rt.refBounces", 6));
 
     private static long layout, pipelineLayout, module, pipeline, pool, accum, accumView, accumAlloc;
@@ -223,7 +225,7 @@ final class ShadePass {
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
             pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : 0)
-                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, 0).putInt(28, 0);
+                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, FURNACE ? 1 : 0).putInt(28, 0);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
             vkCmdDispatch(cb, (g.width + 7) / 8, (g.height + 7) / 8, 1);
             AccelFrame.stamp(cb, slot, 6);

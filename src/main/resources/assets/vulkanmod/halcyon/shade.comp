@@ -38,7 +38,7 @@ layout(set = 0, binding = 15) uniform sampler2D transLut;
 // member count + total weight), then from MEMBER_BASE the members (position + weight)
 layout(set = 0, binding = 16, std430) readonly buffer Lights { uvec4 head; vec4 d[]; } lights;
 const uint MEMBER_BASE = 3072u;   // LightList.MEMBER_BASE
-layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint pad1; uint pad2; } pc;
+layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint pad2; } pc;
 
 #include "rtcommon.glsl"
 #include "skycommon.glsl"
@@ -69,6 +69,9 @@ vec3 srgbToLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(
 vec3 linearToSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 
+// pc.flags bit 0: white furnace (docs/plans/M3/furnace.md): uniform sky of radiance 1, no sun, moon or block light, every albedo 1;
+// the picture then shows radiance x 0.5 without tone mapping, and every pixel of an energy conserving estimator is 127.5 out of 255
+bool furnace() { return (pc.flags & 1u) != 0u; }
 const float EMIT_RADIANCE = 4.0;   // what a level-15 block shows to a camera looking straight at it (before its texture colour)
 const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of an emitter's sphere, so its own block does not shadow it
 const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
@@ -169,7 +172,7 @@ struct Surf { vec3 albedo; float rough; float metal; float emis; float transl; }
 Surf surfOf(uint row, vec3 albedo) {
     uvec2 m = mats.rows[row];
     Surf s;
-    s.albedo = albedo;
+    s.albedo = furnace() ? vec3(1.0) : albedo;
     s.rough = float(m.x & 255u) / 255.0;
     s.metal = float((m.x >> 8) & 255u) / 255.0;
     s.emis = float((m.x >> 16) & 255u) / 15.0;
@@ -181,6 +184,16 @@ Surf surfOf(uint row, vec3 albedo) {
 float ggxD(float nh, float a2) { float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (3.1415927 * d * d); }
 float ggxLambda(float nx, float a2) { float c2 = nx * nx; return 0.5 * (sqrt(1.0 + a2 * (1.0 - c2) / max(c2, 1e-6)) - 1.0); }
 vec3 fresnelSchlick(vec3 f0, float vh) { float m = 1.0 - clamp(vh, 0.0, 1.0); float m2 = m * m; return f0 + (1.0 - f0) * (m2 * m2 * m); }
+
+// Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the split sum table). What the
+// lobe reflects is taken away from the diffuse layer under it, and the energy that single scattering loses on rough surfaces is
+// given back to the lobe (Fdez-Aguera's multiple scattering compensation): together a white surface keeps its energy (furnace test).
+vec2 envAB(float rough, float nv) {
+    const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022), c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+    vec4 r = rough * c0 + c1;
+    float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    return vec2(-1.04, 1.04) * a004 + r.zw;
+}
 
 // Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), returns a half vector.
 vec3 sampleVndf(vec3 ve, float a, float u1, float u2) {
@@ -199,6 +212,7 @@ vec3 sampleVndf(vec3 ve, float a, float u1, float u2) {
 // Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one shadow ray, as
 // diffuse + a GGX highlight, plus a little light through leaves, plus one block light (diffuse only). v points at the viewer.
 vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
+    if (furnace()) return vec3(0.0);
     vec3 sl = sunLight(), ml = moonLight();
     bool useSun = lum(sl) >= lum(ml);
     vec3 lightRad = useSun ? sl : ml;
@@ -209,7 +223,11 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
     vec3 L = normalize(st * (sz * cos(ph)) + sb * (sz * sin(ph)) + lightDir * cz);
     float nl = dot(n, L);
-    vec3 diffuse = s.albedo * (1.0 - s.metal);
+    // the diffuse layer sits under the specular one: what Fresnel reflects does not reach it (energy stays <= 1; the furnace test)
+    vec3 f0s = mix(vec3(0.04), s.albedo, s.metal);
+    vec2 ab = envAB(s.rough, max(dot(n, v), 1e-3));
+    vec3 specAlbedo = f0s * ab.x + ab.y, comp = vec3(1.0) + f0s * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0);
+    vec3 diffuse = s.albedo * (1.0 - s.metal) * (vec3(1.0) - specAlbedo);
     vec3 sun = vec3(0.0);
     if ((skip & 2u) == 0u && lum(lightRad) > 1e-5) {
         if (nl > 0.0) {
@@ -219,7 +237,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
                 float nv = max(dot(n, v), 1e-3), a = max(s.rough * s.rough, 0.03), a2 = a * a;
                 vec3 f = fresnelSchlick(mix(vec3(0.04), s.albedo, s.metal), dot(v, h));
                 float g2 = 1.0 / (1.0 + ggxLambda(nv, a2) + ggxLambda(nl, a2));
-                vec3 spec = f * (ggxD(max(dot(n, h), 0.0), a2) * g2 / (4.0 * nv));   // times nl, which cancels
+                vec3 spec = f * comp * (ggxD(max(dot(n, h), 0.0), a2) * g2 / (4.0 * nv));   // times nl, which cancels
                 sun = lightRad * vis * (diffuse * nl + spec);
             }
         } else if (s.transl > 0.5 && nl < 0.0) {
@@ -247,8 +265,8 @@ void main() {
     vec3 dir = normalize(far.xyz / far.w - F.eye.xyz);
     vec3 rad;
     if (t < 0.0) {
-        vec3 s = skyRadiance(dir);
-        rad = s + celestial(dir, s);
+        vec3 s = furnace() ? vec3(1.0) : skyRadiance(dir);
+        rad = furnace() ? s : s + celestial(dir, s);
     } else if (kind == KIND_HAND) {
         rad = srgbToLinear(imageLoad(gAlbedo, px).rgb);   // the hand is not in the scene's lighting yet
     } else {
@@ -269,8 +287,10 @@ void main() {
             sum += throughput * directLight(vo, vn, V, cur, b == 0u ? 0u : pc.ablate);
             if (b >= pc.bounces) break;
             vec3 f0 = mix(vec3(0.04), cur.albedo, cur.metal);
-            vec3 fv = fresnelSchlick(f0, max(dot(vn, V), 0.0));
-            float ws = lum(fv), wd = lum(cur.albedo * (1.0 - cur.metal));
+            vec2 ab = envAB(cur.rough, max(dot(vn, V), 1e-3));
+            vec3 fv = f0 * ab.x + ab.y;   // what the specular lobe reflects in total
+            vec3 comp = vec3(1.0) + f0 * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0);
+            float ws = lum(fv * comp), wd = lum(cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - fv));
             float ps = wd < 1e-4 ? 1.0 : clamp(ws / (ws + wd), 0.05, 0.95);
             vec3 nt, nb;
             basis(vn, nt, nb);
@@ -285,24 +305,24 @@ void main() {
                 if (nl <= 0.0) break;   // the reflection points into the surface: the path ends
                 float nv = max(dot(vn, V), 1e-3);
                 float g1 = 1.0 + ggxLambda(nv, a2), g2 = g1 + ggxLambda(nl, a2);
-                weight = fresnelSchlick(f0, dot(V, H)) * (g1 / g2) / ps;
+                weight = fresnelSchlick(f0, dot(V, H)) * comp * (g1 / g2) / ps;
                 specPrev = true;
             } else {
                 float r = sqrt(rnd()), a = 6.2831853 * rnd();
                 S = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + vn * sqrt(max(0.0, 1.0 - r * r)));
-                weight = cur.albedo * (1.0 - cur.metal) / (1.0 - ps);
+                weight = cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - fv) / (1.0 - ps);
                 specPrev = false;
             }
             Hit h;
             if (!traceHit(vo, S, h)) {
-                sum += throughput * weight * skyRadiance(S);
+                sum += throughput * weight * (furnace() ? vec3(1.0) : skyRadiance(S));
                 break;
             }
             throughput *= weight;
             cur = surfOf(h.row, h.albedo); vn = h.n; vo = h.p + h.n * (0.01 + 0.002 * h.t); V = -S;
         }
         vec3 glow = albedo * (EMIT_RADIANCE * (imageLoad(gMaterial, px).b * imageLoad(gMaterial, px).b));   // a glowing block seen directly
-        rad = sum + glow;
+        rad = furnace() ? sum : sum + glow;
     }
 
     if (reference) {
@@ -310,5 +330,5 @@ void main() {
         rad = pc.accumulated == 0u ? rad : mix(prev, rad, 1.0 / float(pc.accumulated + 1u));
         imageStore(accum, px, vec4(rad, 1.0));
     }
-    imageStore(gDebug, px, vec4(linearToSrgb(aces(rad)), 1.0));
+    imageStore(gDebug, px, furnace() ? vec4(rad * 0.5, 1.0) : vec4(linearToSrgb(aces(rad)), 1.0));
 }

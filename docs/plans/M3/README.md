@@ -18,6 +18,9 @@ Branch: `lighting` from `main`. Approved with notes: treat the 5.2 ms envelope a
   Passes with a high sun, misses the 0.5 ms gate with a low one; carried into 3.1.
   3.1 done 2026-12-19 (`shading.md`): reference mode converges (41.4 dB between independent runs); shaded pass 2.10 ms in the
   forest, of which the sky ray 1.8 (it becomes the bounce ray in 3.4).
+  3.5 done 2026-12-19 (`furnace.md`): `-PhalcyonFurnace` white furnace; found and fixed two energy errors (diffuse under specular, GGX
+  single scattering); flat scenes 1.00, open box 1.01, forest 0.98; Cornell box and furnace box scenes; one bounce in an enclosed room
+  is 91% of six; the energy fix costs about +0.08 ms.
   3.4 done 2026-12-19 (`bounces.md`): path tracer in the shading pass, GGX lobes, default PBR, translucent leaves; one bounce
   costs about 1.8 ms at 1707x960 (forest frame 3.3-3.5 ms, 1% low 6.6-7.1); over the target at native only.
   3.3 done 2026-12-19 (`lights.md`): block lights from a capped, clustered list, one picked per pixel; 64 lights cost +0.49 ms

@@ -44,3 +44,5 @@
 | 2026-12-19 | 3.4: shading pass is a path tracer (1 bounce shaded, 6 in the reference); GGX visible-normal lobes chosen by Fresnel share; default PBR from `Materials.classify`; leaves transmit 0.35 of the back-lit sun | one bounce measured 1.8 ms at 0.44x pixels, inside the envelope; the reference stays the yardstick |
 | 2026-12-19 | Frame budget is judged at 1707x960 (FSR Quality's internal size, `-PhalcyonRes`), native 1440p is only a stress test | CLAUDE.md target is FSR Quality |
 | 2026-12-19 | 3.3 fix: a cluster light samples one of its real emitter blocks, not a sphere at its centre | the centre can be in empty air and a big sphere zeroes every point inside it (dark discs, light from nowhere) |
+| 2026-12-19 | Goal (user): in the end no limit on light distance or shadow distance, by optimising hard or by lights that cost almost nothing more as they grow; today's caps (64 lights, 64-block scan, 48-block bounce option) are steps | stated after 3.3 |
+| 2026-12-19 | 3.5: specular uses split-sum albedo + multiple scattering compensation, diffuse is scaled by what the specular lobe does not reflect | the furnace showed 7-20% energy loss in the path tracer |
