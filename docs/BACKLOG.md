@@ -27,3 +27,6 @@ Parked ideas, one line each (date, idea). Reviewed between milestones only (`../
 | 2026-12-19 | Sky check against an independent reference (Blender sky texture, multiple scattering) in 3.5/3.6; moon phase shape; below-horizon stand-in (0.35 x horizon haze) until far terrain |
 | 2026-12-19 | User saw untextured mobs and blocks in the lit views: mobs, held items and block entities are positions-only until entity material capture (M4); which blocks are untextured is open - ask for a position |
 | 2026-12-19 | Block lights: a light grid (lights near each hit instead of near the camera), lights of entities (burning mobs, held torches) and particles, emission colour from the texture instead of the block name |
+| 2026-12-19 | Bounces: sky seen from the bounce vertex (second bounce) is missing, about 1% in open scenes, more under canopies; measure in 3.5 and add an ambient term or a second sky ray if needed |
+| 2026-12-19 | Bounces: specular highlights of block lights, LabPBR textures (atlas `_s`/`_n` layers; the user has a vanilla PBR pack for tests), glass and water in secondary rays (M4) |
+| 2026-12-19 | Bounce cost levers, measured and ready: bounce rays stop at 48 blocks (-0.57 ms native), leaves opaque beyond 10 blocks for bounce rays (-0.55), no block light at the hit (-0.18); decide with the denoiser in M5 |

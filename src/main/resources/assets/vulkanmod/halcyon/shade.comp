@@ -36,7 +36,7 @@ layout(set = 0, binding = 14) uniform sampler2D skyViewLut;
 layout(set = 0, binding = 15) uniform sampler2D transLut;
 // the block lights (LightList): count, then per light two vec4: sphere centre + radius, colour times power + reach
 layout(set = 0, binding = 16, std430) readonly buffer Lights { uvec4 head; vec4 d[]; } lights;
-layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; } pc;
+layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint pad1; uint pad2; } pc;
 
 #include "rtcommon.glsl"
 #include "skycommon.glsl"
@@ -111,6 +111,107 @@ vec3 blockLight(vec3 o, vec3 n) {
     return le * (omega * nl * win * win * vis / 3.1415927) * (wsum / wsel);
 }
 
+// What a bounce ray found: its point, the facing normal, the surface colour, the material row, and what kind of geometry it was.
+struct Hit { vec3 p; vec3 n; vec3 albedo; uint row; float t; };
+
+// Closest opaque hit along d (water and glass are not in the mask: they are M4's); the alpha test is the slim one.
+bool traceHit(vec3 o, vec3 d, out Hit h) {
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, tlas, 0u, MASK_SOLID | MASK_FAR | MASK_ENTITY, o, 0.001, d, (pc.ablate & 4u) != 0u ? 48.0 : F.atlas.w);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT
+                && ((pc.ablate & 8u) != 0u && rayQueryGetIntersectionTEXT(rq, false) > 10.0 || alphaPassSlim(rq))) rayQueryConfirmIntersectionEXT(rq);
+    }
+    h.p = vec3(0.0); h.n = vec3(0.0, 1.0, 0.0); h.albedo = vec3(0.5); h.row = 0u; h.t = -1.0;
+    if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) return false;
+    h.t = rayQueryGetIntersectionTEXT(rq, true);
+    uint inst = uint(rayQueryGetIntersectionInstanceIdEXT(rq, true));
+    uint geom = uint(rayQueryGetIntersectionGeometryIndexEXT(rq, true));
+    uint prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true));
+    vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
+    h.p = o + d * h.t;
+    Tri tri;
+    if (!fetchTri(inst, geom, prim, tri)) return true;
+    h.row = tri.mat;
+    h.n = normalize(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
+    if (dot(h.n, d) > 0.0) h.n = -h.n;
+    h.albedo = tri.mask == MASK_ENTITY ? vec3(0.6) : vec3(0.5);
+    if (tri.hasUv) {
+        float w0 = 1.0 - bary.x - bary.y;
+        vec2 uv = tri.uv[0] * w0 + tri.uv[1] * bary.x + tri.uv[2] * bary.y;
+        vec4 col = tri.col[0] * w0 + tri.col[1] * bary.x + tri.col[2] * bary.y;
+        // a bounce ray's footprint grows with the distance it has travelled
+        h.albedo = srgbToLinear(textureLod(atlasTex, uv, max(gVisLod, min(4.0, log2(1.0 + h.t * 0.5)))).rgb * col.rgb);
+    }
+    return true;
+}
+
+// The material of a surface point: from the table row (roughness, metal, emission level, leaves flag) and the colour found there.
+struct Surf { vec3 albedo; float rough; float metal; float emis; float transl; };
+Surf surfOf(uint row, vec3 albedo) {
+    uvec2 m = mats.rows[row];
+    Surf s;
+    s.albedo = albedo;
+    s.rough = float(m.x & 255u) / 255.0;
+    s.metal = float((m.x >> 8) & 255u) / 255.0;
+    s.emis = float((m.x >> 16) & 255u) / 15.0;
+    s.transl = (m.y & 2u) != 0u ? 1.0 : 0.0;   // leaves let some light through
+    return s;
+}
+
+// GGX microfacet pieces (docs/plans/M3/bounces.md). alpha = roughness squared.
+float ggxD(float nh, float a2) { float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (3.1415927 * d * d); }
+float ggxLambda(float nx, float a2) { float c2 = nx * nx; return 0.5 * (sqrt(1.0 + a2 * (1.0 - c2) / max(c2, 1e-6)) - 1.0); }
+vec3 fresnelSchlick(vec3 f0, float vh) { float m = 1.0 - clamp(vh, 0.0, 1.0); float m2 = m * m; return f0 + (1.0 - f0) * (m2 * m2 * m); }
+
+// Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), returns a half vector.
+vec3 sampleVndf(vec3 ve, float a, float u1, float u2) {
+    vec3 vh = normalize(vec3(a * ve.x, a * ve.y, ve.z));
+    float lensq = vh.x * vh.x + vh.y * vh.y;
+    vec3 t1 = lensq > 0.0 ? vec3(-vh.y, vh.x, 0.0) * inversesqrt(lensq) : vec3(1.0, 0.0, 0.0);
+    vec3 t2 = cross(vh, t1);
+    float r = sqrt(u1), phi = 6.2831853 * u2;
+    float p1 = r * cos(phi), p2 = r * sin(phi);
+    float s = 0.5 * (1.0 + vh.z);
+    p2 = (1.0 - s) * sqrt(max(0.0, 1.0 - p1 * p1)) + s * p2;
+    vec3 nh = p1 * t1 + p2 * t2 + sqrt(max(0.0, 1.0 - p1 * p1 - p2 * p2)) * vh;
+    return normalize(vec3(a * nh.x, a * nh.y, max(0.0, nh.z)));
+}
+
+// Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one shadow ray, as
+// diffuse + a GGX highlight, plus a little light through leaves, plus one block light (diffuse only). v points at the viewer.
+vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
+    vec3 sl = sunLight(), ml = moonLight();
+    bool useSun = lum(sl) >= lum(ml);
+    vec3 lightRad = useSun ? sl : ml;
+    vec3 lightDir = useSun ? sky.sunDir.xyz : sky.moonDir.xyz;
+    vec3 st, sb;
+    basis(lightDir, st, sb);
+    float cosMax = cos(sky.sunDir.w);   // the sun's and the moon's disc radius (SkyPass)
+    float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
+    vec3 L = normalize(st * (sz * cos(ph)) + sb * (sz * sin(ph)) + lightDir * cz);
+    float nl = dot(n, L);
+    vec3 diffuse = s.albedo * (1.0 - s.metal);
+    vec3 sun = vec3(0.0);
+    if ((skip & 2u) == 0u && lum(lightRad) > 1e-5) {
+        if (nl > 0.0) {
+            float vis = visibility(o, L, F.atlas.w);
+            if (vis > 0.0) {
+                vec3 h = normalize(L + v);
+                float nv = max(dot(n, v), 1e-3), a = max(s.rough * s.rough, 0.03), a2 = a * a;
+                vec3 f = fresnelSchlick(mix(vec3(0.04), s.albedo, s.metal), dot(v, h));
+                float g2 = 1.0 / (1.0 + ggxLambda(nv, a2) + ggxLambda(nl, a2));
+                vec3 spec = f * (ggxD(max(dot(n, h), 0.0), a2) * g2 / (4.0 * nv));   // times nl, which cancels
+                sun = lightRad * vis * (diffuse * nl + spec);
+            }
+        } else if (s.transl > 0.5 && nl < 0.0) {
+            // leaves: light that reaches the back of the leaf, tinted by the leaf, from a ray that starts behind the surface
+            sun = lightRad * (-nl * 0.35) * s.albedo * s.albedo * visibility(o - n * 0.03, L, F.atlas.w);
+        }
+    }
+    return sun + ((skip & 1u) == 0u ? diffuse * blockLight(o, n) : vec3(0.0));
+}
+
 void main() {
     uvec2 id = gl_GlobalInvocationID.xy;
     uint W = F.dims.x, H = F.dims.y;
@@ -137,29 +238,53 @@ void main() {
         vec3 n = octDecode(imageLoad(gNormal, px).rg);
         vec3 o = F.camPos.xyz + dir * t + n * (0.01 + 0.002 * t);
 
-        // the main light is the sun, or the moon while the sun is down: a uniformly chosen direction inside its disc
-        vec3 sl = sunLight(), ml = moonLight();
-        bool useSun = lum(sl) >= lum(ml);
-        vec3 lightRad = useSun ? sl : ml;
-        vec3 lightDir = useSun ? sky.sunDir.xyz : sky.moonDir.xyz;
-        vec3 st, sb;
-        basis(lightDir, st, sb);
-        float cosMax = cos(sky.sunDir.w);   // the sun's and the moon's disc radius (SkyPass)
-        float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
-        vec3 L = normalize(st * (sz * cos(ph)) + sb * (sz * sin(ph)) + lightDir * cz);
-        float nl = dot(n, L);
-        vec3 sun = vec3(0.0);
-        if (nl > 0.0 && lum(lightRad) > 1e-5) sun = lightRad * nl * visibility(o, L, F.atlas.w);
-
-        // sky: cosine weighted hemisphere; the radiance of the direction a ray leaves the world by, times visibility
-        vec3 nt, nb;
-        basis(n, nt, nb);
-        float r = sqrt(rnd()), a = 6.2831853 * rnd();
-        vec3 S = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + n * sqrt(max(0.0, 1.0 - r * r)));
-        vec3 skyL = skyRadiance(S) * visibility(o, S, F.atlas.w);
-
+        // Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection (chosen by the
+        // Fresnel share of the surface's response) or a cosine ray, which leaves the world (sky) or hits a surface that becomes the
+        // next vertex. throughput is the product of the weights met so far. Block light is next-event only, so a glowing surface is
+        // added when a *specular* ray hits it (nothing else counted it) and never when a diffuse ray does.
+        uint row0 = imageLoad(gIds, px).r >> 8;
+        Surf cur = surfOf(row0, albedo);
+        vec3 sum = vec3(0.0), throughput = vec3(1.0), vn = n, vo = o, V = -dir;
+        bool specPrev = false;
+        for (uint b = 0u; ; b++) {
+            if (b > 0u && specPrev) sum += throughput * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
+            sum += throughput * directLight(vo, vn, V, cur, b == 0u ? 0u : pc.ablate);
+            if (b >= pc.bounces) break;
+            vec3 f0 = mix(vec3(0.04), cur.albedo, cur.metal);
+            vec3 fv = fresnelSchlick(f0, max(dot(vn, V), 0.0));
+            float ws = lum(fv), wd = lum(cur.albedo * (1.0 - cur.metal));
+            float ps = wd < 1e-4 ? 1.0 : clamp(ws / (ws + wd), 0.05, 0.95);
+            vec3 nt, nb;
+            basis(vn, nt, nb);
+            vec3 S, weight;
+            if (rnd() < ps) {
+                float a = max(cur.rough * cur.rough, 0.002), a2 = a * a;
+                vec3 ve = vec3(dot(V, nt), dot(V, nb), dot(V, vn));
+                vec3 hl = sampleVndf(ve, a, rnd(), rnd());
+                vec3 H = nt * hl.x + nb * hl.y + vn * hl.z;
+                S = reflect(-V, H);
+                float nl = dot(vn, S);
+                if (nl <= 0.0) break;   // the reflection points into the surface: the path ends
+                float nv = max(dot(vn, V), 1e-3);
+                float g1 = 1.0 + ggxLambda(nv, a2), g2 = g1 + ggxLambda(nl, a2);
+                weight = fresnelSchlick(f0, dot(V, H)) * (g1 / g2) / ps;
+                specPrev = true;
+            } else {
+                float r = sqrt(rnd()), a = 6.2831853 * rnd();
+                S = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + vn * sqrt(max(0.0, 1.0 - r * r)));
+                weight = cur.albedo * (1.0 - cur.metal) / (1.0 - ps);
+                specPrev = false;
+            }
+            Hit h;
+            if (!traceHit(vo, S, h)) {
+                sum += throughput * weight * skyRadiance(S);
+                break;
+            }
+            throughput *= weight;
+            cur = surfOf(h.row, h.albedo); vn = h.n; vo = h.p + h.n * (0.01 + 0.002 * h.t); V = -S;
+        }
         vec3 glow = albedo * (EMIT_RADIANCE * (imageLoad(gMaterial, px).b * imageLoad(gMaterial, px).b));   // a glowing block seen directly
-        rad = albedo * (sun + skyL + blockLight(o, n)) + glow;
+        rad = sum + glow;
     }
 
     if (reference) {

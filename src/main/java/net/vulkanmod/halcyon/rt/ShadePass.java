@@ -26,9 +26,14 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class ShadePass {
     static final int SHADED = 12, REFERENCE = 13;
-    private static final int PUSH_BYTES = 16;
+    private static final int PUSH_BYTES = 32;
     /** -Dhalcyon.rt.seed: offsets the random sequence, so two runs can be compared as independent estimates. */
     private static final int SEED = Integer.getInteger("halcyon.rt.seed", 0);
+    /** -Dhalcyon.rt.bounces: path vertices after the first surface in the shaded view (default 1); -Dhalcyon.rt.refBounces in the reference (default 6). */
+    private static final int BOUNCES = Math.max(0, Integer.getInteger("halcyon.rt.bounces", 1));
+    /** -Dhalcyon.rt.bounceAblate (dev): bit 0 no block light, bit 1 no sun ray, bit 2 bounce rays stop at 48 blocks; at the bounce vertex only. */
+    private static final int ABLATE = Integer.getInteger("halcyon.rt.bounceAblate", 0);
+    private static final int REF_BOUNCES = Math.max(0, Integer.getInteger("halcyon.rt.refBounces", 6));
 
     private static long layout, pipelineLayout, module, pipeline, pool, accum, accumView, accumAlloc;
     private static long[] sets, lightBuf, lightAlloc, lightPtr;
@@ -217,7 +222,8 @@ final class ShadePass {
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
-            pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : 0);
+            pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : 0)
+                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, 0).putInt(28, 0);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
             vkCmdDispatch(cb, (g.width + 7) / 8, (g.height + 7) / 8, 1);
             AccelFrame.stamp(cb, slot, 6);

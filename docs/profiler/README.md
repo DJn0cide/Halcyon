@@ -72,3 +72,4 @@ uses 1024); `python tools/imgdiff.py a.png b.png` prints mean abs diff, RMSE and
 Cost and numbers: docs/plans/M3/shading.md.
 Sky scenes (3.2): `sky-noon`, `sky-sunset`, `sky-night` (scene field `time`, reference view); report fields `skyGpuMsPerFrame`, `skyGpuMsMax`. Details: docs/plans/M3/sky.md.
 Light scenes (3.3): `lights-rig`, `lights-many` (shaded) and `lights-ref` (reference), time 18000, rig built by commands; report fields `lightsUsed`, `lightClusters`, `lightSections`, `lightScanMsPerFrame`. Flags `-PhalcyonBlockLights=<n>`, `-PhalcyonBlockLightPower=<f>`. docs/plans/M3/lights.md.
+Bounce scenes (3.4): `pbr-rig` (reference, time 2500); flags `-PhalcyonBounces`, `-PhalcyonRefBounces`, `-PhalcyonBounceAblate` (dev), `-PhalcyonRes=<w>x<h>` (window size; 1707x960 = FSR Quality internal). docs/plans/M3/bounces.md.
