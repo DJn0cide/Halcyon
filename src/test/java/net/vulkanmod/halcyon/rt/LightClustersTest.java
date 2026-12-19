@@ -20,6 +20,7 @@ class LightClustersTest {
         assertEquals(70.5f, l.y(), 1e-4);
         assertEquals(-4.5f, l.z(), 1e-4);
         assertEquals(0.4f, l.radius(), 1e-4);
+        assertEquals(1, l.memberCount());
         assertEquals(14f * LightClusters.weight(14), l.r(), 1e-3);   // the red channel of 0xFF is 1
         assertEquals(16f + 0.4f, l.reach(), 1e-4);
     }
@@ -49,6 +50,21 @@ class LightClustersTest {
         assertEquals(1, lights.size());
         // weights 1 and 1/9: centre at (0.5 + 2.5/9) / (1 + 1/9) = 0.7
         assertEquals(0.7f, lights.get(0).x(), 1e-3);
-        assertEquals(0.4f + 1f, lights.get(0).radius(), 1e-4);
+        assertEquals(0.4f + 1.8f, lights.get(0).radius(), 1e-3);   // the farthest member is 1.8 from the centre (2.5 - 0.7)
+    }
+
+    @Test
+    void membersAreTheRealBlocksNotTheCentre() {
+        // two lanterns 3 blocks apart in one cell: the centre is in the empty space between them, the members are not
+        var lights = LightClusters.cluster(List.of(new LightClusters.Emitter(0, 0, 0, 15, WARM),
+                new LightClusters.Emitter(3, 0, 0, 15, WARM)), 10f);
+        assertEquals(1, lights.size());
+        var l = lights.get(0);
+        assertEquals(2, l.memberCount());
+        assertEquals(2f, l.x(), 1e-4);
+        assertEquals(0.5f, l.members()[0], 1e-4);
+        assertEquals(3.5f, l.members()[4], 1e-4);
+        assertEquals(2f, l.totalWeight(), 1e-4);
+        assertEquals(1.5f + 0.4f, l.radius(), 1e-4);
     }
 }

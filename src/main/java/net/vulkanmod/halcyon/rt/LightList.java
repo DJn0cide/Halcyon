@@ -35,7 +35,10 @@ public final class LightList {
     static final float POWER = Float.parseFloat(System.getProperty("halcyon.rt.blockLightPower", "14"));
     /** -Dhalcyon.rt.blockLightRadius: blocks around the camera whose sections are scanned (a light reaches at most 17). */
     private static final int RADIUS = Integer.getInteger("halcyon.rt.blockLightRadius", 64);
-    static final int ENTRY_BYTES = 32, HEADER_BYTES = 16, BUFFER_BYTES = HEADER_BYTES + MAX * ENTRY_BYTES;
+    /** Buffer layout, in vec4: clusters first (3 each: centre + radius, colour x power + reach, first member + count + total weight),
+     *  members from MEMBER_BASE on (position + weight). */
+    static final int ENTRY_VEC4 = 3, MEMBER_BASE = MAX * ENTRY_VEC4, MAX_MEMBERS = 8192, HEADER_BYTES = 16;
+    static final int BUFFER_BYTES = HEADER_BYTES + (MEMBER_BASE + MAX_MEMBERS) * 16;
     private static final long SCAN_NANOS = 1_000_000L;   // per frame
 
     private static final Map<Long, List<LightClusters.Light>> SECTIONS = new HashMap<>();
@@ -97,15 +100,24 @@ public final class LightList {
                     }
         }
         NEAR.sort((a, b) -> Double.compare(dist2(a, camX, camY, camZ), dist2(b, camX, camY, camZ)));
-        int n = Math.min(cap, NEAR.size());
-        bb.putInt(0, n);
-        for (int i = 0; i < n; i++) {
-            var l = NEAR.get(i);
-            int o = HEADER_BYTES + i * ENTRY_BYTES;
+        int limit = Math.min(cap, NEAR.size()), n = 0, members = 0;
+        for (; n < limit; n++) {
+            var l = NEAR.get(n);
+            if (members + l.memberCount() > MAX_MEMBERS) break;   // nearest first: what is left is the farthest
+            int o = HEADER_BYTES + n * ENTRY_VEC4 * 16;
             bb.putFloat(o, (float) (l.x() - originX)).putFloat(o + 4, (float) (l.y() - originY)).putFloat(o + 8, (float) (l.z() - originZ))
                     .putFloat(o + 12, l.radius()).putFloat(o + 16, l.r()).putFloat(o + 20, l.g()).putFloat(o + 24, l.b())
-                    .putFloat(o + 28, l.reach());
+                    .putFloat(o + 28, l.reach()).putInt(o + 32, members).putInt(o + 36, l.memberCount()).putInt(o + 40, 0)
+                    .putFloat(o + 44, l.totalWeight());
+            float[] m = l.members();
+            for (int k = 0; k < l.memberCount(); k++) {
+                int mo = HEADER_BYTES + (MEMBER_BASE + members + k) * 16;
+                bb.putFloat(mo, (float) (m[4 * k] - originX)).putFloat(mo + 4, (float) (m[4 * k + 1] - originY))
+                        .putFloat(mo + 8, (float) (m[4 * k + 2] - originZ)).putFloat(mo + 12, m[4 * k + 3]);
+            }
+            members += l.memberCount();
         }
+        bb.putInt(0, n);
         used = n;
         frames++;
         scanMsTotal += (System.nanoTime() - t0) / 1e6;

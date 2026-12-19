@@ -34,8 +34,10 @@ layout(set = 0, binding = 12, rgba8) uniform writeonly image2D gDebug;
 layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 layout(set = 0, binding = 14) uniform sampler2D skyViewLut;
 layout(set = 0, binding = 15) uniform sampler2D transLut;
-// the block lights (LightList): count, then per light two vec4: sphere centre + radius, colour times power + reach
+// the block lights (LightList): the cluster count, then 3 vec4 per cluster (centre + radius, colour x power + reach, first member +
+// member count + total weight), then from MEMBER_BASE the members (position + weight)
 layout(set = 0, binding = 16, std430) readonly buffer Lights { uvec4 head; vec4 d[]; } lights;
+const uint MEMBER_BASE = 3072u;   // LightList.MEMBER_BASE
 layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint pad1; uint pad2; } pc;
 
 #include "rtcommon.glsl"
@@ -68,46 +70,62 @@ vec3 linearToSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 
 const float EMIT_RADIANCE = 4.0;   // what a level-15 block shows to a camera looking straight at it (before its texture colour)
-const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of a light's sphere, so the lamp's own block does not shadow it
+const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of an emitter's sphere, so its own block does not shadow it
+const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
 
-// Block light at the point o with normal n, divided by pi (the same factor the sun's light carries): one light picked per call
-// by its estimated contribution, one visibility ray to a point inside the cone the sphere fills. The caller multiplies by the albedo.
+// Block light at the point o with normal n, divided by pi (the same factor the sun's light carries). A cluster is picked by its
+// estimated contribution (a one-pass weighted pick, no reuse between pixels), then one of its real emitter blocks by power, and
+// one visibility ray goes to a point inside the cone that block's sphere fills. The caller multiplies by the albedo.
 vec3 blockLight(vec3 o, vec3 n) {
     uint count = lights.head.x;
     float wsum = 0.0, wsel = 0.0;
     uint sel = 0u;
     for (uint i = 0u; i < count; i++) {
-        vec4 a = lights.d[2u * i], b = lights.d[2u * i + 1u];
+        vec4 a = lights.d[3u * i], b = lights.d[3u * i + 1u];
         vec3 v = a.xyz - o;
         float d2 = dot(v, v), d = sqrt(d2);
         if (d >= b.w) continue;
         float q = d / b.w;
         float win = 1.0 - q * q * q * q;
-        float w = max(b.r + b.g + b.b, 0.0) * win * win * max(dot(n, v) / d + a.w / d, 0.0) / (d2 + a.w * a.w);
+        float de = max(d - 0.5 * a.w, 0.5);
+        float cs = d <= a.w ? 1.0 : max(dot(n, v) / d + a.w / d, 0.0);
+        float w = max(b.r + b.g + b.b, 0.0) * win * win * cs / (de * de);
         if (w <= 0.0) continue;
         wsum += w;
         if (rnd() * wsum < w) { sel = i; wsel = w; }
     }
     if (wsum <= 0.0) return vec3(0.0);
-    vec4 a = lights.d[2u * sel], b = lights.d[2u * sel + 1u];
-    vec3 v = a.xyz - o;
+    vec4 b = lights.d[3u * sel + 1u], c = lights.d[3u * sel + 2u];
+    float reachM = b.w - lights.d[3u * sel].w;   // a member's own reach: the cluster's without its bounding radius
+    // one member of the cluster, by weight
+    uint first = floatBitsToUint(c.x), cnt = floatBitsToUint(c.y);
+    float u = rnd() * c.w, acc = 0.0;
+    vec4 m = lights.d[MEMBER_BASE + first];
+    for (uint k = 0u; k < cnt; k++) {
+        vec4 mk = lights.d[MEMBER_BASE + first + k];
+        m = mk;
+        acc += mk.w;
+        if (acc >= u) break;
+    }
+    vec3 v = m.xyz - o;
     float d = length(v);
-    if (d <= a.w) return vec3(0.0);   // inside the sphere: the lamp's own block
+    if (d <= EMITTER_R || d >= reachM) return vec3(0.0);   // inside the lamp's own volume, or out of its reach
     vec3 L0 = v / d;
-    float sinMax = a.w / d, cosMax = sqrt(max(0.0, 1.0 - sinMax * sinMax));
+    float sinMax = EMITTER_R / d, cosMax = sqrt(max(0.0, 1.0 - sinMax * sinMax));
     vec3 lt, lb;
     basis(L0, lt, lb);
     float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
     vec3 L = normalize(lt * (sz * cos(ph)) + lb * (sz * sin(ph)) + L0 * cz);
     float nl = dot(n, L);
     if (nl <= 0.0) return vec3(0.0);
-    // distance along L to the sphere's near surface
-    float tc = d * cz, tEnd = tc - sqrt(max(0.0, a.w * a.w - d * d * (1.0 - cz * cz))) - LIGHT_PAD;
-    float vis = tEnd <= 0.05 ? 1.0 : visibility(o, L, tEnd);
+    // distance along L to the sphere's near surface, less the pad; a point closer than that to the lamp is not shadowed
+    float tc = d * cz, tEnd = tc - sqrt(max(0.0, EMITTER_R * EMITTER_R - d * d * (1.0 - cz * cz))) - LIGHT_PAD;
+    float vis = tEnd <= 0.0 ? 1.0 : visibility(o, L, tEnd);
     if (vis <= 0.0) return vec3(0.0);
-    float q = d / b.w, win = 1.0 - q * q * q * q;
+    float q = d / reachM, win = 1.0 - q * q * q * q;
     float omega = 6.2831853 * (1.0 - cosMax);
-    vec3 le = b.rgb / (3.1415927 * a.w * a.w);   // radiance of the sphere's surface
+    // the member's radiance is rgb / total weight x its weight; picking it with probability weight / total weight cancels both
+    vec3 le = b.rgb / (3.1415927 * EMITTER_R * EMITTER_R);
     return le * (omega * nl * win * win * vis / 3.1415927) * (wsum / wsel);
 }
 

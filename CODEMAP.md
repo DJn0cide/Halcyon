@@ -577,34 +577,35 @@ The G-buffer images (layout, formats, kinds) and the raster depth copy; one plac
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightClusters.java`
 Turns the glowing blocks of a section into few sphere lights (4x4x4 cell and colour), pure arithmetic.
 <!-- auto -->
-- L13 class `LightClusters` — Turns the emissive blocks of one section into a few sphere lights (docs/plans/M3/lights.md, 3.3).
-- L15 record `Emitter` — One glowing block: position, block light level 1..15, colour packed 0xRRGGBB.
-- L21 record `Light` — One sphere light.
-- L24 `weight(level)` — Light level to relative power: the level squared, so a level 14 torch is 0.87 of a level 15 lamp and a leve...
-- L30 `cluster(emitters, power)` — power is the intensity of one level-15 block of white light.
-- L31 record `Key`
-- L32 class `Acc`
+- L15 class `LightClusters` — Turns the glowing blocks of one section into few cluster lights (docs/plans/M3/lights.md, 3.3).
+- L17 record `Emitter` — One glowing block: position, block light level 1..15, colour packed 0xRRGGBB.
+- L24 record `Light` — One cluster.
+- L26 `memberCount()`
+- L30 `weight(level)` — Light level to relative power: the level squared, so a level 14 torch is 0.87 of a level 15 lamp and a leve...
+- L36 `cluster(emitters, power)` — power is the intensity of one level-15 block of white light.
+- L37 record `Key`
+- L38 class `Acc`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightList.java`
 Block lights for the shading pass (3.3): lazy section scan, cache, nearest lights uploaded each frame.
 <!-- auto -->
 - L30 class `LightList` — Block lights for the shading pass (docs/plans/M3/lights.md, 3.3): the glowing blocks near the camera as a s...
-- L49 `LightList()`
-- L52 `blockChanged(x, y, z)` — A block changed: its section is scanned again when it is next in range.
-- L58 `used()`
-- L59 `clusterCount()`
-- L60 `sectionsWithLights()`
-- L61 `rescans()`
-- L62 `scanMsPerFrame()`
-- L63 `resetStats()`
-- L69 `upload(dst, cap, camX, camY, camZ, originX, ...)` — Scans what is due, picks the nearest cap lights to the camera and writes them to dst (HEADER_BYTES, then EN...
-- L114 `dist2(l, x, y, z)`
-- L120 `scan(level, camX, camY, camZ)` — Scans sections in range that have no entry yet, for at most #SCAN_NANOS; drops entries far outside the range.
-- L157 `scanSection(section, bx, by, bz)`
-- L173 `buried(section, x, y, z)` — A glowing block with a glowing or solid block on all six sides inside the section can not be seen from outs...
-- L180 `hides(s)`
-- L184 `clear()`
+- L52 `LightList()`
+- L55 `blockChanged(x, y, z)` — A block changed: its section is scanned again when it is next in range.
+- L61 `used()`
+- L62 `clusterCount()`
+- L63 `sectionsWithLights()`
+- L64 `rescans()`
+- L65 `scanMsPerFrame()`
+- L66 `resetStats()`
+- L72 `upload(dst, cap, camX, camY, camZ, originX, ...)` — Scans what is due, picks the nearest cap lights to the camera and writes them to dst (HEADER_BYTES, then EN...
+- L126 `dist2(l, x, y, z)`
+- L132 `scan(level, camX, camY, camZ)` — Scans sections in range that have no entry yet, for at most #SCAN_NANOS; drops entries far outside the range.
+- L169 `scanSection(section, bx, by, bz)`
+- L185 `buried(section, x, y, z)` — A glowing block with a glowing or solid block on all six sides inside the section can not be seen from outs...
+- L192 `hides(s)`
+- L196 `clear()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
@@ -3352,20 +3353,20 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L34 binding 13: uniform `SkyParams`
 - L35 binding 14: sampler2D `skyViewLut`
 - L36 binding 15: sampler2D `transLut`
-- L38 binding 16: buffer `Lights`
-- L39 push constants
-- L41 include rtcommon.glsl
-- L42 include skycommon.glsl
-- L43 include skylookup.glsl
-- L45 `octDecode(e)`
-- L51 `pcg(v)`
-- L59 `basis(n, t, b)`
-- L75 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries): one ligh...
-- L118 `traceHit(o, d, h)` — Closest opaque hit along d (water and glass are not in the mask: they are M4's); the alpha test is the slim...
-- L151 `surfOf(row, albedo)`
-- L168 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L183 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L215 `main()`
+- L39 binding 16: buffer `Lights`
+- L41 push constants
+- L43 include rtcommon.glsl
+- L44 include skycommon.glsl
+- L45 include skylookup.glsl
+- L47 `octDecode(e)`
+- L53 `pcg(v)`
+- L61 `basis(n, t, b)`
+- L79 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L136 `traceHit(o, d, h)` — Closest opaque hit along d (water and glass are not in the mask: they are M4's); the alpha test is the slim...
+- L169 `surfOf(row, albedo)`
+- L186 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L201 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L233 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -4590,10 +4591,12 @@ Clusters keep the total power and the place of the emitters they replace, and ne
 <!-- auto -->
 - L11 class `LightClustersTest` — Block lights (docs/plans/M3/lights.md): clusters keep the power and the place of what they replace.
 - L15 `aSingleTorchIsOneLightAtItsCentre()`
-- L23 `assertEquals(LightClusters.weight(14)`
-- L28 `aLavaLakeBecomesFewLightsAndKeepsItsTotalPower()`
-- L39 `coloursAreNotMixed()`
-- L46 `dimmerBlocksPullTheCentreLess()`
+- L24 `assertEquals(LightClusters.weight(14)`
+- L29 `aLavaLakeBecomesFewLightsAndKeepsItsTotalPower()`
+- L40 `coloursAreNotMixed()`
+- L47 `dimmerBlocksPullTheCentreLess()`
+- L53 `assertEquals(1.8f, lights.get(0)`
+- L57 `membersAreTheRealBlocksNotTheCentre()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/OffViewMeshingTest.java`
