@@ -5,3 +5,30 @@
 | 2026-12-17 | Stay on Minecraft 1.21.1 | most mods, backports |
 | 2026-12-17 | Start from upstream tag 0.5.5 | newest public source for 1.21.1 |
 | 2026-12-17 | No screenshots in M1 | it measures plain Minecraft rendering |
+| 2026-12-17 | Far terrain data from a separate mod (Farfield); Halcyon draws it | one job per mod |
+| 2026-12-17 | Water is a volume: path length inside it, not depth | columns and side light must look right |
+| 2026-12-17 | No ReSTIR, denoiser or history in the base tracer | pure, measurable foundation |
+| 2026-12-17 | No ray tracing hardware: warning, then plain raster | do not refuse to start |
+| 2026-12-17 | Particles drawn by the game; lights, shadows, reflections each Off/16/32 blocks | cheap, bounded |
+| 2026-12-17 | Version 1 scope fixed (`VERSION-1.md`) | finish one playable renderer before extras |
+| 2026-12-17 | Planet curve always on in Geoforge worlds, no setting | Farfield is built for it |
+| 2026-12-17 | No Geoforge: no far terrain, flat world | Farfield needs Geoforge's API |
+| 2026-12-17 | Farfield is built at M6, not in parallel | one milestone at a time |
+| 2026-12-17 | M6 is Farfield's whole singleplayer pipeline (F0 to F4); F5, F6 after version 1 | finish it once |
+| 2026-12-17 | Particle lights, shadows, reflections are after version 1 | scope |
+| 2026-12-18 | Beyond 8 chunks, unseen below-ground sections are not built while above ground (provisional until 2.6) | 33% of geometry at distance 12; a runtime flood fill costs too much |
+| 2026-12-18 | Step 2.2b added to the frozen M2 plan without removing anything | user accepted the exception: the memory budget needs it |
+| 2026-12-18 | Material table rows are deduplicated materials, not one per block state; the vertex stores the row | 16 bits hold it however many states a modpack adds |
+| 2026-12-18 | TLAS in world space rebased on a 1,024-block grid; two BLAS per section; AS memory gated on steady state, in-flight capped | camera-relative TLAS rebuilds every frame; builds must not look like leaks |
+| 2026-12-18 | Baked AO, face shade and flipped water faces are off exactly when ray tracing is on | debug flag `-PhalcyonBakedShading` brings them back to compare; no player option |
+| 2026-12-18 | Small BLAS (<= 3,000 triangles) of one chunk column, kind and census group are joined (cap 40,000 triangles); two kinds per section stays | G0: 8,489 -> 1,663 structures, steady -27 MB, TLAS 2.7 -> 0.5 MB; an edit rebuilds the joined structure; `-PhalcyonAccelMerge=<n>` (debug) to compare |
+| 2026-12-18 | TraceProbe checks the scene against the game itself (outline ray cast, column scan for water), reporting GPU-only hits, game-only hits, wrong distances and both-miss separately | a wrong offset transform must not hide as a normal miss |
+| 2026-12-19 | AccelScheduler: own structure for sections over 3,000 triangles, others join a bucket of 8 vertical sections per chunk column and kind; builds nearest first, one batched call per frame, caps 64 MB scratch / 128 MB uncompacted / 48 builds / 0.6 ms CPU; compaction read back one slot cycle later; top level in a per-slot ring, rebuilt only on change or rebase | live: 2,500-2,900 structures, steady 318-340 MB, hook CPU at most 0.63 ms in any recorded frame; debug flag `-PhalcyonAccel` (off by default, no player option yet) |
+| 2026-12-19 | Working target is half the limit: aim for 8.3 ms per frame (16.6 ms stays the hard limit); keep optimizing once under it; `-PhalcyonAccel` stays a debug flag until M3 lighting lands | a player toggle before any lighting output would only show a flat-lit build; the headroom is for M3 lighting, M4 water/glass and M5 denoising |
+| 2026-12-19 | Entities, block entities and the held item are copied at draw time (positions only, camera-relative, QUADS in NEW_ENTITY/BLOCK format; shadows and outline passes skipped) and built at the end of the frame, so they are same-frame exact; refitted when the vertex count is unchanged, fully rebuilt at least every 16 frames; the top level keeps chunk instances in the buffer and rewrites only the entity tail, refitted the same way | rebuilt every frame the structure work cost 0.12-0.25 ms on a 0.44 ms frame (GPU: 0.34-0.39 ms); with refits 0.02-0.07 ms. Debug flags `-PhalcyonNoEntities`, `-PhalcyonNoRefit` |
+| 2026-12-19 | Entity and hand geometry share the entity capture draws; masks 8 (entity) and 16 (hand); hostile mobs are not used in test scenes | peaceful difficulty removes hostile mobs at random times |
+| 2026-12-19 | Ray tracing hooks stay branched over when `-PhalcyonAccel` is off until 2.7, then move into mixins applied by a config plugin | the off state is a developer comparison (ray tracing is required for players), cost is nil after JIT, and 2.7 touches the settings and mixin setup anyway |
+| 2026-12-19 | The shading table stores (area number, byte offset) and the primary pass looks up each area's current vertex buffer address every frame | an area's buffer is replaced when it grows; stored addresses read freed memory (device lost) |
+| 2026-12-19 | Primary rays cull back faces on chunk instances; entities, hand and far tiles stay two sided | the raster culls them; 7.1% -> 1.4% depth mismatch in the forest |
+| 2026-12-19 | Ray mip level uses `LOD_BIAS = -1` (swept: 0 gave 2.2%, -1 gave 1.4%, -2 worse) | closest to the raster's sampler (it adds -0.5 itself) |
+| 2026-12-19 | The 2.2b cut stays: with it on or off, every depth comparison count is identical in open, forest, village, water, underground | no visible surface lost in the five scenes; cliff, ravine and ocean still unchecked (no coordinates) |

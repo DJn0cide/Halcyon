@@ -94,6 +94,7 @@ public class Renderer {
     private RenderPass boundRenderPass;
 
     private static int currentFrame = 0;
+    private boolean flushing;   // docs/base
     private static int imageIndex;
     private static int lastReset = -1;
     private VkCommandBuffer currentCmdBuffer;
@@ -179,17 +180,22 @@ public class Renderer {
             LongBuffer pRenderFinishedSemaphore = stack.mallocLong(1);
             LongBuffer pFence = stack.mallocLong(1);
 
+            // Per swapchain image, not per frame slot (docs/base).
+            for (int i = 0; i < swapChain.getImages().size(); i++) {
+                if (vkCreateSemaphore(device, semaphoreInfo, null, pRenderFinishedSemaphore) != VK_SUCCESS)
+                    throw new RuntimeException("Failed to create the render-finished semaphore of image " + i);
+                renderFinishedSemaphores.add(pRenderFinishedSemaphore.get(0));
+            }
+
             for (int i = 0; i < framesNum; i++) {
 
                 if (vkCreateSemaphore(device, semaphoreInfo, null, pImageAvailableSemaphore) != VK_SUCCESS
-                    || vkCreateSemaphore(device, semaphoreInfo, null, pRenderFinishedSemaphore) != VK_SUCCESS
                     || vkCreateFence(device, fenceInfo, null, pFence) != VK_SUCCESS) {
 
                     throw new RuntimeException("Failed to create synchronization objects for the frame: " + i);
                 }
 
                 imageAvailableSemaphores.add(pImageAvailableSemaphore.get(0));
-                renderFinishedSemaphores.add(pRenderFinishedSemaphore.get(0));
                 inFlightFences.add(pFence.get(0));
 
             }
@@ -290,6 +296,7 @@ public class Renderer {
 
         recordingCmds = true;
         net.vulkanmod.halcyon.prof.GpuTimers.frameBegin(commandBuffer);   // docs/base
+        if (!flushing) net.vulkanmod.halcyon.rt.AccelFrame.record(commandBuffer, currentFrame);   // docs/base
         mainPass.begin(commandBuffer, stack);
 
         resetDynamicState(commandBuffer);
@@ -327,7 +334,7 @@ public class Renderer {
             submitInfo.waitSemaphoreCount(1);
             submitInfo.pWaitSemaphores(stack.longs(imageAvailableSemaphores.get(currentFrame)));
             submitInfo.pWaitDstStageMask(stack.ints(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT));
-            submitInfo.pSignalSemaphores(stack.longs(renderFinishedSemaphores.get(currentFrame)));
+            submitInfo.pSignalSemaphores(stack.longs(renderFinishedSemaphores.get(imageIndex)));
             submitInfo.pCommandBuffers(stack.pointers(currentCmdBuffer));
 
             vkResetFences(device, inFlightFences.get(currentFrame));
@@ -340,7 +347,7 @@ public class Renderer {
             VkPresentInfoKHR presentInfo = VkPresentInfoKHR.calloc(stack);
             presentInfo.sType(VK_STRUCTURE_TYPE_PRESENT_INFO_KHR);
 
-            presentInfo.pWaitSemaphores(stack.longs(renderFinishedSemaphores.get(currentFrame)));
+            presentInfo.pWaitSemaphores(stack.longs(renderFinishedSemaphores.get(imageIndex)));
 
             presentInfo.swapchainCount(1);
             presentInfo.pSwapchains(stack.longs(swapChain.getId()));
@@ -389,7 +396,9 @@ public class Renderer {
 
             vkWaitForFences(device, inFlightFences.get(currentFrame), true, VUtil.UINT64_MAX);
 
+            this.flushing = true;   // docs/base: the frame's acceleration structure work was already recorded
             this.beginRenderPass(stack);
+            this.flushing = false;
         }
     }
 
@@ -509,6 +518,7 @@ public class Renderer {
 
     public void cleanUpResources() {
         net.vulkanmod.halcyon.prof.GpuTimers.destroy();   // docs/base
+        net.vulkanmod.halcyon.rt.AccelFrame.shutdown();   // docs/base
         WorldRenderer.getInstance().cleanUp();
         destroySyncObjects();
 
@@ -524,8 +534,8 @@ public class Renderer {
         for (int i = 0; i < framesNum; ++i) {
             vkDestroyFence(device, inFlightFences.get(i), null);
             vkDestroySemaphore(device, imageAvailableSemaphores.get(i), null);
-            vkDestroySemaphore(device, renderFinishedSemaphores.get(i), null);
         }
+        renderFinishedSemaphores.forEach(semaphore -> vkDestroySemaphore(device, semaphore, null));
     }
 
     public void addOnResizeCallback(Runnable runnable) {
@@ -623,6 +633,7 @@ public class Renderer {
     public static void clearAttachments(int v, int width, int height) {
         if (skipRendering)
             return;
+        if (v == GL_DEPTH_BUFFER_BIT) net.vulkanmod.halcyon.rt.PrimaryPass.captureDepth();   // docs/base: the game clears depth before the hand; last look at the world's
 
         try (MemoryStack stack = stackPush()) {
             //ClearValues have to be different for each attachment to clear,

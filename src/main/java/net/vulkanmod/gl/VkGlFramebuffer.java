@@ -20,6 +20,12 @@ public class VkGlFramebuffer {
     private static VkGlFramebuffer boundFramebuffer;
     private static VkGlFramebuffer readFramebuffer;
 
+    /** At exit: render passes of the game's own framebuffers (docs/base). */
+    public static void destroyAll() {
+        map.values().forEach(f -> f.cleanUp(true));
+        map.clear();
+    }
+
     public static void resetBoundFramebuffer() {
         boundFramebuffer = null;
     }

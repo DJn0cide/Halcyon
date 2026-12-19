@@ -16,7 +16,8 @@ import java.util.Map;
 /** Writes one run as JSON; read by tools/bench.py. Field meanings: docs/profiler. */
 final class BenchReport {
     static void write(Scene scene, FrameStats frames, Map<String, FrameStats> gpu,
-                      Map<String, FrameStats> cpu, boolean settleTimedOut)
+                      Map<String, FrameStats> cpu, boolean settleTimedOut,
+                      double settleSeconds)
             throws IOException {
         Minecraft mc = Minecraft.getInstance();
         Map<String, Object> out = new LinkedHashMap<>();
@@ -28,8 +29,23 @@ final class BenchReport {
         out.put("renderDistance", scene.renderDistance);
         out.put("chunks", mc.level.getChunkSource().getLoadedChunksCount());
         out.put("sections", WorldRenderer.getInstance().getVisibleSectionsCount());
+        long meshed = java.util.Arrays.stream(WorldRenderer.getInstance().getSectionGrid().sections)
+                .filter(s -> s.isCompiled() && !s.isCompletelyEmpty()).count();
+        out.put("meshedSections", meshed);
+        out.put("drawnSections", WorldRenderer.getInstance().getVisibleSectionsCount());
+        out.put("settleSeconds", round(settleSeconds));
+        long[] geometry = MemoryProbe.geometryBytes();
+        out.put("geometryReservedMB", geometry[0] >> 20);
+        out.put("geometryUsedMB", geometry[1] >> 20);
         out.put("vramMB", MemoryManager.getInstance().getAllocatedDeviceMemoryMB());
         out.put("settleTimedOut", settleTimedOut);
+        out.put("edits", EditProbe.report());
+        out.put("releasedMB", net.vulkanmod.halcyon.rt.OffViewMeshing.releasedBytes() >> 20);
+        out.put("memoryLog", MemoryProbe.report());
+        out.put("census", SectionCensus.run());
+        out.put("accel", BenchRunner.accel);
+        out.put("accelLive", LiveAccelProbe.report());
+        out.put("waterCheck", net.vulkanmod.halcyon.rt.WaterVolumeCheck.report(scene.position));
         out.put("frames", frames.count());
         out.put("frame", stats(frames));
 

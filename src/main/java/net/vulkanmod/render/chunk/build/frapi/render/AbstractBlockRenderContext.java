@@ -1,6 +1,7 @@
 package net.vulkanmod.render.chunk.build.frapi.render;
 
 import it.unimi.dsi.fastutil.objects.Object2ByteLinkedOpenHashMap;
+import net.vulkanmod.halcyon.material.Materials;
 import net.fabricmc.fabric.api.renderer.v1.Renderer;
 import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
 import net.fabricmc.fabric.api.renderer.v1.model.ModelHelper;
@@ -241,6 +242,11 @@ public abstract class AbstractBlockRenderContext extends AbstractRenderContext {
 
 		// TODO: enhanced AO
 		lightPipeline.calculate(quad, this.blockPos, data, quad.cullFace(), quad.lightFace(), quad.hasShade());
+
+		// With rays, light is worked out per pixel: no baked face shade or occlusion (docs/files/world-on-gpu).
+		if (!Materials.bakedShading()) {
+			java.util.Arrays.fill(data.br, 1.0f);
+		}
 
 		if (emissive) {
 			for (int i = 0; i < 4; i++) {

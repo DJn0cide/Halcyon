@@ -1,0 +1,291 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+// Primary pass (docs/plans/M2, 2.6): one ray per pixel from the camera against the scene's top level, written to the
+// G-buffer (layout: GBuffer.java; docs/plans/M2/design.md), compared with the raster depth buffer, and optionally
+// drawn as a debug view. Vertex data is read through the shading table (SceneAccel): instance -> geometry entries ->
+// device address of the geometry's first vertex. Cutout triangles are alpha tested inside the ray query.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words { uint w[]; };
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
+layout(set = 0, binding = 1, std140) uniform Frame {
+    mat4 invViewProj;   // clip -> camera-relative world
+    mat4 prevViewProj;  // previous camera-relative world -> previous clip
+    mat4 invProj;       // clip -> view space (raster depth)
+    vec4 camPos;        // xyz camera in TLAS space, w world size of one pixel at distance 1
+    vec4 camDelta;      // xyz camera - previous camera, w 1 when a previous frame exists
+    uvec4 dims;         // width, height, debug view, entry base (in words)
+    vec4 atlas;         // atlas width, height, 0, ray length
+} F;
+layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
+layout(set = 0, binding = 3) uniform sampler2D atlasTex;
+layout(set = 0, binding = 4) uniform sampler2D rasterDepth;
+layout(set = 0, binding = 5, r32f) uniform writeonly image2D gHitT;
+layout(set = 0, binding = 6, r32f) uniform writeonly image2D gBehind;
+layout(set = 0, binding = 7, rgba8) uniform writeonly image2D gAlbedo;
+layout(set = 0, binding = 8, rg16_snorm) uniform writeonly image2D gNormal;
+layout(set = 0, binding = 9, rgba8) uniform writeonly image2D gMaterial;
+layout(set = 0, binding = 10, r32ui) uniform writeonly uimage2D gIds;
+layout(set = 0, binding = 11, rg16f) uniform writeonly image2D gMotion;
+layout(set = 0, binding = 12, std430) buffer Cnt { uint c[64]; } cnt;
+layout(set = 0, binding = 13, std430) readonly buffer Mats { uvec2 rows[]; } mats;
+layout(set = 0, binding = 14, rgba8) uniform writeonly image2D gDebug;
+layout(set = 0, binding = 15, std430) readonly buffer Areas { uvec2 base[]; } areas;   // current vertex buffer address of each chunk area
+
+const uint KIND_SKY = 0u, KIND_TERRAIN = 1u, KIND_WATER = 2u, KIND_GLASS = 3u, KIND_ENTITY = 4u, KIND_HAND = 5u, KIND_FAR = 6u;
+const uint MASK_SOLID = 1u, MASK_WATER = 2u, MASK_FAR = 4u, MASK_ENTITY = 8u, MASK_HAND = 16u;
+const uint MASK_OPAQUE = MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_HAND;
+
+struct Tri {
+    vec3 p[3];
+    vec2 uv[3];
+    vec4 col[3];
+    uint mat;
+    uint mask;
+    bool hasUv;
+};
+
+// Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.
+void quadCorners(uint prim, out uint v0, out uint v1, out uint v2) {
+    uint q = prim >> 1u;
+    v0 = q * 4u;
+    v1 = q * 4u + 1u + (prim & 1u);
+    v2 = q * 4u + 2u + (prim & 1u);
+}
+
+bool fetchTri(uint instId, uint geom, uint prim, out Tri t) {
+    t.mat = 0u;
+    t.mask = MASK_SOLID;
+    t.hasUv = false;
+    uint start = table.words[instId];
+    if (start == 0xFFFFFFFFu) return false;
+    uint e = F.dims.w + (start + geom) * 4u;
+    uint lo = table.words[e], hi = table.words[e + 1u];
+    // chunk geometry: (area, byte offset) so a reallocated area buffer is followed; entities: the address itself
+    uvec2 addr = uvec2(lo, hi);
+    if ((hi & 0x80000000u) != 0u) {
+        uvec2 base = areas.base[hi & 0x7FFFFFFFu];
+        if ((base.x | base.y) == 0u) return false;   // the area was freed while an older top level still points at it
+        uint sum = base.x + lo;
+        addr = uvec2(sum, base.y + (sum < base.x ? 1u : 0u));
+    }
+    Words wd = Words(addr);
+    uint stride = table.words[e + 2u];
+    t.mask = table.words[e + 3u];
+    uint vi[3];
+    quadCorners(prim, vi[0], vi[1], vi[2]);
+    for (int k = 0; k < 3; k++) {
+        if (stride == 20u) {
+            uint b = vi[k] * 5u;
+            uint a = wd.w[b], z = wd.w[b + 1u], uvw = wd.w[b + 2u];
+            t.p[k] = vec3(float(int(a << 16) >> 16), float(int(a) >> 16), float(int(z << 16) >> 16)) / 2048.0 + 4.0;
+            t.uv[k] = vec2(float(uvw & 0xFFFFu), float(uvw >> 16)) / 32768.0;
+            t.col[k] = unpackUnorm4x8(wd.w[b + 3u]);
+            if (k == 0) t.mat = wd.w[b + 4u] & 0xFFFFu;
+            t.hasUv = true;
+        } else {
+            uint b = vi[k] * 3u;
+            t.p[k] = vec3(uintBitsToFloat(wd.w[b]), uintBitsToFloat(wd.w[b + 1u]), uintBitsToFloat(wd.w[b + 2u]));
+            t.uv[k] = vec2(0.0);
+            t.col[k] = vec4(1.0);
+        }
+    }
+    return true;
+}
+
+// Calibrated against the raster pass (docs/plans/M2/gbuffer.md): -1 gave the fewest depth mismatches (the sampler adds its own -0.5).
+const float LOD_BIAS = -1.0;
+
+// Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray cone).
+float coneLod(Tri tri, float t) {
+    float worldArea = length(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
+    vec2 e1 = (tri.uv[1] - tri.uv[0]) * F.atlas.xy, e2 = (tri.uv[2] - tri.uv[0]) * F.atlas.xy;
+    float texArea = abs(e1.x * e2.y - e1.y * e2.x);
+    float texelsPerBlock = sqrt(texArea / max(worldArea, 1e-6));
+    float foot = F.camPos.w * t * texelsPerBlock;
+    return max(0.0, log2(max(1e-4, foot)) + LOD_BIAS);
+}
+
+// Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always kept.
+// Leaves use the game's mipped cutout threshold (0.5), other cutouts 0.1, both at the mip level the raster would pick.
+bool alphaPass(rayQueryEXT rq) {
+    uint inst = uint(rayQueryGetIntersectionInstanceIdEXT(rq, false));
+    Tri t;
+    if (!fetchTri(inst, uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)),
+                  uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), t)) return true;
+    if (t.mask != MASK_SOLID || !t.hasUv) return true;
+    vec2 b = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+    vec2 uv = t.uv[0] * (1.0 - b.x - b.y) + t.uv[1] * b.x + t.uv[2] * b.y;
+    float threshold = (mats.rows[t.mat].y & 2u) != 0u ? 0.5 : 0.1;
+    return textureLod(atlasTex, uv, coneLod(t, rayQueryGetIntersectionTEXT(rq, false))).a > threshold;
+}
+
+bool lastFront = true;   // front face of the last committed hit (the ray tracing API's winding rule)
+
+// Closest hit of the given instance masks; t < 0 when none. Returns the committed intersection's identifiers.
+float trace(vec3 o, vec3 d, uint mask, float tmin, out uint inst, out uint geom, out uint prim, out vec2 bary) {
+    rayQueryEXT rq;
+    // primary visibility culls back faces like the raster pass does (chunk instances only; the others are two sided)
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsCullBackFacingTrianglesEXT, mask, o, tmin, d, F.atlas.w);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+            if (alphaPass(rq)) rayQueryConfirmIntersectionEXT(rq);
+        }
+    }
+    inst = 0u; geom = 0u; prim = 0u; bary = vec2(0.0);
+    if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) return -1.0;
+    inst = uint(rayQueryGetIntersectionInstanceIdEXT(rq, true));
+    geom = uint(rayQueryGetIntersectionGeometryIndexEXT(rq, true));
+    prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true));
+    bary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
+    lastFront = rayQueryGetIntersectionFrontFaceEXT(rq, true);
+    return rayQueryGetIntersectionTEXT(rq, true);
+}
+
+vec2 octEncode(vec3 n) {
+    n /= (abs(n.x) + abs(n.y) + abs(n.z));
+    vec2 e = n.xy;
+    if (n.z < 0.0) e = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    return e;
+}
+
+vec3 hash3(uint x) {
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return vec3(float(x & 255u), float((x >> 8) & 255u), float((x >> 16) & 255u)) / 255.0 * 0.8 + 0.2;
+}
+
+vec3 ramp(float v) {
+    v = clamp(v, 0.0, 1.0);
+    return clamp(vec3(1.5 - abs(4.0 * v - 3.0), 1.5 - abs(4.0 * v - 2.0), 1.5 - abs(4.0 * v - 1.0)), 0.0, 1.0);
+}
+
+shared uint sc[64];   // the depth comparison counters of this workgroup, added to the global ones once at the end
+
+void shade(uvec2 id) {
+    uint W = F.dims.x, H = F.dims.y;
+    ivec2 px = ivec2(id);
+    vec2 ndc = (vec2(id) + 0.5) / vec2(W, H) * 2.0 - 1.0;   // y: +1 is the top row's side in the game's projection
+    ndc.y = -ndc.y;
+    // The game's projection has no far plane (depth 1 is at infinity), so look through the middle of the depth range.
+    vec4 far = F.invViewProj * vec4(ndc, 0.5, 1.0);
+    vec3 dir = normalize(far.xyz / far.w);
+    vec3 origin = F.camPos.xyz;
+
+    uint inst, geom, prim; vec2 bary;
+    float t = trace(origin, dir, 255u, 0.001, inst, geom, prim, bary);
+
+    uint kind = KIND_SKY, row = 0u;
+    vec3 albedo = vec3(0.0), nrm = vec3(0.0, 1.0, 0.0);
+    float behind = -1.0;
+    float rough = 1.0, metal = 0.0, emis = 0.0;
+    if (t >= 0.0) {
+        Tri tri;
+        bool have = fetchTri(inst, geom, prim, tri);
+        uint mask = have ? tri.mask : MASK_SOLID;
+        kind = mask == MASK_WATER ? KIND_WATER : mask == MASK_FAR ? KIND_FAR : mask == MASK_ENTITY ? KIND_ENTITY
+             : mask == MASK_HAND ? KIND_HAND : KIND_TERRAIN;
+        albedo = kind == KIND_HAND ? vec3(0.9, 0.6, 0.5) : kind == KIND_ENTITY ? vec3(0.6) : vec3(0.5);
+        if (have) {
+            row = tri.mat;
+            nrm = normalize(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
+            if (dot(nrm, dir) > 0.0) nrm = -nrm;
+            if (tri.hasUv) {
+                float w0 = 1.0 - bary.x - bary.y;
+                vec2 uv = tri.uv[0] * w0 + tri.uv[1] * bary.x + tri.uv[2] * bary.y;
+                vec4 col = tri.col[0] * w0 + tri.col[1] * bary.x + tri.col[2] * bary.y;
+                // mip level from the pixel footprint against the texel density of this triangle
+                vec4 tex = textureLod(atlasTex, uv, coneLod(tri, t));
+                albedo = tex.rgb * col.rgb;
+            }
+        }
+        uvec2 m = mats.rows[row];
+        rough = float(m.x & 255u) / 255.0;
+        metal = float((m.x >> 8) & 255u) / 255.0;
+        emis = float((m.x >> 16) & 255u) / 15.0;
+        if (kind == KIND_WATER && ((m.x >> 24) & 255u) == 2u) kind = KIND_GLASS;
+        if (kind == KIND_WATER || kind == KIND_GLASS) {
+            uint i2, g2, p2; vec2 b2;
+            behind = trace(origin, dir, MASK_OPAQUE, t + 0.002, i2, g2, p2, b2);
+        }
+    }
+
+    // motion: where this point was in the previous frame, in uv units (static world assumption; entities in M4)
+    vec3 P = t >= 0.0 ? dir * t : dir * 100000.0;
+    vec4 pc = F.prevViewProj * vec4(P + F.camDelta.xyz, 1.0);
+    vec2 pndc = pc.xy / pc.w;
+    vec2 motion = F.camDelta.w > 0.5 ? (pndc - vec2(ndc.x, ndc.y)) * 0.5 * vec2(1.0, -1.0) : vec2(0.0);
+
+    imageStore(gHitT, px, vec4(t));
+    imageStore(gBehind, px, vec4(behind));
+    imageStore(gAlbedo, px, vec4(albedo, 1.0));
+    imageStore(gNormal, px, vec4(octEncode(nrm), 0.0, 0.0));
+    imageStore(gMaterial, px, vec4(rough, metal, emis, 0.0));
+    imageStore(gIds, px, uvec4(kind | (row << 8), 0u, 0u, 0u));
+    imageStore(gMotion, px, vec4(motion, 0.0, 0.0));
+
+    // depth comparison with the raster pass (counters per frame, read back by the bench)
+    float z = texelFetch(rasterDepth, px, 0).r;
+    bool rasterHit = z < 0.99999;
+    vec4 vp = F.invProj * vec4(ndc, z, 1.0);
+    float rasterDist = length(vp.xyz / vp.w);
+    float diff = 0.0;
+    uint cls = 0u; // 0 skipped, 1 both miss, 2 match, 3 mismatch, 4 rt only, 5 raster only
+    if (kind == KIND_HAND || F.atlas.z < 0.5) cls = 0u;
+    else if (t < 0.0 && !rasterHit) cls = 1u;
+    else if (t >= 0.0 && !rasterHit) cls = 4u;
+    else if (t < 0.0 && rasterHit) cls = 5u;
+    else {
+        diff = t - rasterDist;
+        cls = abs(diff) <= 0.15 + 0.005 * rasterDist ? 2u : 3u;
+    }
+    atomicAdd(sc[cls], 1u);
+    if (cls == 2u || cls == 3u) {
+        float a = abs(diff);
+        uint bucket = a < 0.02 ? 0u : a < 0.05 ? 1u : a < 0.15 ? 2u : a < 0.5 ? 3u : a < 1.0 ? 4u : a < 4.0 ? 5u : 6u;
+        atomicAdd(sc[8u + bucket], 1u);
+        if (cls == 3u) {
+            atomicAdd(sc[16u + kind], 1u);
+            // which way and where the mismatch goes: ray nearer / farther than the raster, by size, by raster distance
+            atomicAdd(sc[48u + (diff < 0.0 ? 0u : 1u) + (a >= 1.0 ? 2u : 0u)], 1u);
+            atomicAdd(sc[56u + (lastFront ? 0u : 1u)], 1u);
+            atomicAdd(sc[52u + (rasterDist < 32.0 ? 0u : rasterDist < 64.0 ? 1u : rasterDist < 128.0 ? 2u : 3u)], 1u);
+        }
+    } else if (cls == 4u) atomicAdd(sc[24u + kind], 1u);
+    else if (cls == 5u) atomicAdd(sc[32u + ((uint(rasterDist) >> 6u) & 7u)], 1u);   // raster only, by distance (64 blocks)
+    atomicAdd(sc[40u + kind], 1u);
+    if (t >= 0.0 && cls >= 2u) atomicAdd(sc[58u + (lastFront ? 0u : 1u)], 1u);   // hits by face side
+    if (t >= 0.0 && cls >= 2u && kind == KIND_TERRAIN) atomicAdd(sc[60u + (cls == 3u ? 0u : 2u) + ((mats.rows[row].y & 1u) != 0u ? 0u : 1u)], 1u);   // foliage or not, mismatch or match                                                     // hits by kind
+
+    uint mode = F.dims.z;
+    if (mode != 0u) {
+        vec3 c = vec3(0.0);
+        if (mode == 1u) c = albedo;
+        else if (mode == 2u) c = nrm * 0.5 + 0.5;
+        else if (mode == 3u) c = t < 0.0 ? vec3(0.0) : ramp(log2(1.0 + t) / 9.0);
+        else if (mode == 4u) c = vec3(rough, metal, emis);
+        else if (mode == 5u) c = kind == KIND_SKY ? vec3(0.1, 0.15, 0.3) : kind == KIND_TERRAIN ? vec3(0.4, 0.7, 0.3)
+                 : kind == KIND_WATER ? vec3(0.1, 0.3, 1.0) : kind == KIND_GLASS ? vec3(0.7, 0.9, 1.0)
+                 : kind == KIND_ENTITY ? vec3(1.0, 0.6, 0.1) : kind == KIND_HAND ? vec3(1.0, 0.2, 0.6) : vec3(0.8, 0.8, 0.2);
+        else if (mode == 6u) c = vec3(motion * 40.0 + 0.5, 0.5);
+        else if (mode == 7u) c = cls == 2u ? vec3(0.0, 0.5, 0.0) : cls == 3u ? (diff > 0.0 ? vec3(1.0, 0.1, 0.1) : vec3(0.1, 0.1, 1.0))
+                 : cls == 4u ? vec3(1.0, 1.0, 0.0) : cls == 5u ? vec3(1.0, 0.0, 1.0) : cls == 0u ? vec3(0.3) : vec3(0.0);
+        else if (mode == 8u) { float d = behind >= 0.0 ? behind : t; c = d < 0.0 ? vec3(0.0) : ramp(log2(1.0 + d) / 9.0); }
+        else if (mode == 9u) c = t < 0.0 ? vec3(0.0) : hash3(inst * 977u + geom);
+        else if (mode == 10u) c = vec3(z, fract(z * 1000.0), rasterHit ? 1.0 : 0.0);   // the raster depth as copied (r: value, g: fine steps, b: counted as a hit)
+        imageStore(gDebug, px, vec4(c, 1.0));
+    }
+}
+
+void main() {
+    uvec2 id = gl_GlobalInvocationID.xy;
+    uint W = F.dims.x, H = F.dims.y;
+    uint li = gl_LocalInvocationIndex;
+    sc[li] = 0u;
+    barrier();
+    if (id.x < W && id.y < H) shade(id);
+    barrier();
+    if (sc[li] != 0u) atomicAdd(cnt.c[li], sc[li]);
+}

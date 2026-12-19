@@ -10,6 +10,7 @@ import net.vulkanmod.render.chunk.cull.QuadFacing;
 import net.vulkanmod.render.chunk.util.StaticQueue;
 import net.vulkanmod.render.vertex.CustomVertexFormat;
 import net.vulkanmod.render.vertex.TerrainRenderType;
+import net.vulkanmod.vulkan.memory.MemoryManager;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.memory.buffer.IndirectBuffer;
 import net.vulkanmod.vulkan.shader.Pipeline;
@@ -110,19 +111,78 @@ public class DrawBuffers {
         }
 
         buffer.release();
+        net.vulkanmod.halcyon.rt.AccelFrame.meshChanged(section);   // docs/base
     }
 
     private AreaBuffer getAreaBufferOrAlloc(TerrainRenderType renderType) {
         this.allocated = true;
 
-        int initialSize = switch (renderType) {
-            case SOLID, CUTOUT -> 100000;
-            case CUTOUT_MIPPED -> 250000;
-            case TRANSLUCENT, TRIPWIRE -> 60000;
-        };
+        // Small start: many areas hold little, and the buffer grows as needed. Upstream starts at 1 to 4 MB (docs/base).
+        int initialSize = 16384;
 
         return this.vertexBuffers.computeIfAbsent(
                 renderType, renderType1 -> new AreaBuffer(AreaBuffer.Usage.VERTEX, initialSize, VERTEX_SIZE));
+    }
+
+    /** Receives each non-empty (layer, facing) range of a section: vertex buffer, first vertex, vertex count. */
+    public interface RangeSink {
+        void range(TerrainRenderType layer, long vertexBuffer, int area, int firstVertex, int vertexCount);
+    }
+
+    /** For ray tracing structures (docs/plans/M2, G0): the vertex ranges a section's meshes occupy in this area. */
+    public void forEachRange(RenderSection section, RangeSink sink) {
+        for (TerrainRenderType type : TerrainRenderType.VALUES) {
+            AreaBuffer area = this.vertexBuffers.get(type);
+            if (area == null) continue;
+            for (int f = 0; f < QuadFacing.COUNT; f++) {
+                long p = DrawParametersBuffer.getParamsPtr(this.drawParamsPtr, section.inAreaIndex, type.ordinal(), f);
+                int indexCount = DrawParametersBuffer.getIndexCount(p);
+                if (indexCount <= 0) continue;
+                sink.range(type, area.getId(), area.getStableId(), DrawParametersBuffer.getVertexOffset(p), indexCount / 6 * 4);
+            }
+        }
+    }
+
+    /** Adds this area's geometry bytes to {reserved, used} (bench report). */
+    public void addGeometryBytes(long[] total) {
+        for (AreaBuffer b : this.vertexBuffers.values()) add(b, total);
+        if (this.indexBuffer != null) add(this.indexBuffer, total);
+    }
+
+    private static void add(AreaBuffer b, long[] total) {
+        total[0] += b.reservedBytes();
+        total[1] += b.usedBytes();
+    }
+
+    /** Vertex bytes of one section, from its draw parameters (section census). */
+    public long vertexBytes(RenderSection section) {
+        long indices = 0;
+        for (TerrainRenderType type : TerrainRenderType.VALUES)
+            for (int face = 0; face < QuadFacing.COUNT; face++)
+                indices += DrawParametersBuffer.getIndexCount(DrawParametersBuffer.getParamsPtr(this.drawParamsPtr,
+                        section.inAreaIndex, type.ordinal(), face));
+        return indices / 6 * 4 * VERTEX_SIZE;
+    }
+
+    /**
+     * Gives back one layer's buffer space, once the frames in flight are done with it. Upstream scaled the offset
+     * twice here, so nothing was freed. docs/base
+     */
+    public void free(RenderSection section, TerrainRenderType renderType) {
+        AreaBuffer vertices = this.vertexBuffers.get(renderType);
+        for (int face = 0; face < QuadFacing.COUNT; face++) {
+            long params = DrawParametersBuffer.getParamsPtr(this.drawParamsPtr, section.inAreaIndex,
+                    renderType.ordinal(), face);
+            int vertexOffset = DrawParametersBuffer.getVertexOffset(params);
+            if (vertices != null && vertexOffset != -1 && vertices.owns(vertexOffset, params))
+                MemoryManager.getInstance().addToFreeSegment(vertices, vertexOffset);
+            int firstIndex = DrawParametersBuffer.getFirstIndex(params);
+            if (this.indexBuffer != null && DrawParametersBuffer.getIndexCount(params) > 0
+                    && this.indexBuffer.owns(firstIndex, params))
+                MemoryManager.getInstance().addToFreeSegment(this.indexBuffer, firstIndex);
+            DrawParametersBuffer.resetParameters(params);
+        }
+        net.vulkanmod.halcyon.rt.AccelFrame.meshChanged(section);   // docs/base
     }
 
     public AreaBuffer getAreaBuffer(TerrainRenderType r) {

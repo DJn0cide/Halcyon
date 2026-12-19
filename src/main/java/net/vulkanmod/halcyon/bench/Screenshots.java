@@ -1,0 +1,44 @@
+package net.vulkanmod.halcyon.bench;
+
+import com.mojang.logging.LogUtils;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/**
+ * Photographs a scene's "views" once warm-up is over, for the few steps whose change has to be judged by eye
+ * (rules: screenshots only for visual changes). Off unless -Dhalcyon.bench.shots=<path prefix> is given; the file
+ * is <prefix>_<scene>_<view>.png, to be renamed per debug naming (scene_view_time_weather_before|after).
+ */
+final class Screenshots {
+    private static final String PREFIX = System.getProperty("halcyon.bench.shots");
+    private static final int SETTLE_FRAMES = 30;
+    private static int view, wait;
+
+    private Screenshots() {}
+
+    /** Call once per frame during warm-up; true when there is nothing (more) to photograph. */
+    static boolean frame(Minecraft mc, Scene scene) {
+        if (PREFIX == null || view >= scene.views.size()) return true;
+        var v = scene.views.get(view);
+        if (wait == 0) {
+            mc.player.setYRot(v.yaw());
+            mc.player.setXRot(v.pitch());
+        }
+        if (++wait < SETTLE_FRAMES) return false;
+        try {
+            Path file = Path.of(PREFIX + "_" + scene.name + "_" + v.name() + ".png");
+            Files.createDirectories(file.getParent());
+            try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+                image.writeToFile(file);
+            }
+        } catch (Exception e) {
+            LogUtils.getLogger().error("Bench: screenshot failed", e);
+        }
+        view++;
+        wait = 0;
+        return view >= scene.views.size();
+    }
+}

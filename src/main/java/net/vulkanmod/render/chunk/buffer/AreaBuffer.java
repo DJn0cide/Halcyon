@@ -25,6 +25,7 @@ public class AreaBuffer {
     Segment first, last;
 
     private Buffer buffer;
+    private final int stableId = net.vulkanmod.halcyon.rt.AreaAddresses.register();   // docs/base: survives reallocation
 
     int size, used = 0;
     int segments = 0;
@@ -49,7 +50,12 @@ public class AreaBuffer {
         } else {
             buffer = new IndexBuffer(this.size, MEMORY_TYPE);
         }
+        net.vulkanmod.halcyon.rt.AreaAddresses.set(this.stableId, buffer.getId());
         return buffer;
+    }
+
+    public int getStableId() {
+        return this.stableId;
     }
 
     public Segment upload(ByteBuffer byteBuffer, int oldOffset, long paramsPtr) {
@@ -265,11 +271,30 @@ public class AreaBuffer {
         }
     }
 
+    /** Is the used segment at this element offset the one these draw parameters point to? */
+    boolean owns(int elementOffset, long paramsPtr) {
+        Segment segment = this.usedSegments.get(elementOffset * this.elementSize);
+        return segment != null && segment.paramsPtr == paramsPtr;
+    }
+
+    /** Bytes held on the GPU, and bytes of it holding geometry (bench report, docs/base). */
+    public long reservedBytes() {
+        return this.size;
+    }
+
+    public long usedBytes() {
+        long used = 0;
+        for (Segment s = this.first; s != null; s = s.next)
+            if (!s.isFree()) used += s.size;
+        return used;
+    }
+
     public long getId() {
         return this.buffer.getId();
     }
 
     public void freeBuffer() {
+        net.vulkanmod.halcyon.rt.AreaAddresses.set(this.stableId, 0);   // docs/base: the ray tracing pass must not read it any more
         this.buffer.scheduleFree();
     }
 

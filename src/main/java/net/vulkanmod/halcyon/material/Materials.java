@@ -1,0 +1,123 @@
+package net.vulkanmod.halcyon.material;
+
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
+import net.vulkanmod.halcyon.rt.RtSupport;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * The material table and the block state to row lookup (docs/plans/M2/design.md). Rows are deduplicated, so the
+ * table stays a few dozen entries however many block states a modpack adds. A vertex stores the row number in
+ * the low 16 bits of its material word; the high 16 bits are spare. Row 0 is {@link Material#DEFAULT}.
+ *
+ * <p>Properties are guessed from block class, registry name and light emission until resource-pack material data
+ * (LabPBR) is read, so modded blocks get sensible defaults. Called from the chunk builder threads.
+ */
+public final class Materials {
+    public static final int MAX_ROWS = 1 << 16;
+
+    /** Debug (-Dhalcyon.rt.bakedShading=true): keep baked AO, face shade and flipped water faces with rays on, to compare. */
+    private static final boolean FORCE_BAKED = Boolean.getBoolean("halcyon.rt.bakedShading");
+
+    private static final ConcurrentHashMap<Material, Integer> ROW_OF = new ConcurrentHashMap<>();
+    private static final List<Material> ROWS = new ArrayList<>();
+    private static final ConcurrentHashMap<BlockState, Integer> BLOCKS = new ConcurrentHashMap<>();
+
+    /** Water: absorbs red fastest. Placeholder numbers (per block, 0..255 for 0..1); tuned in M3 with the reference. */
+    public static final Material WATER = new Material(5, 0, 0, Material.Medium.WATER, pack(100, 20, 8), 0, 0, 0, 0);
+    public static final Material GLASS = new Material(5, 0, 0, Material.Medium.GLASS, pack(6, 6, 6), 0, 0, 0, 0);
+
+    static {
+        row(Material.DEFAULT);
+    }
+
+    private Materials() {}
+
+    private static int pack(int r, int g, int b) {
+        return r << 16 | g << 8 | b;
+    }
+
+    /** The table row for a material, adding it when new. */
+    public static int row(Material m) {
+        Integer known = ROW_OF.get(m);
+        if (known != null) return known;
+        synchronized (ROWS) {
+            known = ROW_OF.get(m);
+            if (known != null) return known;
+            if (ROWS.size() >= MAX_ROWS) return 0;
+            int row = ROWS.size();
+            ROWS.add(m);
+            ROW_OF.put(m, row);
+            return row;
+        }
+    }
+
+    public static Material material(int row) {
+        synchronized (ROWS) {
+            return row >= 0 && row < ROWS.size() ? ROWS.get(row) : Material.DEFAULT;
+        }
+    }
+
+    public static int rowCount() {
+        synchronized (ROWS) {
+            return ROWS.size();
+        }
+    }
+
+    /** The material word written into a vertex for a block (table row in bits 0..15, bits 16..31 spare). */
+    public static int wordForBlock(BlockState state) {
+        Integer cached = BLOCKS.get(state);
+        if (cached != null) return cached;
+        int word = row(classify(state));
+        BLOCKS.put(state, word);
+        return word;
+    }
+
+    /** The word for the fluid part of a block (water gets its own medium; lava is a plain emitter). */
+    public static int wordForFluid(BlockState state, FluidState fluid) {
+        if (fluid.is(FluidTags.WATER)) return row(WATER);
+        return row(Material.DEFAULT.withEmission(state.getLightEmission()));
+    }
+
+    /**
+     * True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing. With rays the
+     * lighting is computed per pixel, and baked darkening would count twice.
+     */
+    public static boolean bakedShading() {
+        return FORCE_BAKED || !RtSupport.enabled();
+    }
+
+    private static Material classify(BlockState state) {
+        var block = state.getBlock();
+        int emission = state.getLightEmission();
+        String path = BuiltInRegistries.BLOCK.getKey(block).getPath();
+
+        if (block instanceof LeavesBlock || state.is(BlockTags.LEAVES))
+            return new Material(255, 0, emission, Material.Medium.NONE, 0,
+                    Material.FLAG_FOLIAGE | Material.FLAG_LEAVES, 0, 0, 0);
+        if (block instanceof BushBlock || block instanceof VineBlock)
+            return new Material(255, 0, emission, Material.Medium.NONE, 0, Material.FLAG_FOLIAGE, 0, 0, 0);
+        if (path.contains("glass"))
+            return GLASS.withEmission(emission);
+        if (path.equals("ice") || path.equals("packed_ice") || path.equals("blue_ice") || path.equals("frosted_ice"))
+            return new Material(path.equals("packed_ice") ? 38 : 10, 0, emission, Material.Medium.ICE, pack(10, 4, 2), 0, 0, 0, 0);
+        if (path.equals("iron_block") || path.equals("gold_block") || path.equals("netherite_block")
+                || (path.contains("copper") && !path.contains("ore") && !path.contains("raw_"))
+                || path.equals("iron_door") || path.equals("iron_trapdoor") || path.equals("anvil") || path.equals("chain"))
+            return new Material(path.contains("oxidized") || path.contains("weathered") ? 140 : 64, 1, emission,
+                    Material.Medium.NONE, 0, 0, 0, 0, 0);
+        if (path.contains("polished") || path.startsWith("smooth_") || path.contains("quartz") || path.contains("glazed_terracotta")
+                || path.equals("obsidian") || path.equals("crying_obsidian") || path.contains("prismarine_bricks") || path.equals("dark_prismarine"))
+            return new Material(path.contains("obsidian") ? 30 : 77, 0, emission, Material.Medium.NONE, 0, 0, 0, 0, 0);
+        return emission == 0 ? Material.DEFAULT : Material.DEFAULT.withEmission(emission);
+    }
+}

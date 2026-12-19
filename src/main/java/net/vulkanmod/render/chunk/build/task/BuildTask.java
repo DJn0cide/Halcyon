@@ -19,6 +19,7 @@ import net.vulkanmod.render.chunk.build.UploadBuffer;
 import net.vulkanmod.render.chunk.build.thread.BuilderResources;
 import net.vulkanmod.render.chunk.build.thread.ThreadBuilderPack;
 import net.vulkanmod.render.chunk.cull.QuadFacing;
+import net.vulkanmod.halcyon.rt.WaterVolumeCheck;
 import net.vulkanmod.render.vertex.TerrainBuilder;
 import net.vulkanmod.render.vertex.TerrainRenderType;
 import org.jetbrains.annotations.Nullable;
@@ -126,6 +127,10 @@ public class BuildTask extends ChunkTask {
                     }
                 }
             }
+        }
+
+        if (WaterVolumeCheck.ENABLED) {
+            WaterVolumeCheck.check(bufferBuilders, this.region, section.xOffset(), section.yOffset(), section.zOffset());
         }
 
         TerrainBuilder trasnlucentTerrainBuilder = bufferBuilders.builder(TerrainRenderType.TRANSLUCENT);

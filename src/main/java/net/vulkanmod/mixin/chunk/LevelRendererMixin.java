@@ -1,5 +1,7 @@
 package net.vulkanmod.mixin.chunk;
 
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.BlockGetter;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import net.minecraft.client.Camera;
@@ -83,6 +85,13 @@ public abstract class LevelRendererMixin {
     @Overwrite
     private void renderSectionLayer(RenderType renderType, double camX, double camY, double camZ, Matrix4f modelView, Matrix4f projectionMatrix) {
         this.worldRenderer.renderSectionLayer(renderType, camX, camY, camZ, modelView, projectionMatrix);
+    }
+
+    // Halcyon: edits out of view are meshed ahead of streaming (docs/base).
+    @Inject(method = "blockChanged", at = @At("HEAD"))
+    private void halcyon$blockChanged(BlockGetter level, BlockPos pos, BlockState oldState, BlockState newState,
+                                      int flags, CallbackInfo ci) {
+        net.vulkanmod.halcyon.rt.OffViewMeshing.blockChanged(pos.getX(), pos.getY(), pos.getZ());
     }
 
     /**

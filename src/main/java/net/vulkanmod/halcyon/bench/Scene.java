@@ -14,13 +14,30 @@ public final class Scene {
     public String preset = "geoforge:planet";
     public long seed = 20261217L;
     public int time = 6000;
-    public int renderDistance = 16;
+    public int renderDistance = 12;
     /** x, y, z, yaw, pitch */
     public double[] position;
     /** Optional camera path: fly from position to this x, y, z while recording. */
     public double[] pathTo;
     /** Chat commands run after the teleport. */
     public List<String> commands = List.of();
+    /** Chat commands run once the world has loaded and settled (a test rig built in loaded chunks), before warm-up. */
+    public List<String> rig = List.of();
+    /** Chat commands run after recording, to put the world back (e.g. fill ... air for a built test rig). */
+    public List<String> cleanup = List.of();
+    /** Block offsets from the camera, toggled in turn while recording (EditProbe). */
+    public List<int[]> edits = List.of();
+    public double editSeconds = 1;
+    /** Extra camera views to photograph before recording (only with -Dhalcyon.bench.shots=<file prefix>). */
+    public List<View> views = List.of();
+    public record View(String name, float yaw, float pitch) {}
+    /** Sample memory once a second while recording (MemoryProbe). */
+    public boolean memoryLog;
+    /** Hide the HUD (default). Vanilla draws the held item only with the HUD shown, so the entities scene turns this off. */
+    public boolean hideGui = true;
+    /** Primary pass debug view for the run (PrimaryPass.VIEWS names) and an optional camera for it: x, y, z, yaw, pitch. */
+    public String debugView = "off";
+    public double[] rtCamera;
     public int warmupSeconds = 10;
     public int recordSeconds = 20;
 

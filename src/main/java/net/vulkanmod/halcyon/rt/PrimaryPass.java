@@ -1,0 +1,471 @@
+package net.vulkanmod.halcyon.rt;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.vulkanmod.gl.VkGlTexture;
+import net.vulkanmod.halcyon.material.Material;
+import net.vulkanmod.halcyon.material.Materials;
+import net.vulkanmod.vulkan.Renderer;
+import net.vulkanmod.vulkan.Vulkan;
+import net.vulkanmod.vulkan.framebuffer.SwapChain;
+import net.vulkanmod.vulkan.shader.SPIRVUtils;
+import net.vulkanmod.vulkan.texture.VulkanImage;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.util.vma.Vma;
+import org.lwjgl.vulkan.*;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.LongBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static net.vulkanmod.halcyon.rt.AccelUtil.*;
+import static org.lwjgl.vulkan.KHRAccelerationStructure.*;
+import static org.lwjgl.vulkan.VK10.*;
+
+/**
+ * The primary pass (docs/plans/M2/gbuffer.md, 2.6): after the frame's top level is built, one ray per pixel writes the
+ * G-buffer, compares its distance with the raster depth buffer, and draws a debug view over the frame when one is
+ * selected. Off unless -Dhalcyon.rt.primary=true or a debug view is chosen (-Dhalcyon.rt.debugView=name).
+ *
+ * <p>The raster depth is read after the main render pass; the camera is the one the game used (FrameCamera), or a
+ * debug camera (setCamera) to look at what the structure holds outside the player's view.
+ */
+public final class PrimaryPass {
+    public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz"};
+    public static volatile int debugView = parseView(System.getProperty("halcyon.rt.debugView", "off"));
+    private static final boolean PRIMARY = Boolean.getBoolean("halcyon.rt.primary");
+    private static final float RAY_LENGTH = 4096f;
+    private static final int COUNTERS = 64;
+
+    /** Debug camera: x, y, z, yaw, pitch (degrees, the game's convention); null uses the player's camera. */
+    private static volatile double[] camera;
+
+    private static GBuffer gbuffer;
+    private static long layout, pipelineLayout, module, pipeline, pool, sampler;
+    private static long[] sets, uboBuf, uboAlloc, uboPtr, matBuf, matAlloc, matPtr, areaBuf, areaAlloc, areaPtr, cntBuf, cntAlloc, cntPtr;
+    private static boolean[] cntUsed;
+    private static boolean failed, depthCaptured;
+    private static final Stats stats = new Stats();
+
+    private PrimaryPass() {}
+
+    /** Counters of the depth comparison and timing, summed over the frames since resetStats(). */
+    public static final class Stats {
+        public long frames;
+        public final long[] counters = new long[COUNTERS];
+        public double cpuMsSum, cpuMsMax;
+    }
+
+    public static int parseView(String s) {
+        for (int i = 0; i < VIEWS.length; i++) if (VIEWS[i].equalsIgnoreCase(s)) return i;
+        try {
+            return Math.max(0, Math.min(VIEWS.length - 1, Integer.parseInt(s)));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** On with -PhalcyonPrimary, or whenever a debug view is selected (by flag or by a bench scene). */
+    public static boolean enabled() { return AccelFrame.ENABLED && (PRIMARY || debugView != 0); }
+
+    public static void setCamera(double[] pose) { camera = pose; }
+    public static GBuffer gbuffer() { return gbuffer; }
+    public static Stats stats() { return stats; }
+    public static boolean failed() { return failed; }
+
+    public static void resetStats() {
+        stats.frames = 0;
+        java.util.Arrays.fill(stats.counters, 0);
+        stats.cpuMsSum = stats.cpuMsMax = 0;
+    }
+
+    /** The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then). */
+    private static void matrices(Matrix4f view, Matrix4f proj, Matrix4f prevViewProj, double[] cam, boolean[] hasPrev) {
+        double[] pose = camera;
+        if (pose == null) {
+            view.set(FrameCamera.view);
+            proj.set(FrameCamera.proj);
+            cam[0] = FrameCamera.x;
+            cam[1] = FrameCamera.y;
+            cam[2] = FrameCamera.z;
+            hasPrev[0] = FrameCamera.hadPrevious;
+            new Matrix4f(FrameCamera.prevProj).mul(FrameCamera.prevView, prevViewProj);
+            cam[3] = FrameCamera.x - FrameCamera.prevX;
+            cam[4] = FrameCamera.y - FrameCamera.prevY;
+            cam[5] = FrameCamera.z - FrameCamera.prevZ;
+        } else {
+            Quaternionf q = new Quaternionf().rotationYXZ((float) Math.PI - (float) Math.toRadians(pose[3]),
+                    (float) -Math.toRadians(pose[4]), 0f);
+            view.rotation(q.conjugate());
+            proj.set(FrameCamera.proj);
+            cam[0] = pose[0];
+            cam[1] = pose[1];
+            cam[2] = pose[2];
+            hasPrev[0] = false;
+            prevViewProj.identity();
+            cam[3] = cam[4] = cam[5] = 0;
+        }
+    }
+
+    private static void init() {
+        VkDevice dev = Vulkan.getVkDevice();
+        long allocator = Vulkan.getAllocator();
+        int frames = Math.max(1, Renderer.getFramesNum());
+        String source;
+        try (InputStream in = PrimaryPass.class.getResourceAsStream("/assets/vulkanmod/halcyon/primary.comp")) {
+            source = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("primary.comp missing", e);
+        }
+        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("primary.comp", source, SPIRVUtils.ShaderKind.COMPUTE_SHADER);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            int[] types = {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
+            var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
+            for (int i = 0; i < types.length; i++)
+                bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
+            LongBuffer p = stack.mallocLong(1);
+            check(vkCreateDescriptorSetLayout(dev, VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default()
+                    .pBindings(bindings), null, p), "primary set layout");
+            layout = p.get(0);
+            check(vkCreatePipelineLayout(dev, VkPipelineLayoutCreateInfo.calloc(stack).sType$Default()
+                    .pSetLayouts(stack.longs(layout)), null, p), "primary pipeline layout");
+            pipelineLayout = p.get(0);
+            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p),
+                    "primary shader module");
+            module = p.get(0);
+            var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
+            ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(module).pName(stack.UTF8("main"));
+            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "primary pipeline");
+            pipeline = p.get(0);
+
+            var sizes = VkDescriptorPoolSize.calloc(5, stack);
+            sizes.get(0).type(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).descriptorCount(frames);
+            sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(frames);
+            sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(4 * frames);
+            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(2 * frames);
+            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(8 * frames);
+            check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
+                    .pPoolSizes(sizes), null, p), "primary pool");
+            pool = p.get(0);
+            sets = new long[frames];
+            for (int s = 0; s < frames; s++) {
+                check(vkAllocateDescriptorSets(dev, VkDescriptorSetAllocateInfo.calloc(stack).sType$Default()
+                        .descriptorPool(pool).pSetLayouts(stack.longs(layout)), p), "primary set");
+                sets[s] = p.get(0);
+            }
+            check(vkCreateSampler(dev, VkSamplerCreateInfo.calloc(stack).sType$Default().magFilter(VK_FILTER_NEAREST)
+                    .minFilter(VK_FILTER_NEAREST).addressModeU(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
+                    .addressModeV(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE).addressModeW(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE),
+                    null, p), "depth sampler");
+            sampler = p.get(0);
+        }
+        uboBuf = new long[frames]; uboAlloc = new long[frames]; uboPtr = new long[frames];
+        matBuf = new long[frames]; matAlloc = new long[frames]; matPtr = new long[frames];
+        areaBuf = new long[frames]; areaAlloc = new long[frames]; areaPtr = new long[frames];
+        cntBuf = new long[frames]; cntAlloc = new long[frames]; cntPtr = new long[frames];
+        cntUsed = new boolean[frames];
+        for (int s = 0; s < frames; s++) {
+            long[] u = createBuffer(allocator, 4096, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true);
+            uboBuf[s] = u[0]; uboAlloc[s] = u[1]; uboPtr[s] = u[2];
+            long[] m = createBuffer(allocator, Materials.MAX_ROWS * 8L, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
+            matBuf[s] = m[0]; matAlloc[s] = m[1]; matPtr[s] = m[2];
+            long[] a = createBuffer(allocator, AREA_TABLE * 8L, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
+            areaBuf[s] = a[0]; areaAlloc[s] = a[1]; areaPtr[s] = a[2];
+            long[] c = createReadback(allocator, COUNTERS * 4L, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+            cntBuf[s] = c[0]; cntAlloc[s] = c[1]; cntPtr[s] = c[2];
+        }
+    }
+
+    /** Records the pass into the frame's command buffer, after the top level is built and before the present transition. */
+    public static void record(VkCommandBuffer cb, int slot, SceneAccel scene) {
+        if (!enabled() || failed || !FrameCamera.valid || scene.liveTable() == 0 || !Float.isFinite(FrameCamera.proj.m00())
+                || !Float.isFinite(FrameCamera.proj.m11())) return;   // the title screen's panorama has no usable projection
+        long t0 = System.nanoTime();
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VkDevice dev = Vulkan.getVkDevice();
+            SwapChain swap = Renderer.getInstance().getSwapChain();
+            int w = swap.getWidth(), h = swap.getHeight();
+            if (sets == null) init();
+            if (gbuffer == null || gbuffer.width != w || gbuffer.height != h) {
+                if (gbuffer != null) gbuffer.close();
+                gbuffer = new GBuffer(w, h, swap.getDepthAttachment().format);
+            }
+            readCounters(slot);
+
+            // ---- per frame data: camera, materials, where each chunk area's vertex buffer is now
+            if (AreaAddresses.count() > AREA_TABLE) throw new IllegalStateException("more than " + AREA_TABLE + " chunk areas");
+            AreaAddresses.snapshot(MemoryUtil.memByteBuffer(areaPtr[slot], (int) (AREA_TABLE * 8L)), buf -> AccelUtil.bufferAddress(dev, buf));   // never cached: a freed buffer's handle can come back
+
+            Matrix4f view = new Matrix4f(), proj = new Matrix4f(), prevViewProj = new Matrix4f();
+            double[] cam = new double[6];
+            boolean[] hasPrev = new boolean[1];
+            matrices(view, proj, prevViewProj, cam, hasPrev);
+            Matrix4f viewProj = new Matrix4f(proj).mul(view);
+            Matrix4f invViewProj = new Matrix4f(viewProj).invert();
+            Matrix4f invProj = new Matrix4f(proj).invert();
+            VulkanImage atlasImage = atlas();
+            long ubo = uboPtr[slot];
+            ByteBuffer bb = MemoryUtil.memByteBuffer(ubo, 4096).order(ByteOrder.nativeOrder());
+            invViewProj.get(0, bb);
+            prevViewProj.get(64, bb);
+            invProj.get(128, bb);
+            float spread = 2f / (proj.m11() * h);
+            bb.putFloat(192, (float) (cam[0] - scene.rebaseX())).putFloat(196, (float) (cam[1] - scene.rebaseY()))
+                    .putFloat(200, (float) (cam[2] - scene.rebaseZ())).putFloat(204, spread);
+            bb.putFloat(208, (float) cam[3]).putFloat(212, (float) cam[4]).putFloat(216, (float) cam[5])
+                    .putFloat(220, hasPrev[0] ? 1f : 0f);
+            long entryBase = SceneAccel.tableEntryBaseWords(scene);
+            bb.putInt(224, w).putInt(228, h).putInt(232, debugView).putInt(236, (int) entryBase);
+            bb.putFloat(240, atlasImage == null ? 1f : atlasImage.width).putFloat(244, atlasImage == null ? 1f : atlasImage.height)
+                    .putFloat(248, depthCaptured && camera == null ? 1f : 0f).putFloat(252, RAY_LENGTH);
+            Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, 256);
+            int rows = Math.min(Materials.rowCount(), Materials.MAX_ROWS);
+            for (int r = 0; r < rows; r++) {
+                Material m = Materials.material(r);
+                int x = (m.roughness() & 255) | (m.metal() & 255) << 8 | (m.emission() & 255) << 16 | (m.medium().ordinal() & 255) << 24;
+                MemoryUtil.memPutInt(matPtr[slot] + r * 8L, x);
+                MemoryUtil.memPutInt(matPtr[slot] + r * 8L + 4, (m.flags() & 255) | (m.absorption() & 0xFFFFFF) << 8);
+            }
+            Vma.vmaFlushAllocation(Vulkan.getAllocator(), matAlloc[slot], 0, Math.max(8, rows * 8L));
+
+            // ---- descriptors
+            var writes = VkWriteDescriptorSet.calloc(16, stack);
+            var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
+                    .pAccelerationStructures(stack.longs(scene.liveHandle()));
+            long set = sets[slot];
+            writes.get(0).sType$Default().dstSet(set).dstBinding(0).descriptorCount(1)
+                    .descriptorType(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).pNext(asWrite.address());
+            buffer(writes.get(1), set, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uboBuf[slot], 256, stack);
+            buffer(writes.get(2), set, 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, scene.liveTable(), VK_WHOLE_SIZE, stack);
+            if (atlasImage == null) throw new IllegalStateException("block atlas has no Vulkan image");
+            sampled(writes.get(3), set, 3, atlasImage.getImageView(), atlasImage.getSampler(), stack);
+            sampled(writes.get(4), set, 4, gbuffer.rasterDepthView, sampler, stack);
+            int[] targets = {GBuffer.HIT_T, GBuffer.BEHIND_T, GBuffer.ALBEDO, GBuffer.NORMAL, GBuffer.MATERIAL, GBuffer.IDS, GBuffer.MOTION};
+            for (int i = 0; i < targets.length; i++)
+                storageImage(writes.get(5 + i), set, 5 + i, gbuffer.view[targets[i]], stack);
+            buffer(writes.get(12), set, 12, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, cntBuf[slot], COUNTERS * 4L, stack);
+            buffer(writes.get(13), set, 13, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, matBuf[slot], VK_WHOLE_SIZE, stack);
+            storageImage(writes.get(14), set, 14, gbuffer.view[GBuffer.DEBUG], stack);
+            buffer(writes.get(15), set, 15, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, areaBuf[slot], AREA_TABLE * 8L, stack);
+            vkUpdateDescriptorSets(dev, writes, null);
+
+            // ---- commands
+            gbuffer.recordInit(cb);
+            vkCmdFillBuffer(cb, cntBuf[slot], 0, COUNTERS * 4L, 0);
+            cntUsed[slot] = true;
+            var mem = VkMemoryBarrier.calloc(1, stack).sType$Default()
+                    .srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT)
+                    .dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+            vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
+            vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
+            depthCaptured = false;
+            if (debugView != 0) blitDebug(cb, swap, w, h, stack);
+        } catch (Throwable t) {
+            failed = true;
+            t.printStackTrace();
+        }
+        double ms = (System.nanoTime() - t0) * 1e-6;
+        stats.cpuMsSum += ms;
+        stats.cpuMsMax = Math.max(stats.cpuMsMax, ms);
+    }
+
+    /**
+     * When the world and the hand are drawn: copies the raster depth buffer into the G-buffer's depth copy. The game clears the
+     * depth buffer before it draws the GUI, so after the main pass it is gone. Ends the render pass for the copy and
+     * rebinds the main target (the same path the game uses when it switches targets).
+     */
+    /** Chunk areas the table can hold (8 bytes each); the pass fails loudly beyond it. */
+    private static final int AREA_TABLE = 16384;
+    private static boolean depthFrameDone;
+
+    /** A new world render starts: the next captureDepth() may copy again. */
+    public static void newFrame() { depthFrameDone = false; }
+
+    public static void captureDepth() {
+        if (depthFrameDone) return;
+        if (!enabled() || failed || !FrameCamera.valid || !Float.isFinite(FrameCamera.proj.m00())) return;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            Renderer r = Renderer.getInstance();
+            VkCommandBuffer cb = Renderer.getCommandBuffer();
+            if (cb == null || r.getBoundRenderPass() == null) return;
+            SwapChain swap = r.getSwapChain();
+            int w = swap.getWidth(), h = swap.getHeight();
+            if (gbuffer == null || gbuffer.width != w || gbuffer.height != h) {
+                if (gbuffer != null) gbuffer.close();
+                gbuffer = new GBuffer(w, h, swap.getDepthAttachment().format);
+            }
+            VulkanImage depth = swap.getDepthAttachment();
+            r.endRenderPass(cb);
+            int aspect = VulkanImage.getAspect(depth.format);
+            depthBarrier(cb, depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, stack);
+            var toDst = VkImageMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_READ_BIT)
+                    .dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT).oldLayout(VK_IMAGE_LAYOUT_UNDEFINED)
+                    .newLayout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL).srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                    .dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).image(gbuffer.rasterDepth);
+            toDst.get(0).subresourceRange().aspectMask(VK_IMAGE_ASPECT_DEPTH_BIT).levelCount(1).layerCount(1);
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, null, null, toDst);
+            var copy = VkImageCopy.calloc(1, stack);
+            copy.srcSubresource().aspectMask(VK_IMAGE_ASPECT_DEPTH_BIT).layerCount(1);
+            copy.dstSubresource().aspectMask(VK_IMAGE_ASPECT_DEPTH_BIT).layerCount(1);
+            copy.extent().set(w, h, 1);
+            vkCmdCopyImage(cb, depth.getId(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, gbuffer.rasterDepth,
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, copy);
+            var toRead = VkImageMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT)
+                    .dstAccessMask(VK_ACCESS_SHADER_READ_BIT).oldLayout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+                    .newLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL).srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                    .dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).image(gbuffer.rasterDepth);
+            toRead.get(0).subresourceRange().aspectMask(VK_IMAGE_ASPECT_DEPTH_BIT).levelCount(1).layerCount(1);
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, null, null, toRead);
+            depthBarrier(cb, depth, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+                    VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT
+                            | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, stack);
+            r.getMainPass().rebindMainTarget();
+            depthCaptured = true;
+            depthFrameDone = true;
+        } catch (Throwable t) {
+            failed = true;
+            t.printStackTrace();
+        }
+    }
+
+    private static VulkanImage atlas() {
+        var tex = Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
+        var gl = VkGlTexture.getTexture(tex.getId());
+        return gl == null ? null : gl.getVulkanImage();
+    }
+
+    private static void buffer(VkWriteDescriptorSet w, long set, int binding, int type, long buf, long range, MemoryStack stack) {
+        w.sType$Default().dstSet(set).dstBinding(binding).descriptorCount(1).descriptorType(type)
+                .pBufferInfo(VkDescriptorBufferInfo.calloc(1, stack).buffer(buf).offset(0).range(range));
+    }
+
+    private static void sampled(VkWriteDescriptorSet w, long set, int binding, long view, long samp, MemoryStack stack) {
+        w.sType$Default().dstSet(set).dstBinding(binding).descriptorCount(1)
+                .descriptorType(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)
+                .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).imageView(view).sampler(samp)
+                        .imageLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
+    }
+
+    private static void storageImage(VkWriteDescriptorSet w, long set, int binding, long view, MemoryStack stack) {
+        w.sType$Default().dstSet(set).dstBinding(binding).descriptorCount(1).descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)
+                .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).imageView(view).imageLayout(VK_IMAGE_LAYOUT_GENERAL));
+    }
+
+    private static void depthBarrier(VkCommandBuffer cb, VulkanImage depth, int from, int to, int srcStage, int srcAccess,
+                                     int dstStage, int dstAccess, MemoryStack stack) {
+        int aspect = VulkanImage.getAspect(depth.format);
+        var b = VkImageMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(srcAccess).dstAccessMask(dstAccess)
+                .oldLayout(from).newLayout(to).srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                .dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).image(depth.getId());
+        b.get(0).subresourceRange().aspectMask(aspect).levelCount(1).layerCount(1);
+        vkCmdPipelineBarrier(cb, srcStage, dstStage, 0, null, null, b);
+    }
+
+    /** Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting. */
+    private static void blitDebug(VkCommandBuffer cb, SwapChain swap, int w, int h, MemoryStack stack) {
+        var barrier = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)
+                .dstAccessMask(VK_ACCESS_TRANSFER_READ_BIT);
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, barrier, null, null);
+        VulkanImage color = swap.getColorAttachment();
+        color.transitionImageLayout(stack, cb, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        var region = VkImageBlit.calloc(1, stack);
+        region.srcSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+        region.dstSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+        region.srcOffsets(0).set(0, 0, 0);
+        region.srcOffsets(1).set(w, h, 1);
+        region.dstOffsets(0).set(0, 0, 0);
+        region.dstOffsets(1).set(w, h, 1);
+        vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG], VK_IMAGE_LAYOUT_GENERAL, color.getId(),
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region, VK_FILTER_NEAREST);
+    }
+
+    private static void readCounters(int slot) {
+        if (!cntUsed[slot]) return;
+        Vma.vmaInvalidateAllocation(Vulkan.getAllocator(), cntAlloc[slot], 0, COUNTERS * 4L);
+        for (int i = 0; i < COUNTERS; i++) stats.counters[i] += MemoryUtil.memGetInt(cntPtr[slot] + i * 4L) & 0xFFFFFFFFL;
+        stats.frames++;
+        cntUsed[slot] = false;
+    }
+
+    /** The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind. */
+    public static Map<String, Object> report() {
+        long[] c = stats.counters;
+        Map<String, Object> m = new LinkedHashMap<>();
+        long frames = Math.max(1, stats.frames);
+        long compared = c[2] + c[3];
+        long all = c[1] + c[2] + c[3] + c[4] + c[5];
+        m.put("frames", stats.frames);
+        m.put("pixelsPerFrame", all / frames);
+        m.put("bothHit", compared / frames);
+        m.put("bothMiss", c[1] / frames);
+        m.put("handSkipped", c[0] / frames);
+        m.put("matchWithinTolerance", c[2] / frames);
+        m.put("mismatch", c[3] / frames);
+        m.put("rayOnlyHit", c[4] / frames);
+        m.put("rasterOnlyHit", c[5] / frames);
+        m.put("mismatchPercent", all == 0 ? 0 : Math.round(10000.0 * (c[3] + c[4] + c[5]) / all) / 100.0);
+        String[] buckets = {"<0.02", "<0.05", "<0.15", "<0.5", "<1", "<4", ">=4"};
+        Map<String, Long> hist = new LinkedHashMap<>();
+        for (int i = 0; i < 7; i++) hist.put(buckets[i], c[8 + i] / frames);
+        m.put("differenceBuckets", hist);
+        m.put("mismatchByKind", byKind(c, 16, frames));
+        m.put("rayOnlyByKind", byKind(c, 24, frames));
+        Map<String, Long> rasterDist = new LinkedHashMap<>();
+        for (int i = 0; i < 8; i++) rasterDist.put((i * 64) + "-" + (i * 64 + 63), c[32 + i] / frames);
+        m.put("rasterOnlyByDistance", rasterDist);
+        m.put("hitsByKind", byKind(c, 40, frames));
+        Map<String, Long> way = new LinkedHashMap<>();
+        String[] wn = {"rayNearer<1", "rayFarther<1", "rayNearer>=1", "rayFarther>=1", "raster<32", "raster<64", "raster<128", "raster>=128", "mismatchFront", "mismatchBack", "hitFront", "hitBack", "mismatchFoliage", "mismatchOther", "matchFoliage", "matchOther"};
+        for (int i = 0; i < 16; i++) way.put(wn[i], c[48 + i] / frames);
+        m.put("mismatchWhere", way);
+        m.put("cpuMsPerFrame", stats.frames == 0 ? 0 : Math.round(stats.cpuMsSum / frames * 1000) / 1000.0);
+        return m;
+    }
+
+    private static Map<String, Long> byKind(long[] c, int base, long frames) {
+        Map<String, Long> m = new LinkedHashMap<>();
+        for (int k = 0; k < 7; k++) if (c[base + k] != 0) m.put(GBuffer.KIND_NAMES[k], c[base + k] / frames);
+        return m;
+    }
+
+    public static void shutdown() {
+        VkDevice dev = Vulkan.getVkDevice();
+        if (gbuffer != null) gbuffer.close();
+        gbuffer = null;
+        if (sets == null) return;
+        vkDeviceWaitIdle(dev);
+        long allocator = Vulkan.getAllocator();
+        for (int s = 0; s < sets.length; s++) {
+            Vma.vmaDestroyBuffer(allocator, uboBuf[s], uboAlloc[s]);
+            Vma.vmaDestroyBuffer(allocator, matBuf[s], matAlloc[s]);
+            Vma.vmaDestroyBuffer(allocator, areaBuf[s], areaAlloc[s]);
+            Vma.vmaDestroyBuffer(allocator, cntBuf[s], cntAlloc[s]);
+        }
+        vkDestroySampler(dev, sampler, null);
+        vkDestroyDescriptorPool(dev, pool, null);
+        vkDestroyPipeline(dev, pipeline, null);
+        vkDestroyShaderModule(dev, module, null);
+        vkDestroyPipelineLayout(dev, pipelineLayout, null);
+        vkDestroyDescriptorSetLayout(dev, layout, null);
+        sets = null;
+    }
+}

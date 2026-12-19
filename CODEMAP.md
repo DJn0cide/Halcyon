@@ -202,41 +202,142 @@ Upstream VulkanMod.
 
 ## `src/main/java/net/vulkanmod/halcyon/bench/`
 
+### `src/main/java/net/vulkanmod/halcyon/bench/AccelSpike.java`
+G0 spike (-PhalcyonAccelSpike): one-shot build and compaction of a BLAS per section (solid+cutout, water+glass) and a world-space TLAS; logs `accel` by census group (steady/in-flight/peak), then frees all.
+<!-- auto -->
+- L48 class `AccelSpike` — G0 spike (docs/plans/M2, 2.4): build and compact a bottom-level structure for every meshed section, straigh...
+- L55 class `Range` — One (layer, facing) vertex range of a section; dx/dy/dz place its section relative to the structure origin.
+- L61 `Range(layer, buffer, first, count)`
+- L68 `layer()`
+- L69 `buffer()`
+- L70 `first()`
+- L71 `count()`
+- L74 class `Item`
+- L86 class `Group`
+- L93 `flight(delta)`
+- L98 `run()`
+- L444 `merge(items, small)` — Joins small structures of one chunk column (same kind and census group) up to a triangle cap per structure.
+- L483 class `ChunkSource` — The chunk structures as a scene source: one instance per built structure, mask by kind.
+- L486 `ChunkSource(items)`
+- L489 `name()`
+- L492 `collect(out, rx, ry, rz)`
+- L503 `add(to, g)`
+- L513 `describe(g)`
+- L531 `geometriesFor(item, Map<Long, addressOf)`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchReport.java`
 Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L49 `stats(s)`
-- L57 `round(v)`
+- L65 `stats(s)`
+- L73 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
 Unattended scene run: join, set up, settle, warm up, record, quit.
 <!-- auto -->
-- L31 class `BenchRunner` — Runs one scene unattended: open world, set up, wait for chunks, warm up, record, write JSON, quit.
-- L32 enum `State`
-- L51 `active()`
-- L56 `openWorld(title)` — From the title screen.
-- L82 `frame()` — Once per frame, at the top of Minecraft.runTick.
-- L107 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
-- L119 `setUp(mc)`
-- L141 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
-- L162 `ping(mc, now)`
-- L173 `sampleCpu()`
-- L178 `startRecording()`
-- L184 `fly(mc, t)`
-- L190 `finish(mc)`
-- L200 `run(mc, command)`
-- L205 `enter(next)`
-- L211 `fail(why)`
+- L32 class `BenchRunner` — Runs one scene unattended: open world, set up, wait for chunks, warm up, record, write JSON, quit.
+- L33 enum `State`
+- L53 `active()`
+- L58 `openWorld(title)` — From the title screen.
+- L84 `frame()` — Once per frame, at the top of Minecraft.runTick.
+- L118 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
+- L130 `setUp(mc)`
+- L157 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
+- L180 `ping(mc, now)`
+- L191 `sampleCpu()`
+- L199 `startRecording()`
+- L206 `fly(mc, t)`
+- L212 `finish(mc)`
+- L228 `run(mc, command)`
+- L233 `enter(next)`
+- L239 `fail(why)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/bench/EditProbe.java`
+Bench: toggles blocks near the camera and times the remesh.
+<!-- auto -->
+- L18 class `EditProbe` — For scenes with "edits": toggles one block at a time next to the camera and times how long its section take...
+- L27 `frame(mc, scene, now)`
+- L40 `edit(mc, scene, now)`
+- L60 `section(p)`
+- L65 `restore(mc)` — Puts every edited block back, so the next run sees the same world.
+- L72 `report()` — The bench JSON entry; null when the scene makes no edits.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/bench/LiveAccelProbe.java`
+Bench driver for the live scheduler: waits for idle, probes the live top level (far tile, forced rebase), cools down, writes the accelLive report.
+<!-- auto -->
+- L23 class `LiveAccelProbe` — Bench driver for the live scheduler (-PhalcyonAccel): at the end of warm-up it waits until the scheduler ha...
+- L24 enum `Phase`
+- L33 `LiveAccelProbe()`
+- L36 `poll()` — Returns true when all steps are done.
+- L122 `collectBoxes(mc)` — What the game says is near the camera: entities (not the player) and blocks with a block entity.
+- L147 `result()`
+- L150 `report()` — Statistics of the recording window plus memory by role.
+- L187 `windowMap(sch, scene)` — Scheduler statistics since the last reset (the whole run for "fill", the recording window for "window").
+- L246 `mb(b)`
+- L247 `round(v)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/bench/MemoryProbe.java`
+Bench: per-second memory log.
+<!-- auto -->
+- L24 class `MemoryProbe` — For scenes with "memoryLog": once a second, what was freed, what the geometry buffers hold, what the alloca...
+- L28 `frame(scene, now)`
+- L59 `geometryBytes()` — {reserved, used} bytes of all chunk geometry buffers.
+- L67 `report()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Scene.java`
 Scene file fields and loading.
 <!-- auto -->
 - L11 class `Scene` — One saved test scene (bench/scenes/*.json).
-- L27 `load(file)`
+- L33 record `View`
+- L44 `load(file)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
+Photographs a scene's views before recording (debug only).
+<!-- auto -->
+- L15 class `Screenshots` — Photographs a scene's "views" once warm-up is over, for the few steps whose change has to be judged by eye ...
+- L20 `Screenshots()`
+- L23 `frame(mc, scene)` — Call once per frame during warm-up; true when there is nothing (more) to photograph.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/bench/SectionCensus.java`
+Bench: meshed sections by what can reach them (surface, cave, sealed).
+<!-- auto -->
+- L22 class `SectionCensus` — One-off measurement (-Dhalcyon.bench.census=true): which meshed sections could a ray from the sky or the su...
+- L26 `run()`
+- L99 `flood(open, width, depth, height, sides)` — Cells of open connected to the top layer (and, with sides, to the four side walls).
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/halcyon/material/`
+
+### `src/main/java/net/vulkanmod/halcyon/material/Material.java`
+One row of the material table (roughness, metal, emission, medium, reserved fields).
+<!-- auto -->
+- L18 record `Material` — One row of the material table (docs/plans/M2/design.md).
+- L20 enum `Medium`
+- L28 `withEmission(level)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/material/Materials.java`
+The material table, block state to row lookup, and the "baked shading" switch.
+<!-- auto -->
+- L25 class `Materials` — The material table and the block state to row lookup (docs/plans/M2/design.md).
+- L43 `Materials()`
+- L45 `pack(r, g, b)`
+- L50 `row(m)` — The table row for a material, adding it when new.
+- L64 `material(row)`
+- L70 `rowCount()`
+- L77 `wordForBlock(state)` — The material word written into a vertex for a block (table row in bits 0..15, bits 16..31 spare).
+- L86 `wordForFluid(state, fluid)` — The word for the fluid part of a block (water gets its own medium; lava is a plain emitter).
+- L95 `bakedShading()` — True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing.
+- L99 `classify(state)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/prof/`
@@ -266,6 +367,356 @@ Vulkan timestamp marks per frame.
 - L81 `frameEnd(cmd)`
 - L87 `write(cmd, name)`
 - L93 `read()`
+<!-- /auto -->
+
+## `src/main/java/net/vulkanmod/halcyon/rt/`
+
+### `src/main/java/net/vulkanmod/halcyon/rt/AccelFrame.java`
+The acceleration structures in the frame: record() hook before the main pass, meshChanged() events, shutdown; off unless -PhalcyonAccel.
+<!-- auto -->
+- L28 class `AccelFrame` — The acceleration structures' place in the frame (docs/plans/M2, 2.4 and 2.5).
+- L41 `AccelFrame()`
+- L43 `gcMillis()`
+- L49 `ready()`
+- L56 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
+- L80 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
+- L103 `fail(t)`
+- L109 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L110 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L145 `stampEnd(cb, slot)`
+- L150 `meshChanged(section)`
+- L155 `scheduler()`
+- L156 `scene()`
+- L157 `failed()`
+- L158 `error()`
+- L161 `shutdown()` — Frees the structures; the device is destroyed right after.
+- L176 `resetStats()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
+One instance a source gives the scene: BLAS address, 3x4 transform into TLAS space, mask, custom index.
+<!-- auto -->
+- L11 record `AccelInstance` — One instance a source gives the scene: a built bottom-level structure (device address), its 3x4 row-major t...
+- L15 `AccelInstance(blas, transform, mask, customIndex)` — An instance with no vertex data for shading (fake far tile in the tests).
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/AccelScheduler.java`
+Keeps the chunk BLAS up to date: bucketed keys, nearest-first batched builds under caps, compaction pipeline, delayed freeing, memory and timing statistics.
+<!-- auto -->
+- L42 class `AccelScheduler` — Builds and keeps the bottom-level structures of the chunks (docs/plans/M2, 2.4), inside the frame's command...
+- L55 class `Version` — One acceleration structure and its buffer.
+- L62 class `Blas` — A key's structure: its members, and the version that is in the top level.
+- L72 `Blas(key, water, own)`
+- L79 class `Info`
+- L83 record `Pending`
+- L84 record `Copy`
+- L85 record `Rec`
+- L111 class `Stats` — Counters for the bench report; reset when recording starts.
+- L120 `AccelScheduler()`
+- L155 `stats()`
+- L157 `resetStats()`
+- L168 — memory and structure counts for reports
+- L169 `uncompactedBytes()` — ---- memory and structure counts for reports
+- L170 `compactedBytes()`
+- L171 `peakUncompactedBytes()`
+- L172 `peakTotalBytes()`
+- L173 `structureCount()`
+- L174 `backlog()`
+- L175 `scratchTotalBytes()`
+- L178 `idle()` — True when nothing is waiting: no dirty keys and no compaction work in flight.
+- L184 — AccelSource
+- L186 `name()` — ---- AccelSource
+- L189 `consumeDirty()`
+- L196 `collect(out, rx, ry, rz)`
+- L207 — section events (main thread)
+- L208 `key(cx, cz, idx, water, own)` — ---- section events (main thread)
+- L213 `keyFor(s, tris, water)`
+- L221 `meshChanged(section)` — Called after a section's mesh was uploaded, replaced or freed.
+- L235 `refile(s, oldKey, newKey, water)`
+- L257 `markDirty(b)`
+- L261 `recenter(b)`
+- L287 — the frame
+- L289 `record(cb, slot, camX, camY, camZ)` — ---- the frame Records this frame's acceleration structure work into the command buffer; call outside any r...
+- L324 `finishCopies(slot)`
+- L337 `readQueries(slot)`
+- L360 `createVersion(bytes, compacted)`
+- L375 `retire(v)`
+- L381 `retireDue()`
+- L385 `destroy(v)`
+- L392 `recordBuilds(cb, slot, camX, camY, camZ, t0)`
+- L554 `buildFlags()`
+- L559 `sq(v)`
+- L561 `removeBlas(b)`
+- L570 `gather(b, indexBuffer)`
+- L590 `close()` — Frees everything.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/AccelSource.java`
+Interface for anything that puts geometry in the scene (chunks, entities, far tiles); lists its instances in TLAS space.
+<!-- auto -->
+- L9 interface `AccelSource` — Something that puts geometry into the scene: chunks, entities, far tiles (docs/plans/M2/design.md).
+- L10 `name()`
+- L13 `consumeDirty()` — True once after the source's instances changed since the last call (the top level must be rebuilt).
+- L16 `dynamic()` — True for a source whose instances change every frame (entities): kept apart, so the rest is not rewritten.
+- L19 `collect(out, rebaseX, rebaseY, rebaseZ)` — Adds this source's instances; positions are world coordinates minus (rebaseX, rebaseY, rebaseZ).
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/AccelUtil.java`
+Shared Vulkan helpers for ray tracing structures: VMA buffers, device addresses, structure creation, build barrier, driver memory.
+<!-- auto -->
+- L22 class `AccelUtil` — Small Vulkan helpers shared by the ray tracing structures (AccelSpike, Tlas, TraceProbe): buffers through V...
+- L23 `AccelUtil()`
+- L25 `mb(bytes)`
+- L29 `align(v, a)`
+- L33 `check(result, what)`
+- L37 `buildBarrier(cb)`
+- L47 `bufferAddress(dev, buffer)`
+- L53 `structureAddress(dev, as)`
+- L60 `createStructure(dev, buffer, size, type)`
+- L71 `createBuffer(allocator, size, usage, host)` — {buffer, allocation, mapped pointer (host-visible buffers only)}.
+- L88 `driverBytes()` — What the driver says this process uses on device-local heaps (zero without VK_EXT_memory_budget).
+- L102 `createReadback(allocator, size, usage)` — A host-visible buffer the CPU reads back: {buffer, allocation, mapped pointer}.
+- L117 `traceBarrier(cb)` — After the frame's structure builds: makes them visible to ray queries in compute and fragment shaders.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/AreaAddresses.java`
+Stable numbers for chunk vertex buffers and a per-frame table of their current device addresses, so the shading table survives buffer growth (2.6, docs/plans/M2/gbuffer.md).
+<!-- auto -->
+- L13 class `AreaAddresses` — Stable identity for chunk vertex buffers (docs/plans/M2/gbuffer.md, "Vertex addresses").
+- L17 `AreaAddresses()`
+- L19 `register()`
+- L25 `set(area, vkBuffer)` — The area's vertex buffer is now this one (called on creation and on every reallocation).
+- L30 `snapshot(dst, addressOf)` — Copies the current device address of every area into dst (two ints each: low, high); returns the count.
+- L37 `count()` — Number of areas ever registered (the table size the shader may index).
+- L40 `encode(area, byteOffset)` — Shading-table encoding of "byte offset in an area's vertex buffer": high word has bit 31 set.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/CaveCut.java`
+Which far below-ground sections are left unbuilt; ground heights.
+<!-- auto -->
+- L16 class `CaveCut` — Leaves unseen geometry far below ground out of memory: beyond a few chunks, a section wholly under the surf...
+- L21 record `Ground`
+- L27 `cut(cutChunks, chunks, sectionTop, lowest...)` — Is a section whose top block is at sectionTop, chunks away, left out?
+- L31 `underground(was, cameraY, ground)`
+- L36 `lowestAround(level, chunkX, chunkZ)` — The lowest ground in a chunk column and its 8 neighbours.
+- L44 `lowest(level, chunkX, chunkZ)`
+- L61 `ground(chunk, x, z)` — Height of the highest solid block in a column.
+- L70 `forget(chunkX, chunkZ)` — A block changed there: its ground may have moved.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/ChunkAccelMath.java`
+How chunk vertices are read as R16G16B16A16_SNORM ray geometry: transform scale/offset, shader decode vs structure decode.
+<!-- auto -->
+- L8 class `ChunkAccelMath` — How chunk vertices are read as ray tracing geometry without copying them (docs/plans/M2, G0).
+- L12 `ChunkAccelMath()`
+- L15 `vertexTransform()` — The row-major 3x4 geometry transform (VkTransformMatrixKHR): scale and offset on each axis.
+- L20 `decode(s)` — What the vertex shader computes for a stored short.
+- L25 `asDecode(s)` — What the acceleration structure computes: SNORM conversion, then the geometry transform.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/EntityCapture.java`
+Entities, block entities and the held item as ray tracing geometry: draw-time capture, end-of-frame build/refit per frame slot, memory and statistics.
+<!-- auto -->
+- L47 class `EntityCapture` — Entities, block entities and the held item as ray tracing geometry (docs/plans/M2, 2.5).
+- L61 class `Stats` — Counters for the bench report.
+- L73 class `Buf` — One kind's buffers for one frame slot.
+- L95 `EntityCapture()`
+- L99 `get()`
+- L101 `stats()`
+- L103 `setPhase(phase)`
+- L108 `beginFrame()` — Start of a frame: forget last frame's capture.
+- L118 `capture(mesh)` — Called by the draw hook with the mesh about to be drawn (render thread).
+- L125 `captureImpl(mesh)`
+- L204 `note(why)`
+- L210 — build (end of frame)
+- L213 `recordLate(cb, slot)` — Uploads the capture into the slot and records the builds.
+- L304 `ensure(b, n)` — (Re)allocates a kind's buffers for n vertices; a regrowth frees the old ones (this slot's last use has fini...
+- L348 `free(b)`
+- L359 `bytes()` — Video memory held by the entity buffers, structures and scratch (all slots, bytes).
+- L367 `resetStats()`
+- L376 `close()`
+- L386 — AccelSource
+- L388 `name()` — ---- AccelSource
+- L391 `dynamic()`
+- L394 `collect(out, rx, ry, rz)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FakeFarSource.java`
+Test-only far tile (one flat square, own BLAS, mask FAR) proving the scene accepts any source.
+<!-- auto -->
+- L21 class `FakeFarSource` — A fake far tile (test only): one flat square of two triangles built from plain float vertices, to prove the...
+- L26 `FakeFarSource(x0, y, z0, size)`
+- L34 `covers(wx, wz)`
+- L38 `height()`
+- L40 `build()`
+- L93 `name()`
+- L96 `collect(out, rx, ry, rz)`
+- L102 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FrameCamera.java`
+View and projection matrices and camera position of this and the previous frame, captured at the start of renderLevel (2.6).
+<!-- auto -->
+- L12 class `FrameCamera` — The world camera of the frame being drawn, as the raster pass uses it (docs/plans/M2, 2.6): the view matrix...
+- L19 `FrameCamera()`
+- L22 `capture(camera, viewMatrix, projMatrix)` — Called at the start of each world render.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/GBuffer.java`
+The G-buffer images (layout, formats, kinds) and the raster depth copy; one place that lists them (2.6, docs/plans/M2/gbuffer.md).
+<!-- auto -->
+- L22 class `GBuffer` — The G-buffer targets: the single source of the layout (docs/plans/M2/design.md, "G-buffer"; docs/files in d...
+- L42 `GBuffer(width, height, depthFormat)`
+- L87 `bytes()` — Video memory of all targets, bytes.
+- L90 `recordInit(cb)` — Moves every image from UNDEFINED to GENERAL, once.
+- L106 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
+Meshes sections the camera cannot see, for ray tracing.
+<!-- auto -->
+- L29 class `OffViewMeshing` — Rays need the world behind the camera and underground, but VulkanMod only meshes what the camera can see.
+- L47 `releasedBytes()`
+- L52 `settled()` — True once a whole pass over the render distance found nothing left to build (or this is off).
+- L56 `active()`
+- L61 `update(grid, dispatcher, regions)` — Once per frame from WorldRenderer, with the camera's section coordinates.
+- L137 `wake()` — A section was marked dirty (block change, chunk arrival): look again.
+- L142 `blockChanged(x, y, z)` — A block changed (render thread): remember the sections whose meshes it can alter.
+- L149 `touched(x, y, z)` — Section coordinates of the block and of its neighbours: a face next to a section border belongs to two.
+- L157 `buildEdited(grid, dispatcher, regions)` — Those the camera sees were already rebuilt by the sight walk and are no longer dirty.
+- L172 `refill(allowance, seconds)`
+- L176 `restart()`
+- L183 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/PrimaryPass.java`
+One primary ray per pixel against the live top level: writes the G-buffer, compares with the raster depth, draws debug views, reports counters (2.6, docs/plans/M2/gbuffer.md).
+<!-- auto -->
+- L41 class `PrimaryPass` — The primary pass (docs/plans/M2/gbuffer.md, 2.6): after the frame's top level is built, one ray per pixel w...
+- L58 `PrimaryPass()`
+- L61 class `Stats` — Counters of the depth comparison and timing, summed over the frames since resetStats().
+- L67 `parseView(s)`
+- L77 `enabled()` — On with -PhalcyonPrimary, or whenever a debug view is selected (by flag or by a bench scene).
+- L79 `setCamera(pose)`
+- L80 `gbuffer()`
+- L81 `stats()`
+- L82 `failed()`
+- L84 `resetStats()`
+- L91 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
+- L118 `init()`
+- L193 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L208 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L244 — descriptors
+- L265 — commands
+- L298 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L300 `captureDepth()`
+- L350 `atlas()`
+- L356 `buffer(w, set, binding, type, buf, range, stack)`
+- L361 `sampled(w, set, binding, view, samp, stack)`
+- L368 `storageImage(w, set, binding, view, stack)`
+- L373 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L384 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L397 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
+- L401 `readCounters(slot)`
+- L410 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L444 `byKind(c, base, frames)`
+- L450 `shutdown()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
+Can the card ray trace; extensions, features, buffer usage; fallback reason.
+<!-- auto -->
+- L25 class `RtSupport` — Whether this card can ray trace, and what to switch on if it can.
+- L32 `enabled()`
+- L37 `problem()` — Why ray tracing is off, for the warning; null when it is on.
+- L42 `geometryUsage()` — Extra usage for buffers that hold geometry, so acceleration structures can be built from them.
+- L47 `missing(extensions, accelerationStructure, ra...)`
+- L58 `check(device)`
+- L93 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
+- L103 `off(why)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/SceneAccel.java`
+Scene entry point: sources register, rebuild() gathers instances into one world-space TLAS rebased on a 1,024-block grid.
+<!-- auto -->
+- L25 class `SceneAccel` — The scene's entry point (docs/plans/M2/design.md): sources register, rebuild() gathers their instances into...
+- L35 `add(source)`
+- L37 `remove(source)`
+- L43 `rebuild(camX, camY, camZ)` — Rebuilds the top level for a camera at the given world position (rebases when the camera crossed a grid line).
+- L50 `rebuildAt(rx, ry, rz)` — Rebuilds with an explicit rebase origin (used by tests to force a rebase without moving the camera).
+- L70 `lastRebuildMs()` — Wall time of the last rebuild: collecting instances, writing them, building and waiting (synchronous).
+- L72 — frame loop: one top level per frame slot, rebuilt inside the frame's command buffer when something changed
+- L75 class `Slot` — One top level and its buffers; the instance buffer and scratch are the slot's, so frames never share them.
+- L101 `invalidate()` — Makes the next frame rebuild the top level (a source changed in a way it cannot report).
+- L104 `forceRebase(rx, ry, rz)` — Test hook: use this rebase origin instead of the camera's grid cell until cleared.
+- L112 `clearForcedRebase()`
+- L118 `traceHandle()` — The top level to trace against: the frame loop's when it is running, else the one-shot build.
+- L120 `liveReady()`
+- L121 `liveHandle()`
+- L123 `liveTable()` — The live slot's shading table (instance -> geometry entries) and its size; 0 when not running.
+- L124 `liveTableBytes()`
+- L125 `liveCount()`
+- L126 `liveBytes()`
+- L128 `ringBytes()`
+- L134 `resetFrameStats()`
+- L140 `record(cb, slot, camX, camY, camZ)` — Records the top level build for this slot if anything changed.
+- L237 `ensureTable(sl, entries)` — Shading table sizes: one uint per instance slot, then the entries (16 bytes, 64 spare for the entity part).
+- L253 `tableEntryBase(sl)`
+- L256 `tableEntryBaseWords(scene)` — Where the geometry entries start in the live shading table, in 32-bit words (the shader's view of it).
+- L258 `writeInstances(sl, list, first, isStatic)`
+- L280 `ensure(sl, count)`
+- L323 `free(sl)`
+- L335 `tlas()`
+- L336 `rebaseX()`
+- L337 `rebaseY()`
+- L338 `rebaseZ()`
+- L339 `instanceCounts()`
+- L342 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/Tlas.java`
+A top-level structure built synchronously from an instance list (instances buffer, scratch, build, close).
+<!-- auto -->
+- L21 class `Tlas` — A top-level acceleration structure built synchronously from an instance list (one-shot; the frame-loop sche...
+- L27 `Tlas()`
+- L29 `handle()`
+- L30 `count()`
+- L31 `bytes()`
+- L32 `instanceBytes()`
+- L33 `scratchBytes()`
+- L34 `buildMs()`
+- L36 `build(instances)`
+- L94 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/TraceProbe.java`
+Debug ray query compute pass: vertical grid rays per mask checked against the game (solid, water surface count, far, any-mask) plus a timed 1440p primary-ray frame.
+<!-- auto -->
+- L50 class `TraceProbe` — TraceProbe (docs/plans/M2, 2.4): a minimal ray query compute pass against the scene's TLAS, used to prove t...
+- L57 `TraceProbe()`
+- L60 record `Box` — An entity or block entity the game says is there: world-space box and a label (set by the caller before run).
+- L66 class `Agree` — Per mask counters: how the GPU agrees with the game.
+- L71 `add(gpu, cpu, block)`
+- L89 `report()`
+- L107 `run(scene, far)`
+- L371 `entityGrid(dev, allocator, pipeline, pipelineLay...)` — Rays straight down over the union of the boxes (spacing 0.15, wider boxes get a wider spacing), entity mask...
+- L440 `name(block)`
+- L448 `dispatch(dev, pipeline, pipelineLayout, set, p...)` — Records and runs the dispatch repeats times (compute barrier between), waits, and returns the GPU time per ...
+- L453 `dispatch(dev, pipeline, pipelineLayout, set, p...)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/WaterVolumeCheck.java`
+Debug test: is water a closed volume? Rays down each section column vs the blocks.
+<!-- auto -->
+- L28 class `WaterVolumeCheck` — Debug test for 2.3 (-Dhalcyon.rt.waterCheck=true): is water a closed volume?
+- L32 record `Row`
+- L39 `WaterVolumeCheck()`
+- L42 `check(builders, region, ox, oy, oz)` — Called by the chunk builder once a section's quads are written, before upload.
+- L103 `name(s)`
+- L107 `collect(b, water, solid)`
+- L125 `measure(water, solid, cx, cz, inside)` — Length of the ray's path inside water, from the section top (16) down to its bottom (0).
+- L144 `hit(q, x, z, water, out)` — Both triangles of a quad (0,1,2 and 2,3,0), seen from above: the height at the point if it lies inside.
+- L163 `report(near)` — For the bench JSON; null when the check is off.
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -371,7 +822,7 @@ Upstream VulkanMod.
 ### `src/main/java/net/vulkanmod/mixin/chunk/LevelRendererMixin.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L28 class `LevelRendererMixin`
+- L30 class `LevelRendererMixin`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/mixin/chunk/SectionBufferBuilderPoolM.java`
@@ -508,6 +959,29 @@ Starts a run from the title screen.
 <!-- auto -->
 - L12 class `BenchTitleM` — Starts a bench run once the title screen is up.
 - L14 `halcyon$bench(ci)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/EntityHandM.java`
+Marks the held item render so EntityCapture knows which draws to copy.
+<!-- auto -->
+- L12 class `EntityHandM` — Marks the held item render, so EntityCapture copies its draws (docs/plans/M2, 2.5).
+- L14 `halcyon$begin(ci)`
+- L19 `halcyon$end(ci)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/EntityLevelM.java`
+Marks the world render so EntityCapture copies entity draws.
+<!-- auto -->
+- L18 class `EntityLevelM` — Marks the world render, so EntityCapture copies entity draws (2.5), and captures the frame's camera (2.6).
+- L20 `halcyon$begin(deltaTracker, outline, camera, renderer)`
+- L27 `halcyon$end(ci)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/RtWarningM.java`
+Title screen toast when ray tracing is off.
+<!-- auto -->
+- L16 class `RtWarningM` — Tells the player once, on the title screen, that ray tracing is off and why.
+- L21 `halcyon$warn(ci)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/mixin/matrix/`
@@ -983,51 +1457,52 @@ Upstream VulkanMod.
 Upstream VulkanMod.
 <!-- auto -->
 - L26 class `RenderSection`
-- L57 `RenderSection(index, x, y, z)`
-- L63 `setOrigin(x, y, z)`
-- L71 `addDir(direction)`
-- L75 `setDirections(dirs, direction)`
-- L79 `setDirectionChanges(i)`
-- L83 `hasDirection(dir)`
-- L87 `hasMainDirection()`
-- L91 `setAdjacent(adjacent, direction)`
-- L133 `resetAdjacent(direction)`
-- L194 `addAdjDir(adjacent, direction)`
-- L199 `removeAdjDir(adjacent, direction)`
-- L204 `resortTransparency(taskDispatcher)`
-- L220 `rebuildChunkAsync(dispatcher, renderRegionCache)`
-- L231 `rebuildChunkSync(dispatcher, renderRegionCache)` — TODO: sync rebuild
-- L234 `createCompileTask(renderRegionCache)`
-- L252 `cancelTasks()`
-- L268 `setNotDirty()`
-- L273 `isDirty()`
-- L277 `isDirtyFromPlayer()`
-- L281 `xOffset()`
-- L285 `yOffset()`
-- L289 `zOffset()`
-- L293 `resetDrawParameters(renderType)`
-- L309 `setChunkArea(chunkArea)`
-- L315 `getChunkArea()`
-- L319 `getCompiledSection()`
-- L323 `isCompiled()`
-- L327 `setVisibility(visibility)`
-- L331 `setCompletelyEmpty(b)`
-- L335 `setContainsBlockEntities(b)`
-- L339 `getDirections()`
-- L343 `getVisibilityDirs()`
-- L347 `getVisibility()`
-- L351 `isCompletelyEmpty()`
-- L355 `containsBlockEntities()`
-- L359 `updateGlobalBlockEntities(fullSet)`
-- L375 `reset()`
-- L385 `resetDrawParameters()`
-- L398 `setDirty(playerChanged)`
-- L404 `setCompiledSection(compiledSection)`
-- L408 `setLastFrame(i)`
-- L415 `setLastFrame2(i)`
-- L422 `getLastFrame()`
-- L426 `getLastFrame2()`
-- L430 class `CompileStatus`
+- L59 `RenderSection(index, x, y, z)`
+- L65 `setOrigin(x, y, z)`
+- L73 `addDir(direction)`
+- L77 `setDirections(dirs, direction)`
+- L81 `setDirectionChanges(i)`
+- L85 `hasDirection(dir)`
+- L89 `hasMainDirection()`
+- L93 `setAdjacent(adjacent, direction)`
+- L135 `resetAdjacent(direction)`
+- L196 `addAdjDir(adjacent, direction)`
+- L201 `removeAdjDir(adjacent, direction)`
+- L206 `resortTransparency(taskDispatcher)`
+- L222 `rebuildChunkAsync(dispatcher, renderRegionCache)`
+- L233 `rebuildChunkSync(dispatcher, renderRegionCache)` — TODO: sync rebuild
+- L236 `createCompileTask(renderRegionCache)`
+- L254 `cancelTasks()`
+- L270 `setNotDirty()`
+- L275 `isDirty()`
+- L279 `isDirtyFromPlayer()`
+- L283 `xOffset()`
+- L287 `yOffset()`
+- L291 `zOffset()`
+- L296 `release()` — Frees this section's geometry and forgets it was built; returns the vertex bytes.
+- L308 `resetDrawParameters(renderType)`
+- L312 `setChunkArea(chunkArea)`
+- L318 `getChunkArea()`
+- L322 `getCompiledSection()`
+- L326 `isCompiled()`
+- L330 `setVisibility(visibility)`
+- L334 `setCompletelyEmpty(b)`
+- L338 `setContainsBlockEntities(b)`
+- L342 `getDirections()`
+- L346 `getVisibilityDirs()`
+- L350 `getVisibility()`
+- L354 `isCompletelyEmpty()`
+- L358 `containsBlockEntities()`
+- L362 `updateGlobalBlockEntities(fullSet)`
+- L378 `reset()`
+- L390 `resetDrawParameters()`
+- L403 `setDirty(playerChanged)`
+- L410 `setCompiledSection(compiledSection)`
+- L414 `setLastFrame(i)`
+- L421 `setLastFrame2(i)`
+- L428 `getLastFrame()`
+- L432 `getLastFrame2()`
+- L436 class `CompileStatus`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/SectionGrid.java`
@@ -1068,26 +1543,26 @@ Upstream VulkanMod.
 - L127 `getCameraPos()`
 - L131 `benchCallback()`
 - L135 `setupRenderer(camera, frustum, isCapturedFrustum, s...)`
-- L201 `uploadSections()`
-- L220 `isSectionCompiled(blockPos)`
-- L225 `allChanged()`
-- L257 `setLevel(level)`
-- L283 `addOnAllChangedCallback(runnable)`
-- L287 `clearOnAllChangedCallbacks()`
-- L291 `renderSectionLayer(renderType, camX, camY, camZ, modelVi...)`
-- L354 `sortTranslucentSections(camX, camY, camZ)`
-- L380 `renderBlockEntities(poseStack, camX, camY, camZ)`
-- L416 `scheduleGraphUpdate()`
-- L420 `graphNeedsUpdate()`
-- L424 `getVisibleSectionsCount()`
-- L428 `setSectionDirty(x, y, z, flag)`
-- L434 `getSectionGrid()`
-- L438 `getChunkAreaManager()`
-- L442 `getTaskDispatcher()`
-- L446 `getLastFrame()`
-- L450 `getRenderDistance()`
-- L454 `getChunkStatistics()`
-- L458 `cleanUp()`
+- L206 `uploadSections()`
+- L225 `isSectionCompiled(blockPos)`
+- L232 `allChanged()`
+- L264 `setLevel(level)`
+- L290 `addOnAllChangedCallback(runnable)`
+- L294 `clearOnAllChangedCallbacks()`
+- L298 `renderSectionLayer(renderType, camX, camY, camZ, modelVi...)`
+- L361 `sortTranslucentSections(camX, camY, camZ)`
+- L387 `renderBlockEntities(poseStack, camX, camY, camZ)`
+- L423 `scheduleGraphUpdate()`
+- L427 `graphNeedsUpdate()`
+- L431 `getVisibleSectionsCount()`
+- L435 `setSectionDirty(x, y, z, flag)`
+- L441 `getSectionGrid()`
+- L445 `getChunkAreaManager()`
+- L449 `getTaskDispatcher()`
+- L453 `getLastFrame()`
+- L457 `getRenderDistance()`
+- L461 `getChunkStatistics()`
+- L465 `cleanUp()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/render/chunk/buffer/`
@@ -1096,54 +1571,64 @@ Upstream VulkanMod.
 Upstream VulkanMod.
 <!-- auto -->
 - L14 class `AreaBuffer`
-- L32 `AreaBuffer(usage, elementCount, elementSize)`
-- L45 `allocateBuffer()`
-- L55 `upload(byteBuffer, oldOffset, paramsPtr)`
-- L97 `findSegment(size)`
-- L117 `reallocate(uploadSize)`
-- L160 `moveUsedSegments(dst)`
-- L224 `setSegmentFree(offset)`
-- L246 `mergeSegments(segment, next)`
-- L259 `updateDrawParams(segment)`
-- L268 `getId()`
-- L272 `freeBuffer()`
-- L276 `fragmentation()`
-- L280 `checkSegments()`
-- L344 `getSize()`
-- L348 `getUsed()`
-- L352 class `Segment`
-- L359 `Segment(offset, size)`
-- L364 `getOffset()`
-- L368 `getSize()`
-- L372 `isFree()`
-- L376 `setFree(free)`
-- L380 `bindNext(s)`
-- L387 enum `Usage`
-- L388 `VERTEX(0)`
-- L393 `Usage(i)`
+- L33 `AreaBuffer(usage, elementCount, elementSize)`
+- L46 `allocateBuffer()`
+- L57 `getStableId()`
+- L61 `upload(byteBuffer, oldOffset, paramsPtr)`
+- L103 `findSegment(size)`
+- L123 `reallocate(uploadSize)`
+- L166 `moveUsedSegments(dst)`
+- L230 `setSegmentFree(offset)`
+- L252 `mergeSegments(segment, next)`
+- L265 `updateDrawParams(segment)`
+- L275 `owns(elementOffset, paramsPtr)` — Is the used segment at this element offset the one these draw parameters point to?
+- L281 `reservedBytes()` — Bytes held on the GPU, and bytes of it holding geometry (bench report, docs/base).
+- L285 `usedBytes()`
+- L292 `getId()`
+- L296 `freeBuffer()`
+- L301 `fragmentation()`
+- L305 `checkSegments()`
+- L369 `getSize()`
+- L373 `getUsed()`
+- L377 class `Segment`
+- L384 `Segment(offset, size)`
+- L389 `getOffset()`
+- L393 `getSize()`
+- L397 `isFree()`
+- L401 `setFree(free)`
+- L405 `bindNext(s)`
+- L412 enum `Usage`
+- L413 `VERTEX(0)`
+- L418 `Usage(i)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawBuffers.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L26 class `DrawBuffers`
-- L47 `DrawBuffers(index, origin, minHeight)` — Need ugly minHeight Parameter to fix custom world heights (exceeding 384 Blocks in total)
-- L55 `upload(section, buffer, renderType)`
-- L115 `getAreaBufferOrAlloc(renderType)`
-- L128 `getAreaBuffer(r)`
-- L132 `hasRenderType(r)`
-- L136 `encodeSectionOffset(xOffset, yOffset, zOffset)`
-- L146 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
-- L160 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
-- L270 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
-- L352 `getMask(camera, section)`
-- L369 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
-- L381 `releaseBuffers()`
-- L395 `free()`
-- L401 `isAllocated()`
-- L405 `getVertexBuffers()`
-- L409 `getIndexBuffer()`
-- L413 `getDrawParamsPtr()`
+- L27 class `DrawBuffers`
+- L48 `DrawBuffers(index, origin, minHeight)` — Need ugly minHeight Parameter to fix custom world heights (exceeding 384 Blocks in total)
+- L56 `upload(section, buffer, renderType)`
+- L117 `getAreaBufferOrAlloc(renderType)`
+- L128 interface `RangeSink` — Receives each non-empty (layer, facing) range of a section: vertex buffer, first vertex, vertex count.
+- L133 `forEachRange(section, sink)` — For ray tracing structures (docs/plans/M2, G0): the vertex ranges a section's meshes occupy in this area.
+- L147 `addGeometryBytes(total)` — Adds this area's geometry bytes to {reserved, used} (bench report).
+- L152 `add(b, total)`
+- L158 `vertexBytes(section)` — Vertex bytes of one section, from its draw parameters (section census).
+- L171 `free(section, renderType)` — Gives back one layer's buffer space, once the frames in flight are done with it.
+- L188 `getAreaBuffer(r)`
+- L192 `hasRenderType(r)`
+- L196 `encodeSectionOffset(xOffset, yOffset, zOffset)`
+- L206 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
+- L220 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
+- L330 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
+- L412 `getMask(camera, section)`
+- L429 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
+- L441 `releaseBuffers()`
+- L455 `free()`
+- L461 `isAllocated()`
+- L465 `getVertexBuffers()`
+- L469 `getIndexBuffer()`
+- L473 `getDrawParamsPtr()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawParametersBuffer.java`
@@ -1428,53 +1913,56 @@ Upstream VulkanMod.
 Upstream VulkanMod.
 <!-- auto -->
 - L11 class `TerrainBufferBuilder`
-- L27 `TerrainBufferBuilder(size, vertexSize, vertexBuilder)`
-- L34 `ensureCapacity()`
-- L38 `ensureCapacity(size)`
-- L46 `resize(i)`
-- L56 `endVertex()`
-- L61 `vertex(x, y, z, color, u, v, light, packedNo...)`
-- L67 `end()`
-- L70 `clear()`
-- L75 `getBuffer()`
-- L79 `getPtr()`
-- L83 `getVertices()`
-- L87 `getNextElementByte()`
-- L92 `addVertex(x, y, z)`
-- L102 `setColor(r, g, b, a)`
-- L111 `setUv(u, v)`
-- L117 `setLight(i)`
-- L124 `setNormal(f, g, h)`
-- L133 `setUv1(i, j)`
-- L138 `setUv2(i, j)`
+- L31 `setMaterial(word)`
+- L35 `TerrainBufferBuilder(size, vertexSize, vertexBuilder)`
+- L43 `ensureCapacity()`
+- L47 `ensureCapacity(size)`
+- L55 `resize(i)`
+- L65 `endVertex()`
+- L70 `vertex(x, y, z, color, u, v, light, packedNo...)`
+- L77 `end()`
+- L80 `clear()`
+- L85 `getBuffer()`
+- L89 `getPtr()`
+- L93 `getVertices()`
+- L97 `getNextElementByte()`
+- L102 `addVertex(x, y, z)`
+- L113 `setColor(r, g, b, a)`
+- L122 `setUv(u, v)`
+- L128 `setLight(i)`
+- L135 `setNormal(f, g, h)`
+- L144 `setUv1(i, j)`
+- L149 `setUv2(i, j)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/vertex/TerrainBuilder.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L13 class `TerrainBuilder`
-- L35 `TerrainBuilder(size)`
-- L52 `getBufferBuilder(i)`
-- L56 `ensureIndexCapacity(size)`
-- L64 `resizeIndexBuffer(i)`
-- L74 `setupQuadSorting(x, y, z)`
-- L79 `getSortState()`
-- L83 `restoreSortState(sortState)`
-- L89 `setIndexOnly()`
-- L93 `begin()`
-- L101 `setupQuadSortingPoints()`
-- L109 `endDrawing()`
-- L137 `getIndexBuffer()` — TODO hardcoded index type size
-- L143 `ensureDrawing()`
-- L149 `reset()`
-- L156 `clear()`
-- L164 `setBlockAttributes(blockState)`
-- L167 record `DrawState`
-- L170 `indexBufferSize()`
-- L174 `indexCount()`
-- L178 `indexType()`
-- L182 `indexOnly()`
-- L186 `sequentialIndex()`
+- L15 class `TerrainBuilder`
+- L37 `TerrainBuilder(size)`
+- L54 `getBufferBuilder(i)`
+- L58 `ensureIndexCapacity(size)`
+- L66 `resizeIndexBuffer(i)`
+- L76 `setupQuadSorting(x, y, z)`
+- L81 `getSortState()`
+- L85 `restoreSortState(sortState)`
+- L91 `setIndexOnly()`
+- L95 `begin()`
+- L103 `setupQuadSortingPoints()`
+- L111 `endDrawing()`
+- L139 `getIndexBuffer()` — TODO hardcoded index type size
+- L145 `ensureDrawing()`
+- L151 `reset()`
+- L158 `clear()`
+- L167 `setBlockAttributes(blockState)` — Sets the material word every vertex of this block gets (a table row from the material table).
+- L172 `setFluidAttributes(blockState, fluidState)` — The same for the fluid part of a block.
+- L176 `setMaterialWord(word)`
+- L180 record `DrawState`
+- L183 `indexBufferSize()`
+- L187 `indexCount()`
+- L191 `indexType()`
+- L195 `indexOnly()`
+- L199 `sequentialIndex()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/vertex/TerrainRenderType.java`
@@ -1572,58 +2060,58 @@ Upstream VulkanMod.
 - L67 `getDrawer()`
 - L71 `getCurrentFrame()`
 - L75 `getCurrentImage()`
-- L106 `Renderer()`
-- L111 `setLineWidth(width)`
-- L118 `init()`
-- L136 `allocateCommandBuffers()`
-- L164 `createSyncObjects()`
-- L200 `preInitFrame()`
-- L219 `beginFrame()`
-- L279 `beginRenderPass(stack)`
-- L298 `endFrame()`
-- L317 `submitFrame()`
-- L366 `flushCmds()` — Called in case draw results are needed before the end of the frame
-- L396 `endRenderPass()`
-- L400 `endRenderPass(commandBuffer)`
-- L415 `beginRendering(renderPass, framebuffer)`
-- L431 `addUsedPipeline(pipeline)`
-- L435 `removeUsedPipeline(pipeline)`
-- L439 `waitFences()`
-- L446 `resetDescriptors()`
-- L456 `waitForSwapChain()`
-- L473 `recreateSwapChain()`
-- L510 `cleanUpResources()`
-- L523 `destroySyncObjects()`
-- L531 `addOnResizeCallback(runnable)`
-- L535 `bindGraphicsPipeline(pipeline)`
-- L551 `uploadAndBindUBOs(pipeline)`
-- L556 `pushConstants(pipeline)`
-- L571 `getBoundPipeline()`
-- L575 `setBoundFramebuffer(framebuffer)`
-- L579 `getBoundFramebuffer()`
-- L583 `setBoundRenderPass(boundRenderPass)`
-- L587 `getBoundRenderPass()`
-- L591 `setMainPass(mainPass)`
-- L595 `getMainPass()`
-- L599 `getSwapChain()`
-- L603 `resetDynamicState(commandBuffer)`
-- L609 `setDepthBias(constant, slope)`
-- L615 `clearAttachments(v)`
-- L623 `clearAttachments(v, width, height)`
-- L682 `setInvertedViewport(x, y, width, height)`
-- L686 `resetViewport()`
-- L693 `setViewportState(x, y, width, height)`
-- L697 `setViewport(x, y, width, height)`
-- L703 `setViewport(x, y, width, height, stack)`
-- L718 `setScissor(x, y, width, height)`
-- L735 `resetScissor()`
-- L745 `pushDebugSection(s)`
-- L759 `popDebugSection()`
-- L767 `popPushDebugSection(s)`
-- L772 `getFramesNum()`
-- L776 `getCommandBuffer()`
-- L780 `isRecording()`
-- L784 `scheduleSwapChainUpdate()`
+- L107 `Renderer()`
+- L112 `setLineWidth(width)`
+- L119 `init()`
+- L137 `allocateCommandBuffers()`
+- L165 `createSyncObjects()`
+- L206 `preInitFrame()`
+- L225 `beginFrame()`
+- L285 `beginRenderPass(stack)`
+- L305 `endFrame()`
+- L324 `submitFrame()`
+- L373 `flushCmds()` — Called in case draw results are needed before the end of the frame
+- L405 `endRenderPass()`
+- L409 `endRenderPass(commandBuffer)`
+- L424 `beginRendering(renderPass, framebuffer)`
+- L440 `addUsedPipeline(pipeline)`
+- L444 `removeUsedPipeline(pipeline)`
+- L448 `waitFences()`
+- L455 `resetDescriptors()`
+- L465 `waitForSwapChain()`
+- L482 `recreateSwapChain()`
+- L519 `cleanUpResources()`
+- L533 `destroySyncObjects()`
+- L541 `addOnResizeCallback(runnable)`
+- L545 `bindGraphicsPipeline(pipeline)`
+- L561 `uploadAndBindUBOs(pipeline)`
+- L566 `pushConstants(pipeline)`
+- L581 `getBoundPipeline()`
+- L585 `setBoundFramebuffer(framebuffer)`
+- L589 `getBoundFramebuffer()`
+- L593 `setBoundRenderPass(boundRenderPass)`
+- L597 `getBoundRenderPass()`
+- L601 `setMainPass(mainPass)`
+- L605 `getMainPass()`
+- L609 `getSwapChain()`
+- L613 `resetDynamicState(commandBuffer)`
+- L619 `setDepthBias(constant, slope)`
+- L625 `clearAttachments(v)`
+- L633 `clearAttachments(v, width, height)`
+- L693 `setInvertedViewport(x, y, width, height)`
+- L697 `resetViewport()`
+- L704 `setViewportState(x, y, width, height)`
+- L708 `setViewport(x, y, width, height)`
+- L714 `setViewport(x, y, width, height, stack)`
+- L729 `setScissor(x, y, width, height)`
+- L746 `resetScissor()`
+- L756 `pushDebugSection(s)`
+- L770 `popDebugSection()`
+- L778 `popPushDebugSection(s)`
+- L783 `getFramesNum()`
+- L787 `getCommandBuffer()`
+- L791 `isRecording()`
+- L795 `scheduleSwapChainUpdate()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/Synchronization.java`
@@ -1710,23 +2198,23 @@ Upstream VulkanMod.
 - L166 `setupDepthFormat()`
 - L170 `waitIdle()`
 - L174 `cleanUp()`
-- L200 `freeStagingBuffers()`
-- L204 `createInstance()`
-- L248 `checkValidationLayerSupport()`
-- L268 `populateDebugMessengerCreateInfo(debugCreateInfo)`
-- L277 `setupDebugMessenger()`
-- L298 `setDebugLabel(stack, objectType, handle, label)`
-- L309 `createSurface(handle)`
-- L323 `createVma()`
-- L345 `createCommandPool()`
-- L365 `getRequiredInstanceExtensions()`
-- L385 `checkResult(result, errorMessage)`
-- L391 `setVsync(b)`
-- L399 `getDefaultDepthFormat()`
-- L403 `getSurface()`
-- L407 `getCommandPool()`
-- L411 `getStagingBuffer()`
-- L415 `getDevice()`
+- L202 `freeStagingBuffers()`
+- L206 `createInstance()`
+- L250 `checkValidationLayerSupport()`
+- L270 `populateDebugMessengerCreateInfo(debugCreateInfo)`
+- L279 `setupDebugMessenger()`
+- L300 `setDebugLabel(stack, objectType, handle, label)`
+- L311 `createSurface(handle)`
+- L325 `createVma()`
+- L349 `createCommandPool()`
+- L369 `getRequiredInstanceExtensions()`
+- L389 `checkResult(result, errorMessage)`
+- L395 `setVsync(b)`
+- L403 `getDefaultDepthFormat()`
+- L407 `getSurface()`
+- L411 `getCommandPool()`
+- L415 `getStagingBuffer()`
+- L419 `getDevice()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/device/`
@@ -1752,26 +2240,26 @@ Upstream VulkanMod.
 ### `src/main/java/net/vulkanmod/vulkan/device/DeviceManager.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L27 class `DeviceManager`
-- L46 `init(instance)`
-- L57 `getAvailableDevices(instance)`
-- L85 `getSuitableDevices(instance)`
-- L98 `pickPhysicalDevice()`
-- L121 `autoPickDevice()`
-- L154 `createLogicalDevice()`
-- L232 `getRequiredExtensions()`
-- L251 `isDeviceSuitable(device)`
-- L276 `getAvailableExtension(stack, device)`
-- L288 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
-- L299 `findSupportedFormat(tiling, features, formatCandidates)`
-- L320 `getAvailableDevicesInfo()`
-- L350 `destroy()`
-- L358 `getGraphicsQueue()`
-- L362 `getPresentQueue()`
-- L366 `getTransferQueue()`
-- L370 `getComputeQueue()`
-- L374 `querySurfaceProperties(device, stack)`
-- L401 class `SurfaceProperties`
+- L28 class `DeviceManager`
+- L47 `init(instance)`
+- L58 `getAvailableDevices(instance)`
+- L86 `getSuitableDevices(instance)`
+- L99 `pickPhysicalDevice()`
+- L122 `autoPickDevice()`
+- L155 `createLogicalDevice()`
+- L240 `getRequiredExtensions()`
+- L259 `isDeviceSuitable(device)`
+- L284 `getAvailableExtension(stack, device)`
+- L296 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
+- L307 `findSupportedFormat(tiling, features, formatCandidates)`
+- L328 `getAvailableDevicesInfo()`
+- L358 `destroy()`
+- L366 `getGraphicsQueue()`
+- L370 `getPresentQueue()`
+- L374 `getTransferQueue()`
+- L378 `getComputeQueue()`
+- L382 `querySurfaceProperties(device, stack)`
+- L409 class `SurfaceProperties`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/framebuffer/`
@@ -1845,24 +2333,25 @@ Upstream VulkanMod.
 - L43 `SwapChain()`
 - L53 `recreate()`
 - L67 `createSwapChain()`
-- L163 `createFramebuffers(renderPass)`
-- L193 `createDepthResources()`
-- L200 `getFramebufferId(renderPass)`
-- L205 `cleanUp()`
-- L219 `getId()`
-- L223 `getImages()`
-- L227 `getImageId(i)`
-- L231 `getExtent()`
-- L235 `getColorAttachment()`
-- L239 `getImageView(i)`
-- L243 `getFormat(availableFormats)`
-- L262 `getPresentMode(availablePresentModes)`
-- L279 `getDisplayModeString(requestedMode)`
-- L288 `getExtent(capabilities)`
-- L311 `checkPresentMode(requestedModes)`
-- L325 `isVsync()`
-- L329 `setVsync(vsync)`
-- L333 `getImagesNum()`
+- L164 `createFramebuffers(renderPass)`
+- L194 `createDepthResources()`
+- L202 `getFramebufferId(renderPass)`
+- L207 `cleanUp()`
+- L221 `getId()`
+- L225 `getImages()`
+- L229 `getImageId(i)`
+- L233 `getExtent()`
+- L237 `getDepthAttachment()`
+- L241 `getColorAttachment()`
+- L245 `getImageView(i)`
+- L249 `getFormat(availableFormats)`
+- L268 `getPresentMode(availablePresentModes)`
+- L285 `getDisplayModeString(requestedMode)`
+- L294 `getExtent(capabilities)`
+- L317 `checkPresentMode(requestedModes)`
+- L331 `isVsync()`
+- L335 `setVsync(vsync)`
+- L339 `getImagesNum()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/memory/`
@@ -1877,29 +2366,30 @@ Upstream VulkanMod.
 - L84 `initFrame(frame)`
 - L92 `setCurrentFrame(frame)`
 - L97 `freeAllBuffers()`
-- L108 `createBuffer(size, usage, properties, pBuffer, pBu...)`
-- L131 `createBuffer(buffer, size, usage, properties)`
-- L153 `createImage(width, height, mipLevels, format, til...)`
-- L188 `addImage(image)`
-- L194 `MapAndCopy(allocation, consumer)`
-- L204 `Map(allocation)`
-- L212 `freeBuffer(buffer, allocation)`
-- L218 `freeBuffer(bufferInfo)`
-- L231 `freeImage(imageId, allocation)`
-- L238 `addToFreeable(buffer)`
-- L249 `addToFreeable(image)`
-- L253 `addFrameOp(runnable)`
-- L257 `doFrameOps(frame)`
-- L265 `freeBuffers(frame)`
-- L278 `freeImages(frame)`
-- L288 `checkBuffer(bufferInfo)`
-- L294 `freeSegments(frame)`
-- L303 `addToFreeSegment(areaBuffer, offset)`
-- L307 `getNativeMemoryMB()`
-- L311 `getAllocatedDeviceMemoryMB()`
-- L315 `getDeviceMemoryMB()`
-- L319 `bytesInMb(bytes)`
-- L323 `getHeapStats()`
+- L107 `freeLeftovers()` — At exit only: destroy whatever nobody freed, such as the game's GL textures (docs/base).
+- L112 `createBuffer(size, usage, properties, pBuffer, pBu...)`
+- L135 `createBuffer(buffer, size, usage, properties)`
+- L157 `createImage(width, height, mipLevels, format, til...)`
+- L192 `addImage(image)`
+- L198 `MapAndCopy(allocation, consumer)`
+- L208 `Map(allocation)`
+- L216 `freeBuffer(buffer, allocation)`
+- L222 `freeBuffer(bufferInfo)`
+- L235 `freeImage(imageId, allocation)`
+- L242 `addToFreeable(buffer)`
+- L253 `addToFreeable(image)`
+- L257 `addFrameOp(runnable)`
+- L261 `doFrameOps(frame)`
+- L269 `freeBuffers(frame)`
+- L282 `freeImages(frame)`
+- L292 `checkBuffer(bufferInfo)`
+- L298 `freeSegments(frame)`
+- L307 `addToFreeSegment(areaBuffer, offset)`
+- L311 `getNativeMemoryMB()`
+- L315 `getAllocatedDeviceMemoryMB()`
+- L319 `getDeviceMemoryMB()`
+- L323 `bytesInMb(bytes)`
+- L327 `getHeapStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/memory/MemoryType.java`
@@ -2064,12 +2554,12 @@ Upstream VulkanMod.
 - L42 `createRenderPasses()`
 - L60 `begin(commandBuffer, stack)`
 - L76 `end(commandBuffer)`
-- L91 `cleanUp()`
-- L97 `onResize()`
-- L101 `rebindMainTarget()`
-- L119 `bindAsTexture()`
-- L136 `getColorAttachment()`
-- L140 `createSwapChainTextures()`
+- L92 `cleanUp()`
+- L98 `onResize()`
+- L102 `rebindMainTarget()`
+- L120 `bindAsTexture()`
+- L137 `getColorAttachment()`
+- L141 `createSwapChainTextures()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/pass/MainPass.java`
@@ -2587,6 +3077,50 @@ Upstream VulkanMod.
 Upstream VulkanMod.
 <!-- auto -->
 - L3 class `VkResult`
+<!-- /auto -->
+
+## `src/main/resources/assets/vulkanmod/halcyon/`
+
+### `src/main/resources/assets/vulkanmod/halcyon/primary.comp`
+Primary pass compute shader: ray query per pixel, alpha test, vertex fetch through the shading table and area addresses, G-buffer writes, depth comparison counters, debug views (2.6).
+<!-- auto -->
+- L13 binding 0: accelerationStructureEXT `tlas`
+- L14 binding 1: uniform `Frame`
+- L23 binding 2: buffer `Table`
+- L24 binding 3: sampler2D `atlasTex`
+- L25 binding 4: sampler2D `rasterDepth`
+- L26 binding 5: image2D `gHitT`
+- L27 binding 6: image2D `gBehind`
+- L28 binding 7: image2D `gAlbedo`
+- L29 binding 8: image2D `gNormal`
+- L30 binding 9: image2D `gMaterial`
+- L31 binding 10: uimage2D `gIds`
+- L32 binding 11: image2D `gMotion`
+- L33 binding 12: buffer `Cnt`
+- L34 binding 13: buffer `Mats`
+- L35 binding 14: image2D `gDebug`
+- L36 binding 15: buffer `Areas`
+- L52 `quadCorners(prim, v0, v1, v2)` — Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.
+- L59 `fetchTri(instId, geom, prim, t)`
+- L103 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
+- L114 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
+- L129 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
+- L148 `octEncode(n)`
+- L155 `hash3(x)`
+- L160 `ramp(v)`
+- L167 `shade(id)`
+- L282 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/trace_probe.comp`
+TraceProbe compute shader: mode 0 grid rays per instance mask with water surface counting, mode 1 primary rays counting hits.
+<!-- auto -->
+- L9 binding 0: accelerationStructureEXT `tlas`
+- L10 binding 1: buffer `Out`
+- L11 binding 2: buffer `Cnt`
+- L12 push constants
+- L21 `first(o, d, mask, tmin, tmax, inst)`
+- L34 `main()`
 <!-- /auto -->
 
 ## `src/main/resources/assets/vulkanmod/shaders/basic/blit/`
@@ -3661,6 +4195,29 @@ Upstream VulkanMod.
 - L1 `projection_from_position(position)`
 <!-- /auto -->
 
+## `src/test/java/net/vulkanmod/halcyon/bench/`
+
+### `src/test/java/net/vulkanmod/halcyon/bench/SectionCensusTest.java`
+Unit tests of the air flood.
+<!-- auto -->
+- L12 class `SectionCensusTest` — The air flood that tells open caves from sealed ones.
+- L15 `floodReachesConnectedAirOnly()` — 5x5x5 of rock with a shaft from the top down to a gallery, and one buried pocket.
+- L27 `sidesCanCountAsAWayOut()`
+- L34 `at(x, y, z)`
+<!-- /auto -->
+
+## `src/test/java/net/vulkanmod/halcyon/material/`
+
+### `src/test/java/net/vulkanmod/halcyon/material/MaterialsTest.java`
+Unit tests of the material table (row dedup, block/fluid words, reserved fields).
+<!-- auto -->
+- L8 class `MaterialsTest` — The material table: rows are shared and row 0 is the default.
+- L10 `defaultIsRowZero()`
+- L16 `equalMaterialsShareARow()`
+- L25 `differentMaterialsGetDifferentRowsBelowTheLimit()`
+- L33 `unknownRowFallsBackToDefault()`
+<!-- /auto -->
+
 ## `src/test/java/net/vulkanmod/halcyon/prof/`
 
 ### `src/test/java/net/vulkanmod/halcyon/prof/FrameStatsTest.java`
@@ -3671,6 +4228,51 @@ Unit tests of FrameStats.
 - L16 `assertEquals(40, s.low1()`
 - L22 `fewerThanAHundredFramesStillUsesOne()`
 - L30 `emptyIsZero()`
+<!-- /auto -->
+
+## `src/test/java/net/vulkanmod/halcyon/rt/`
+
+### `src/test/java/net/vulkanmod/halcyon/rt/AreaAddressesTest.java`
+Area numbers follow reallocated buffers, freed areas read 0, shading entry encoding.
+<!-- auto -->
+- L11 class `AreaAddressesTest` — AreaAddresses (docs/plans/M2/gbuffer.md): stable numbers, current address per area, the shading table encod...
+- L13 `areasKeepTheirNumberAndFollowTheirBuffer()`
+- L31 `entryEncodingSetsTheHighBitAndKeepsTheOffset()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/CaveCutTest.java`
+Unit tests of the cave cut decisions.
+<!-- auto -->
+- L9 class `CaveCutTest` — Which unseen sections are left out, and when the camera counts as underground.
+- L11 `cutsOnlyFarSectionsWhollyBelowTheGround()`
+- L19 `undergroundHasHysteresis()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/ChunkAccelMathTest.java`
+Unit test: the structure decode matches the vertex shader decode for every stored short; transform layout.
+<!-- auto -->
+- L8 class `ChunkAccelMathTest` — The acceleration structure must see chunk vertices where the vertex shader draws them.
+- L10 `asDecodeMatchesShaderDecodeEverywhereVerticesCanBe()`
+- L18 `transformIsRowMajorScaleAndOffset()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/OffViewMeshingTest.java`
+Unit test of the build order.
+<!-- auto -->
+- L13 class `OffViewMeshingTest` — The order chunk columns are built in when they are out of view.
+- L15 `theBuildBudgetFollowsTimeNotFrames()`
+- L24 `aBlockChangeTouchesTheSectionsThatShareItsFaces()`
+- L31 `coversEveryColumnOnceNearestFirst()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/RtSupportTest.java`
+Unit tests of the support decision.
+<!-- auto -->
+- L12 class `RtSupportTest` — What decides between ray tracing and the plain-raster fallback (docs/base).
+- L16 `nothingMissingOnACapableCard()`
+- L21 `namesEveryMissingExtensionAndFeature()`
+- L22 `assertEquals(List.of("VK_KHR_acceleration_structur...)`
+- L28 `anExtensionWithoutItsFeatureIsNotEnough()`
 <!-- /auto -->
 
 ## `tools/`

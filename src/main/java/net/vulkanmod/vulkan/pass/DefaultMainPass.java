@@ -75,6 +75,7 @@ public class DefaultMainPass implements MainPass {
     @Override
     public void end(VkCommandBuffer commandBuffer) {
         Renderer.getInstance().endRenderPass(commandBuffer);
+        net.vulkanmod.halcyon.rt.AccelFrame.recordLate(commandBuffer, Renderer.getCurrentFrame());   // docs/base
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             SwapChain framebuffer = Renderer.getInstance().getSwapChain();

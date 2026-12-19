@@ -16,6 +16,7 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.vulkanmod.Initializer;
 import net.vulkanmod.halcyon.prof.FrameStats;
 import net.vulkanmod.halcyon.prof.GpuTimers;
+import net.vulkanmod.halcyon.rt.OffViewMeshing;
 import net.vulkanmod.render.chunk.WorldRenderer;
 import net.vulkanmod.render.profiling.Profiler;
 
@@ -42,6 +43,7 @@ public final class BenchRunner {
     private static long stateStart, lastFrame, stableSince;
     private static int lastSections, lastChunks;
     private static boolean settleTimedOut;
+    private static double settleSeconds;
     private static final FrameStats frames = new FrameStats();
     private static final Map<String, FrameStats> cpu = new LinkedHashMap<>();
     /** Server-thread round trip: a long one means it is still generating chunks (or stuck in a command). */
@@ -92,13 +94,22 @@ public final class BenchRunner {
         } else if (state == State.SETTLING) {
             settle(mc, now);
         } else if (state == State.WARMUP) {
-            if (now - stateStart >= scene.warmupSeconds * 1_000_000_000L) startRecording();
+            if (now - stateStart >= scene.warmupSeconds * 1_000_000_000L && Screenshots.frame(mc, scene)) {
+                if (net.vulkanmod.halcyon.rt.AccelFrame.ENABLED) {
+                    if (!LiveAccelProbe.poll()) return;   // keeps rendering until the scheduler is idle and probed
+                } else {
+                    accel = AccelSpike.run();
+                }
+                startRecording();
+            }
         } else if (state == State.RECORD) {
             frames.add(ms);
             // Upstream's CPU profiler keeps a 200-frame average: take it every 200 frames.
             if (frames.count() % 200 == 0) sampleCpu();
             double t = (now - stateStart) / (scene.recordSeconds * 1e9);
             if (scene.pathTo != null) fly(mc, Math.min(t, 1));
+            EditProbe.frame(mc, scene, now);
+            MemoryProbe.frame(scene, now);
             if (t >= 1) finish(mc);
         }
     }
@@ -121,7 +132,12 @@ public final class BenchRunner {
         mc.options.enableVsync().set(false);
         mc.options.framerateLimit().set(260);   // 260 = unlimited
         mc.options.renderDistance().set(scene.renderDistance);
-        mc.options.hideGui = true;
+        mc.options.hideGui = scene.hideGui;
+        if (!"off".equals(scene.debugView)) net.vulkanmod.halcyon.rt.PrimaryPass.debugView =
+                net.vulkanmod.halcyon.rt.PrimaryPass.parseView(scene.debugView);
+        net.vulkanmod.halcyon.rt.PrimaryPass.setCamera(scene.rtCamera);
+        // clouds draw into the raster depth buffer but are not in the ray tracing scene: leave them out of depth comparisons
+        if (net.vulkanmod.halcyon.rt.PrimaryPass.enabled()) mc.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
         mc.getWindow().updateVsync(false);
 
         run(mc, "gamerule doDaylightCycle false");
@@ -146,12 +162,14 @@ public final class BenchRunner {
         boolean serverBusy = pingNanos > 200_000_000L || (pingPending && now - pingSent > 200_000_000L);
         boolean idle = !serverBusy && sections == lastSections && chunks == lastChunks
                 && chunks >= 3 * scene.renderDistance * scene.renderDistance
-                && mc.levelRenderer.hasRenderedAllSections();
+                && mc.levelRenderer.hasRenderedAllSections() && OffViewMeshing.settled();
         lastSections = sections;
         lastChunks = chunks;
         if (!idle) stableSince = now;
         settleTimedOut = now - stateStart > SETTLE_TIMEOUT_NS;
         if (now - stableSince >= SETTLE_NS || settleTimedOut) {
+            settleSeconds = (now - stateStart) * 1e-9;
+            scene.rig.forEach(c -> run(mc, c));
             run(mc, "tick freeze");
             GpuTimers.enable();
             Profiler.setActive(true);
@@ -175,8 +193,12 @@ public final class BenchRunner {
             cpu.computeIfAbsent(r.name, x -> new FrameStats()).add(r.value);
     }
 
+    /** G0 result (-PhalcyonAccelSpike), written into the JSON by BenchReport. */
+    static java.util.Map<String, Object> accel;
+
     private static void startRecording() {
         cpu.clear();
+        net.vulkanmod.halcyon.rt.AccelFrame.resetStats();
         GpuTimers.startRecording();
         enter(State.RECORD);
     }
@@ -189,8 +211,14 @@ public final class BenchRunner {
 
     private static void finish(Minecraft mc) {
         enter(State.DONE);
+        EditProbe.restore(mc);
+        var server = mc.getSingleplayerServer();
+        for (String c : scene.cleanup) {
+            server.submit(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), c)).join();
+        }
         try {
-            BenchReport.write(scene, frames, GpuTimers.stopRecording(), cpu, settleTimedOut);
+            BenchReport.write(scene, frames, GpuTimers.stopRecording(), cpu, settleTimedOut,
+                    settleSeconds);
         } catch (Exception e) {
             Initializer.LOGGER.error("Bench: cannot write the result", e);
         }

@@ -106,7 +106,8 @@ public class SwapChain extends Framebuffer {
             createInfo.imageColorSpace(surfaceFormat.colorSpace());
             createInfo.imageExtent(extent);
             createInfo.imageArrayLayers(1);
-            createInfo.imageUsage(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+            createInfo.imageUsage(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+                    | VK_IMAGE_USAGE_TRANSFER_DST_BIT);   // docs/base: debug views are blitted onto the swapchain image
 
             Queue.QueueFamilyIndices indices = Queue.getQueueFamilies();
 
@@ -192,7 +193,8 @@ public class SwapChain extends Framebuffer {
 
     private void createDepthResources() {
         this.depthAttachment = VulkanImage.createDepthImage(depthFormat, this.width, this.height,
-                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+                        | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,   // docs/base: copied for the ray tracing depth comparison
                 false, false);
     }
 
@@ -230,6 +232,10 @@ public class SwapChain extends Framebuffer {
 
     public VkExtent2D getExtent() {
         return this.extent2D;
+    }
+
+    public VulkanImage getDepthAttachment() {   // docs/base: the ray tracing depth comparison reads it
+        return this.depthAttachment;
     }
 
     public VulkanImage getColorAttachment() {

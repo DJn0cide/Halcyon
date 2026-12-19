@@ -2,6 +2,8 @@ package net.vulkanmod.render.vertex;
 
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
+import net.vulkanmod.halcyon.material.Materials;
 import net.vulkanmod.Initializer;
 import net.vulkanmod.render.PipelineManager;
 import net.vulkanmod.render.chunk.cull.QuadFacing;
@@ -161,7 +163,18 @@ public class TerrainBuilder {
         }
     }
 
+    /** Sets the material word every vertex of this block gets (a table row from the material table). */
     public void setBlockAttributes(BlockState blockState) {
+        setMaterialWord(Materials.wordForBlock(blockState));
+    }
+
+    /** The same for the fluid part of a block. */
+    public void setFluidAttributes(BlockState blockState, FluidState fluidState) {
+        setMaterialWord(Materials.wordForFluid(blockState, fluidState));
+    }
+
+    private void setMaterialWord(int word) {
+        for (TerrainBufferBuilder b : this.bufferBuilders) b.setMaterial(word);
     }
 
     public record DrawState(int vertexSize, int indexCount, VertexFormat.IndexType indexType,

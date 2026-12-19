@@ -178,12 +178,14 @@ public class Vulkan {
 
         Pipeline.destroyPipelineCache();
 
+        net.vulkanmod.gl.VkGlFramebuffer.destroyAll();   // docs/base
         Renderer.getInstance().cleanUpResources();
 
         freeStagingBuffers();
 
         try {
             MemoryManager.getInstance().freeAllBuffers();
+            MemoryManager.getInstance().freeLeftovers();   // docs/base
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -332,6 +334,8 @@ public class Vulkan {
             allocatorCreateInfo.pVulkanFunctions(vulkanFunctions);
             allocatorCreateInfo.instance(instance);
             allocatorCreateInfo.vulkanApiVersion(VK_API_VERSION_1_2);
+            if (net.vulkanmod.halcyon.rt.RtSupport.enabled())   // docs/base
+                allocatorCreateInfo.flags(org.lwjgl.util.vma.Vma.VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT);
 
             PointerBuffer pAllocator = stack.pointers(VK_NULL_HANDLE);
 

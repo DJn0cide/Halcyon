@@ -44,6 +44,8 @@ public class RenderSection {
     private boolean containsBlockEntities = false;
 
     public long visibility;
+    /** The camera's sight walk has reached this section since it was (re)loaded. docs/base */
+    public boolean seen;
 
     public int xOffset, yOffset, zOffset;
 
@@ -290,20 +292,21 @@ public class RenderSection {
         return zOffset;
     }
 
+    /** Frees this section's geometry and forgets it was built; returns the vertex bytes. Only for unseen ones. */
+    public long release() {
+        DrawBuffers drawBuffers = this.chunkArea.getDrawBuffers();
+        long bytes = drawBuffers.vertexBytes(this);
+        for (TerrainRenderType renderType : TerrainRenderType.VALUES) drawBuffers.free(this, renderType);
+        this.cancelTasks();
+        this.compileStatus.compiledSection = CompiledSection.UNCOMPILED;
+        this.dirty = true;
+        this.visibility = 0;
+        this.completelyEmpty = true;
+        return bytes;
+    }
+
     public void resetDrawParameters(TerrainRenderType renderType) {
-        for (int i = 0; i < QuadFacing.COUNT; ++i) {
-            DrawBuffers drawBuffers = this.chunkArea.getDrawBuffers();
-            long ptr = DrawParametersBuffer.getParamsPtr(drawBuffers.getDrawParamsPtr(), this.inAreaIndex, renderType.ordinal(), i);
-
-            AreaBuffer areaBuffer = drawBuffers.getAreaBuffer(renderType);
-            int vertexOffset = DrawParametersBuffer.getVertexOffset(ptr);
-            if (areaBuffer != null && vertexOffset != -1) {
-                int segmentOffset = vertexOffset * DrawBuffers.VERTEX_SIZE;
-                areaBuffer.setSegmentFree(segmentOffset);
-            }
-
-            DrawParametersBuffer.resetParameters(ptr);
-        }
+        this.chunkArea.getDrawBuffers().free(this, renderType);
     }
 
     public void setChunkArea(ChunkArea chunkArea) {
@@ -375,11 +378,13 @@ public class RenderSection {
     private void reset() {
         this.cancelTasks();
         this.compileStatus.compiledSection = CompiledSection.UNCOMPILED;
+        this.seen = false;
         this.dirty = true;
         this.visibility = 0;
         this.completelyEmpty = true;
 
         this.resetDrawParameters();
+        net.vulkanmod.halcyon.rt.AccelFrame.meshChanged(this);   // docs/base
     }
 
     private void resetDrawParameters() {
@@ -398,6 +403,7 @@ public class RenderSection {
     public void setDirty(boolean playerChanged) {
         this.playerChanged = playerChanged || this.dirty && this.playerChanged;
         this.dirty = true;
+        net.vulkanmod.halcyon.rt.OffViewMeshing.wake();   // docs/base
         WorldRenderer.getInstance().scheduleGraphUpdate();
     }
 
