@@ -2,9 +2,13 @@
 
 Roadmap: `../../ROADMAP.md` (M4). Scope: `../../VERSION-1.md` (unchanged by this plan). Builds on: `../M2/design.md` (masks, G-buffer, `waterSurface`),
 `../M3/README.md` (path tracer, reference mode, captures). Branch: `water-glass` from `main` (M3 merged as `e09510e`).
-Status: **draft, waiting for the user's approval.** Nothing is built before it.
+Status: **approved 2026-12-19** (with the two adjustments below).
 
 ## Decisions already made (user, 2026-12-19)
+- **Approved with adjustments:** 4.7 (moving foliage) stays at the end of M4 (motion vectors and the upscaler contract are wired there; moving it after M5
+  would mean re-validating the plumbing). Underwater view is a basic pass inside 4.1; its hard edge cases (camera inside the medium at the meniscus, waterline
+  seen half in and half out) split into a short **4.1b** sub-step if 4.1 runs long. The layer cap (4) is a dev constant so a higher cap can be tried on the glass-stack scene.
+- `tools/captures.py run <label> --validate` counts Vulkan validation messages per scene; M4 regressions are checked with it.
 - **Out of version 1, stays out:** caustics, subsurface scattering for ice and snow (ice = tinted glass-like surface), diffraction and dispersion.
 - **Allowed, non-blocking:** a cheap shimmer of shallow water: modulate the sun transmission slightly with `waterSurface` height/normal. A debug flag,
   off if it costs real time, never a player option before there is lighting to judge it by.
@@ -21,6 +25,8 @@ Status: **draft, waiting for the user's approval.** Nothing is built before it.
 - **Risk:** glass/water add rays per pixel in the worst places (looking through a pond, a window at night). Cost must be bounded per pixel (a hard cap of
   layers and bounces through water/glass), measured on the worst scene, not on the average one.
 - **Risk:** 4.2-4.4 change what the G-buffer carries; every later pass depends on it. Freeze the contract in a doc before wiring (see 4.2).
+
+4.0 done 2026-12-19: `scenes.md` (scenes, baseline numbers, Village ray closed).
 
 ## Steps (each ends with a go/no-go on the numbers; checkpoint before each: reread `CLAUDE.md` and this plan)
 - **4.0 Scenes and numbers.** Scenes: `water` (exists: column, glass stack, underwater), a pond edge, a window room (day and night), ice sheet,
@@ -57,7 +63,5 @@ vs Halcyon graphics option vs world setting. Presets get their first Lighting en
 A noisy but correctly upscaled frame with every denoiser input verified (roadmap); water and glass reference images of the 4.0 scenes; budgets met or the gap named;
 validation 0 on `water`, `underground`, window room; docs and CODEMAP updated; `VERSION-1.md` unchanged.
 
-## Open questions for the user
-1. Cap of 4 water/glass layers per pixel as the starting point?
-2. Underwater view and the surface seen from below in 4.1, or underwater in a follow-up inside M4 if 4.1 runs long?
-3. Is 4.7 (moving foliage) kept at the end of M4, or moved to its own step after M5, since it needs history to judge ghosting?
+## Open questions
+None: answered 2026-12-19 (cap 4 as a configurable constant; underwater in 4.1 with a 4.1b split; 4.7 stays last).

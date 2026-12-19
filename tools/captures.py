@@ -1,6 +1,7 @@
 """M3 3.6: scripted reference captures and image comparison (docs/plans/M3/captures.md).
 
-  python tools/captures.py run <label> [scene ...]    photograph the reference scenes into debug/lighting/reference/<label>/
+  python tools/captures.py run <label> [--validate] [--m4] [scene ...]    photograph the reference scenes into debug/lighting/reference/<label>/
+                                                      --validate: run with the Vulkan validation layers and print the VUID count per scene
   python tools/captures.py compare <labelA> <labelB>  per image: MAE, RMSE, PSNR (sRGB, of 255) and SSIM (luma), for every image in both
   python tools/captures.py list                       the scenes of the set
 
@@ -17,6 +18,7 @@ OUT = ROOT / "debug" / "lighting" / "reference"
 # One entry per scene of the reference set; every scene file sets debugView "reference" and its own views.
 SCENES = ["reference-open", "reference-forest", "reference-village", "reference-cave", "reference-water", "sky-noon", "sky-sunset",
           "sky-night", "lights-ref", "lights-many-ref", "pbr-rig", "cornell"]
+M4_SCENES = ["m4-pond", "m4-window-day", "m4-window-night", "m4-glass-stack", "m4-ice", "m4-underwater", "reference-water", "reference-village"]   # 4.0 (plans/M4)
 
 
 def shots_of(scene):
@@ -24,13 +26,15 @@ def shots_of(scene):
     return [f"{scene}_{v['name']}" for v in d.get("views", [])]
 
 
-def run(label, scenes):
+def run(label, scenes, validate=False):
     dest = OUT / label
     dest.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, ORG_GRADLE_PROJECT_halcyonAccel="true", ORG_GRADLE_PROJECT_halcyonPrimary="true",
                ORG_GRADLE_PROJECT_halcyonCaveCut="0")   # the reference never shares the 2.2b cut's holes (plans/M2/README.md)
     for k in ("halcyonDebugView", "halcyonValidation", "halcyonRes", "halcyonFurnace", "halcyonBounces"):
         env.pop("ORG_GRADLE_PROJECT_" + k, None)
+    if validate:
+        env["ORG_GRADLE_PROJECT_halcyonValidation"] = "true"
     for scene in scenes:
         prefix = f"debug/lighting/shots/cap_{label}"
         env["ORG_GRADLE_PROJECT_halcyonShots"] = prefix
@@ -42,7 +46,15 @@ def run(label, scenes):
             if src.exists():
                 shutil.move(str(src), str(dest / f"{s}.png"))
                 got += 1
-        print(f"{scene}: {got}/{len(shots_of(scene))} images", "" if got else "  FAILED: " + r.stdout[-200:])
+        vu = ""
+        if validate:
+            log = ROOT / "debug" / "lighting" / f"cap_{label}" / f"{scene}.log"
+            lines = [l for l in log.read_text(encoding="utf-8", errors="replace").splitlines() if "VUID" in l] if log.exists() else None
+            # The screenshot readback itself (swapchain image without TRANSFER_SRC) raises these three per photograph: known, not the renderer.
+            known = [l for l in lines or [] if "oldLayout-01212" in l or "srcImage-00186" in l]
+            n = -1 if lines is None else len(lines) - len(known)
+            vu = f"  VUID {n}" + (f" (+{len(known)} from the screenshot readback)" if known else "") + ("" if n == 0 else "  <-- validation messages, see " + str(log))
+        print(f"{scene}: {got}/{len(shots_of(scene))} images{vu}", "" if got else "  FAILED: " + r.stdout[-200:])
 
 
 def luma(im):
@@ -95,7 +107,8 @@ def compare(la, lb):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["run"]:
-        run(a[1], a[2:] or SCENES)
+        rest = [x for x in a[2:] if not x.startswith("--")]
+        run(a[1], rest or (M4_SCENES if "--m4" in a else SCENES), "--validate" in a)
     elif a[:1] == ["compare"]:
         compare(a[1], a[2])
     elif a[:1] == ["list"]:

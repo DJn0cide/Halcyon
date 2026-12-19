@@ -807,10 +807,10 @@ Debug ray query compute pass: vertical grid rays per mask checked against the ga
 - L71 `add(gpu, cpu, block)`
 - L89 `report()`
 - L107 `run(scene, far)`
-- L371 `entityGrid(dev, allocator, pipeline, pipelineLay...)` — Rays straight down over the union of the boxes (spacing 0.15, wider boxes get a wider spacing), entity mask...
-- L440 `name(block)`
-- L448 `dispatch(dev, pipeline, pipelineLayout, set, p...)` — Records and runs the dispatch repeats times (compute barrier between), waits, and returns the GPU time per ...
-- L453 `dispatch(dev, pipeline, pipelineLayout, set, p...)`
+- L374 `entityGrid(dev, allocator, pipeline, pipelineLay...)` — Rays straight down over the union of the boxes (spacing 0.15, wider boxes get a wider spacing), entity mask...
+- L443 `name(block)`
+- L451 `dispatch(dev, pipeline, pipelineLayout, set, p...)` — Records and runs the dispatch repeats times (compute barrier between), waits, and returns the GPU time per ...
+- L456 `dispatch(dev, pipeline, pipelineLayout, set, p...)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/WaterVolumeCheck.java`

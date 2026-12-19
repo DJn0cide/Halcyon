@@ -234,6 +234,7 @@ public final class TraceProbe {
             double cWater = -1;
             int expected = 0;
             boolean prev = false;
+            int lowY = Integer.MIN_VALUE;
             StringBuilder chain = new StringBuilder();
             var pos = new BlockPos.MutableBlockPos();
             for (int y = (int) START_Y - 1; y >= level.getMinBuildHeight(); y--) {
@@ -242,6 +243,7 @@ public final class TraceProbe {
                 var fluid = st.getFluidState();
                 boolean isWater = fluid.is(FluidTags.WATER);
                 boolean w = isWater || ItemBlockRenderTypes.getChunkRenderType(st) == RenderType.translucent();
+                if (w) lowY = y;
                 if (w) chain.append(y).append(':').append(name(st.getBlock())).append(isWater ? "(w)" : "").append(' ');
                 if (w && !prev) {
                     expected++;
@@ -255,7 +257,8 @@ public final class TraceProbe {
                 if (crossings > expected) crossingsMore++;
                 else crossingsFewer++;
                 if (crossingSamples.size() < 6)
-                    crossingSamples.add(String.format("x=%.1f z=%.1f gpu=%d expected=%d column: %s", wx, wz, crossings, expected, chain));
+                    crossingSamples.add(String.format("x=%.1f z=%.1f gpu=%d expected=%d column: %s below the lowest: %s", wx, wz, crossings, expected, chain,
+                            lowY == Integer.MIN_VALUE ? "-" : name(level.getBlockState(pos.set(Mth.floor(wx), lowY - 1, Mth.floor(wz))).getBlock())));
             }
             if (!invisible) solid.add(tSolid, cSolid, tSolid >= 0 && !hit1 ? name(level.getBlockState(BlockPos.containing(wx,
                     START_Y - tSolid - 0.01, wz)).getBlock()) : b1);

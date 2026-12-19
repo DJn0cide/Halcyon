@@ -48,3 +48,5 @@
 | 2026-12-19 | 3.5: specular uses split-sum albedo + multiple scattering compensation, diffuse is scaled by what the specular lobe does not reflect | the furnace showed 7-20% energy loss in the path tracer |
 | 2026-12-19 | 3.6 metrics (MAE, RMSE, PSNR, SSIM) are written here from published formulas; no FLIP/LPIPS yet | no licence or model to track; perceptual metric revisited in M5 |
 | 2026-12-19 | M4 draft plan written; version 1 scope unchanged: no caustics, no ice/snow subsurface scattering, no dispersion; optional cheap water shimmer as a debug flag | user, after the M3 question on translucent and refractive surfaces |
+| 2026-12-19 | M4 approved with: 4.7 stays last; underwater view is basic inside 4.1 with a 4.1b split for hard edge cases; layer cap 4 is a dev constant | user |
+| 2026-12-19 | Village water ray closed: water over air (two faces) and a thin pane (off-centre miss) | probe now names the block below; no renderer bug |
