@@ -12,6 +12,9 @@ public interface AccelSource {
     /** True once after the source's instances changed since the last call (the top level must be rebuilt). */
     default boolean consumeDirty() { return false; }
 
+    /** True for a source whose instances change every frame (entities): kept apart, so the rest is not rewritten. */
+    default boolean dynamic() { return false; }
+
     /** Adds this source's instances; positions are world coordinates minus (rebaseX, rebaseY, rebaseZ). */
     void collect(List<AccelInstance> out, long rebaseX, long rebaseY, long rebaseZ);
 }

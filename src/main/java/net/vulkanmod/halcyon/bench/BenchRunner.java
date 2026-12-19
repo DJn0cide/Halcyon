@@ -132,7 +132,7 @@ public final class BenchRunner {
         mc.options.enableVsync().set(false);
         mc.options.framerateLimit().set(260);   // 260 = unlimited
         mc.options.renderDistance().set(scene.renderDistance);
-        mc.options.hideGui = true;
+        mc.options.hideGui = scene.hideGui;
         mc.getWindow().updateVsync(false);
 
         run(mc, "gamerule doDaylightCycle false");

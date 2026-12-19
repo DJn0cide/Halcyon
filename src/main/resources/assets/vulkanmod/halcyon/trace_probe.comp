@@ -3,12 +3,12 @@
 #extension GL_KHR_shader_subgroup_basic : require
 #extension GL_KHR_shader_subgroup_arithmetic : require
 // TraceProbe (docs/plans/M2, 2.4): mode 0 casts vertical rays over a grid and reports, per ray, the first hit for each
-// instance mask separately (solid 1, water 2, far 4, any 0xFF) and how many water surfaces the ray crosses; mode 1
+// instance mask separately (solid 1, water 2, far 4, entity 8 in the last component, any 0xFF) and how many water surfaces the ray crosses; mode 1
 // casts primary rays through a camera and only counts hits (timing). Every candidate triangle is confirmed (no alpha).
 layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
 layout(set = 0, binding = 1, std430) buffer Out { vec4 data[]; } outBuf;
-layout(set = 0, binding = 2, std430) buffer Cnt { uint hits; uint rays; } cnt;
+layout(set = 0, binding = 2, std430) buffer Cnt { uint hits; uint rays; uint entity; uint hand; } cnt;
 layout(push_constant) uniform PC {
     vec4 origin;   // xyz camera in TLAS space, w: 0 grid mode, 1 primary mode
     vec4 fwd;
@@ -39,10 +39,11 @@ void main() {
         uint gx = id % pc.dims.x, gz = id / pc.dims.x;
         vec3 o = vec3(pc.grid.x + float(gx) * pc.grid.z + 0.37, pc.grid.w, pc.grid.y + float(gz) * pc.grid.z + 0.61);
         vec3 d = vec3(0.0, -1.0, 0.0);
-        uint i0, i1, i2, i3;
+        uint i0, i1, i2, i3, i4;
         float tSolid = first(o, d, 1u, 0.001, 1000.0, i0);
         float tFar = first(o, d, 4u, 0.001, 1000.0, i2);
         float tAny = first(o, d, 255u, 0.001, 1000.0, i3);
+        float tEnt = first(o, d, 8u, 0.001, 1000.0, i4);
         float tWater = -1.0;
         uint crossings = 0u;
         float acc = 0.0;
@@ -54,7 +55,7 @@ void main() {
             acc += t + 0.01;
         }
         outBuf.data[2u * id] = vec4(tSolid, tWater, float(crossings), tFar);
-        outBuf.data[2u * id + 1u] = vec4(tAny, float(i0), float(i1), 0.0);
+        outBuf.data[2u * id + 1u] = vec4(tAny, float(i0), float(i1), tEnt);
     } else {
         uint w = pc.dims.z, h = pc.dims.w;
         if (id >= w * h) return;
@@ -66,9 +67,13 @@ void main() {
         uint hit = t >= 0.0 ? 1u : 0u;
         uint s = subgroupAdd(hit);
         uint r = subgroupAdd(1u);
+        uint entN = subgroupAdd(hit == 1u && ii == 0xE00000u ? 1u : 0u);
+        uint handN = subgroupAdd(hit == 1u && ii == 0xE00001u ? 1u : 0u);
         if (subgroupElect()) {
             atomicAdd(cnt.hits, s);
             atomicAdd(cnt.rays, r);
+            atomicAdd(cnt.entity, entN);
+            atomicAdd(cnt.hand, handN);
         }
     }
 }

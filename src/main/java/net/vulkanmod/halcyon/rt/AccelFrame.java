@@ -3,18 +3,42 @@ package net.vulkanmod.halcyon.rt;
 import net.minecraft.client.Minecraft;
 import net.vulkanmod.halcyon.prof.GpuTimers;
 import net.vulkanmod.render.chunk.RenderSection;
+import net.vulkanmod.vulkan.Renderer;
+import net.vulkanmod.vulkan.Vulkan;
+import net.vulkanmod.vulkan.device.DeviceManager;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VkCommandBuffer;
+import org.lwjgl.vulkan.VkPhysicalDeviceProperties;
+import org.lwjgl.vulkan.VkQueryPoolCreateInfo;
+
+import java.nio.LongBuffer;
+
+import static org.lwjgl.vulkan.VK10.*;
 
 /**
- * The acceleration structures' place in the frame (docs/plans/M2, 2.4). Renderer calls record() with the frame's command
- * buffer before the main render pass; the buffer/section code calls meshChanged() when a mesh changes. Off unless
- * -Dhalcyon.rt.accel=true (debug flag -PhalcyonAccel) and ray tracing is supported. A failure disables it and is
- * reported (the game keeps running).
+ * The acceleration structures' place in the frame (docs/plans/M2, 2.4 and 2.5). Off unless -Dhalcyon.rt.accel=true
+ * (debug flag -PhalcyonAccel) and ray tracing is supported. A failure disables it and is reported (the game keeps
+ * running).
+ *
+ * <p>Two hooks in Renderer: record() before the main render pass builds the chunk structures (AccelScheduler); recordLate()
+ * after the pass, still outside any render pass, builds the entity structures from what the frame drew (EntityCapture)
+ * and then the top level, so entities are exact for this frame. The buffer/section code calls meshChanged() when a mesh
+ * changes. The late work is timed on the GPU with its own timestamp pair per frame slot.
  */
 public final class AccelFrame {
     public static final boolean ENABLED = Boolean.getBoolean("halcyon.rt.accel");
-
     private static final boolean SLOW_LOG = Boolean.getBoolean("halcyon.rt.accelSlowLog");
+    private static final boolean ENTITIES = ENABLED && !Boolean.getBoolean("halcyon.rt.noEntities");
+
+    private static AccelScheduler scheduler;
+    private static SceneAccel scene;
+    private static boolean failed;
+    private static String error;
+    private static long[] stampPools;
+    private static boolean[] stampUsed;
+    private static double timestampPeriod;
+
+    private AccelFrame() {}
 
     private static long gcMillis() {
         long ms = 0;
@@ -22,43 +46,104 @@ public final class AccelFrame {
         return ms;
     }
 
-    private static AccelScheduler scheduler;
-    private static SceneAccel scene;
-    private static boolean failed;
-    private static String error;
-
-    private AccelFrame() {}
-
-    public static void record(VkCommandBuffer cb, int slot) {
-        if (!ENABLED || failed || !RtSupport.enabled()) return;
+    private static boolean ready() {
+        if (!ENABLED || failed || !RtSupport.enabled()) return false;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.gameRenderer == null || mc.player == null) return;
+        return mc.level != null && mc.gameRenderer != null && mc.player != null;
+    }
+
+    /** Before the main render pass: chunk structures, and a fresh capture for entities. */
+    public static void record(VkCommandBuffer cb, int slot) {
+        if (!ready()) return;
         try {
-            var cam = mc.gameRenderer.getMainCamera().getPosition();
+            var cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
             if (scheduler == null) {
                 scheduler = new AccelScheduler();
                 scene = new SceneAccel();
                 scene.add(scheduler);
+                if (ENTITIES) scene.add(EntityCapture.get());
             }
             long t0 = System.nanoTime();
             long gc0 = SLOW_LOG ? gcMillis() : 0;
+            if (ENTITIES) EntityCapture.get().beginFrame();
             scheduler.record(cb, slot, cam.x, cam.y, cam.z);
-            long t1 = System.nanoTime();
-            long rebasesBefore = scene.rebases, buildsBefore = scene.tlasBuilds;
-            scene.record(cb, slot, cam.x, cam.y, cam.z);
             GpuTimers.mark("accel");
-            if (SLOW_LOG) {
-                long t2 = System.nanoTime();
-                if ((t2 - t0) * 1e-6 > 4)
-                    System.out.printf("AccelFrame slow: scheduler %.2f ms, top level %.2f ms (rebased %b, rebuilt %b, instances %d, gc %d ms)%n",
-                            (t1 - t0) * 1e-6, (t2 - t1) * 1e-6, scene.rebases != rebasesBefore,
-                            scene.tlasBuilds != buildsBefore, scene.liveCount(), gcMillis() - gc0);
-            }
+            if (SLOW_LOG && (System.nanoTime() - t0) * 1e-6 > 4)
+                System.out.printf("AccelFrame slow: scheduler %.2f ms (gc %d ms)%n", (System.nanoTime() - t0) * 1e-6,
+                        gcMillis() - gc0);
         } catch (Throwable t) {
-            failed = true;
-            error = String.valueOf(t);
-            t.printStackTrace();
+            fail(t);
         }
+    }
+
+    /** After the main render pass: entity structures, then the top level. */
+    public static void recordLate(VkCommandBuffer cb, int slot) {
+        if (!ready() || scheduler == null) return;
+        try {
+            var cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            long t0 = System.nanoTime();
+            long gc0 = SLOW_LOG ? gcMillis() : 0;
+            stampBegin(cb, slot);
+            if (ENTITIES) EntityCapture.get().recordLate(cb, slot);
+            vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stampPools[slot], 1);
+            long t1 = System.nanoTime();
+            long rebases = scene.rebases;
+            scene.record(cb, slot, cam.x, cam.y, cam.z);
+            stampEnd(cb, slot);
+            if (SLOW_LOG && (System.nanoTime() - t0) * 1e-6 > 4)
+                System.out.printf("AccelFrame slow: late entities %.2f ms, top level %.2f ms (rebased %b, instances %d, gc %d ms)%n",
+                        (t1 - t0) * 1e-6, (System.nanoTime() - t1) * 1e-6, scene.rebases != rebases, scene.liveCount(),
+                        gcMillis() - gc0);
+        } catch (Throwable t) {
+            fail(t);
+        }
+    }
+
+    private static void fail(Throwable t) {
+        failed = true;
+        error = String.valueOf(t);
+        t.printStackTrace();
+    }
+
+    // ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+    private static void stampBegin(VkCommandBuffer cb, int slot) {
+        if (stampPools == null) {
+            int frames = Math.max(1, Renderer.getFramesNum());
+            stampPools = new long[frames];
+            stampUsed = new boolean[frames];
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                LongBuffer p = stack.mallocLong(1);
+                for (int s = 0; s < frames; s++) {
+                    AccelUtil.check(vkCreateQueryPool(Vulkan.getVkDevice(), VkQueryPoolCreateInfo.calloc(stack).sType$Default()
+                            .queryType(VK_QUERY_TYPE_TIMESTAMP).queryCount(3), null, p), "accel timestamps");
+                    stampPools[s] = p.get(0);
+                }
+                var props = VkPhysicalDeviceProperties.calloc(stack);
+                vkGetPhysicalDeviceProperties(DeviceManager.physicalDevice, props);
+                timestampPeriod = props.limits().timestampPeriod();
+            }
+        }
+        if (stampUsed[slot]) {
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                LongBuffer r = stack.mallocLong(3);
+                if (vkGetQueryPoolResults(Vulkan.getVkDevice(), stampPools[slot], 0, 3, r, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+                    double ms = (r.get(2) - r.get(0)) * timestampPeriod * 1e-6;
+                    var st0 = EntityCapture.get().stats();
+                    st0.gpuEntityMsSum += (r.get(1) - r.get(0)) * timestampPeriod * 1e-6;
+                    var st = EntityCapture.get().stats();
+                    st.gpuSamples++;
+                    st.gpuMsSum += ms;
+                    st.gpuMsMax = Math.max(st.gpuMsMax, ms);
+                }
+            }
+        }
+        vkCmdResetQueryPool(cb, stampPools[slot], 0, 3);
+        vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, stampPools[slot], 0);
+    }
+
+    private static void stampEnd(VkCommandBuffer cb, int slot) {
+        vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stampPools[slot], 2);
+        stampUsed[slot] = true;
     }
 
     public static void meshChanged(RenderSection section) {
@@ -76,15 +161,19 @@ public final class AccelFrame {
         try {
             if (scene != null) scene.close();
             if (scheduler != null) scheduler.close();
+            if (ENTITIES) EntityCapture.get().close();
+            if (stampPools != null) for (long p : stampPools) vkDestroyQueryPool(Vulkan.getVkDevice(), p, null);
         } catch (Throwable t) {
             t.printStackTrace();
         }
         scene = null;
         scheduler = null;
+        stampPools = null;
     }
 
     public static void resetStats() {
         if (scheduler != null) scheduler.resetStats();
         if (scene != null) scene.resetFrameStats();
+        if (ENTITIES) EntityCapture.get().resetStats();
     }
 }

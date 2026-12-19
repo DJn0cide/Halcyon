@@ -274,11 +274,12 @@ Bench driver for the live scheduler: waits for idle, probes the live top level (
 - L24 enum `Phase`
 - L33 `LiveAccelProbe()`
 - L36 `poll()` — Returns true when all steps are done.
-- L119 `result()`
-- L122 `report()` — Statistics of the recording window plus memory by role.
-- L150 `windowMap(sch, scene)` — Scheduler statistics since the last reset (the whole run for "fill", the recording window for "window").
-- L180 `mb(b)`
-- L181 `round(v)`
+- L122 `collectBoxes(mc)` — What the game says is near the camera: entities (not the player) and blocks with a block entity.
+- L147 `result()`
+- L150 `report()` — Statistics of the recording window plus memory by role.
+- L179 `windowMap(sch, scene)` — Scheduler statistics since the last reset (the whole run for "fill", the recording window for "window").
+- L238 `mb(b)`
+- L239 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/MemoryProbe.java`
@@ -295,7 +296,7 @@ Scene file fields and loading.
 <!-- auto -->
 - L11 class `Scene` — One saved test scene (bench/scenes/*.json).
 - L33 record `View`
-- L39 `load(file)`
+- L41 `load(file)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
@@ -373,17 +374,23 @@ Vulkan timestamp marks per frame.
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelFrame.java`
 The acceleration structures in the frame: record() hook before the main pass, meshChanged() events, shutdown; off unless -PhalcyonAccel.
 <!-- auto -->
-- L14 class `AccelFrame` — The acceleration structures' place in the frame (docs/plans/M2, 2.4).
-- L19 `gcMillis()`
-- L30 `AccelFrame()`
-- L32 `record(cb, slot)`
-- L64 `meshChanged(section)`
-- L69 `scheduler()`
-- L70 `scene()`
-- L71 `failed()`
-- L72 `error()`
-- L75 `shutdown()` — Frees the structures; the device is destroyed right after.
-- L86 `resetStats()`
+- L28 class `AccelFrame` — The acceleration structures' place in the frame (docs/plans/M2, 2.4 and 2.5).
+- L41 `AccelFrame()`
+- L43 `gcMillis()`
+- L49 `ready()`
+- L56 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
+- L80 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
+- L102 `fail(t)`
+- L108 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L109 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L144 `stampEnd(cb, slot)`
+- L149 `meshChanged(section)`
+- L154 `scheduler()`
+- L155 `scene()`
+- L156 `failed()`
+- L157 `error()`
+- L160 `shutdown()` — Frees the structures; the device is destroyed right after.
+- L174 `resetStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
@@ -449,7 +456,8 @@ Interface for anything that puts geometry in the scene (chunks, entities, far ti
 - L9 interface `AccelSource` — Something that puts geometry into the scene: chunks, entities, far tiles (docs/plans/M2/design.md).
 - L10 `name()`
 - L13 `consumeDirty()` — True once after the source's instances changed since the last call (the top level must be rebuilt).
-- L16 `collect(out, rebaseX, rebaseY, rebaseZ)` — Adds this source's instances; positions are world coordinates minus (rebaseX, rebaseY, rebaseZ).
+- L16 `dynamic()` — True for a source whose instances change every frame (entities): kept apart, so the rest is not rewritten.
+- L19 `collect(out, rebaseX, rebaseY, rebaseZ)` — Adds this source's instances; positions are world coordinates minus (rebaseX, rebaseY, rebaseZ).
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelUtil.java`
@@ -491,6 +499,33 @@ How chunk vertices are read as R16G16B16A16_SNORM ray geometry: transform scale/
 - L15 `vertexTransform()` — The row-major 3x4 geometry transform (VkTransformMatrixKHR): scale and offset on each axis.
 - L20 `decode(s)` — What the vertex shader computes for a stored short.
 - L25 `asDecode(s)` — What the acceleration structure computes: SNORM conversion, then the geometry transform.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/EntityCapture.java`
+Entities, block entities and the held item as ray tracing geometry: draw-time capture, end-of-frame build/refit per frame slot, memory and statistics.
+<!-- auto -->
+- L47 class `EntityCapture` — Entities, block entities and the held item as ray tracing geometry (docs/plans/M2, 2.5).
+- L61 class `Stats` — Counters for the bench report.
+- L73 class `Buf` — One kind's buffers for one frame slot.
+- L94 `EntityCapture()`
+- L98 `get()`
+- L100 `stats()`
+- L102 `setPhase(phase)`
+- L107 `beginFrame()` — Start of a frame: forget last frame's capture.
+- L117 `capture(mesh)` — Called by the draw hook with the mesh about to be drawn (render thread).
+- L124 `captureImpl(mesh)`
+- L203 `note(why)`
+- L209 — build (end of frame)
+- L212 `recordLate(cb, slot)` — Uploads the capture into the slot and records the builds.
+- L303 `ensure(b, n)` — (Re)allocates a kind's buffers for n vertices; a regrowth frees the old ones (this slot's last use has fini...
+- L347 `free(b)`
+- L358 `bytes()` — Video memory held by the entity buffers, structures and scratch (all slots, bytes).
+- L366 `resetStats()`
+- L375 `close()`
+- L385 — AccelSource
+- L387 `name()` — ---- AccelSource
+- L390 `dynamic()`
+- L393 `collect(out, rx, ry, rz)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FakeFarSource.java`
@@ -547,25 +582,26 @@ Scene entry point: sources register, rebuild() gathers instances into one world-
 - L70 `lastRebuildMs()` — Wall time of the last rebuild: collecting instances, writing them, building and waiting (synchronous).
 - L72 — frame loop: one top level per frame slot, rebuilt inside the frame's command buffer when something changed
 - L75 class `Slot` — One top level and its buffers; the instance buffer and scratch are the slot's, so frames never share them.
-- L90 `invalidate()` — Makes the next frame rebuild the top level (a source changed in a way it cannot report).
-- L93 `forceRebase(rx, ry, rz)` — Test hook: use this rebase origin instead of the camera's grid cell until cleared.
-- L101 `clearForcedRebase()`
-- L107 `traceHandle()` — The top level to trace against: the frame loop's when it is running, else the one-shot build.
-- L109 `liveReady()`
-- L110 `liveHandle()`
-- L111 `liveCount()`
-- L112 `liveBytes()`
-- L114 `ringBytes()`
-- L120 `resetFrameStats()`
-- L126 `record(cb, slot, camX, camY, camZ)` — Records the top level build for this slot if anything changed.
-- L183 `ensure(sl, count)`
-- L223 `free(sl)`
-- L233 `tlas()`
-- L234 `rebaseX()`
-- L235 `rebaseY()`
-- L236 `rebaseZ()`
-- L237 `instanceCounts()`
-- L240 `close()`
+- L98 `invalidate()` — Makes the next frame rebuild the top level (a source changed in a way it cannot report).
+- L101 `forceRebase(rx, ry, rz)` — Test hook: use this rebase origin instead of the camera's grid cell until cleared.
+- L109 `clearForcedRebase()`
+- L115 `traceHandle()` — The top level to trace against: the frame loop's when it is running, else the one-shot build.
+- L117 `liveReady()`
+- L118 `liveHandle()`
+- L119 `liveCount()`
+- L120 `liveBytes()`
+- L122 `ringBytes()`
+- L128 `resetFrameStats()`
+- L134 `record(cb, slot, camX, camY, camZ)` — Records the top level build for this slot if anything changed.
+- L214 `writeInstances(sl, list, first)`
+- L225 `ensure(sl, count)`
+- L268 `free(sl)`
+- L278 `tlas()`
+- L279 `rebaseX()`
+- L280 `rebaseY()`
+- L281 `rebaseZ()`
+- L282 `instanceCounts()`
+- L285 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/Tlas.java`
@@ -588,13 +624,15 @@ Debug ray query compute pass: vertical grid rays per mask checked against the ga
 <!-- auto -->
 - L50 class `TraceProbe` — TraceProbe (docs/plans/M2, 2.4): a minimal ray query compute pass against the scene's TLAS, used to prove t...
 - L57 `TraceProbe()`
-- L60 class `Agree` — Per mask counters: how the GPU agrees with the game.
-- L65 `add(gpu, cpu, block)`
-- L83 `report()`
-- L101 `run(scene, far)`
-- L352 `name(block)`
-- L360 `dispatch(dev, pipeline, pipelineLayout, set, p...)` — Records and runs the dispatch repeats times (compute barrier between), waits, and returns the GPU time per ...
-- L365 `dispatch(dev, pipeline, pipelineLayout, set, p...)`
+- L60 record `Box` — An entity or block entity the game says is there: world-space box and a label (set by the caller before run).
+- L66 class `Agree` — Per mask counters: how the GPU agrees with the game.
+- L71 `add(gpu, cpu, block)`
+- L89 `report()`
+- L107 `run(scene, far)`
+- L371 `entityGrid(dev, allocator, pipeline, pipelineLay...)` — Rays straight down over the union of the boxes (spacing 0.15, wider boxes get a wider spacing), entity mask...
+- L440 `name(block)`
+- L448 `dispatch(dev, pipeline, pipelineLayout, set, p...)` — Records and runs the dispatch repeats times (compute barrier between), waits, and returns the GPU time per ...
+- L453 `dispatch(dev, pipeline, pipelineLayout, set, p...)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/WaterVolumeCheck.java`
@@ -851,6 +889,22 @@ Starts a run from the title screen.
 <!-- auto -->
 - L12 class `BenchTitleM` — Starts a bench run once the title screen is up.
 - L14 `halcyon$bench(ci)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/EntityHandM.java`
+Marks the held item render so EntityCapture knows which draws to copy.
+<!-- auto -->
+- L12 class `EntityHandM` — Marks the held item render, so EntityCapture copies its draws (docs/plans/M2, 2.5).
+- L14 `halcyon$begin(ci)`
+- L19 `halcyon$end(ci)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/EntityLevelM.java`
+Marks the world render so EntityCapture copies entity draws.
+<!-- auto -->
+- L12 class `EntityLevelM` — Marks the world render, so EntityCapture copies entity draws (docs/plans/M2, 2.5).
+- L14 `halcyon$begin(ci)`
+- L19 `halcyon$end(ci)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/mixin/halcyon/RtWarningM.java`
@@ -2428,12 +2482,12 @@ Upstream VulkanMod.
 - L42 `createRenderPasses()`
 - L60 `begin(commandBuffer, stack)`
 - L76 `end(commandBuffer)`
-- L91 `cleanUp()`
-- L97 `onResize()`
-- L101 `rebindMainTarget()`
-- L119 `bindAsTexture()`
-- L136 `getColorAttachment()`
-- L140 `createSwapChainTextures()`
+- L92 `cleanUp()`
+- L98 `onResize()`
+- L102 `rebindMainTarget()`
+- L120 `bindAsTexture()`
+- L137 `getColorAttachment()`
+- L141 `createSwapChainTextures()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/pass/MainPass.java`

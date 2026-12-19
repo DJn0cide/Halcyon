@@ -68,6 +68,8 @@ final class LiveAccelProbe {
             case PROBE -> {
                 vkDeviceWaitIdle(Vulkan.getVkDevice());
                 try {
+                    TraceProbe.entityBoxes = collectBoxes(mc);
+                    result.put("entityBoxesFromGame", TraceProbe.entityBoxes.size());
                     firstProbe = TraceProbe.run(scene, far);
                     result.put("probe", firstProbe);
                 } catch (Throwable t) {
@@ -116,6 +118,32 @@ final class LiveAccelProbe {
         return false;
     }
 
+    /** What the game says is near the camera: entities (not the player) and blocks with a block entity. */
+    private static java.util.List<TraceProbe.Box> collectBoxes(Minecraft mc) {
+        var out = new java.util.ArrayList<TraceProbe.Box>();
+        var cam = mc.gameRenderer.getMainCamera().getPosition();
+        for (var e : mc.level.entitiesForRendering()) {
+            if (e == mc.player || e.distanceToSqr(cam) > 30 * 30) continue;
+            var b = e.getBoundingBox();
+            out.add(new TraceProbe.Box(e.getType().toShortString(), b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ));
+        }
+        var pos = new net.minecraft.core.BlockPos.MutableBlockPos();
+        int cx = (int) Math.floor(cam.x), cy = (int) Math.floor(cam.y), cz = (int) Math.floor(cam.z);
+        for (int x = cx - 20; x <= cx + 20; x++)
+            for (int z = cz - 20; z <= cz + 20; z++)
+                for (int y = cy - 2; y <= cy + 4; y++) {
+                    pos.set(x, y, z);
+                    var st = mc.level.getBlockState(pos);
+                    if (!st.hasBlockEntity()) continue;
+                    var s = st.getShape(mc.level, pos);
+                    if (s.isEmpty()) continue;
+                    var b = s.bounds();
+                    out.add(new TraceProbe.Box(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(st.getBlock())
+                            .getPath(), x + b.minX, y + b.minY, z + b.minZ, x + b.maxX, y + b.maxY, z + b.maxZ));
+                }
+        return out;
+    }
+
     static Map<String, Object> result() { return result; }
 
     /** Statistics of the recording window plus memory by role. Null when the live scheduler was not used. */
@@ -141,6 +169,7 @@ final class LiveAccelProbe {
         m.put("uncompactedCapMB", mb(128L << 20));
         m.put("scratchMB", mb(sch.scratchTotalBytes()));
         m.put("topLevelRingMB", mb(scene.ringBytes()));
+        m.put("entityMB", mb(net.vulkanmod.halcyon.rt.EntityCapture.get().bytes()));
         m.put("steadyTotalMB", mb(sch.compactedBytes() + sch.uncompactedBytes() + scene.ringBytes()));
         out.put("memory", m);
         return out;
@@ -157,6 +186,7 @@ final class LiveAccelProbe {
         w.put("schedulerCpuMsP99", h.length == 0 ? 0 : round(h[(int) Math.min(h.length - 1, h.length * 0.99)]));
         w.put("schedulerCpuMsMax", round(s.cpuMsMax));
         w.put("tlasBuilds", scene.tlasBuilds);
+        w.put("tlasRefits", scene.tlasRefits);
         w.put("tlasRecordMsAvg", scene.tlasBuilds == 0 ? 0 : round(scene.recordMsSum / scene.tlasBuilds));
         w.put("tlasRecordMsMax", round(scene.recordMsMax));
         w.put("rebases", scene.rebases);
@@ -174,6 +204,34 @@ final class LiveAccelProbe {
         w.put("rangesSkipped", s.rangesSkipped);
         w.put("maxScratchUsedMB", mb(s.maxScratchUsed));
         w.put("peakUncompactedMB", mb(sch.peakUncompactedBytes()));
+        var ec = net.vulkanmod.halcyon.rt.EntityCapture.get();
+        var es = ec.stats();
+        Map<String, Object> e = new LinkedHashMap<>();
+        e.put("frames", es.frames);
+        e.put("framesWithEntities", es.framesWithEntities);
+        e.put("framesWithHand", es.framesWithHand);
+        e.put("capturedDrawsPerFrame", es.frames == 0 ? 0 : round((double) es.draws / es.frames));
+        e.put("verticesPerFrameAvg", es.frames == 0 ? 0 : Math.round((double) es.vertices / es.frames));
+        e.put("verticesPerFrameMax", es.maxVertices);
+        e.put("skippedByFormat", es.skippedFormat);
+        e.put("skippedByMode", es.skippedMode);
+        e.put("skippedShadowOrOutline", es.skippedShadowOutline);
+        e.put("overCap", es.overCap);
+        e.put("skippedDetail", es.skipped);
+        e.put("captureCpuMsPerFrame", es.frames == 0 ? 0 : round(es.cpuCaptureMsSum / es.frames));
+        e.put("buildCpuMsAvg", es.frames == 0 ? 0 : round(es.cpuBuildMsSum / es.frames));
+        e.put("buildCpuMsMax", round(es.cpuBuildMsMax));
+        e.put("lateGpuMsAvg", es.gpuSamples == 0 ? 0 : round(es.gpuMsSum / es.gpuSamples));
+        e.put("lateGpuMsMax", round(es.gpuMsMax));
+        e.put("lateGpuMsEntityBuildsAvg", es.gpuSamples == 0 ? 0 : round(es.gpuEntityMsSum / es.gpuSamples));
+        e.put("prevFrameCountMatches", es.prevCountMatches);
+        e.put("regrowths", es.regrowths);
+        e.put("refits", es.refits);
+        e.put("entityMemoryMB", mb(ec.bytes()));
+        if (es.handCentroidSamples > 0)
+            e.put("handCentroidViewSpace", java.util.List.of(round(es.handCentroid[0] / es.handCentroidSamples),
+                    round(es.handCentroid[1] / es.handCentroidSamples), round(es.handCentroid[2] / es.handCentroidSamples)));
+        w.put("entities", e);
         return w;
     }
 

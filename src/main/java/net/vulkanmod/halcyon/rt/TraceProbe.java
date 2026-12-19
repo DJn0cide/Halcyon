@@ -56,6 +56,12 @@ public final class TraceProbe {
 
     private TraceProbe() {}
 
+    /** An entity or block entity the game says is there: world-space box and a label (set by the caller before run). */
+    public record Box(String label, double x0, double y0, double z0, double x1, double y1, double z1) {}
+
+    /** Boxes for the entity check; empty skips it. */
+    public static List<Box> entityBoxes = List.of();
+
     /** Per mask counters: how the GPU agrees with the game. */
     private static final class Agree {
         long bothMiss, match, matchExact, gpuOnly, cpuOnly, wrongDistance;
@@ -293,6 +299,10 @@ public final class TraceProbe {
         grid.put("anyMaskNotNearestOfMasks", maskInconsistent);
         out.put("grid", grid);
 
+        // 1b. entities: a dense grid of vertical rays over the boxes, entity mask only
+        if (!entityBoxes.isEmpty()) out.put("entities", entityGrid(dev, allocator, pipeline, pipelineLayout, set, outBuf,
+                rx, ry, rz));
+
         // 2. primary rays, timed, from three views (the scene's, straight down, level) to get dense and sparse hit rates
         Map<String, Object> primary = new LinkedHashMap<>();
         primary.put("resolution", PRIMARY_W + "x" + PRIMARY_H);
@@ -326,10 +336,14 @@ public final class TraceProbe {
                 Vma.vmaInvalidateAllocation(allocator, cntBuf[1], 0, VK_WHOLE_SIZE);
                 long hits = MemoryUtil.memGetInt(cntBuf[2]) & 0xFFFFFFFFL;
                 long rays = MemoryUtil.memGetInt(cntBuf[2] + 4) & 0xFFFFFFFFL;
+                long ent = MemoryUtil.memGetInt(cntBuf[2] + 8) & 0xFFFFFFFFL;
+                long hand = MemoryUtil.memGetInt(cntBuf[2] + 12) & 0xFFFFFFFFL;
                 double ms = dispatch(dev, pipeline, pipelineLayout, set, pc, groups, PRIMARY_REPEATS, queryPool, 0);
                 Map<String, Object> view = new LinkedHashMap<>();
                 view.put("rays", rays);
                 view.put("hitFraction", rays == 0 ? 0 : Math.round(1000.0 * hits / rays) / 1000.0);
+                view.put("entityRays", ent);
+                view.put("handRays", hand);
                 view.put("gpuMsPerFrame", Math.round(ms * 1000) / 1000.0);
                 primary.put(names[v], view);
             }
@@ -347,6 +361,80 @@ public final class TraceProbe {
         Vma.vmaDestroyBuffer(allocator, cntBuf[0], cntBuf[1]);
         spv.free();
         return out;
+    }
+
+    /**
+     * Rays straight down over the union of the boxes (spacing 0.15, wider boxes get a wider spacing), entity mask only.
+     * Reports per label how many columns inside the box footprint are hit at a plausible height, and any hit that is
+     * outside every box (footprint grown by 0.3, height range grown by 0.3 below and 0.5 above) as stray.
+     */
+    private static Map<String, Object> entityGrid(VkDevice dev, long allocator, long pipeline, long pipelineLayout, long set,
+                                                  long[] outBuf, long rx, long ry, long rz) {
+        double minX = Double.MAX_VALUE, minZ = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
+        for (Box b : entityBoxes) {
+            minX = Math.min(minX, b.x0());
+            maxX = Math.max(maxX, b.x1());
+            minZ = Math.min(minZ, b.z0());
+            maxZ = Math.max(maxZ, b.z1());
+        }
+        double span = Math.max(maxX - minX, maxZ - minZ) + 1.0;
+        double spacing = Math.max(0.15, span / (GRID - 2));
+        double gx0 = (minX + maxX) / 2 - GRID * spacing / 2 - 0.37, gz0 = (minZ + maxZ) / 2 - GRID * spacing / 2 - 0.61;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            ByteBuffer pc = stack.malloc(96).order(ByteOrder.nativeOrder());
+            for (int i = 0; i < 16; i++) pc.putFloat(0f);
+            pc.putInt(GRID).putInt(GRID).putInt(PRIMARY_W).putInt(PRIMARY_H);
+            pc.putFloat((float) (gx0 - rx)).putFloat((float) (gz0 - rz)).putFloat((float) spacing)
+                    .putFloat((float) (START_Y - ry));
+            pc.flip();
+            dispatch(dev, pipeline, pipelineLayout, set, pc, (GRID * GRID + 63) / 64, 1, null, 0);
+        }
+        Vma.vmaInvalidateAllocation(allocator, outBuf[1], 0, VK_WHOLE_SIZE);
+        var data = MemoryUtil.memFloatBuffer(outBuf[2], GRID * GRID * 8);
+        int n = entityBoxes.size();
+        long[] foot = new long[n], hit = new long[n];
+        long stray = 0, anyHit = 0, outOfRange = 0;
+        List<String> samples = new ArrayList<>();
+        for (int i = 0; i < GRID * GRID; i++) {
+            double wx = gx0 + (i % GRID) * spacing + 0.37, wz = gz0 + (i / GRID) * spacing + 0.61;
+            double t = data.get(i * 8 + 7), y = START_Y - t;
+            boolean got = t >= 0;
+            if (got) anyHit++;
+            boolean inside = false, plausible = false;
+            for (int k = 0; k < n; k++) {
+                Box b = entityBoxes.get(k);
+                if (wx >= b.x0() && wx <= b.x1() && wz >= b.z0() && wz <= b.z1()) {
+                    foot[k]++;
+                    if (got && y >= b.y0() - 0.3 && y <= b.y1() + 0.5) hit[k]++;
+                }
+                if (wx >= b.x0() - 0.3 && wx <= b.x1() + 0.3 && wz >= b.z0() - 0.3 && wz <= b.z1() + 0.3) {
+                    inside = true;
+                    if (y >= b.y0() - 0.3 && y <= b.y1() + 0.5) plausible = true;
+                }
+            }
+            if (got && !inside) {
+                stray++;
+                if (samples.size() < 6) samples.add(String.format("outside every box at x=%.2f z=%.2f y=%.2f", wx, wz, y));
+            } else if (got && !plausible) {
+                outOfRange++;
+                if (samples.size() < 6) samples.add(String.format("wrong height at x=%.2f z=%.2f y=%.2f", wx, wz, y));
+            }
+        }
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("boxes", n);
+        res.put("spacingBlocks", Math.round(spacing * 1000) / 1000.0);
+        res.put("columnsHit", anyHit);
+        res.put("hitOutsideEveryBox", stray);
+        res.put("hitAtWrongHeight", outOfRange);
+        List<String> per = new ArrayList<>();
+        for (int k = 0; k < n; k++) {
+            Box b = entityBoxes.get(k);
+            per.add(String.format("%s box %.1f,%.1f,%.1f: %d of %d footprint columns hit (%.0f%%)", b.label(), b.x0(), b.y0(),
+                    b.z0(), hit[k], foot[k], foot[k] == 0 ? 0.0 : 100.0 * hit[k] / foot[k]));
+        }
+        res.put("perBox", per);
+        res.put("samples", samples);
+        return res;
     }
 
     private static String name(net.minecraft.world.level.block.Block block) {

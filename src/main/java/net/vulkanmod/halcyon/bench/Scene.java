@@ -33,6 +33,8 @@ public final class Scene {
     public record View(String name, float yaw, float pitch) {}
     /** Sample memory once a second while recording (MemoryProbe). */
     public boolean memoryLog;
+    /** Hide the HUD (default). Vanilla draws the held item only with the HUD shown, so the entities scene turns this off. */
+    public boolean hideGui = true;
     public int warmupSeconds = 10;
     public int recordSeconds = 20;
 

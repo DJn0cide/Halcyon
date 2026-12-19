@@ -36,6 +36,8 @@
     "matrix.PoseAccessor",
 
     "halcyon.BenchLevelM",
+    "halcyon.EntityHandM",
+    "halcyon.EntityLevelM",
     "halcyon.BenchMinecraftM",
     "halcyon.BenchTitleM",
     "halcyon.RtWarningM",

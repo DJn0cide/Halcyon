@@ -23,7 +23,7 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
  * the camera. Nothing here knows chunks from entities from far tiles.
  */
 public final class SceneAccel implements AutoCloseable {
-    public static final int MASK_SOLID = 1, MASK_WATER = 2, MASK_FAR = 4;
+    public static final int MASK_SOLID = 1, MASK_WATER = 2, MASK_FAR = 4, MASK_ENTITY = 8, MASK_HAND = 16;
     public static final long REBASE_GRID = 1024;
 
     private final List<AccelSource> sources = new ArrayList<>();
@@ -76,14 +76,22 @@ public final class SceneAccel implements AutoCloseable {
         long as, asBuf, asAlloc, instBuf, instAlloc, instPtr, scratchBuf, scratchAlloc, scratchAddr, instAddr;
         int capacity;
         long asBytes, scratchBytes;
+        long version = -1;        // static version of the chunk instances held in the buffer
+        int staticCount, tailCount, sinceFull;
+        long tailSig;             // the entity structures the last build referenced
+        boolean built;
     }
 
     private Slot[] ring;
     private Slot live;
     private int liveCount;
     private boolean dirty = true, forced;
+    private long staticVersion;
     private long forcedX, forcedY, forcedZ;
-    public long tlasBuilds, rebases;
+    public long tlasBuilds, rebases, tlasRefits;
+    /** Refit the top level when only the entity part changed (see EntityCapture.REFIT); a full build at least every 16 frames. */
+    private static final boolean REFIT = !Boolean.getBoolean("halcyon.rt.noRefit");
+    private static final int FULL_EVERY = 16;
     public double recordMsSum, recordMsMax;
 
     /** Makes the next frame rebuild the top level (a source changed in a way it cannot report). */
@@ -118,7 +126,7 @@ public final class SceneAccel implements AutoCloseable {
     }
 
     public void resetFrameStats() {
-        tlasBuilds = rebases = 0;
+        tlasBuilds = rebases = tlasRefits = 0;
         recordMsSum = recordMsMax = 0;
     }
 
@@ -128,34 +136,53 @@ public final class SceneAccel implements AutoCloseable {
         long ny = forced ? forcedY : Math.floorDiv((long) Math.floor(camY), REBASE_GRID) * REBASE_GRID;
         long nz = forced ? forcedZ : Math.floorDiv((long) Math.floor(camZ), REBASE_GRID) * REBASE_GRID;
         boolean rebased = nx != rebaseX || ny != rebaseY || nz != rebaseZ;
-        boolean any = false;
-        for (AccelSource s : sources) any |= s.consumeDirty();
-        if (!dirty && !rebased && !any && live != null) return;
+        boolean staticChanged = rebased || dirty;
+        for (AccelSource s : sources) if (!s.dynamic()) staticChanged |= s.consumeDirty();
+        if (staticChanged) staticVersion++;
         long t0 = System.nanoTime();
         if (rebased && live != null) rebases++;
         rebaseX = nx;
         rebaseY = ny;
         rebaseZ = nz;
-        List<AccelInstance> all = new ArrayList<>();
-        counts.clear();
-        for (AccelSource s : sources) {
-            int before = all.size();
-            s.collect(all, rebaseX, rebaseY, rebaseZ);
-            counts.put(s.name(), all.size() - before);
-        }
         int frames = Math.max(1, Renderer.getFramesNum());
         if (ring == null || ring.length != frames) ring = new Slot[frames];
         Slot sl = ring[slot];
         if (sl == null) ring[slot] = sl = new Slot();
-        ensure(sl, all.size());
-        for (int i = 0; i < all.size(); i++) {
-            AccelInstance in = all.get(i);
-            long p = sl.instPtr + i * 64L;
-            for (int k = 0; k < 12; k++) MemoryUtil.memPutFloat(p + k * 4L, in.transform()[k]);
-            MemoryUtil.memPutInt(p + 48, (in.customIndex() & 0xFFFFFF) | (in.mask() & 0xFF) << 24);
-            MemoryUtil.memPutInt(p + 52, VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR << 24);
-            MemoryUtil.memPutLong(p + 56, in.blas());
+        // the entity part changes every frame; the chunk part is rewritten only when it changed (per slot)
+        List<AccelInstance> tail = new ArrayList<>();
+        for (AccelSource s : sources) {
+            if (!s.dynamic()) continue;
+            int before = tail.size();
+            s.collect(tail, rebaseX, rebaseY, rebaseZ);
+            counts.put(s.name(), tail.size() - before);
         }
+        boolean writeStatic = sl.version != staticVersion || sl.as == 0 || sl.staticCount + tail.size() > sl.capacity;
+        if (!writeStatic && tail.isEmpty() && sl.tailCount == 0 && live != null) return;
+        if (!writeStatic && tail.size() == 0 && sl.tailCount == 0) return;
+        int staticCount = sl.staticCount;
+        long sig = 0;
+        for (AccelInstance in : tail) sig = sig * 31 + in.blas() + in.mask();
+        // only the entity part changed, with the same structures: refit the top level instead of rebuilding it
+        boolean refit = REFIT && !writeStatic && sl.built && !tail.isEmpty() && tail.size() == sl.tailCount
+                && sig == sl.tailSig && sl.sinceFull < FULL_EVERY;
+        sl.sinceFull = refit ? sl.sinceFull + 1 : 0;
+        sl.tailSig = sig;
+        if (writeStatic) {
+            List<AccelInstance> all = new ArrayList<>();
+            for (AccelSource s : sources) {
+                if (s.dynamic()) continue;
+                int before = all.size();
+                s.collect(all, rebaseX, rebaseY, rebaseZ);
+                counts.put(s.name(), all.size() - before);
+            }
+            ensure(sl, all.size() + tail.size());
+            writeInstances(sl, all, 0);
+            sl.staticCount = staticCount = all.size();
+            sl.version = staticVersion;
+        }
+        writeInstances(sl, tail, staticCount);
+        sl.tailCount = tail.size();
+        int total = staticCount + tail.size();
         Vma.vmaFlushAllocation(Vulkan.getAllocator(), sl.instAlloc, 0, VK_WHOLE_SIZE);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var geometry = VkAccelerationStructureGeometryKHR.calloc(1, stack).sType$Default()
@@ -163,16 +190,20 @@ public final class SceneAccel implements AutoCloseable {
             geometry.get(0).geometry().instances().sType$Default().arrayOfPointers(false).data().deviceAddress(sl.instAddr);
             var info = VkAccelerationStructureBuildGeometryInfoKHR.calloc(1, stack);
             info.get(0).sType$Default().type(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR)
-                    .flags(VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR)
-                    .mode(VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR).geometryCount(1).pGeometries(geometry)
-                    .dstAccelerationStructure(sl.as);
+                    .flags(VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
+                            | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR)
+                    .mode(refit ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR
+                            : VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR).geometryCount(1).pGeometries(geometry)
+                    .srcAccelerationStructure(refit ? sl.as : VK_NULL_HANDLE).dstAccelerationStructure(sl.as);
             info.get(0).scratchData().deviceAddress(sl.scratchAddr);
-            var range = VkAccelerationStructureBuildRangeInfoKHR.calloc(1, stack).primitiveCount(all.size());
+            var range = VkAccelerationStructureBuildRangeInfoKHR.calloc(1, stack).primitiveCount(total);
             vkCmdBuildAccelerationStructuresKHR(cb, info, stack.pointers(range.address()));
         }
         traceBarrier(cb);
         live = sl;
-        liveCount = all.size();
+        sl.built = true;
+        if (refit) tlasRefits++;
+        liveCount = total;
         dirty = false;
         tlasBuilds++;
         double ms = (System.nanoTime() - t0) * 1e-6;
@@ -180,11 +211,24 @@ public final class SceneAccel implements AutoCloseable {
         recordMsMax = Math.max(recordMsMax, ms);
     }
 
+    private static void writeInstances(Slot sl, List<AccelInstance> list, int first) {
+        for (int i = 0; i < list.size(); i++) {
+            AccelInstance in = list.get(i);
+            long p = sl.instPtr + (first + i) * 64L;
+            for (int k = 0; k < 12; k++) MemoryUtil.memPutFloat(p + k * 4L, in.transform()[k]);
+            MemoryUtil.memPutInt(p + 48, (in.customIndex() & 0xFFFFFF) | (in.mask() & 0xFF) << 24);
+            MemoryUtil.memPutInt(p + 52, VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR << 24);
+            MemoryUtil.memPutLong(p + 56, in.blas());
+        }
+    }
+
     private void ensure(Slot sl, int count) {
         if (sl.as != 0 && sl.capacity >= count) return;
         VkDevice dev = Vulkan.getVkDevice();
         long allocator = Vulkan.getAllocator();
         if (sl.as != 0) free(sl);
+        sl.version = -1;
+        sl.built = false;
         int cap = 4096;
         while (cap < count * 5L / 4) cap <<= 1;
         sl.capacity = cap;
@@ -200,13 +244,14 @@ public final class SceneAccel implements AutoCloseable {
             geometry.get(0).geometry().instances().sType$Default().arrayOfPointers(false).data().deviceAddress(sl.instAddr);
             var info = VkAccelerationStructureBuildGeometryInfoKHR.calloc(stack).sType$Default()
                     .type(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR)
-                    .flags(VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR)
+                    .flags(VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
+                            | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR)
                     .mode(VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR).geometryCount(1).pGeometries(geometry);
             var sizes = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack).sType$Default();
             vkGetAccelerationStructureBuildSizesKHR(dev, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, info,
                     stack.ints(cap), sizes);
             sl.asBytes = align(sizes.accelerationStructureSize(), 256);
-            sl.scratchBytes = align(sizes.buildScratchSize(), 256) + 4096;
+            sl.scratchBytes = align(Math.max(sizes.buildScratchSize(), sizes.updateScratchSize()), 256) + 4096;
             long[] tb = createBuffer(allocator, sl.asBytes, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR
                     | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false);
             sl.asBuf = tb[0];
