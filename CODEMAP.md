@@ -4536,7 +4536,7 @@ Unit test: the structure decode matches the vertex shader decode for every store
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/EyeOffsetTest.java`
-TODO: summary.
+Shows that the view bobbing's eye shift swings a naively rebuilt ray by over 5 degrees and that subtracting the eye offset fixes it.
 <!-- auto -->
 - L15 class `EyeOffsetTest` — The shaders rebuild a pixel's ray from the unprojected point at depth 0.5, which is only 0.1 blocks ahead o...
 - L16 `direction(view, proj, nx, ny, subtractEye)`
