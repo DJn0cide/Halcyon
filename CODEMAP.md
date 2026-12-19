@@ -380,17 +380,17 @@ The acceleration structures in the frame: record() hook before the main pass, me
 - L49 `ready()`
 - L56 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
 - L80 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
-- L103 `fail(t)`
-- L109 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L110 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L145 `stampEnd(cb, slot)`
-- L150 `meshChanged(section)`
-- L155 `scheduler()`
-- L156 `scene()`
-- L157 `failed()`
-- L158 `error()`
-- L161 `shutdown()` — Frees the structures; the device is destroyed right after.
-- L176 `resetStats()`
+- L106 `fail(t)`
+- L112 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L113 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L150 `stampEnd(cb, slot)`
+- L155 `meshChanged(section)`
+- L160 `scheduler()`
+- L161 `scene()`
+- L162 `failed()`
+- L163 `error()`
+- L166 `shutdown()` — Frees the structures; the device is destroyed right after.
+- L181 `resetStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
@@ -595,32 +595,34 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L41 class `PrimaryPass` — The primary pass (docs/plans/M2/gbuffer.md, 2.6): after the frame's top level is built, one ray per pixel w...
 - L58 `PrimaryPass()`
 - L61 class `Stats` — Counters of the depth comparison and timing, summed over the frames since resetStats().
-- L67 `parseView(s)`
-- L77 `enabled()` — On with -PhalcyonPrimary, or whenever a debug view is selected (by flag or by a bench scene).
-- L79 `setCamera(pose)`
-- L80 `gbuffer()`
-- L81 `stats()`
-- L82 `failed()`
-- L84 `resetStats()`
-- L91 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
-- L118 `init()`
-- L193 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
-- L208 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L244 — descriptors
-- L265 — commands
-- L298 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L300 `captureDepth()`
-- L350 `atlas()`
-- L356 `buffer(w, set, binding, type, buf, range, stack)`
-- L361 `sampled(w, set, binding, view, samp, stack)`
-- L368 `storageImage(w, set, binding, view, stack)`
-- L373 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L384 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L397 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
-- L401 `readCounters(slot)`
-- L410 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L444 `byKind(c, base, frames)`
-- L450 `shutdown()`
+- L72 `dispatchedLastRecord()` — True when the last record() put a dispatch in the command buffer (AccelFrame reads its timestamps then).
+- L74 `addGpuMs(ms)`
+- L80 `parseView(s)`
+- L90 `enabled()` — On with -PhalcyonPrimary, or whenever a debug view is selected (by flag or by a bench scene).
+- L92 `setCamera(pose)`
+- L93 `gbuffer()`
+- L94 `stats()`
+- L95 `failed()`
+- L97 `resetStats()`
+- L106 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
+- L133 `init()`
+- L208 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L224 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L260 — descriptors
+- L281 — commands
+- L315 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L317 `captureDepth()`
+- L367 `atlas()`
+- L373 `buffer(w, set, binding, type, buf, range, stack)`
+- L378 `sampled(w, set, binding, view, samp, stack)`
+- L385 `storageImage(w, set, binding, view, stack)`
+- L390 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L401 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L414 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
+- L418 `readCounters(slot)`
+- L427 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L463 `byKind(c, base, frames)`
+- L469 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`

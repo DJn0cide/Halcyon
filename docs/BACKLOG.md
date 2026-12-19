@@ -12,4 +12,5 @@ Parked ideas, one line each (date, idea). Reviewed between milestones only (`../
 | 2026-12-19 | Primary pass costs 0.5 ms (open) to 1.7 ms (forest) on the GPU at 1440p; leaves in the any-hit loop dominate. Ideas: skip the behind ray unless the first hit is water or glass, ordered or tiled dispatch for ray coherence, alpha bitmask per atlas texel |
 | 2026-12-19 | `entities` scene: 6.6% of entity pixels are ray only (raster has no depth there): check what the game draws after the depth copy or without depth write |
 | 2026-12-19 | Cliff, ravine, ocean scenes need Geoforge coordinates (a `/locate`-style command or a fixed seed list) before the 2.2b cut can be called permanent |
-| 2026-12-19 | The profiler's GPU total leaves out the primary pass (recorded after the end stamp): give it its own timer so GPU cost is read from `gpuMs`, not inferred from frame time |
+| 2026-12-19 | (done) The primary pass has its own GPU span in `accelLive.primary` (`gpuMsPerFrame`); the profiler GPU total still leaves it out |
+| 2026-12-19 | Alpha test is 0.6 ms of the 1.5 ms primary pass in the forest. Ideas: slimmer candidate fetch (uv + material only), per-section flag for cutout geometry that is mostly solid, opaque far leaves only together with the raster doing the same (LOD) |
