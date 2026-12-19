@@ -44,7 +44,9 @@ one bounce looks tight at native resolution (about 0.9 ms at the FSR Quality siz
 - **View bobbing swung the picture.** The pixel's ray was rebuilt from the point unprojected at depth 0.5, which is only 0.1 blocks
   ahead of the eye (infinite far plane), while the game's view matrix also carries the bobbing as a shift of a few hundredths of a
   block: the shift dominated the direction (over 5 degrees, test `EyeOffsetTest`). Rays now start at camera + eye offset (frame
-  block `eye`, offset 256) and the direction is that point minus the eye offset. Not yet checked live while walking (the bench player
+  block `eye`, offset 256) and the direction is that point minus the eye offset. The first attempt read the eye from the view matrix
+  and did nothing: in 1.21.1 the bobbing (`bobHurt`, `bobView`) is multiplied into the *projection* matrix the level renderer receives,
+  so the eye is found from the inverse of projection * view (`PrimaryPass.eyeOffset`, column 2 of the inverse, w-divided). Not yet checked live while walking (the bench player
   does not walk); the depth match is unchanged (1.43% forest).
 
 ## Not done on purpose

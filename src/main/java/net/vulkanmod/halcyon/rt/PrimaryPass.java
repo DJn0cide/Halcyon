@@ -105,6 +105,12 @@ public final class PrimaryPass {
         SkyPass.resetStats();
     }
 
+    /** Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included). */
+    static org.joml.Vector3f eyeOffset(Matrix4f invViewProj) {
+        org.joml.Vector4f c = invViewProj.getColumn(2, new org.joml.Vector4f());
+        return new org.joml.Vector3f(c.x / c.w, c.y / c.w, c.z / c.w);
+    }
+
     /** The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then). */
     private static void matrices(Matrix4f view, Matrix4f proj, Matrix4f prevViewProj, double[] cam, boolean[] hasPrev) {
         double[] pose = camera;
@@ -239,8 +245,9 @@ public final class PrimaryPass {
             prevViewProj.get(64, bb);
             invProj.get(128, bb);
             float spread = 2f / (proj.m11() * h);
-            // The game's view matrix carries the view bobbing as a small shift of the eye: rays start there, like the raster's.
-            org.joml.Vector3f eye = new Matrix4f(view).invert().getTranslation(new org.joml.Vector3f());
+            // The view bobbing is a small shift of the eye that the game folds into its matrices (into the projection since 1.20):
+            // rays start there, like the raster's. The eye is the point the whole matrix maps to clip w = 0: column 2 of its inverse.
+            org.joml.Vector3f eye = eyeOffset(invViewProj);
             bb.putFloat(192, (float) (cam[0] - scene.rebaseX()) + eye.x).putFloat(196, (float) (cam[1] - scene.rebaseY()) + eye.y)
                     .putFloat(200, (float) (cam[2] - scene.rebaseZ()) + eye.z).putFloat(204, spread);
             bb.putFloat(208, (float) cam[3]).putFloat(212, (float) cam[4]).putFloat(216, (float) cam[5])

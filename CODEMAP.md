@@ -615,26 +615,27 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L95 `stats()`
 - L96 `failed()`
 - L98 `resetStats()`
-- L109 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
-- L136 `init()`
-- L206 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
-- L224 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L263 — descriptors
-- L284 — commands
-- L323 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L325 `captureDepth()`
-- L375 `atlas()`
-- L381 `buffer(w, set, binding, type, buf, range, stack)`
-- L386 `sampled(w, set, binding, view, samp, stack)`
-- L394 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L400 `storageImage(w, set, binding, view, stack)`
-- L405 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L416 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L429 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
-- L433 `readCounters(slot)`
-- L442 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L485 `byKind(c, base, frames)`
-- L491 `shutdown()`
+- L109 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
+- L115 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
+- L142 `init()`
+- L212 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L230 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L270 — descriptors
+- L291 — commands
+- L330 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L332 `captureDepth()`
+- L382 `atlas()`
+- L388 `buffer(w, set, binding, type, buf, range, stack)`
+- L393 `sampled(w, set, binding, view, samp, stack)`
+- L401 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L407 `storageImage(w, set, binding, view, stack)`
+- L412 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L423 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L436 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
+- L440 `readCounters(slot)`
+- L449 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L492 `byKind(c, base, frames)`
+- L498 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -4538,9 +4539,10 @@ Unit test: the structure decode matches the vertex shader decode for every store
 ### `src/test/java/net/vulkanmod/halcyon/rt/EyeOffsetTest.java`
 Shows that the view bobbing's eye shift swings a naively rebuilt ray by over 5 degrees and that subtracting the eye offset fixes it.
 <!-- auto -->
-- L15 class `EyeOffsetTest` — The shaders rebuild a pixel's ray from the unprojected point at depth 0.5, which is only 0.1 blocks ahead o...
-- L16 `direction(view, proj, nx, ny, subtractEye)`
-- L25 `bobbingDoesNotSwingTheRay()`
+- L16 class `EyeOffsetTest` — The shaders rebuild a pixel's ray from the unprojected point at depth 0.5, which is only 0.1 blocks ahead o...
+- L17 `direction(view, proj, nx, ny, subtractEye)`
+- L26 `bobbingDoesNotSwingTheRay()`
+- L39 `eyeIsTheCameraWithoutBobbing()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/OffViewMeshingTest.java`
