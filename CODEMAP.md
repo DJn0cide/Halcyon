@@ -4596,7 +4596,7 @@ Shows that the view bobbing's eye shift swings a naively rebuilt ray by over 5 d
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/JitterMotionTest.java`
-TODO: summary.
+Tests the jitter sequence (stays in the pixel, repeats after the phase count) and the motion vector formula against double precision far from the origin (`docs/plans/M4/motion.md`).
 <!-- auto -->
 - L12 class `JitterMotionTest` — The jitter sequence and the motion vector rule of docs/plans/M4/motion.md (the shader's formula, run in flo...
 - L14 `jitterStaysInsideThePixelAndCoversIt()`
