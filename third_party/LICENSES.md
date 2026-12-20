@@ -7,3 +7,4 @@
 | Gradle wrapper | Apache-2.0 | yes | build only |
 | JUnit 5 | EPL-2.0 | not shipped | tests only |
 | Geoforge content mods | various | not shipped | test suite only |
+| AMD FidelityFX / FSR runtime (SDK 2.4+) | AMD custom licence (binary-only redistribution, no reverse engineering; samples MIT) | **no: not shipped, not downloaded** | the player supplies the files; the docs point to AMD's official release only; re-read the licence before any release that mentions it |
