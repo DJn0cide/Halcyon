@@ -41,3 +41,6 @@ Built only if, after 5.1-5.5, the denoised frame misses the M5 error target beca
 
 ## Not in this plan
 Entity and particle lights (BACKLOG; they need per-frame tree inserts), emission colour from textures, area lights bigger than a block face, lights in Farfield tiles (M7).
+
+## RIS note (2026-12-21)
+Plain RIS (several tree candidates, unshadowed BRDF x radiance target, shadow ray only to the winner; est. +0.2 ms, no history) was offered for 5.1 and kept in 5.6 by decision. If 5.6 is dropped, revisit RIS alone: it needs no motion vectors.
