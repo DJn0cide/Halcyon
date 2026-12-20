@@ -1,47 +1,61 @@
-# M5 step 5.7: PBR resource packs (draft 2026-12-20)
+# M5b: materials from resource packs (draft 2026-12-20)
 
-Roadmap: `../../ROADMAP.md` (M5). Scope: `../../VERSION-1.md` (PBR line widened by the user on 2026-12-20: packs are in version 1). Builds on:
-`../M3/bounces.md` (material table, GGX), `../M4/README.md` (4.2 contract). The user has a vanilla PBR pack for tests.
+Roadmap: `../../ROADMAP.md` (M5b, between the denoiser and Farfield). Scope: `../../VERSION-1.md` (PBR line widened by the user on 2026-12-20). Builds on:
+`../M3/bounces.md` (material table, GGX), `../M4/README.md` (4.2 contract), `water.md` of M4 (the walk). The user has a vanilla PBR pack for tests.
+Goal (user): take full advantage of PBR packs: per-texel material, normal maps, **parallax with self-shadowing**, **rough refraction** through glass, ice and water.
 
-## Why last in M5
-The G-buffer already carries roughness, metal, emission and normal per pixel (from the table today), so the denoiser (5.2-5.5) works on the same
-inputs whether they come from the table or from a pack. 5.7 only changes where the numbers come from; the denoiser's error test is repeated with the pack on.
+## Why after the denoiser, and why its own milestone
+The G-buffer already carries roughness, metal, emission and normal per pixel, so the denoiser (M5) works on the same inputs whether they come from the table or a
+pack; M5b changes where the numbers come from and re-runs the denoiser error test with a pack on. Four sub-steps with their own cost, too much for one M5 step.
 
 ## What exists
-Material row per block state (`Materials.classify`: roughness, metal, emission, medium, flags), row id in the vertex material word, one atlas (`F.atlas`),
-slim and full alpha tests, `coneLod`. No per-texel material data, no tangent frame, shading normal = geometry normal.
+Material row per block state (roughness, metal, emission, medium, flags) in the vertex material word, one atlas (`F.atlas`), slim and full alpha tests, `coneLod`,
+the water/glass walk (`transparentWalk`), shading normal = geometry normal, refraction through a perfectly smooth surface.
 
-## Design
-- **Format:** LabPBR 1.3 assumed (`_s`: red = perceptual smoothness, roughness = (1 - smoothness)^2; green = F0, 230-254 = metal; blue = porosity/subsurface,
-  ignored (subsurface is after version 1); alpha = emission, 255 = none. `_n`: red/green = normal xy, z rebuilt; blue = AO, alpha = height, both ignored at
-  first). First task: read the user's pack and confirm its format; other formats only if the pack needs one.
-- **Atlas layers:** when the resource pack has `<name>_s.png` / `<name>_n.png` for a block texture, stitch them into two extra atlases with the *same sprite
-  layout* as the colour atlas (same uv), filled with neutral defaults elsewhere, with mipmaps. One UV then addresses all three. A marker (decided in a spike:
-  alpha value, or a per-sprite bit in a small table) tells "this sprite has pack data": without it the table row is used, so packs and defaults mix.
-- **Shading:** per hit, roughness / metal / emission from the `_s` texel when present (table row otherwise, `Materials` stays the fallback and owner of the
-  medium and flags); normal map applies to the **shading normal only** (BRDF and cosine), never to ray offsets or visibility (geometric normal), with the
-  terminator problem handled by flipping a shading-normal reflection that points under the geometric surface. Tangent frame from the triangle's uv
-  derivatives (already in `fetchTri`).
-- **Where fetched:** primary pass (G-buffer, both layers); bounce hits fetch the `_s` layer only (no normal map at bounce vertices: cost). Reference mode
-  uses both everywhere.
-- **Mips:** roughness mips average smoothness; normal mips shorten the vector, and the shortening raises roughness (Toksvig) so distant normal maps do not shimmer.
-- **Denoiser:** edge stopping uses the geometric normal; the shading normal only enters the lobe. Re-run the 5.2-5.5 error test with the pack on.
-- **Emission from `_s`** replaces the block-level emission only for the *seen* glow; light sources for the light tree (5.1) keep block-level emission
-  (a texel glow does not make a light).
-- **Cost guard:** two extra texture fetches in the primary pass, one in bounce hits. Go/no-go below.
+## 5b.1 Per-texel material and normal maps
+- **Format:** LabPBR 1.3 assumed, to confirm against the user's pack first (`_s`: red smoothness, roughness = (1 - s)^2; green F0, 230-254 metal; blue porosity or
+  subsurface; alpha emission, 255 none. `_n`: red/green normal xy, blue AO, alpha height).
+- **Atlas layers:** `<name>_s` and `<name>_n` stitched into two extra atlases with the colour atlas' layout (one uv reads all three), neutral defaults elsewhere, mipmaps,
+  a marker (decided in a spike) for "this sprite has pack data": packs and table defaults mix.
+- **Shading:** roughness, metal, emission per texel; the normal map gives the **shading normal** (BRDF, cosine). Ray *starts* still offset along the geometric normal
+  (robustness); visibility from height comes from 5b.2, not from the normal map. A shading-normal reflection that points under the geometric surface is mirrored back.
+  Tangent frame from the triangle's uv derivatives (`fetchTri`).
+- **Mips:** smoothness averages; normal mips shorten the vector and the shortening raises roughness (Toksvig), so distant normal maps do not shimmer.
+- **Quality tiers (the cost lever):** which hits fetch what. Primary and mirror-like chains: all layers. Diffuse bounce vertices: `_s` always, normal map at High and up.
+- **AO channel:** used only on indirect diffuse (bounce light into crevices), never on direct light (the tracer already computes occlusion); decided with numbers.
+- **Go/no-go:** pack off is bit-identical to today; pack on at most +0.3 ms primary and +0.3 ms shade (forest, 1707x960); furnace unchanged; validation 0.
 
-## Steps
-1. Read the pack, confirm format, list which blocks have data. 2. Atlas layers and marker spike (success: 3 layers share uv for every sprite, vanilla
-and modded). 3. Shading normal and per-texel material in the path tracer, furnace unchanged with pack off. 4. Pack on/off at runtime (resource reload).
-5. Numbers, docs, captures.
+## 5b.2 Parallax with self-shadowing (user request)
+What other games do (not documented officially; community analysis): Crimson Desert's surface detail is identified by community developers as *silhouette
+parallax occlusion mapping* (SPOM), with tessellated displacement on some objects and visible stepping artefacts in places (sources in `docs/DECISIONS.md` entry).
+Real displaced geometry (displacement micromaps) is vendor specific; we use shader-space tracing on flat block faces, which runs on every ray query GPU.
+- **Height march at the hit:** the flat quad is the top of a height field (LabPBR height = depth below the surface, depth scale a setting, default 0.25 block).
+  At a hit, march the ray through the field in tangent space (linear search, 8-32 steps by view angle and mip, then 4 binary steps). Output: displaced uv, displaced
+  point, shading normal from `_n` at the displaced uv, material from `_s` there. Surface-plane position stays what the G-buffer, depth match and motion vectors use.
+- **Self-shadowing (light interaction):** from the displaced point, march toward the light inside the field (soft term from the clearance, as in soft POM shadows)
+  for the sun/moon and for the one sampled block light; this multiplies the direct light. The real shadow ray then starts at the point where that march leaves the
+  surface plane, so it never hits its own flat quad. Contact shadows in bricks, cobble, bark follow the sun and every lamp.
+- **Silhouettes (SPOM):** a ray that leaves the field through the face's edge without hitting it is carved away (rejected like an alpha-tested hole) at *exposed*
+  edges only; wrapping inside a wall of equal blocks. Needs an "exposed edge" bit per face from the chunk mesher: **spike with a success number**
+  (clean corners on a cobble wall in the test room); if it misses, plain POM (no silhouettes) ships and the miss is recorded.
+- **Rays that see it:** primary rays and mirror chains always (within the distance fade); diffuse bounce vertices only at Ultra; shadow rays from lit surfaces use
+  the *receiver's* field only. Distance fade: skip when the effect is under about one pixel (ray cone).
+- **Interaction rules:** cutouts (leaves, plants) and water/glass surfaces skip the march; the G-buffer depth stays the surface plane (raster match, FSR depth).
+- **Go/no-go:** test room (bricks, cobble, bark, planks): hand check of depth, contact shadows moving with the sun, no light leaks at corners; cost: the march adds
+  at most +0.7 ms in the forest and +1.2 ms in the worst room at High (budgeted by distance fade and step count; if over, steps drop first); validation 0.
 
-## Go/no-go
-Pack off = bit-identical to today (furnace and a capture compare equal); pack on: primary pass at most +0.3 ms and shade pass at most +0.3 ms at 1707x960
-in the forest scene; reference image of a pack test room (smooth, rough, metal, emissive, normal-mapped bricks) looks right by hand check;
-validation 0; denoiser error within the M5 target with the pack on; extra VRAM reported (two atlases).
+## 5b.3 Rough refraction and rough glass (user request)
+- A transparent surface's roughness (table row now; per texel from the pack's `_s` on the glass or ice texture) shapes **reflection and refraction**: in the walk,
+  sample a microfacet normal h with the GGX visible-normal sampler (we have `sampleVndf`), take Fresnel at h, reflect or refract about h (Walter 2007), reject
+  directions that end on the wrong side (reflect instead), weight by G2/G1. Roughness under 0.02: today's perfect path, no extra cost. Frosted glass and ice, a rough
+  pond bottom seen through a wavy surface (later with `waterSurface`) come from the same code.
+- Noise: one sample per pixel is noisy by design; the denoiser (M5, specular path) and reference mode carry it. Absorption and tint unchanged.
+- **Go/no-go:** a roughness sweep (0, 0.05, 0.1, 0.2, 0.4) of a glass pane over a striped wall, in the reference view: blur grows monotonically, energy furnace stays 1.
 
-## Toggle questions at 5.7
-Halcyon graphics option "PBR resource packs" (on/off, default on when a pack provides data) and "normal map strength"; or debug flags only. Ask when it lands.
+## 5b.4 Pack runtime, settings, closeout
+Resource reload with a pack on or off; Halcyon options (ask at the step): "PBR resource packs", "Parallax" (off, plain, shadows), "Parallax depth", "Normal map strength"; each
+with its tooltip and measured level. Closeout: three-run spreads, denoiser error test with the pack on, captures of the pack test room.
 
-## Not in this step
-Parallax/height, ambient occlusion maps, porosity (wet surfaces), subsurface from the pack, emission colour from textures for lights, other formats.
+## Not in M5b
+Subsurface scattering from the pack (blue channel; the material table keeps its fields for after version 1; a cheap thin-translucency like leaves is a candidate if wanted),
+porosity (wet surfaces), emission colour for light sources, true displaced geometry (micromaps), other pack formats.

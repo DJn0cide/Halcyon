@@ -38,8 +38,11 @@ with its "done" test and what it won't do.
 - Our own denoiser, vendor agnostic. Start from the findings in the old `docs/DENOISER_OVERHAUL.md` and `TRACER_AUDIT.md`. Lights: `plans/M5/lights.md`.
 - 5.1 Light tree (no limit on light distance or count, flat cost). 5.2 Temporal. 5.3 Spatial. 5.4 Specular. 5.5 Sun shadows.
 - 5.6 Light reuse (ReSTIR, only if the numbers after 5.5 ask for it).
-- 5.7 PBR resource packs (LabPBR roughness, metal, emission, normals; `plans/M5/pbr.md`). Defaults stay for blocks without pack data.
 - Done: within budget and an agreed error against the reference; thousands of lights in view at flat cost. Leave frame time free for far terrain.
+
+## M5b Materials from resource packs (branch from `main`)
+- Detail: `plans/M5/pbr.md`. 5b.1 per-texel material and normal maps. 5b.2 parallax with self-shadowing. 5b.3 rough refraction and rough glass. 5b.4 pack runtime and settings.
+- Done: pack off is identical to M5; pack on within budget, denoiser error target met with the pack on, test room reference images right by hand check.
 
 ## M6 Farfield (its own mod; `ModCreation/docs/far-terrain-design.md`)
 - Built only now; until then M2's fake far tile stands in.
