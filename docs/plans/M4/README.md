@@ -28,6 +28,8 @@ Status: **approved 2026-12-19** (with the two adjustments below).
 
 4.0 done 2026-12-19: `scenes.md` (scenes, baseline numbers, Village ray closed).
 4.1 done 2026-12-20: `water.md` (transparent walk, absorption, Fresnel, 4-layer cap, underwater basic; furnace 1.006, worst case 2.7 ms, validation 0).
+4.1c/4.1d done 2026-12-20 (`water.md`): glass and ice refract with their own IOR, plain glass included; textures through a medium keep full detail. 4.1b (meniscus) still open.
+Lights: the light tree (B) and light reuse (C) are planned in M5 (`../M5/lights.md`); 4.2 and 4.4 below only reserve what they need.
 
 ## Steps (each ends with a go/no-go on the numbers; checkpoint before each: reread `CLAUDE.md` and this plan)
 - **4.0 Scenes and numbers.** Scenes: `water` (exists: column, glass stack, underwater), a pond edge, a window room (day and night), ice sheet,
@@ -40,12 +42,12 @@ Status: **approved 2026-12-19** (with the two adjustments below).
   Go: reference image of each scene matches an analytic or hand check (e.g. depth of a pond bottom by Snell, tint of a glass stack); furnace still passes with
   glass albedo 1 (no energy gain, loss only from absorption); worst scene within the envelope or a named plan to get there.
 - **4.2 Material and G-buffer contract.** One doc, written first: what each target holds (surface, behind surface, diffuse/specular/sun signals, motion,
-  material id, flags), formats, and who writes/reads it. Water/glass layers stored as the front surface plus the first opaque hit (today) or two layers: decide
+  material id, flags, and two reserved reservoir slots per pixel for light reuse, 16 bytes each, not allocated before M5 5.6), formats, and who writes/reads it. Water/glass layers stored as the front surface plus the first opaque hit (today) or two layers: decide
   from 4.1 numbers. Go: debug view for every channel; validation 0.
 - **4.3 Motion vectors and jitter.** Sub-pixel jitter (Halton, FSR's sequence), motion vector per pixel for terrain (camera), entities (previous transforms exist,
   2.5), moving foliage (4.7), and *through* water/glass (reflected/refracted vector rule). Go: reprojection test scene: static camera and moving camera, error of the
   vector against the known motion.
-- **4.4 Separate diffuse, specular and sun signals.** Shading writes demodulated diffuse, specular and sun-visibility images (and albedo) for the M5 denoisers.
+- **4.4 Separate diffuse, specular and sun signals.** Shading writes demodulated diffuse, specular, sun-visibility and block-light images (and albedo) for the M5 denoisers (block light separate, so many-light noise can be treated on its own).
   Go: recombining them equals the current shaded image (PSNR over 60 dB).
 - **4.5 Upscaler behind an interface.** `Upscaler` interface; FSR first (check redistribution terms of the SDK before committing any of it); a bilinear/dummy
   implementation to run the pipeline without it. Settings screen gets the Lighting and Upscaler pages (first player-facing ray tracing options; toggle questions below).
