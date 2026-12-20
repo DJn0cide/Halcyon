@@ -1,0 +1,42 @@
+{
+ "name": "m4-texlod",
+ "position": [
+  3910,
+  201,
+  -1714,
+  0,
+  0
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "reference",
+ "shotFrames": 400,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "fill 3906 200 -1708 3906 202 -1708 bookshelf",
+  "fill 3907 200 -1708 3907 202 -1708 oak_leaves[persistent=true]",
+  "fill 3908 200 -1708 3908 202 -1708 bookshelf",
+  "fill 3909 200 -1708 3909 202 -1708 oak_leaves[persistent=true]",
+  "fill 3910 200 -1708 3910 202 -1708 bookshelf",
+  "fill 3911 200 -1708 3911 202 -1708 oak_leaves[persistent=true]",
+  "fill 3912 200 -1708 3912 202 -1708 bookshelf",
+  "fill 3913 200 -1708 3913 202 -1708 oak_leaves[persistent=true]",
+  "fill 3906 200 -1710 3909 202 -1710 glass",
+  "tp @p 3910 201 -1714 0 0",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 0
+  }
+ ]
+}

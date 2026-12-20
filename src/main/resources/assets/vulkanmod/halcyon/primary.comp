@@ -37,19 +37,6 @@ layout(set = 0, binding = 15, std430) readonly buffer Areas { uvec2 base[]; } ar
 
 #include "rtcommon.glsl"
 
-// Calibrated against the raster pass (docs/plans/M2/gbuffer.md): -1 gave the fewest depth mismatches (the sampler adds its own -0.5).
-const float LOD_BIAS = -1.0;
-
-// Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray cone).
-float coneLod(Tri tri, float t) {
-    float worldArea = length(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
-    vec2 e1 = (tri.uv[1] - tri.uv[0]) * F.atlas.xy, e2 = (tri.uv[2] - tri.uv[0]) * F.atlas.xy;
-    float texArea = abs(e1.x * e2.y - e1.y * e2.x);
-    float texelsPerBlock = sqrt(texArea / max(worldArea, 1e-6));
-    float foot = F.camPos.w * t * texelsPerBlock;
-    return max(0.0, log2(max(1e-4, foot)) + LOD_BIAS);
-}
-
 // Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always kept.
 // Leaves use the game's mipped cutout threshold (0.5), other cutouts 0.1, both at the mip level the raster would pick.
 bool alphaPass(rayQueryEXT rq) {

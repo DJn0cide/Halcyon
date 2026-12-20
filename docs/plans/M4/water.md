@@ -27,6 +27,15 @@ Dev flag: `-PhalcyonWaterLayers=<n>` (default 4; 0 = water and glass act as opaq
 - Scene `m4-refract` (glass, ice and blue stained glass cubes in front of a striped wall, three views); furnace 1.008; validation 0; cost within
   0.1 ms of the numbers above (window 1.23, ice 1.6, glass stack 1.33, underwater 2.75, water 2.08).
 
+## 4.1d: texture sharpness seen through water and glass (2026-12-20)
+- Bug: the walk fetched textures with the bounce rays' footprint guess (`log2(1 + 0.5 * segment length)`, at least mip 1 in the shaded view), so anything
+  seen through water or glass, even a metre behind a window, was blurrier than the same block seen directly; leaves seen directly were not (they use the primary
+  pass' ray cone), and a pixel the walk did not take (no glass hit) kept full detail.
+- Fix: camera rays in the walk use the primary pass' ray cone with the total distance travelled (`gConeDist`, `coneLod` moved to `rtcommon.glsl`) for the
+  texture and for the alpha test of cutouts (leaves, plain glass, plants), so texture detail through a medium matches the same block seen directly.
+  Bounce, shadow and light rays keep their cheaper footprint guess (they are not seen directly).
+- Scene `m4-texlod`: leaves and bookshelves with and without a glass wall in front.
+
 ## Not done (on purpose, see BACKLOG)
 Bounce rays (diffuse/specular secondary rays) still ignore water and glass; no caustics, no dispersion, no radiance scaling by eta squared
 (entering and leaving cancel); no waves on the surface normal (flat quads); meniscus and camera straddling the surface are 4.1b.

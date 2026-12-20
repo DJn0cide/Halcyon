@@ -168,8 +168,9 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
         float w0 = 1.0 - bary.x - bary.y;
         vec2 uv = tri.uv[0] * w0 + tri.uv[1] * bary.x + tri.uv[2] * bary.y;
         vec4 col = tri.col[0] * w0 + tri.col[1] * bary.x + tri.col[2] * bary.y;
-        // a bounce ray's footprint grows with the distance it has travelled
-        vec4 tex = textureLod(atlasTex, uv, max(gVisLod, min(4.0, log2(1.0 + h.t * 0.5))));
+        // a bounce ray's footprint grows with the distance it has travelled; a camera ray (the walk) gets the primary pass' ray cone
+        float lod = gConeDist >= 0.0 ? coneLod(tri, gConeDist + h.t) : max(gVisLod, min(4.0, log2(1.0 + h.t * 0.5)));
+        vec4 tex = textureLod(atlasTex, uv, lod);
         h.albedo = srgbToLinear(tex.rgb * col.rgb);
         h.alpha = tex.a * col.a;
     }
@@ -375,8 +376,10 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         Hit h;
         uint mask = MASK_SOLID | MASK_FAR | MASK_ENTITY | (crossings < pc.layers || inM ? MASK_WATER : 0u);
         gDielectric = true;
+        gConeDist = dist;
         bool found = traceHit(o, d, mask, F.atlas.w, h);
         gDielectric = false;
+        gConeDist = -1.0;
         if (!found) {
             vec3 s = furnace() ? vec3(1.0) : skyRadiance(d);
             sum += thr * (furnace() ? s : s + celestial(d, s));

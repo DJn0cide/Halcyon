@@ -72,6 +72,24 @@ bool fetchTri(uint instId, uint geom, uint prim, out Tri t) {
     return true;
 }
 
+// Calibrated against the raster pass (docs/plans/M2/gbuffer.md): -1 gave the fewest depth mismatches (the sampler adds its own -0.5).
+const float LOD_BIAS = -1.0;
+
+// Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray cone).
+float coneLod(Tri tri, float t) {
+    float worldArea = length(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
+    vec2 e1 = (tri.uv[1] - tri.uv[0]) * F.atlas.xy, e2 = (tri.uv[2] - tri.uv[0]) * F.atlas.xy;
+    float texArea = abs(e1.x * e2.y - e1.y * e2.x);
+    float texelsPerBlock = sqrt(texArea / max(worldArea, 1e-6));
+    float foot = F.camPos.w * t * texelsPerBlock;
+    return max(0.0, log2(max(1e-4, foot)) + LOD_BIAS);
+}
+
+// Set by the water/glass walk while it traces a camera ray: the distance that ray has already travelled (through glass, water, reflections).
+// The textures it meets then get the mip level the primary pass would give a pixel at that total distance (ray cone), instead of the
+// bounce rays' footprint guess. -1 for every other ray.
+float gConeDist = -1.0;
+
 // Alpha test of a visibility ray (docs/plans/M3, 3.0): only what the test needs, four words instead of fifteen
 // (three uv words and the material row), at a fixed mip level instead of the ray cone's.
 // Set by the water/glass walk around its own rays: plain glass is a cutout block in the game (frame opaque, middle clear), but for the walk it
@@ -93,7 +111,10 @@ bool alphaPassSlim(rayQueryEXT rq) {
              + vec2(float(u2 & 0xFFFFu), float(u2 >> 16)) * b.y) / 32768.0;
     if (gDielectric && ((mats.rows[mat].x >> 24) & 255u) == 2u) return true;
     float threshold = (mats.rows[mat].y & 2u) != 0u ? 0.5 : 0.1;
-    return textureLod(atlasTex, uv, gVisLod).a > threshold;
+    // a camera ray (the walk): the primary pass' mip level for this distance, 16 texels per block as the vanilla atlas has
+    float lod = gConeDist < 0.0 ? gVisLod
+        : max(0.0, log2(max(1e-4, F.camPos.w * (gConeDist + rayQueryGetIntersectionTEXT(rq, false)) * 16.0)) + LOD_BIAS);
+    return textureLod(atlasTex, uv, lod).a > threshold;
 }
 
 // 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
