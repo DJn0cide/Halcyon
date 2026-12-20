@@ -3321,7 +3321,7 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 - L84 `hash3(x)`
 - L89 `ramp(v)`
 - L96 `shade(id)`
-- L217 `main()`
+- L222 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`

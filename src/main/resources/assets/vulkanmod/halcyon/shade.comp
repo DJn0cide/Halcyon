@@ -449,7 +449,7 @@ void main() {
         vec3 n = octDecode(imageLoad(gNormal, px).rg);
         vec3 o = F.camPos.xyz + dir * t + n * (0.01 + 0.002 * t);
 
-        uint row0 = imageLoad(gIds, px).r >> 8;
+        uint row0 = (imageLoad(gIds, px).r >> 8) & 0xFFFFu;
         Surf cur = surfOf(row0, albedo);
         gMedium = false;
         vec3 sum = shadePath(o, n, -dir, cur, vec3(1.0));

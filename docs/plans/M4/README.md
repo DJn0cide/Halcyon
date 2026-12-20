@@ -44,6 +44,8 @@ Lights: the light tree (B) and light reuse (C) are planned in M5 (`../M5/lights.
 - **4.2 Material and G-buffer contract.** One doc, written first: what each target holds (surface, behind surface, diffuse/specular/sun signals, motion,
   material id, flags, and two reserved reservoir slots per pixel for light reuse, 16 bytes each, not allocated before M5 5.6), formats, and who writes/reads it. Water/glass layers stored as the front surface plus the first opaque hit (today) or two layers: decide
   from 4.1 numbers. Go: debug view for every channel; validation 0.
+  **Done 2026-12-20:** contract in `contract.md` (front surface + behindT, signals planned for 4.4, reserved slots named); ids now carry flags (foliage, leaves, emissive, medium)
+  with a `flags` debug view; shade pass masks the row. Tested light: build, shadercheck, `m4-window-day` once, validation 0, image checked.
 - **4.3 Motion vectors and jitter.** Sub-pixel jitter (Halton, FSR's sequence), motion vector per pixel for terrain (camera), entities (previous transforms exist,
   2.5), moving foliage (4.7), and *through* water/glass (reflected/refracted vector rule). Go: reprojection test scene: static camera and moving camera, error of the
   vector against the known motion.
