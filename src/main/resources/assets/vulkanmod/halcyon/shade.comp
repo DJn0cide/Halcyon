@@ -20,6 +20,8 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     vec4 atlas;         // atlas width, height, 0, ray length
     vec4 eye;           // xyz eye offset from the camera position (view bobbing), already part of camPos
     vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
+    uvec4 histAddr;     // device addresses of last frame's entity (xy) and hand (zw) vertices, camera relative to last frame's camera
+    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: the history has the same vertex count as this frame's (motion vectors from it)
 } F;
 layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
 layout(set = 0, binding = 3) uniform sampler2D atlasTex;

@@ -537,10 +537,14 @@ Entities, block entities and the held item as ray tracing geometry: draw-time ca
 - L359 `bytes()` — Video memory held by the entity buffers, structures and scratch (all slots, bytes).
 - L367 `resetStats()`
 - L376 `close()`
-- L386 — AccelSource
-- L388 `name()` — ---- AccelSource
-- L391 `dynamic()`
-- L394 `collect(out, rx, ry, rz)`
+- L388 — AccelSource
+- L389 — history for motion vectors (M4 4.3b, docs/plans/M4/motion.md)
+- L395 `historyAddress(kind)` — Device address of last frame's vertices of a kind (allocated on first use; positions relative to last frame...
+- L407 `historyMatches()` — Bit k set when the history of kind k has as many vertices as this frame's (so vertex i is the same vertex).
+- L418 `recordHistory(cb, stack)` — After the pass that reads the history: keeps this frame's vertices for the next one.
+- L438 `name()`
+- L441 `dynamic()`
+- L444 `collect(out, rx, ry, rz)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FakeFarSource.java`
@@ -657,22 +661,22 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L164 `init()`
 - L234 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
 - L252 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L302 — descriptors
-- L323 — commands
-- L362 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L364 `captureDepth()`
-- L414 `atlas()`
-- L420 `buffer(w, set, binding, type, buf, range, stack)`
-- L425 `sampled(w, set, binding, view, samp, stack)`
-- L433 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L439 `storageImage(w, set, binding, view, stack)`
-- L444 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L455 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L468 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
-- L472 `readCounters(slot)`
-- L481 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L528 `byKind(c, base, frames)`
-- L534 `shutdown()`
+- L307 — descriptors
+- L328 — commands
+- L368 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L370 `captureDepth()`
+- L420 `atlas()`
+- L426 `buffer(w, set, binding, type, buf, range, stack)`
+- L431 `sampled(w, set, binding, view, samp, stack)`
+- L439 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L445 `storageImage(w, set, binding, view, stack)`
+- L450 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L461 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L474 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
+- L478 `readCounters(slot)`
+- L487 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L534 `byKind(c, base, frames)`
+- L540 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -3302,28 +3306,28 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 <!-- auto -->
 - L12 binding 0: accelerationStructureEXT `tlas`
 - L13 binding 1: uniform `Frame`
-- L24 binding 2: buffer `Table`
-- L25 binding 3: sampler2D `atlasTex`
-- L26 binding 4: sampler2D `rasterDepth`
-- L27 binding 5: image2D `gHitT`
-- L28 binding 6: image2D `gBehind`
-- L29 binding 7: image2D `gAlbedo`
-- L30 binding 8: image2D `gNormal`
-- L31 binding 9: image2D `gMaterial`
-- L32 binding 10: uimage2D `gIds`
-- L33 binding 11: image2D `gMotion`
-- L34 binding 12: buffer `Cnt`
-- L35 binding 13: buffer `Mats`
-- L36 binding 14: image2D `gDebug`
-- L37 binding 15: buffer `Areas`
-- L39 include rtcommon.glsl
-- L43 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
-- L59 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
-- L78 `octEncode(n)`
-- L85 `hash3(x)`
-- L90 `ramp(v)`
-- L97 `shade(id)`
-- L225 `main()`
+- L26 binding 2: buffer `Table`
+- L27 binding 3: sampler2D `atlasTex`
+- L28 binding 4: sampler2D `rasterDepth`
+- L29 binding 5: image2D `gHitT`
+- L30 binding 6: image2D `gBehind`
+- L31 binding 7: image2D `gAlbedo`
+- L32 binding 8: image2D `gNormal`
+- L33 binding 9: image2D `gMaterial`
+- L34 binding 10: uimage2D `gIds`
+- L35 binding 11: image2D `gMotion`
+- L36 binding 12: buffer `Cnt`
+- L37 binding 13: buffer `Mats`
+- L38 binding 14: image2D `gDebug`
+- L39 binding 15: buffer `Areas`
+- L41 include rtcommon.glsl
+- L45 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
+- L61 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
+- L80 `octEncode(n)`
+- L87 `hash3(x)`
+- L92 `ramp(v)`
+- L99 `shade(id)`
+- L243 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`
@@ -3342,40 +3346,40 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 <!-- auto -->
 - L12 binding 0: accelerationStructureEXT `tlas`
 - L13 binding 1: uniform `Frame`
-- L24 binding 2: buffer `Table`
-- L25 binding 3: sampler2D `atlasTex`
-- L26 binding 4: buffer `Areas`
-- L27 binding 5: buffer `Mats`
-- L28 binding 6: image2D `gHitT`
-- L29 binding 7: image2D `gAlbedo`
-- L30 binding 8: image2D `gNormal`
-- L31 binding 9: image2D `gMaterial`
-- L32 binding 10: uimage2D `gIds`
-- L33 binding 11: image2D `accum`
-- L34 binding 12: image2D `gDebug`
-- L35 binding 13: uniform `SkyParams`
-- L36 binding 14: sampler2D `skyViewLut`
-- L37 binding 15: sampler2D `transLut`
-- L40 binding 16: buffer `Lights`
-- L42 push constants
-- L44 include rtcommon.glsl
-- L45 include skycommon.glsl
-- L46 include skylookup.glsl
-- L48 `octDecode(e)`
-- L54 `pcg(v)`
-- L62 `basis(n, t, b)`
-- L86 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L144 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
-- L183 `surfOf(row, albedo)`
-- L202 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L210 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L223 — water and glass (docs/plans/M4/water.md)
-- L228 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L251 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L278 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L321 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L372 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
-- L425 `main()`
+- L26 binding 2: buffer `Table`
+- L27 binding 3: sampler2D `atlasTex`
+- L28 binding 4: buffer `Areas`
+- L29 binding 5: buffer `Mats`
+- L30 binding 6: image2D `gHitT`
+- L31 binding 7: image2D `gAlbedo`
+- L32 binding 8: image2D `gNormal`
+- L33 binding 9: image2D `gMaterial`
+- L34 binding 10: uimage2D `gIds`
+- L35 binding 11: image2D `accum`
+- L36 binding 12: image2D `gDebug`
+- L37 binding 13: uniform `SkyParams`
+- L38 binding 14: sampler2D `skyViewLut`
+- L39 binding 15: sampler2D `transLut`
+- L42 binding 16: buffer `Lights`
+- L44 push constants
+- L46 include rtcommon.glsl
+- L47 include skycommon.glsl
+- L48 include skylookup.glsl
+- L50 `octDecode(e)`
+- L56 `pcg(v)`
+- L64 `basis(n, t, b)`
+- L88 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L146 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
+- L185 `surfOf(row, albedo)`
+- L204 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L212 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L225 — water and glass (docs/plans/M4/water.md)
+- L230 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L253 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L280 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L323 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L374 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
+- L427 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

@@ -1,0 +1,47 @@
+{
+ "name": "m4-motent-m",
+ "position": [
+  3910,
+  200,
+  -1721,
+  0,
+  10
+ ],
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "summon minecraft:iron_golem 3905 200 -1714 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"]}",
+  "summon minecraft:cow 3908 200 -1712 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"]}",
+  "summon minecraft:villager 3911 200 -1713 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"]}",
+  "summon minecraft:allay 3914 201 -1711 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"]}",
+  "summon minecraft:armor_stand 3907 200 -1708 {Invulnerable:1b,Tags:[\"halcyon\"],ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},{id:\"minecraft:iron_chestplate\",count:1},{id:\"minecraft:iron_helmet\",count:1}],HandItems:[{id:\"minecraft:diamond_sword\",count:1},{}]}",
+  "summon minecraft:pig 3913 200 -1708 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"]}",
+  "summon friendsandfoes:moobloom 3917 200 -1713 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"]}",
+  "summon friendsandfoes:copper_golem 3903 200 -1711 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"]}",
+  "summon friendsandfoes:glare 3919 201 -1709 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"]}",
+  "summon galosphere:sparkle 3902 201 -1707 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"]}",
+  "setblock 3909 200 -1717 chest[facing=south]",
+  "setblock 3912 200 -1717 oak_sign[rotation=8]",
+  "setblock 3915 200 -1717 white_bed[facing=south,part=foot]",
+  "tp @p 3910 200 -1721 0 10",
+  "gamemode creative @p",
+  "item replace entity @p weapon.mainhand with minecraft:diamond_sword"
+ ],
+ "cleanup": [
+  "kill @e[tag=halcyon]",
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 10
+  }
+ ],
+ "shotFrames": 150,
+ "debugView": "motion"
+}

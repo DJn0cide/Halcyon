@@ -20,6 +20,8 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     vec4 atlas;         // atlas width, height, 0, ray length
     vec4 eye;           // xyz eye offset from the camera position (view bobbing), already part of camPos
     vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
+    uvec4 histAddr;     // device addresses of last frame's entity (xy) and hand (zw) vertices, camera relative to last frame's camera
+    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: the history has the same vertex count as this frame's (motion vectors from it)
 } F;
 layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
 layout(set = 0, binding = 3) uniform sampler2D atlasTex;
@@ -146,8 +148,24 @@ void shade(uvec2 id) {
     }
 
     // motion: where this point was in the previous frame, in uv units (static world assumption; entities in M4)
+    // Rules (docs/plans/M4/motion.md): a static point moves with the camera only; an entity or hand point is looked up in last frame's vertices
+    // (same triangle, same barycentrics); water and glass pixels follow what is seen THROUGH the surface (the first opaque hit behind it, or the sky).
     vec3 P = t >= 0.0 ? F.eye.xyz + dir * t : dir * 100000.0;
-    vec4 pc = F.prevViewProj * vec4(P + F.camDelta.xyz, 1.0);
+    if ((kind == KIND_WATER || kind == KIND_GLASS) && t >= 0.0) P = behind >= 0.0 ? F.eye.xyz + dir * behind : dir * 100000.0;
+    vec3 Pprev = P + F.camDelta.xyz;
+    if (t >= 0.0 && (kind == KIND_ENTITY || kind == KIND_HAND)) {
+        uint k = kind == KIND_HAND ? 1u : 0u;
+        if (((F.histInfo.x >> k) & 1u) != 0u) {
+            Words wd = Words(k == 0u ? F.histAddr.xy : F.histAddr.zw);
+            uint v0, v1, v2;
+            quadCorners(prim, v0, v1, v2);
+            vec3 q0 = vec3(uintBitsToFloat(wd.w[v0 * 3u]), uintBitsToFloat(wd.w[v0 * 3u + 1u]), uintBitsToFloat(wd.w[v0 * 3u + 2u]));
+            vec3 q1 = vec3(uintBitsToFloat(wd.w[v1 * 3u]), uintBitsToFloat(wd.w[v1 * 3u + 1u]), uintBitsToFloat(wd.w[v1 * 3u + 2u]));
+            vec3 q2 = vec3(uintBitsToFloat(wd.w[v2 * 3u]), uintBitsToFloat(wd.w[v2 * 3u + 1u]), uintBitsToFloat(wd.w[v2 * 3u + 2u]));
+            Pprev = q0 * (1.0 - bary.x - bary.y) + q1 * bary.x + q2 * bary.y;   // already relative to last frame's camera
+        }
+    }
+    vec4 pc = F.prevViewProj * vec4(Pprev, 1.0);
     vec2 pndc = pc.xy / pc.w;
     vec2 motion = F.camDelta.w > 0.5 ? (pndc - vec2(ndc.x, ndc.y)) * 0.5 * vec2(1.0, -1.0) : vec2(0.0);
 

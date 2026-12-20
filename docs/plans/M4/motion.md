@@ -14,9 +14,21 @@ Contract: `contract.md` (jitter and motion rules). Code: `rt/PrimaryPass.java` (
 - Tool: `CAPTURE_PROPS="halcyonJitter=18" python tools/captures.py run ...` passes Gradle properties (Python upper-cases `ORG_GRADLE_PROJECT_x` env names on Windows: ignored).
 - Checks (light, one run each): shaded `m4-window-day` with jitter on vs off 38.8 dB, validation 0. `-PhalcyonWaterLayers=0` does not interact (the layer cap is in the walk, jitter only moves the first ray).
 
-## Not done yet (4.3b, open)
-- **Entity and hand motion:** entity vertices of the previous frame are kept (`EntityCapture`, valid when the vertex count matches, `prevCountMatches`), but the shader does not read
-  them: entities still get the camera-only vector. Needs per-instance previous vertex address in the table plus the same triangle index.
-- **Through water and glass:** rule from `contract.md` (reproject the walk's final opaque hit as if the surface were absent) is not written yet.
-- **Moving camera numbers:** the unit test covers the maths; a measured walking-camera scene is not run. Edges of the depth match (raster is not jittered) get more
-  mismatches with jitter on: not measured, expect it in the depth-match counters.
+## Done (4.3b, 2026-12-21)
+- **Entity and hand motion:** `EntityCapture` keeps a copy of last frame's captured vertices per kind (`historyAddress`, 3 MB each, copied at the end of the primary
+  pass in `recordHistory`, so no race with the next frame's capture). The primary pass looks up the hit triangle's previous corners (same prim, same barycentrics) and
+  projects that point with the previous matrices: previous positions are already relative to the previous camera, so no camera delta. Used only when the vertex count
+  equals last frame's (`historyMatches`); otherwise the camera-only vector. UBO words 288..320 (`histAddr`, `histInfo`).
+- **Through water and glass:** the pixel follows the first opaque hit behind the surface along the straight view ray (`behindT`), or the sky direction when nothing
+  is behind. The surface itself is not tracked (its own motion is the wave animation, 4.7/later).
+- Checks (light, one run each): static entities scene (golem, cow, villager, allay, armor stand...) with a static camera: 78,632 entity pixels and 463,875 terrain pixels all
+  within 1/255 of zero motion (a wrong triangle match would give large vectors); pond scene through water: flat, same bar; validation 0 on both (the first run found a
+  leak of the history buffers at shutdown: freed in `EntityCapture.close`). Scenes `m4-motent-k` (kind) and `m4-motent-m` (motion) are the regression pair.
+
+## Limits (open, each recorded)
+- **Not measured:** a moving camera or a moving entity (no camera path in the bench; the unit test covers the camera maths). The entity lookup assumes vertex i is the same
+  vertex when the count is unchanged: a mob entering and another leaving in one frame would give one wrong frame (rare; the denoiser's history test must reject it, M5).
+- **Hand:** no hand pixels in the test scene (the held item did not appear in the kind view); its path is the same code, unverified.
+- **Entity behind glass/water** gets the camera-only vector; the frame texels of plain glass (opaque frame) follow the view behind them, not the frame (thin, wrong only under motion).
+- Depth-match counters get more edge mismatches with jitter on (the raster is not jittered): not measured.
+- 6 MB of history buffers exist whenever the primary pass runs.

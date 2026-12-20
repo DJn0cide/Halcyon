@@ -50,7 +50,7 @@ public final class PrimaryPass {
     private static int jitterFrame;
     private static float jitterX, jitterY, prevJitterX, prevJitterY;
     private static final int COUNTERS = 64;
-    private static final int UBO_BYTES = 288;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter
+    private static final int UBO_BYTES = 320;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter, entity history
 
     /** Debug camera: x, y, z, yaw, pitch (degrees, the game's convention); null uses the player's camera. */
     private static volatile double[] camera;
@@ -289,6 +289,11 @@ public final class PrimaryPass {
                 jitterX = jitterY = 0f;
             }
             bb.putFloat(272, jitterX).putFloat(276, jitterY).putFloat(280, prevJitterX).putFloat(284, prevJitterY);
+            EntityCapture ents = EntityCapture.get();
+            int histMask = camera == null && hasPrev[0] ? ents.historyMatches() : 0;
+            long ha = ents.historyAddress(EntityCapture.ENTITY), hh = ents.historyAddress(EntityCapture.HAND);
+            bb.putInt(288, (int) ha).putInt(292, (int) (ha >>> 32)).putInt(296, (int) hh).putInt(300, (int) (hh >>> 32));
+            bb.putInt(304, histMask).putInt(308, 0).putInt(312, 0).putInt(316, 0);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO_BYTES);
             int rows = Math.min(Materials.rowCount(), Materials.MAX_ROWS);
             for (int r = 0; r < rows; r++) {
@@ -334,6 +339,7 @@ public final class PrimaryPass {
             vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
             dispatched = true;
             depthCaptured = false;
+            ents.recordHistory(cb, stack);   // keep this frame's entity vertices for the next frame's motion vectors
             if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack))
                 ShadePass.record(cb, slot, scene, gbuffer, debugView, invViewProj, cam, uboBuf[slot], UBO_BYTES, matBuf[slot], areaBuf[slot],
                         AREA_TABLE * 8L, atlasImage, stack);

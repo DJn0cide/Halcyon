@@ -49,7 +49,7 @@ Lights: the light tree (B) and light reuse (C) are planned in M5 (`../M5/lights.
 - **4.3 Motion vectors and jitter.** Sub-pixel jitter (Halton, FSR's sequence), motion vector per pixel for terrain (camera), entities (previous transforms exist,
   2.5), moving foliage (4.7), and *through* water/glass (reflected/refracted vector rule). Go: reprojection test scene: static camera and moving camera, error of the
   vector against the known motion.
-  **4.3a done 2026-12-21** (jitter, jitter-free camera motion, views, test: `motion.md`); **4.3b open** (entity and hand motion, through-media rule).
+  **4.3a done 2026-12-21** (jitter, jitter-free camera motion, views, test: `motion.md`); **4.3b done 2026-12-21** (entity/hand history, through-media rule; limits in `motion.md`).
 - **4.4 Separate diffuse, specular and sun signals.** Shading writes demodulated diffuse, specular, sun-visibility and block-light images (and albedo) for the M5 denoisers (block light separate, so many-light noise can be treated on its own).
   Go: recombining them equals the current shaded image (PSNR over 60 dB).
 - **4.5 Upscaler behind an interface.** `Upscaler` interface; FSR first (check redistribution terms of the SDK before committing any of it); a bilinear/dummy
