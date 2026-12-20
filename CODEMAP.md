@@ -3317,12 +3317,12 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 - L38 include rtcommon.glsl
 - L44 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
 - L55 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
-- L70 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
-- L89 `octEncode(n)`
-- L96 `hash3(x)`
-- L101 `ramp(v)`
-- L108 `shade(id)`
-- L229 `main()`
+- L71 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
+- L90 `octEncode(n)`
+- L97 `hash3(x)`
+- L102 `ramp(v)`
+- L109 `shade(id)`
+- L230 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`
@@ -3331,8 +3331,8 @@ Shared ray code of primary.comp and shade.comp: kinds, masks, triangle fetch fro
 - L21 `quadCorners(prim, v0, v1, v2)` — Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.
 - L29 `geometryBase(instId, geom, addr, stride, mask)` — Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
 - L47 `fetchTri(instId, geom, prim, t)`
-- L78 `alphaPassSlim(rq)`
-- L97 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
+- L81 `alphaPassSlim(rq)`
+- L101 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/shade.comp`
@@ -3369,11 +3369,11 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L208 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
 - L221 — water and glass (docs/plans/M4/water.md)
 - L226 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L244 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L271 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L314 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L364 `transparentWalk(o, d, inW)` — A ray from the camera (or a reflection of it) through water and glass (docs/plans/M4/water.md): at each wat...
-- L410 `main()`
+- L249 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L276 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L319 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L370 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
+- L421 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

@@ -51,3 +51,4 @@
 | 2026-12-19 | M4 approved with: 4.7 stays last; underwater view is basic inside 4.1 with a 4.1b split for hard edge cases; layer cap 4 is a dev constant | user |
 | 2026-12-19 | Village water ray closed: water over air (two faces) and a thin pane (off-centre miss) | probe now names the block below; no renderer bug |
 | 2026-12-20 | 4.1: water and glass are walked by the shade pass from the camera, not from the G-buffer; a crossing counts against the 4-layer cap on the way in only; Fresnel picks reflect or refract by probability | no weights, cap predictable, the G-buffer stays opaque-only for the denoiser inputs (4.4) |
+| 2026-12-20 | Glass (also the cutout kind) and ice refract with their own IOR (glass 1.52, ice 1.31, water 1.333) on entry and exit; packed and blue ice stay opaque | the user asked for realistic refraction of anything light passes through; their textures are opaque in the game |

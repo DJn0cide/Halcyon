@@ -8,13 +8,24 @@ Dev flag: `-PhalcyonWaterLayers=<n>` (default 4; 0 = water and glass act as opaq
 - **Water surface:** Fresnel (exact, unpolarised, IOR 1.333) picks reflect or refract (probability = F, so no weight); Snell refraction, total internal
   reflection falls out of the same formula. The medium toggles on `front` face (self-correcting if a surface is missed). Inside water the light is
   absorbed by Beer-Lambert from the material row (`exp(-sigma * distance)`, water sigma (100,20,8)/255 per block).
-- **Glass and ice:** front faces tint by the texture (`mix(1, albedo, alpha)`), a Fresnel share (IOR 1.5) reflects, the rest passes straight (no bending:
-  panes are thin). Clear parts of a pane (alpha < 0.02) cost no layer.
+- **Glass and ice:** refract like water, each with its own index (`iorOf`: water 1.333, glass 1.52, ice 1.31), on the way in and on the way out
+  (the exit face is always traced, whatever the layer cap says). Front faces tint by the texture (`mix(1, albedo, alpha)`) and the medium absorbs by its row.
+  Translucent surfaces without a medium (none today) pass straight and tint by alpha.
 - A crossing counts against the cap (`layers`, 4) on the way in only; past the cap water and glass are skipped (the ray goes through).
 - An opaque hit ends the walk with the full path (`shadePath`: sun, block light, bounces) started in the medium the ray is in, so the sun ray of the
   first vertex pays water absorption and glass tints too (`waterTransmit`). A miss shows sky and celestial bodies.
 - Sun rays of any vertex (also non-water pixels) pass through water and glass with the same absorption/tint, so a pool shades its floor.
 - Furnace mode: no absorption, no tints; energy must stay 1.
+
+## 4.1c: refraction for glass and ice, plain glass (2026-12-20)
+- Plain `glass` and `glass_pane` are **cutout** blocks in the game: they live in the solid instance with an alpha tested texture (opaque frame, clear
+  middle), so the walk never saw their middle. Now rows of medium glass are accepted whole by the primary pass and by the walk (`gDielectric` in
+  `alphaPassSlim`, `alphaPass` in `primary.comp`), the primary pixel kind becomes glass, and the walk treats them as dielectrics. Frame texels with
+  alpha > 0.5 stay opaque surfaces (shaded, reflecting, as in the game), so a glass block still reads as a block.
+- `ice` and `frosted_ice` are translucent in the game and refract. `packed_ice` and `blue_ice` have opaque textures and stay opaque on purpose.
+- Shadow rays (`waterTransmit`) still go straight (no caustics) but pay the Fresnel loss of every glass and ice surface.
+- Scene `m4-refract` (glass, ice and blue stained glass cubes in front of a striped wall, three views); furnace 1.008; validation 0; cost within
+  0.1 ms of the numbers above (window 1.23, ice 1.6, glass stack 1.33, underwater 2.75, water 2.08).
 
 ## Not done (on purpose, see BACKLOG)
 Bounce rays (diffuse/specular secondary rays) still ignore water and glass; no caustics, no dispersion, no radiance scaling by eta squared

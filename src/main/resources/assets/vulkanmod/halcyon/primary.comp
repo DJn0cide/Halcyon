@@ -58,6 +58,7 @@ bool alphaPass(rayQueryEXT rq) {
     if (!fetchTri(inst, uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)),
                   uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), t)) return true;
     if (t.mask != MASK_SOLID || !t.hasUv) return true;
+    if (((mats.rows[t.mat].x >> 24) & 255u) == 2u) return true;   // glass: a refracting surface everywhere, the texture's clear middle included
     vec2 b = rayQueryGetIntersectionBarycentricsEXT(rq, false);
     vec2 uv = t.uv[0] * (1.0 - b.x - b.y) + t.uv[1] * b.x + t.uv[2] * b.y;
     float threshold = (mats.rows[t.mat].y & 2u) != 0u ? 0.5 : 0.1;
@@ -146,7 +147,7 @@ void shade(uvec2 id) {
         rough = float(m.x & 255u) / 255.0;
         metal = float((m.x >> 8) & 255u) / 255.0;
         emis = float((m.x >> 16) & 255u) / 15.0;
-        if (kind == KIND_WATER && ((m.x >> 24) & 255u) == 2u) kind = KIND_GLASS;
+        if ((kind == KIND_WATER || kind == KIND_TERRAIN) && ((m.x >> 24) & 255u) == 2u) kind = KIND_GLASS;
         if (kind == KIND_WATER || kind == KIND_GLASS) {
             uint i2, g2, p2; vec2 b2;
             behind = trace(origin, dir, MASK_OPAQUE, t + 0.002, i2, g2, p2, b2);

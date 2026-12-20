@@ -219,7 +219,7 @@ vec3 sampleVndf(vec3 ve, float a, float u1, float u2) {
 }
 
 // ---- water and glass (docs/plans/M4/water.md) ----
-const float WATER_IOR = 1.333, GLASS_IOR = 1.5;
+const float WATER_IOR = 1.333, GLASS_IOR = 1.52, ICE_IOR = 1.31;
 const vec3 WATER_SIGMA = vec3(100.0, 20.0, 8.0) / 255.0;   // the default water row's absorption per block (Materials.WATER), for a camera already in water
 
 // Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted. 1 when the ray cannot be transmitted.
@@ -232,7 +232,12 @@ float fresnelDielectric(float cosi, float eta) {
 }
 // Per-block absorption of a material row (red in the top byte of the second word, then green, blue).
 vec3 sigmaOf(uint row) { uint y = mats.rows[row].y; return vec3(float(y >> 24), float((y >> 16) & 255u), float((y >> 8) & 255u)) / 255.0; }
+// Index of refraction of the medium a surface bounds: water 1.333, glass 1.52, ice 1.31 (medium byte of the material row).
+float iorOf(uint row) { uint m = (mats.rows[row].x >> 24) & 255u; return m == 3u ? ICE_IOR : (m == 2u ? GLASS_IOR : WATER_IOR); }
 bool isWaterRow(uint row) { return ((mats.rows[row].x >> 24) & 255u) == 1u; }
+// A surface that bounds a refracting medium (water, glass, ice) exists everywhere its geometry does, whatever the texture's alpha says: the
+// clear middle of a glass pane still bends light. Translucent surfaces without a medium only tint by their alpha.
+bool hasMedium(uint row) { return ((mats.rows[row].x >> 24) & 255u) != 0u; }
 
 // Where the shading point sits for the sun ray: in water (and with which absorption) or not; set by the walk, cleared after the first vertex.
 bool gMedium = false;
@@ -249,7 +254,7 @@ vec3 waterTransmit(vec3 o, vec3 d, float tmax, bool inW, vec3 sig) {
         Hit h;
         if (!traceHit(o, d, MASK_WATER, tmax - travelled, h)) break;
         if (inW) T *= exp(-sig * h.t);
-        if (h.alpha >= 0.02) {
+        if (hasMedium(h.row) || h.alpha >= 0.02) {
             float cosi = abs(dot(h.n, d));
             if (isWaterRow(h.row)) {
                 T *= 1.0 - fresnelDielectric(cosi, h.front ? 1.0 / WATER_IOR : WATER_IOR);
@@ -257,7 +262,7 @@ vec3 waterTransmit(vec3 o, vec3 d, float tmax, bool inW, vec3 sig) {
                 if (inW) sig = sigmaOf(h.row);
             } else {
                 if (h.front) T *= mix(vec3(1.0), h.albedo, h.alpha);
-                T *= 1.0 - fresnelDielectric(cosi, 1.0 / GLASS_IOR);
+                T *= 1.0 - fresnelDielectric(cosi, 1.0 / iorOf(h.row));
             }
         }
         travelled += h.t;
@@ -357,50 +362,56 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
     return sum;
 }
 
-// A ray from the camera (or a reflection of it) through water and glass (docs/plans/M4/water.md): at each water surface it reflects or
-// refracts (chosen by the Fresnel share, so no weight is needed), inside water it loses light to absorption, a glass surface tints it
-// (front faces) and passes straight, an opaque surface ends the walk with the full path shading. Up to pc.layers crossings bend the ray;
-// later ones are skipped. Radiance is not scaled by the index of refraction squared: entering and leaving cancel.
-vec3 transparentWalk(vec3 o, vec3 d, bool inW) {
+// A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at each surface it reflects or
+// refracts (chosen by the Fresnel share, so no weight is needed) with the index of refraction of the material (iorOf), inside a medium it
+// loses light to absorption, glass and ice also tint it by their texture when it enters, an opaque surface ends the walk with the
+// full path shading. Up to pc.layers entries bend the ray; later ones are skipped, but a ray already inside a medium always gets its
+// exit surface. Radiance is not scaled by the index of refraction squared: entering and leaving cancel.
+vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
     vec3 sum = vec3(0.0), thr = vec3(1.0), sig = WATER_SIGMA;
     uint crossings = 0u;
     float dist = 0.0;
     for (uint it = 0u; it < 24u; it++) {
         Hit h;
-        uint mask = MASK_SOLID | MASK_FAR | MASK_ENTITY | (crossings < pc.layers ? MASK_WATER : 0u);
-        if (!traceHit(o, d, mask, F.atlas.w, h)) {
+        uint mask = MASK_SOLID | MASK_FAR | MASK_ENTITY | (crossings < pc.layers || inM ? MASK_WATER : 0u);
+        gDielectric = true;
+        bool found = traceHit(o, d, mask, F.atlas.w, h);
+        gDielectric = false;
+        if (!found) {
             vec3 s = furnace() ? vec3(1.0) : skyRadiance(d);
             sum += thr * (furnace() ? s : s + celestial(d, s));
             break;
         }
-        if (inW && !furnace()) thr *= exp(-sig * h.t);
+        if (inM && !furnace()) thr *= exp(-sig * h.t);
         dist += h.t;
-        if (h.mask != MASK_WATER) {
+        // plain glass is a cutout block (instance mask solid) but still a dielectric
+        bool glassRow = ((mats.rows[h.row].x >> 24) & 255u) == 2u;
+        bool diel = h.mask == MASK_WATER || glassRow;
+        bool frame = h.mask != MASK_WATER && glassRow && h.alpha > 0.5;   // the opaque frame texels of a plain glass block stay a surface
+        if (diel && !frame && !(crossings < pc.layers || inM)) { o = h.p + d * 0.002; continue; }   // beyond the layer cap
+        if (!diel || frame) {
             Surf cur = surfOf(h.row, h.albedo);
-            gMedium = inW; gSigma = sig;
+            gMedium = inM; gSigma = sig;
             sum += thr * shadePath(h.p + h.n * (0.01 + 0.002 * dist), h.n, -d, cur, vec3(1.0));
             if (!furnace()) sum += thr * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
             break;
         }
-        if (h.alpha < 0.02) { o = h.p + d * 0.002; continue; }   // the clear part of a pane
+        if (!hasMedium(h.row)) {   // translucent without a medium: straight through, tinted by its texture
+            if (h.front && !furnace()) thr *= mix(vec3(1.0), h.albedo, h.alpha);
+            o = h.p + d * 0.002;
+            continue;
+        }
         float cosi = abs(dot(h.n, d));
-        if (isWaterRow(h.row)) {
-            float eta = h.front ? 1.0 / WATER_IOR : WATER_IOR;
-            float f = fresnelDielectric(cosi, eta);
-            crossings++;
-            if (rnd() < f) { d = reflect(d, h.n); o = h.p + h.n * 0.002; }
-            else {
-                d = refract(d, h.n, eta);
-                o = h.p - h.n * 0.002;
-                inW = h.front;
-                if (inW) sig = sigmaOf(h.row);
-            }
-        } else {
-            if (h.front) crossings++;   // a pane has a front and a back face: only the way in counts against the cap
-            if (rnd() < fresnelDielectric(cosi, 1.0 / GLASS_IOR)) { d = reflect(d, h.n); o = h.p + h.n * 0.002; }
-            else {
-                if (h.front && !furnace()) thr *= mix(vec3(1.0), h.albedo, h.alpha);
-                o = h.p + d * 0.002;
+        float eta = h.front ? 1.0 / iorOf(h.row) : iorOf(h.row);
+        if (h.front) crossings++;   // an entry counts against the cap, the way out does not
+        if (rnd() < fresnelDielectric(cosi, eta)) { d = reflect(d, h.n); o = h.p + h.n * 0.002; }
+        else {
+            d = refract(d, h.n, eta);
+            o = h.p - h.n * 0.002;
+            inM = h.front;
+            if (inM) {
+                sig = sigmaOf(h.row);
+                if (!isWaterRow(h.row) && !furnace()) thr *= mix(vec3(1.0), h.albedo, h.alpha);   // glass and ice tint by their texture
             }
         }
     }

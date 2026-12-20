@@ -18,7 +18,7 @@ OUT = ROOT / "debug" / "lighting" / "reference"
 # One entry per scene of the reference set; every scene file sets debugView "reference" and its own views.
 SCENES = ["reference-open", "reference-forest", "reference-village", "reference-cave", "reference-water", "sky-noon", "sky-sunset",
           "sky-night", "lights-ref", "lights-many-ref", "pbr-rig", "cornell"]
-M4_SCENES = ["m4-pond", "m4-window-day", "m4-window-night", "m4-glass-stack", "m4-ice", "m4-underwater", "reference-water", "reference-village"]   # 4.0 (plans/M4)
+M4_SCENES = ["m4-pond", "m4-window-day", "m4-window-night", "m4-glass-stack","m4-refract", "m4-ice", "m4-underwater", "reference-water", "reference-village"]   # 4.0 (plans/M4)
 
 
 def shots_of(scene):

@@ -74,6 +74,9 @@ bool fetchTri(uint instId, uint geom, uint prim, out Tri t) {
 
 // Alpha test of a visibility ray (docs/plans/M3, 3.0): only what the test needs, four words instead of fifteen
 // (three uv words and the material row), at a fixed mip level instead of the ray cone's.
+// Set by the water/glass walk around its own rays: plain glass is a cutout block in the game (frame opaque, middle clear), but for the walk it
+// is a refracting surface everywhere, so the alpha test lets all of it through (material medium 2 = glass).
+bool gDielectric = false;
 float gVisLod = 1.0;   // mip level of the visibility rays' alpha test; shade.comp raises detail in reference mode
 bool alphaPassSlim(rayQueryEXT rq) {
     uvec2 addr; uint stride, mask;
@@ -88,6 +91,7 @@ bool alphaPassSlim(rayQueryEXT rq) {
     vec2 b = rayQueryGetIntersectionBarycentricsEXT(rq, false);
     vec2 uv = (vec2(float(u0 & 0xFFFFu), float(u0 >> 16)) * (1.0 - b.x - b.y) + vec2(float(u1 & 0xFFFFu), float(u1 >> 16)) * b.x
              + vec2(float(u2 & 0xFFFFu), float(u2 >> 16)) * b.y) / 32768.0;
+    if (gDielectric && ((mats.rows[mat].x >> 24) & 255u) == 2u) return true;
     float threshold = (mats.rows[mat].y & 2u) != 0u ? 0.5 : 0.1;
     return textureLod(atlasTex, uv, gVisLod).a > threshold;
 }
