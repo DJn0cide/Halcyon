@@ -52,6 +52,7 @@ Lights: the light tree (B) and light reuse (C) are planned in M5 (`../M5/lights.
   **4.3a done 2026-12-21** (jitter, jitter-free camera motion, views, test: `motion.md`); **4.3b done 2026-12-21** (entity/hand history, through-media rule; limits in `motion.md`).
 - **4.4 Separate diffuse, specular and sun signals.** Shading writes demodulated diffuse, specular, sun-visibility and block-light images (and albedo) for the M5 denoisers (block light separate, so many-light noise can be treated on its own).
   Go: recombining them equals the current shaded image (PSNR over 60 dB).
+  **Done 2026-12-21** (`signals.md`): rebuild error at least 64 dB, validation 0; cost +0.75 ms shade in the forest with signals on (stores are free), recorded as an M5 watchpoint.
 - **4.5 Upscaler behind an interface.** `Upscaler` interface; FSR first (check redistribution terms of the SDK before committing any of it); a bilinear/dummy
   implementation to run the pipeline without it. Settings screen gets the Lighting and Upscaler pages (first player-facing ray tracing options; toggle questions below).
   Go: FSR Quality output of a noisy frame is correctly sized, stable, with jitter and motion vectors verified.

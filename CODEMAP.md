@@ -643,40 +643,40 @@ Stand-in for Farfield's planet interface: radius (dev property), surface height,
 One primary ray per pixel against the live top level: writes the G-buffer, compares with the raster depth, draws debug views, reports counters (2.6, docs/plans/M2/gbuffer.md).
 <!-- auto -->
 - L41 class `PrimaryPass` — The primary pass (docs/plans/M2/gbuffer.md, 2.6): after the frame's top level is built, one ray per pixel w...
-- L65 `PrimaryPass()`
-- L68 class `Stats` — Counters of the depth comparison and timing, summed over the frames since resetStats().
-- L79 `dispatchedLastRecord()` — True when the last record() put a dispatch in the command buffer (AccelFrame reads its timestamps then).
-- L81 `addGpuMs(ms)`
-- L88 `halton(i, base)` — Halton sequence value of index i (1-based) in the given base, in [0, 1).
-- L98 `jitterOf(n, phases)` — The sub-pixel offset of frame n in pixels, in [-0.5, 0.5): phase (n mod phases) + 1 of Halton(2, 3).
-- L103 `parseView(s)`
-- L113 `enabled()` — On with -PhalcyonPrimary, or whenever a debug view is selected (by flag or by a bench scene).
-- L115 `setCamera(pose)`
-- L116 `gbuffer()`
-- L117 `stats()`
-- L118 `failed()`
-- L120 `resetStats()`
-- L131 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
-- L137 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
-- L164 `init()`
-- L234 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
-- L252 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L307 — descriptors
-- L328 — commands
-- L368 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L370 `captureDepth()`
-- L420 `atlas()`
-- L426 `buffer(w, set, binding, type, buf, range, stack)`
-- L431 `sampled(w, set, binding, view, samp, stack)`
-- L439 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L445 `storageImage(w, set, binding, view, stack)`
-- L450 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L461 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L474 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
-- L478 `readCounters(slot)`
-- L487 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L534 `byKind(c, base, frames)`
-- L540 `shutdown()`
+- L66 `PrimaryPass()`
+- L69 class `Stats` — Counters of the depth comparison and timing, summed over the frames since resetStats().
+- L80 `dispatchedLastRecord()` — True when the last record() put a dispatch in the command buffer (AccelFrame reads its timestamps then).
+- L82 `addGpuMs(ms)`
+- L89 `halton(i, base)` — Halton sequence value of index i (1-based) in the given base, in [0, 1).
+- L99 `jitterOf(n, phases)` — The sub-pixel offset of frame n in pixels, in [-0.5, 0.5): phase (n mod phases) + 1 of Halton(2, 3).
+- L104 `parseView(s)`
+- L114 `enabled()` — On with -PhalcyonPrimary, or whenever a debug view is selected (by flag or by a bench scene).
+- L116 `setCamera(pose)`
+- L117 `gbuffer()`
+- L118 `stats()`
+- L119 `failed()`
+- L121 `resetStats()`
+- L132 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
+- L138 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
+- L165 `init()`
+- L235 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L253 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L308 — descriptors
+- L329 — commands
+- L369 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L371 `captureDepth()`
+- L421 `atlas()`
+- L427 `buffer(w, set, binding, type, buf, range, stack)`
+- L432 `sampled(w, set, binding, view, samp, stack)`
+- L440 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L446 `storageImage(w, set, binding, view, stack)`
+- L451 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L462 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L475 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
+- L479 `readCounters(slot)`
+- L488 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L535 `byKind(c, base, frames)`
+- L541 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -735,20 +735,22 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 <!-- auto -->
 - L27 class `ShadePass` — The shading pass (docs/plans/M3/shading.md, 3.1): after the primary pass has filled the G-buffer, lights ev...
 - L37 `cameraInWater()` — -Dhalcyon.rt.furnace: the white furnace energy test (shade.comp, docs/plans/M3/furnace.md).
-- L55 `ShadePass()`
-- L57 `wants(view)`
-- L58 `dispatchedLastRecord()`
-- L60 `newRecord()` — Called when a frame's recording starts, so a frame that skips the pass does not report the last one's dispa...
-- L62 `accumulatedFrames()` — Frames averaged into the reference so far (0 when not in reference mode).
-- L64 `addGpuMs(ms)`
-- L70 `resetStats()`
-- L75 `gpuMsPerFrame()`
-- L76 `gpuMsMax()`
-- L78 `init()`
-- L133 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
-- L160 `freeAccum()`
-- L170 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L249 `shutdown()`
+- L60 `ShadePass()`
+- L62 `wants(view)`
+- L65 `dispatchedLastRecord()`
+- L67 `newRecord()` — Called when a frame's recording starts, so a frame that skips the pass does not report the last one's dispa...
+- L69 `accumulatedFrames()` — Frames averaged into the reference so far (0 when not in reference mode).
+- L71 `addGpuMs(ms)`
+- L77 `resetStats()`
+- L82 `gpuMsPerFrame()`
+- L83 `gpuMsMax()`
+- L85 `signalBytes()` — Video memory of the signal targets (0 when the signal build never ran).
+- L87 `init()`
+- L144 `initSignalPipeline()` — The signal build of the shade shader (#define SIGNALS), compiled the first time it is needed.
+- L160 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L187 `freeAccum()`
+- L197 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L286 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -757,7 +759,18 @@ Loads a Halcyon compute shader and expands its #include lines (the runtime compi
 - L11 class `ShaderSource` — Reads a compute shader from the Halcyon asset folder and expands its #include "file" lines (one level, same...
 - L14 `ShaderSource()`
 - L16 `load(name)`
-- L27 `read(name)`
+- L19 `load(name, defines)` — As load(name), with `#define X 1` lines for each define placed after the #version line (compile-time featur...
+- L31 `read(name)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/SignalTargets.java`
+The shading pass's signal images (M4 4.4): six RGBA16F targets (diffuse, specular, block, extra, two modulation colours), allocated only when the signal build of shade.comp runs; layout in docs/plans/M4/signals.md.
+<!-- auto -->
+- L19 class `SignalTargets` — The shading pass's signal images (M4 4.4, docs/plans/M4/signals.md, layout in contract.md): per-lobe radian...
+- L27 `SignalTargets(width, height)`
+- L53 `bytes()`
+- L55 `recordInit(cb, stack)`
+- L69 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SkyPass.java`
@@ -3357,29 +3370,35 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L34 binding 10: uimage2D `gIds`
 - L35 binding 11: image2D `accum`
 - L36 binding 12: image2D `gDebug`
-- L37 binding 13: uniform `SkyParams`
-- L38 binding 14: sampler2D `skyViewLut`
-- L39 binding 15: sampler2D `transLut`
-- L42 binding 16: buffer `Lights`
-- L44 push constants
-- L46 include rtcommon.glsl
-- L47 include skycommon.glsl
-- L48 include skylookup.glsl
-- L50 `octDecode(e)`
-- L56 `pcg(v)`
-- L64 `basis(n, t, b)`
-- L88 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L146 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
-- L185 `surfOf(row, albedo)`
-- L204 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L212 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L225 — water and glass (docs/plans/M4/water.md)
-- L230 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L253 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L280 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L323 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L374 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
-- L427 `main()`
+- L40 binding 17: image2D `sigD`
+- L41 binding 18: image2D `sigS`
+- L42 binding 19: image2D `sigB`
+- L43 binding 20: image2D `sigX`
+- L44 binding 21: image2D `sigFD`
+- L45 binding 22: image2D `sigFS`
+- L47 binding 13: uniform `SkyParams`
+- L48 binding 14: sampler2D `skyViewLut`
+- L49 binding 15: sampler2D `transLut`
+- L52 binding 16: buffer `Lights`
+- L54 push constants
+- L63 include rtcommon.glsl
+- L64 include skycommon.glsl
+- L65 include skylookup.glsl
+- L67 `octDecode(e)`
+- L73 `pcg(v)`
+- L81 `basis(n, t, b)`
+- L105 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L163 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
+- L202 `surfOf(row, albedo)`
+- L221 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L229 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L242 — water and glass (docs/plans/M4/water.md)
+- L247 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L270 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L297 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L356 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L433 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
+- L493 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

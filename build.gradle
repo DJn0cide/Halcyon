@@ -43,6 +43,9 @@ loom {
 			if (project.hasProperty('halcyonNoEntities')) vmArg "-Dhalcyon.rt.noEntities=true"
 			// -PhalcyonJitter[=<phases>]: the primary sample moves inside its pixel every frame (Halton 2,3; FSR phase count 18 at Quality), motion stays jitter free
 			if (project.hasProperty('halcyonJitter')) { vmArg "-Dhalcyon.rt.jitter=true"; if (project.property('halcyonJitter')) vmArg "-Dhalcyon.rt.jitterPhases=${project.property('halcyonJitter')}" }
+			// -PhalcyonSignals: the shading pass also writes the per-lobe signal targets (M4 4.4; the sig* debug views imply it)
+			if (project.hasProperty('halcyonSignals')) vmArg "-Dhalcyon.rt.signals=true"
+			if (project.hasProperty('halcyonSigNoStore')) vmArg "-Dhalcyon.rt.sigNoStore=true"   // dev: signal build without the image stores (cost experiment)
 			// -PhalcyonPrimary: run the primary pass (G-buffer, depth comparison); -PhalcyonDebugView=<name> also draws a debug view
 			if (project.hasProperty('halcyonPrimary')) vmArg "-Dhalcyon.rt.primary=true"
 			// -PhalcyonSeed=<n>: offsets the shading pass's random sequence (two runs then are independent estimates)

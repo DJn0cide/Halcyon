@@ -44,6 +44,11 @@ final class ShadePass {
     private static final boolean FURNACE = Boolean.getBoolean("halcyon.rt.furnace");
     private static final int REF_BOUNCES = Math.max(0, Integer.getInteger("halcyon.rt.refBounces", 6));
 
+    /** -PhalcyonSignals: run the signal build of the shader (per-lobe radiance targets, docs/plans/M4/signals.md); the signal debug views imply it. */
+    private static final boolean SIGNALS = Boolean.getBoolean("halcyon.rt.signals");
+    private static SignalTargets signals;
+    private static long pipelineSig, moduleSig;
+
     private static long layout, pipelineLayout, module, pipeline, pool, accum, accumView, accumAlloc;
     private static long[] sets, lightBuf, lightAlloc, lightPtr;
     private static int accumW, accumH, accumulated, frame, lastView = -1;
@@ -54,7 +59,9 @@ final class ShadePass {
 
     private ShadePass() {}
 
-    static boolean wants(int view) { return view == SHADED || view == REFERENCE; }
+    static boolean wants(int view) { return view == SHADED || view == REFERENCE || view >= SIGNAL_VIEW; }
+    /** First debug view number drawn from the signals (sigdiff, sigdiffuse, sigspec, sigblock, sigvis); the primary pass draws 14 and 15. */
+    static final int SIGNAL_VIEW = 16;
     static boolean dispatchedLastRecord() { return dispatched; }
     /** Called when a frame's recording starts, so a frame that skips the pass does not report the last one's dispatch. */
     static void newRecord() { dispatched = false; }
@@ -74,6 +81,8 @@ final class ShadePass {
 
     static double gpuMsPerFrame() { return gpuSamples == 0 ? 0 : gpuMsSum / gpuSamples; }
     static double gpuMsMax() { return gpuMsMax; }
+    /** Video memory of the signal targets (0 when the signal build never ran). */
+    static long signalBytes() { return signals == null ? 0 : signals.bytes(); }
 
     private static void init() {
         VkDevice dev = Vulkan.getVkDevice();
@@ -86,7 +95,9 @@ final class ShadePass {
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
             var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
             for (int i = 0; i < types.length; i++)
                 bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
@@ -111,7 +122,7 @@ final class ShadePass {
             sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(2 * frames);
             sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(4 * frames);
             sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(3 * frames);
-            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(7 * frames);
+            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(13 * frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
                     .pPoolSizes(sizes), null, p), "shade pool");
             pool = p.get(0);
@@ -126,6 +137,22 @@ final class ShadePass {
                         .descriptorPool(pool).pSetLayouts(stack.longs(layout)), p), "shade set");
                 sets[s] = p.get(0);
             }
+        }
+    }
+
+    /** The signal build of the shade shader (#define SIGNALS), compiled the first time it is needed. */
+    private static void initSignalPipeline() {
+        if (pipelineSig != 0) return;
+        VkDevice dev = Vulkan.getVkDevice();
+        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", Boolean.getBoolean("halcyon.rt.sigNoStore") ? ShaderSource.load("shade.comp", "SIGNALS", "SIG_NOSTORE") : ShaderSource.load("shade.comp", "SIGNALS"), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            LongBuffer p = stack.mallocLong(1);
+            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "shade signals module");
+            moduleSig = p.get(0);
+            var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
+            ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(moduleSig).pName(stack.UTF8("main"));
+            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "shade signals pipeline");
+            pipelineSig = p.get(0);
         }
     }
 
@@ -175,6 +202,14 @@ final class ShadePass {
             VkDevice dev = Vulkan.getVkDevice();
             if (sets == null) init();
             boolean reference = view == REFERENCE;
+            boolean sig = SIGNALS || view >= SIGNAL_VIEW;
+            if (sig) {
+                initSignalPipeline();
+                if (signals == null || signals.width != g.width || signals.height != g.height) {
+                    if (signals != null) signals.close();
+                    signals = new SignalTargets(g.width, g.height);
+                }
+            }
             ensureAccum(reference ? g.width : 1, reference ? g.height : 1);   // shaded mode binds a 1x1 stand-in: the binding needs a float image
 
             // the reference restarts whenever what it averages could have changed
@@ -189,7 +224,7 @@ final class ShadePass {
             accumulated = same ? accumulated : 0;
             frame++;
 
-            var writes = VkWriteDescriptorSet.calloc(17, stack);
+            var writes = VkWriteDescriptorSet.calloc(sig ? 23 : 17, stack);
             long set = sets[slot];
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));
@@ -212,7 +247,9 @@ final class ShadePass {
                     scene.rebaseX(), scene.rebaseY(), scene.rebaseZ());
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), lightAlloc[slot], 0, LightList.BUFFER_BYTES);
             PrimaryPass.buffer(writes.get(16), set, 16, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, lightBuf[slot], LightList.BUFFER_BYTES, stack);
+            if (sig) for (int i = 0; i < SignalTargets.COUNT; i++) PrimaryPass.storageImage(writes.get(17 + i), set, 17 + i, signals.view[i], stack);
             vkUpdateDescriptorSets(dev, writes, null);
+            if (sig) signals.recordInit(cb, stack);
 
             if (!accumInit) {
                 var b = VkImageMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(0)
@@ -228,10 +265,10 @@ final class ShadePass {
                     .srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, 5);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, sig ? pipelineSig : pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
-            pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : 0)
+            pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : view >= SIGNAL_VIEW ? view - 14 : 0)
                     .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, (FURNACE ? 1 : 0) | (cameraInWater() ? 2 : 0)).putInt(28, WATER_LAYERS);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
             vkCmdDispatch(cb, (g.width + 7) / 8, (g.height + 7) / 8, 1);
@@ -251,6 +288,7 @@ final class ShadePass {
         VkDevice dev = Vulkan.getVkDevice();
         vkDeviceWaitIdle(dev);
         freeAccum();
+        if (signals != null) { signals.close(); signals = null; }
         if (lightBuf != null) {
             for (int s = 0; s < lightBuf.length; s++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), lightBuf[s], lightAlloc[s]);
             lightBuf = null;
@@ -259,6 +297,7 @@ final class ShadePass {
         if (sets != null) {
             vkDestroyDescriptorPool(dev, pool, null);
             vkDestroyPipeline(dev, pipeline, null);
+            if (pipelineSig != 0) { vkDestroyPipeline(dev, pipelineSig, null); vkDestroyShaderModule(dev, moduleSig, null); pipelineSig = moduleSig = 0; }
             vkDestroyShaderModule(dev, module, null);
             vkDestroyPipelineLayout(dev, pipelineLayout, null);
             vkDestroyDescriptorSetLayout(dev, layout, null);

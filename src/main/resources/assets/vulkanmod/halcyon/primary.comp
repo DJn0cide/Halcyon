@@ -213,7 +213,7 @@ void shade(uvec2 id) {
     if (t >= 0.0 && cls >= 2u && kind == KIND_TERRAIN) atomicAdd(sc[60u + (cls == 3u ? 0u : 2u) + ((mats.rows[row].y & 1u) != 0u ? 0u : 1u)], 1u);   // foliage or not, mismatch or match                                                     // hits by kind
 
     uint mode = F.dims.z;
-    if (mode != 0u && (mode < 12u || mode >= 14u)) {   // 12 and 13 (shaded, reference) are drawn by shade.comp
+    if (mode != 0u && (mode < 12u || mode == 14u || mode == 15u)) {   // 12 and 13 (shaded, reference) are drawn by shade.comp
         vec3 c = vec3(0.0);
         if (mode == 11u && t >= 0.0 && kind != KIND_HAND) {
             // sunvis: a visibility ray towards a fixed sun, the cost probe of 3.0

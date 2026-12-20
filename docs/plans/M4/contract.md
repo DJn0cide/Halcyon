@@ -27,7 +27,7 @@ Kinds: sky 0, terrain 1, water 2, glass 3, entity 4, hand 5, far 6 (7 reserved).
 **Flags (ids bits 24-31):** bit0 foliage, bit1 leaves (both alpha-tested, denoiser trusts them less), bit2 emissive, bits3-4 medium (0 none, 1 water, 2 glass,
 3 ice), bits5-7 reserved (5b: has pack data, parallax displaced, rough transmission).
 
-## Written by the shade pass (4.4, planned; formats are the proposal to implement)
+## Written by the shade pass (4.4 done 2026-12-21: `signals.md` has the final layout, six RGBA16F targets with modulation colours; the table below was the proposal)
 | Signal | Format | Holds |
 |---|---|---|
 | diffuseRad | RGBA16F | direct + indirect diffuse radiance divided by albedo (demodulated) |
