@@ -639,38 +639,40 @@ Stand-in for Farfield's planet interface: radius (dev property), surface height,
 One primary ray per pixel against the live top level: writes the G-buffer, compares with the raster depth, draws debug views, reports counters (2.6, docs/plans/M2/gbuffer.md).
 <!-- auto -->
 - L41 class `PrimaryPass` — The primary pass (docs/plans/M2/gbuffer.md, 2.6): after the frame's top level is built, one ray per pixel w...
-- L59 `PrimaryPass()`
-- L62 class `Stats` — Counters of the depth comparison and timing, summed over the frames since resetStats().
-- L73 `dispatchedLastRecord()` — True when the last record() put a dispatch in the command buffer (AccelFrame reads its timestamps then).
-- L75 `addGpuMs(ms)`
-- L81 `parseView(s)`
-- L91 `enabled()` — On with -PhalcyonPrimary, or whenever a debug view is selected (by flag or by a bench scene).
-- L93 `setCamera(pose)`
-- L94 `gbuffer()`
-- L95 `stats()`
-- L96 `failed()`
-- L98 `resetStats()`
-- L109 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
-- L115 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
-- L142 `init()`
-- L212 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
-- L230 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L270 — descriptors
-- L291 — commands
-- L330 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L332 `captureDepth()`
-- L382 `atlas()`
-- L388 `buffer(w, set, binding, type, buf, range, stack)`
-- L393 `sampled(w, set, binding, view, samp, stack)`
-- L401 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L407 `storageImage(w, set, binding, view, stack)`
-- L412 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L423 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L436 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
-- L440 `readCounters(slot)`
-- L449 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L496 `byKind(c, base, frames)`
-- L502 `shutdown()`
+- L65 `PrimaryPass()`
+- L68 class `Stats` — Counters of the depth comparison and timing, summed over the frames since resetStats().
+- L79 `dispatchedLastRecord()` — True when the last record() put a dispatch in the command buffer (AccelFrame reads its timestamps then).
+- L81 `addGpuMs(ms)`
+- L88 `halton(i, base)` — Halton sequence value of index i (1-based) in the given base, in [0, 1).
+- L98 `jitterOf(n, phases)` — The sub-pixel offset of frame n in pixels, in [-0.5, 0.5): phase (n mod phases) + 1 of Halton(2, 3).
+- L103 `parseView(s)`
+- L113 `enabled()` — On with -PhalcyonPrimary, or whenever a debug view is selected (by flag or by a bench scene).
+- L115 `setCamera(pose)`
+- L116 `gbuffer()`
+- L117 `stats()`
+- L118 `failed()`
+- L120 `resetStats()`
+- L131 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
+- L137 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
+- L164 `init()`
+- L234 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L252 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L302 — descriptors
+- L323 — commands
+- L362 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L364 `captureDepth()`
+- L414 `atlas()`
+- L420 `buffer(w, set, binding, type, buf, range, stack)`
+- L425 `sampled(w, set, binding, view, samp, stack)`
+- L433 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L439 `storageImage(w, set, binding, view, stack)`
+- L444 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L455 `blitDebug(cb, swap, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L468 `vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG, VK_I...)`
+- L472 `readCounters(slot)`
+- L481 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L528 `byKind(c, base, frames)`
+- L534 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -3300,28 +3302,28 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 <!-- auto -->
 - L12 binding 0: accelerationStructureEXT `tlas`
 - L13 binding 1: uniform `Frame`
-- L23 binding 2: buffer `Table`
-- L24 binding 3: sampler2D `atlasTex`
-- L25 binding 4: sampler2D `rasterDepth`
-- L26 binding 5: image2D `gHitT`
-- L27 binding 6: image2D `gBehind`
-- L28 binding 7: image2D `gAlbedo`
-- L29 binding 8: image2D `gNormal`
-- L30 binding 9: image2D `gMaterial`
-- L31 binding 10: uimage2D `gIds`
-- L32 binding 11: image2D `gMotion`
-- L33 binding 12: buffer `Cnt`
-- L34 binding 13: buffer `Mats`
-- L35 binding 14: image2D `gDebug`
-- L36 binding 15: buffer `Areas`
-- L38 include rtcommon.glsl
-- L42 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
-- L58 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
-- L77 `octEncode(n)`
-- L84 `hash3(x)`
-- L89 `ramp(v)`
-- L96 `shade(id)`
-- L222 `main()`
+- L24 binding 2: buffer `Table`
+- L25 binding 3: sampler2D `atlasTex`
+- L26 binding 4: sampler2D `rasterDepth`
+- L27 binding 5: image2D `gHitT`
+- L28 binding 6: image2D `gBehind`
+- L29 binding 7: image2D `gAlbedo`
+- L30 binding 8: image2D `gNormal`
+- L31 binding 9: image2D `gMaterial`
+- L32 binding 10: uimage2D `gIds`
+- L33 binding 11: image2D `gMotion`
+- L34 binding 12: buffer `Cnt`
+- L35 binding 13: buffer `Mats`
+- L36 binding 14: image2D `gDebug`
+- L37 binding 15: buffer `Areas`
+- L39 include rtcommon.glsl
+- L43 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
+- L59 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
+- L78 `octEncode(n)`
+- L85 `hash3(x)`
+- L90 `ramp(v)`
+- L97 `shade(id)`
+- L225 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`
@@ -3340,40 +3342,40 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 <!-- auto -->
 - L12 binding 0: accelerationStructureEXT `tlas`
 - L13 binding 1: uniform `Frame`
-- L23 binding 2: buffer `Table`
-- L24 binding 3: sampler2D `atlasTex`
-- L25 binding 4: buffer `Areas`
-- L26 binding 5: buffer `Mats`
-- L27 binding 6: image2D `gHitT`
-- L28 binding 7: image2D `gAlbedo`
-- L29 binding 8: image2D `gNormal`
-- L30 binding 9: image2D `gMaterial`
-- L31 binding 10: uimage2D `gIds`
-- L32 binding 11: image2D `accum`
-- L33 binding 12: image2D `gDebug`
-- L34 binding 13: uniform `SkyParams`
-- L35 binding 14: sampler2D `skyViewLut`
-- L36 binding 15: sampler2D `transLut`
-- L39 binding 16: buffer `Lights`
-- L41 push constants
-- L43 include rtcommon.glsl
-- L44 include skycommon.glsl
-- L45 include skylookup.glsl
-- L47 `octDecode(e)`
-- L53 `pcg(v)`
-- L61 `basis(n, t, b)`
-- L85 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L143 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
-- L182 `surfOf(row, albedo)`
-- L201 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L209 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L222 — water and glass (docs/plans/M4/water.md)
-- L227 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L250 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L277 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L320 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L371 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
-- L424 `main()`
+- L24 binding 2: buffer `Table`
+- L25 binding 3: sampler2D `atlasTex`
+- L26 binding 4: buffer `Areas`
+- L27 binding 5: buffer `Mats`
+- L28 binding 6: image2D `gHitT`
+- L29 binding 7: image2D `gAlbedo`
+- L30 binding 8: image2D `gNormal`
+- L31 binding 9: image2D `gMaterial`
+- L32 binding 10: uimage2D `gIds`
+- L33 binding 11: image2D `accum`
+- L34 binding 12: image2D `gDebug`
+- L35 binding 13: uniform `SkyParams`
+- L36 binding 14: sampler2D `skyViewLut`
+- L37 binding 15: sampler2D `transLut`
+- L40 binding 16: buffer `Lights`
+- L42 push constants
+- L44 include rtcommon.glsl
+- L45 include skycommon.glsl
+- L46 include skylookup.glsl
+- L48 `octDecode(e)`
+- L54 `pcg(v)`
+- L62 `basis(n, t, b)`
+- L86 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L144 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
+- L183 `surfOf(row, albedo)`
+- L202 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L210 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L223 — water and glass (docs/plans/M4/water.md)
+- L228 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L251 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L278 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L321 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L372 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
+- L425 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -4591,6 +4593,14 @@ Shows that the view bobbing's eye shift swings a naively rebuilt ray by over 5 d
 - L17 `direction(view, proj, nx, ny, subtractEye)`
 - L26 `bobbingDoesNotSwingTheRay()`
 - L39 `eyeIsTheCameraWithoutBobbing()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/JitterMotionTest.java`
+TODO: summary.
+<!-- auto -->
+- L12 class `JitterMotionTest` — The jitter sequence and the motion vector rule of docs/plans/M4/motion.md (the shader's formula, run in flo...
+- L14 `jitterStaysInsideThePixelAndCoversIt()`
+- L28 `motionIsJitterFreeAndPreciseFarFromTheOrigin()` — A static point seen from two camera positions far from the origin: the motion vector (previous ndc minus cu...
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/LightClustersTest.java`

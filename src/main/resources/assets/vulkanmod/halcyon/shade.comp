@@ -19,6 +19,7 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     uvec4 dims;         // width, height, debug view, entry base (in words)
     vec4 atlas;         // atlas width, height, 0, ray length
     vec4 eye;           // xyz eye offset from the camera position (view bobbing), already part of camPos
+    vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
 } F;
 layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
 layout(set = 0, binding = 3) uniform sampler2D atlasTex;
@@ -432,7 +433,7 @@ void main() {
 
     float t = imageLoad(gHitT, px).r;
     uint kind = imageLoad(gIds, px).r & 255u;
-    vec2 ndc = (vec2(id) + 0.5) / vec2(W, H) * 2.0 - 1.0;
+    vec2 ndc = (vec2(id) + 0.5 + F.jitter.xy) / vec2(W, H) * 2.0 - 1.0;   // the G-buffer's sample (jitter: PrimaryPass)
     ndc.y = -ndc.y;
     vec4 far = F.invViewProj * vec4(ndc, 0.5, 1.0);
     vec3 dir = normalize(far.xyz / far.w - F.eye.xyz);

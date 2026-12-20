@@ -52,4 +52,4 @@ its own, `docs/plans/M4/water.md`). Cost of a second stored layer was not justif
 
 ## Debug views (every channel can be looked at)
 `albedo`, `normal`, `depth` (hitT), `material` (roughness r, metal g, emission b), `kind`, `motion`, `solid` (behindT), `instance`, `flags` (r foliage/leaves, g emissive,
-b medium: new in 4.2), `rasterz`, `depthdiff`, `sunvis`, `shaded`, `reference`. 4.3 adds `jitter`, 4.4 adds one view per signal.
+b medium: new in 4.2), `rasterz`, `depthdiff`, `sunvis`, `shaded`, `reference`. `jitter` (4.3a, `motion.md`), 4.4 adds one view per signal.

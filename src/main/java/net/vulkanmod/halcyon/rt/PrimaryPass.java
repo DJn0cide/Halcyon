@@ -39,12 +39,18 @@ import static org.lwjgl.vulkan.VK10.*;
  * debug camera (setCamera) to look at what the structure holds outside the player's view.
  */
 public final class PrimaryPass {
-    public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz", "sunvis", "shaded", "reference", "flags"};
+    public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz", "sunvis", "shaded", "reference", "flags", "jitter"};
     public static volatile int debugView = parseView(System.getProperty("halcyon.rt.debugView", "off"));
     private static final boolean PRIMARY = Boolean.getBoolean("halcyon.rt.primary");
     private static final float RAY_LENGTH = 4096f;
+    /** -PhalcyonJitter: the primary sample moves inside its pixel each frame (Halton 2,3), motion vectors stay jitter free (docs/plans/M4/motion.md). */
+    public static final boolean JITTER = Boolean.getBoolean("halcyon.rt.jitter");
+    /** Jitter phases: FSR's rule 8 x (display / render)^2, 18 at Quality; -Dhalcyon.rt.jitterPhases overrides. */
+    public static final int JITTER_PHASES = Integer.getInteger("halcyon.rt.jitterPhases", 18);
+    private static int jitterFrame;
+    private static float jitterX, jitterY, prevJitterX, prevJitterY;
     private static final int COUNTERS = 64;
-    private static final int UBO_BYTES = 272;   // the frame block: matrices, camera, dims, atlas, eye offset
+    private static final int UBO_BYTES = 288;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter
 
     /** Debug camera: x, y, z, yaw, pitch (degrees, the game's convention); null uses the player's camera. */
     private static volatile double[] camera;
@@ -76,6 +82,22 @@ public final class PrimaryPass {
         stats.gpuSamples++;
         stats.gpuMsSum += ms;
         stats.gpuMsMax = Math.max(stats.gpuMsMax, ms);
+    }
+
+    /** Halton sequence value of index i (1-based) in the given base, in [0, 1). */
+    static float halton(int i, int base) {
+        float f = 1f, r = 0f;
+        for (; i > 0; i /= base) {
+            f /= base;
+            r += f * (i % base);
+        }
+        return r;
+    }
+
+    /** The sub-pixel offset of frame n in pixels, in [-0.5, 0.5): phase (n mod phases) + 1 of Halton(2, 3). */
+    static float[] jitterOf(int n, int phases) {
+        int i = (n % phases) + 1;
+        return new float[]{halton(i, 2) - 0.5f, halton(i, 3) - 0.5f};
     }
 
     public static int parseView(String s) {
@@ -257,6 +279,16 @@ public final class PrimaryPass {
             bb.putFloat(240, atlasImage == null ? 1f : atlasImage.width).putFloat(244, atlasImage == null ? 1f : atlasImage.height)
                     .putFloat(248, depthCaptured && camera == null ? 1f : 0f).putFloat(252, RAY_LENGTH);
             bb.putFloat(256, eye.x).putFloat(260, eye.y).putFloat(264, eye.z).putFloat(268, 0f);
+            prevJitterX = jitterX;
+            prevJitterY = jitterY;
+            if (JITTER) {
+                float[] j = jitterOf(jitterFrame++, JITTER_PHASES);
+                jitterX = j[0];
+                jitterY = j[1];
+            } else {
+                jitterX = jitterY = 0f;
+            }
+            bb.putFloat(272, jitterX).putFloat(276, jitterY).putFloat(280, prevJitterX).putFloat(284, prevJitterY);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO_BYTES);
             int rows = Math.min(Materials.rowCount(), Materials.MAX_ROWS);
             for (int r = 0; r < rows; r++) {

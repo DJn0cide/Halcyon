@@ -41,6 +41,8 @@ loom {
 			if (project.hasProperty('halcyonAccelSlowLog')) vmArg "-Dhalcyon.rt.accelSlowLog=true"   // logs frames where the structure work took over 4 ms
 			// -PhalcyonNoEntities: leave entities, block entities and the held item out of the ray tracing scene (to compare)
 			if (project.hasProperty('halcyonNoEntities')) vmArg "-Dhalcyon.rt.noEntities=true"
+			// -PhalcyonJitter[=<phases>]: the primary sample moves inside its pixel every frame (Halton 2,3; FSR phase count 18 at Quality), motion stays jitter free
+			if (project.hasProperty('halcyonJitter')) { vmArg "-Dhalcyon.rt.jitter=true"; if (project.property('halcyonJitter')) vmArg "-Dhalcyon.rt.jitterPhases=${project.property('halcyonJitter')}" }
 			// -PhalcyonPrimary: run the primary pass (G-buffer, depth comparison); -PhalcyonDebugView=<name> also draws a debug view
 			if (project.hasProperty('halcyonPrimary')) vmArg "-Dhalcyon.rt.primary=true"
 			// -PhalcyonSeed=<n>: offsets the shading pass's random sequence (two runs then are independent estimates)

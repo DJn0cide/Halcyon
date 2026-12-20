@@ -35,6 +35,10 @@ def run(label, scenes, validate=False):
         env.pop("ORG_GRADLE_PROJECT_" + k, None)
     if validate:
         env["ORG_GRADLE_PROJECT_halcyonValidation"] = "true"
+    # CAPTURE_PROPS="halcyonJitter=18,halcyonBounces=2": extra Gradle properties (an env var named ORG_GRADLE_PROJECT_x is upper-cased by Python on Windows and ignored)
+    for kv in filter(None, os.environ.get("CAPTURE_PROPS", "").split(",")):
+        k, _, v = kv.partition("=")
+        env["ORG_GRADLE_PROJECT_" + k] = v
     for scene in scenes:
         prefix = f"debug/lighting/shots/cap_{label}"
         env["ORG_GRADLE_PROJECT_halcyonShots"] = prefix
