@@ -21,7 +21,7 @@ wire to it; change this file in the same commit as any target. Code: `rt/GBuffer
 | normal | RG16_SNORM | geometric normal, octahedral | shade, denoiser guide |
 | material | RGBA8 | roughness, metal, emission/15 | denoiser guide, debug |
 | ids | R32UI | kind (8 bits) \| material row (16 bits, <<8) \| flags (8 bits, <<24) | shade (kind, row), debug |
-| motion | RG16F | previous-frame position of this point, uv units (static world until 4.3, 4.7) | upscaler (4.5), temporal (M5) |
+| motion | RG16F | previous-frame position of this point, uv units (camera, entities, hand, through-surface rule: `motion.md`; moving foliage 4.7) | upscaler (4.5), temporal (M5) |
 | debug | RGBA8 | the selected view | screen blit only |
 Kinds: sky 0, terrain 1, water 2, glass 3, entity 4, hand 5, far 6 (7 reserved). Plain (cutout) glass is kind glass.
 **Flags (ids bits 24-31):** bit0 foliage, bit1 leaves (both alpha-tested, denoiser trusts them less), bit2 emissive, bits3-4 medium (0 none, 1 water, 2 glass,
