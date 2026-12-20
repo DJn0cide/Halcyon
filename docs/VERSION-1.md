@@ -7,7 +7,7 @@ Agreed 2026-12-17. Changing it is the user's call (`../CLAUDE.md`, Scope control
   rough ones spread it.
 - **Moving foliage:** leaves, grass and plants sway; their shadows and reflections move with them.
 - **Translucent foliage:** light shines through leaves, grass and flowers.
-- **PBR materials:** defaults for vanilla and modded blocks without PBR textures.
+- **PBR materials:** defaults for vanilla and modded blocks without PBR textures; PBR resource packs (LabPBR: roughness, metal, emission, normals) when a pack provides them.
 - **Sky:** precomputed physical atmosphere (Hillaire 2020). Horizon follows the planet curve, sky darkens with
   height, atmosphere thickness comes from world scale, haze over far terrain. Sun, moon, stars.
 - **Water:** flat surface at any height, reflection, refraction, volume scattering, underwater view.
