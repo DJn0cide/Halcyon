@@ -59,6 +59,7 @@ final class BenchReport {
         out.put("cpuMs", c);
 
         Path file = Path.of(System.getProperty("halcyon.bench.out", "bench-result.json"));
+        if (!file.toString().endsWith(".json")) file = file.resolve(scene.name + ".json");
         if (file.getParent() != null) Files.createDirectories(file.getParent());
         Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(out));
     }

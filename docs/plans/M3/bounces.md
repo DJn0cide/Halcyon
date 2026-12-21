@@ -18,6 +18,10 @@
   leaves only, until 2026-12-21). The ray starts behind the surface (`gPad`; before, beyond ~10 blocks it started in front and hit
   the leaf itself) and goes through water and glass. Only on surfaces seen directly (`gSeen`): at bounce hits it doubled the cost
   for ~1% of pixels.
+- **Scattering through foliage** (`sunVisibility`, `TraceQuality.sunScatter`, default 2, 1 is off; `-PhalcyonSunScatter`): a sun ray
+  that meets a plant or leaves, hole or not, is dropped and traced again along the same point of a sun disc that many times as wide
+  (the back-lit ray uses it from the start). Softer shadows behind foliage; an approximation, applied once, sunlight and moonlight only.
+  Forest: +0.75 ms shade at 1440p native, +0.37 ms at FSR 4.1 Quality. The disc is 0.4 degrees, so 2 is subtle; 8 is clearly diffuse.
 - **Emission**: block light is next-event only, so a surface's glow is added to a path only when a *specular* ray reaches it
   (nothing counted it); a diffuse bounce that hits a lamp adds nothing (the light list did).
 - Distances: bounce rays use the frame's ray length (`F.atlas.w`). Albedo at a bounce hit is read at a mip that grows with the

@@ -2,6 +2,7 @@
 """Run bench scenes and compare results. Usage and JSON fields: docs/profiler.
 
   python tools/bench.py run <label> [scene ...] [--repeat N]   -> debug/<label>/<scene>[_n].json
+      All scenes run in one game instance. scene@key=value[@key=value] runs a variant with those scene settings (SceneSettings).
   python tools/bench.py compare <dirA> <dirB>
   python tools/bench.py noise <dir>                            spread between repeats
 """
@@ -43,25 +44,37 @@ def run(args):
     gradlew = str(ROOT / ("gradlew.bat" if sys.platform == "win32" else "gradlew"))
     failed = []
     for n in range(1, args.repeat + 1):
-        for scene in scenes:
-            name = scene if args.repeat == 1 else f"{scene}_{n}"
+        suffix = "" if args.repeat == 1 else f"_{n}"
+        names, files = [], []
+        for spec in scenes:
+            base, *settings = spec.split("@")
+            d = json.loads((ROOT / "bench/scenes" / f"{base}.json").read_text(encoding="utf-8"))
+            d["name"] = spec + suffix
+            d["settings"] = {**d.get("settings", {}), **dict(s.split("=", 1) for s in settings)}
+            f = out_dir / f"{spec}{suffix}.scene"
+            f.write_text(json.dumps(d), encoding="utf-8")
+            names.append(d["name"])
+            files.append(f.relative_to(ROOT).as_posix())
+        for name in names:
+            (out_dir / f"{name}.json").unlink(missing_ok=True)
+        cmd = [gradlew, "runClient", "-q", "-PwithGeoforge", f"-Pbench={','.join(files)}",
+               f"-PbenchOut={out_dir}", f"-PbenchCommit={commit}"]
+        log_path = out_dir / f"batch{suffix}.log"
+        with open(log_path, "w", encoding="utf-8") as log:
+            proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                proc.wait(TIMEOUT_S * len(names))
+            except subprocess.TimeoutExpired:
+                # Only the tree this script started.
+                if sys.platform == "win32":
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+                else:
+                    proc.kill()
+        for name in names:
             out = out_dir / f"{name}.json"
-            out.unlink(missing_ok=True)
-            cmd = [gradlew, "runClient", "-q", "-PwithGeoforge", f"-Pbench=bench/scenes/{scene}.json",
-                   f"-PbenchOut={out}", f"-PbenchCommit={commit}"]
-            with open(out_dir / f"{name}.log", "w", encoding="utf-8") as log:
-                proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
-                try:
-                    proc.wait(TIMEOUT_S)
-                except subprocess.TimeoutExpired:
-                    # Only the tree this script started.
-                    if sys.platform == "win32":
-                        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-                    else:
-                        proc.kill()
             if not out.exists():
                 failed.append(name)
-                print(f"{name}: FAILED, see {out_dir / (name + '.log')}")
+                print(f"{name}: FAILED, see {log_path}")
                 continue
             d = json.loads(out.read_text(encoding="utf-8"))
             warn = "  (chunks never settled)" if d["settleTimedOut"] else ""

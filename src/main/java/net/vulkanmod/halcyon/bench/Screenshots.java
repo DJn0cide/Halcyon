@@ -19,6 +19,8 @@ final class Screenshots {
 
     private Screenshots() {}
 
+    static void reset() { view = wait = 0; }
+
     /** Call once per frame during warm-up; true when there is nothing (more) to photograph. */
     static boolean frame(Minecraft mc, Scene scene) {
         if (PREFIX == null || view >= scene.views.size()) return true;
@@ -35,6 +37,7 @@ final class Screenshots {
         if (wait == 0) {
             mc.player.setYRot(v.yaw());
             mc.player.setXRot(v.pitch());
+            net.vulkanmod.halcyon.rt.PrimaryPass.resetAccumulation();
         }
         if (wait > 0 && (scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null)) {   // moving-camera shot (4.5b): pose = start + frame * rate, no interpolation
             double[] m = scene.shotMovePerFrame == null ? new double[3] : scene.shotMovePerFrame;
@@ -42,7 +45,11 @@ final class Screenshots {
                     (float) (v.yaw() + scene.shotYawPerFrame * wait), v.pitch());
             mc.player.setDeltaMovement(0, 0, 0);
         }
-        if (++wait < Math.max(SETTLE_FRAMES, scene.shotFrames)) return false;
+        int frames = Math.max(SETTLE_FRAMES, scene.shotFrames);
+        if (++wait < frames) return false;
+        // the reference restarts when a chunk changes: wait for that many frames in one piece (but not for ever)
+        if (net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() && net.vulkanmod.halcyon.rt.PrimaryPass.referenceFrames() < frames
+                && wait < 5 * frames) return false;
         try {
             Path file = Path.of(PREFIX + "_" + scene.name + "_" + v.name() + ".png");
             Files.createDirectories(file.getParent());

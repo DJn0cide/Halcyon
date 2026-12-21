@@ -26,8 +26,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Runs one scene unattended: open world, set up, wait for chunks, warm up, record, write JSON, quit.
- * Active only with -Dhalcyon.bench.scene=file (result: -Dhalcyon.bench.out=file). docs/profiler.
+ * Runs scenes unattended in one game instance: open the world, then per scene set up, wait for chunks, warm up, record, write JSON;
+ * quit after the last. Active only with -Dhalcyon.bench.scene=file[,file...] (result: -Dhalcyon.bench.out=file, or a folder for
+ * one <scene name>.json each). All scenes of a launch use the first one's world. docs/profiler.
  */
 public final class BenchRunner {
     private enum State { TITLE, JOINING, SETTLING, WARMUP, RECORD, DONE }
@@ -39,6 +40,8 @@ public final class BenchRunner {
     private static final Set<String> CONFIRM_KEYS = Set.of("selectWorld.backupJoinSkipButton", "gui.proceed", "gui.yes");
 
     private static Scene scene;
+    private static int index;
+    private static int startView = -1;
     private static State state = State.TITLE;
     private static long stateStart, lastFrame, stableSince;
     private static int lastSections, lastChunks;
@@ -57,12 +60,7 @@ public final class BenchRunner {
     /** From the title screen. */
     public static void openWorld(Screen title) {
         if (!active() || state != State.TITLE) return;
-        try {
-            scene = Scene.load(Path.of(SCENE_FILE));
-        } catch (Exception e) {
-            fail("cannot load the scene: " + e.getMessage());
-            return;
-        }
+        if (!load(0)) return;
         enter(State.JOINING);
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
@@ -78,6 +76,37 @@ public final class BenchRunner {
                             Registries.WORLD_PRESET, ResourceLocation.parse(scene.preset))).value()
                             .createWorldDimensions(), title);
         });
+    }
+
+    private static boolean load(int i) {
+        try {
+            index = i;
+            scene = Scene.load(Path.of(SCENE_FILE.split(",")[i]));
+            return true;
+        } catch (Exception e) {
+            fail("cannot load the scene: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** The next scene of the list in the same world, everything a scene left behind put back. */
+    private static void next(Minecraft mc) {
+        String world = scene.world;
+        if (!load(index + 1)) return;
+        if (!scene.world.equals(world)) {
+            fail("scene " + scene.name + " wants the world " + scene.world + ": give it a launch of its own");
+            return;
+        }
+        mc.setScreen(null);
+        Screenshots.reset();
+        LiveAccelProbe.reset();
+        EditProbe.reset();
+        MemoryProbe.reset();
+        swaySpike = accel = null;
+        settleTimedOut = false;
+        run(mc, "tick unfreeze");
+        run(mc, "kill @e[type=!player]");
+        setUp(mc);
     }
 
     /** Once per frame, at the top of Minecraft.runTick. */
@@ -134,8 +163,11 @@ public final class BenchRunner {
         mc.options.framerateLimit().set(260);   // 260 = unlimited
         mc.options.renderDistance().set(scene.renderDistance);
         mc.options.hideGui = scene.hideGui;
-        if (!"off".equals(scene.debugView)) net.vulkanmod.halcyon.rt.PrimaryPass.debugView =
-                net.vulkanmod.halcyon.rt.PrimaryPass.parseView(scene.debugView);
+        if (startView < 0) startView = net.vulkanmod.halcyon.rt.PrimaryPass.debugView;
+        net.vulkanmod.halcyon.rt.PrimaryPass.debugView =
+                "off".equals(scene.debugView) ? startView : net.vulkanmod.halcyon.rt.PrimaryPass.parseView(scene.debugView);
+        SceneSettings.apply(scene.settings);
+        net.vulkanmod.halcyon.rt.PrimaryPass.resetAccumulation();
         net.vulkanmod.halcyon.rt.PrimaryPass.setCamera(scene.rtCamera);
         // clouds draw into the raster depth buffer but are not in the ray tracing scene: leave them out of depth comparisons
         if (net.vulkanmod.halcyon.rt.PrimaryPass.enabled()) mc.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
@@ -200,6 +232,7 @@ public final class BenchRunner {
 
     private static void startRecording() {
         cpu.clear();
+        frames.clear();
         net.vulkanmod.halcyon.rt.AccelFrame.resetStats();
         GpuTimers.startRecording();
         enter(State.RECORD);
@@ -224,7 +257,8 @@ public final class BenchRunner {
         } catch (Exception e) {
             Initializer.LOGGER.error("Bench: cannot write the result", e);
         }
-        mc.stop();
+        if (index + 1 < SCENE_FILE.split(",").length) next(mc);
+        else mc.stop();
     }
 
     private static void run(Minecraft mc, String command) {

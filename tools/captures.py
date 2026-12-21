@@ -22,7 +22,7 @@ M4_SCENES = ["m4-pond", "m4-window-day", "m4-window-night", "m4-glass-stack","m4
 
 
 def shots_of(scene):
-    d = json.loads((ROOT / "bench/scenes" / f"{scene}.json").read_text(encoding="utf-8"))
+    d = json.loads((ROOT / "bench/scenes" / f"{scene.split('@')[0]}.json").read_text(encoding="utf-8"))
     return [f"{scene}_{v['name']}" for v in d.get("views", [])]
 
 
@@ -39,37 +39,39 @@ def run(label, scenes, validate=False):
     for kv in filter(None, os.environ.get("CAPTURE_PROPS", "").split(",")):
         k, _, v = kv.partition("=")
         env["ORG_GRADLE_PROJECT_" + k] = v
+    prefix = f"debug/lighting/shots/cap_{label}"
+    env["ORG_GRADLE_PROJECT_halcyonShots"] = prefix
+    # one game instance for all of them (bench.py)
+    r = subprocess.run([sys.executable, "-I", str(ROOT / "tools/bench.py"), "run", f"lighting/cap_{label}", *scenes],
+                       cwd=ROOT, env=env, capture_output=True, text=True)
+    vu = ""
+    if validate:
+        log = ROOT / "debug" / "lighting" / f"cap_{label}" / "batch.log"
+        alltext = log.read_text(encoding="utf-8", errors="replace").splitlines() if log.exists() else None
+        lines = [l for l in alltext if "VUID" in l] if alltext is not None else None
+        # AMD's FSR runtime: its own internal images (rw_spd_mip*, rw_dilated_motion_vectors...) have a different format than its shaders declare. Not ours, counted apart.
+        amd = [l for l in alltext or [] if "OpTypeImage that has a Format operand" in l and 'variable "rw_' in l]
+        if lines is not None: lines = [l for l in lines if "has now been reported" not in l]   # the layer's duplicate-limit notice repeats a message already counted
+        # FSR 4.1 ML also creates NVIDIA-path shader modules (SPV_NV_cooperative_matrix2: invalid on this card) and shows the same internal-image formats: in a run where the FSR runtime
+        # loaded, these ids are AMD's, not ours (our own shaders raised none of them in the FSR 3 / bilinear runs). Counted apart.
+        amd_ids = ("pCode-08737", "pCode-08740", "pCode-08742", "OpImageWrite-08795", "OpTypeImage-06924")
+        fsr_run = any("[Halcyon] FSR providers" in l for l in alltext or [])
+        amd_v = [l for l in lines or [] if fsr_run and any(i in l for i in amd_ids)]
+        if amd_v: lines = [l for l in lines if l not in amd_v]
+        amd_n = max(len(amd), len(amd_v))
+        # The screenshot readback itself (swapchain image without TRANSFER_SRC) raises these three per photograph: known, not the renderer.
+        known = [l for l in lines or [] if "oldLayout-01212" in l or "srcImage-00186" in l]
+        n = -1 if lines is None else len(lines) - len(known)
+        vu = f"  VUID {n}" + (f" (+{len(known)} from the screenshot readback)" if known else "") + (f" (+{amd_n} inside AMD's FSR runtime)" if amd_n else "") + ("" if n == 0 else "  <-- validation messages, see " + str(log))
+        print(f"validation, whole run:{vu}")
     for scene in scenes:
-        prefix = f"debug/lighting/shots/cap_{label}"
-        env["ORG_GRADLE_PROJECT_halcyonShots"] = prefix
-        r = subprocess.run([sys.executable, "-I", str(ROOT / "tools/bench.py"), "run", f"lighting/cap_{label}", scene],
-                           cwd=ROOT, env=env, capture_output=True, text=True)
         got = 0
         for s in shots_of(scene):
             src = ROOT / "run" / f"{prefix}_{s}.png"
             if src.exists():
                 shutil.move(str(src), str(dest / f"{s}.png"))
                 got += 1
-        vu = ""
-        if validate:
-            log = ROOT / "debug" / "lighting" / f"cap_{label}" / f"{scene}.log"
-            alltext = log.read_text(encoding="utf-8", errors="replace").splitlines() if log.exists() else None
-            lines = [l for l in alltext if "VUID" in l] if alltext is not None else None
-            # AMD's FSR runtime: its own internal images (rw_spd_mip*, rw_dilated_motion_vectors...) have a different format than its shaders declare. Not ours, counted apart.
-            amd = [l for l in alltext or [] if "OpTypeImage that has a Format operand" in l and 'variable "rw_' in l]
-            if lines is not None: lines = [l for l in lines if "has now been reported" not in l]   # the layer's duplicate-limit notice repeats a message already counted
-            # FSR 4.1 ML also creates NVIDIA-path shader modules (SPV_NV_cooperative_matrix2: invalid on this card) and shows the same internal-image formats: in a run where the FSR runtime
-            # loaded, these ids are AMD's, not ours (our own shaders raised none of them in the FSR 3 / bilinear runs). Counted apart.
-            amd_ids = ("pCode-08737", "pCode-08740", "pCode-08742", "OpImageWrite-08795", "OpTypeImage-06924")
-            fsr_run = any("[Halcyon] FSR providers" in l for l in alltext or [])
-            amd_v = [l for l in lines or [] if fsr_run and any(i in l for i in amd_ids)]
-            if amd_v: lines = [l for l in lines if l not in amd_v]
-            amd_n = max(len(amd), len(amd_v))
-            # The screenshot readback itself (swapchain image without TRANSFER_SRC) raises these three per photograph: known, not the renderer.
-            known = [l for l in lines or [] if "oldLayout-01212" in l or "srcImage-00186" in l]
-            n = -1 if lines is None else len(lines) - len(known)
-            vu = f"  VUID {n}" + (f" (+{len(known)} from the screenshot readback)" if known else "") + (f" (+{amd_n} inside AMD's FSR runtime)" if amd_n else "") + ("" if n == 0 else "  <-- validation messages, see " + str(log))
-        print(f"{scene}: {got}/{len(shots_of(scene))} images{vu}", "" if got else "  FAILED: " + r.stdout[-200:])
+        print(f"{scene}: {got}/{len(shots_of(scene))} images", "" if got else "  FAILED: " + r.stdout[-200:])
 
 
 def luma(im):

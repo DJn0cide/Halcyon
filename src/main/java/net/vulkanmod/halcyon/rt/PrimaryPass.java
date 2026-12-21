@@ -116,6 +116,11 @@ public final class PrimaryPass {
 
     public static void setCamera(double[] pose) { camera = pose; }
     public static int bounces() { return ShadePass.bounces(); }
+    /** The reference view starts averaging again. */
+    public static void resetAccumulation() { ShadePass.resetAccumulation(); }
+    /** Frames in the reference average so far. */
+    public static int referenceFrames() { return ShadePass.accumulatedFrames(); }
+    public static boolean referenceView() { return debugView == ShadePass.REFERENCE; }
     public static GBuffer gbuffer() { return gbuffer; }
     public static Stats stats() { return stats; }
     public static boolean failed() { return failed; }

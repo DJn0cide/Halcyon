@@ -33,6 +33,15 @@ final class LiveAccelProbe {
     private LiveAccelProbe() {}
 
     /** Returns true when all steps are done. */
+    static void reset() {
+        phase = Phase.WAIT_IDLE;
+        idleTicks = waitTicks = 0;
+        started = 0;
+        far = null;
+        result = new LinkedHashMap<>();
+        firstProbe = null;
+    }
+
     static boolean poll() {
         if (AccelFrame.failed()) {
             result.put("error", AccelFrame.error());

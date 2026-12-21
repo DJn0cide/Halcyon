@@ -232,6 +232,7 @@ public final class AccelScheduler implements AccelSource {
     /** Called after a section's mesh was uploaded, replaced or freed. */
     public void meshChanged(RenderSection section) {
         if (!initialized) return;
+        PrimaryPass.resetAccumulation();   // the reference must not average the old blocks in
         int[] tris = new int[3];   // solid, water, foliage
         Info info = infos.computeIfAbsent(section, k -> new Info());
         var area = section.getChunkArea();   // null while a section is being moved

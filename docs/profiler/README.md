@@ -4,6 +4,7 @@ One command loads a saved scene, waits for the world, records, writes JSON and c
 
 ```
 python tools/bench.py run <label> [scene ...] [--repeat N]   # -> debug/<label>/
+# all scenes share one game instance; scene@key=value = a settings variant (docs/plans/M3/captures.md)
 python tools/bench.py compare debug/<a> debug/<b>
 python tools/bench.py noise debug/<label>                    # spread between repeats
 ```

@@ -26,7 +26,7 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class ShadePass {
     static final int SHADED = 12, REFERENCE = 13;
-    private static final int PUSH_BYTES = 32;
+    private static final int PUSH_BYTES = 36;
     /** -Dhalcyon.rt.seed: offsets the random sequence, so two runs can be compared as independent estimates. */
     private static final int SEED = Integer.getInteger("halcyon.rt.seed", 0);
     /** -Dhalcyon.rt.bounces: path vertices after the first surface in the shaded view (default 1); -Dhalcyon.rt.refBounces in the reference (default 6). */
@@ -72,6 +72,9 @@ final class ShadePass {
     static void newRecord() { dispatched = false; }
     /** Frames averaged into the reference so far (0 when not in reference mode). */
     static int accumulatedFrames() { return accumulated; }
+    /** The reference starts over (anything it averages changed: blocks, chunks, settings, a new scene). */
+    static void resetAccumulation() { accumulated = 0; }
+    private static long accumDayTime;
 
     public static int bounces() { return BOUNCES; }
 
@@ -246,8 +249,14 @@ final class ShadePass {
             ensureAccum(reference ? g.width : 1, reference ? g.height : 1);   // shaded mode binds a 1x1 stand-in: the binding needs a float image
 
             // the reference restarts whenever what it averages could have changed
-            float[] now = new float[19];
+            float[] now = new float[22];
             invViewProj.get(now);
+            var level = net.minecraft.client.Minecraft.getInstance().level;
+            long dayTime = level == null ? 0 : level.getDayTime();
+            if (Math.abs(dayTime - accumDayTime) > 100) accumDayTime = dayTime;   // the sun moved (a time command, or five seconds of day)
+            now[19] = accumDayTime;
+            now[20] = (cameraInWater() ? 1 : 0) | (TraceQuality.shortBounce ? 2 : 0) | (TraceQuality.solidFarLeaves ? 4 : 0) | SwayClock.distance << 3;
+            now[21] = TraceQuality.sunScatter;
             now[16] = (float) cam[0];
             now[17] = (float) cam[1];
             now[18] = (float) cam[2];
@@ -302,7 +311,7 @@ final class ShadePass {
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
             pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : view >= SIGNAL_VIEW ? view - 14 : 0)
-                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, (FURNACE ? 1 : 0) | (cameraInWater() ? 2 : 0) | (TraceQuality.shortBounce ? 4 : 0) | (TraceQuality.solidFarLeaves ? 8 : 0)).putInt(28, WATER_LAYERS);
+                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, (FURNACE ? 1 : 0) | (cameraInWater() ? 2 : 0) | (TraceQuality.shortBounce ? 4 : 0) | (TraceQuality.solidFarLeaves ? 8 : 0)).putInt(28, WATER_LAYERS).putFloat(32, TraceQuality.sunScatter);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
             vkCmdDispatch(cb, (g.width + 7) / 8, (g.height + 7) / 8, 1);
             AccelFrame.stamp(cb, slot, 6);

@@ -47,6 +47,8 @@ public final class Scene {
     public double[] rtCamera;
     public int warmupSeconds = 10;
     public int recordSeconds = 20;
+    /** Runtime settings for this scene only (SceneSettings). */
+    public java.util.Map<String, String> settings = java.util.Map.of();
 
     public static Scene load(Path file) throws IOException {
         Scene s = new Gson().fromJson(Files.readString(file), Scene.class);

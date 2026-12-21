@@ -16,13 +16,23 @@ import java.util.Map;
  * meshed again, from the moment the client knows about the change. The world is put back afterwards. docs/profiler.
  */
 final class EditProbe {
-    private static final FrameStats latency = new FrameStats();
+    private static FrameStats latency = new FrameStats();
     private static final Map<BlockPos, BlockState> originals = new LinkedHashMap<>();
     private static BlockPos pos;
     private static boolean wantAir;
     private static Object meshBefore;
     private static long lastEdit, seenAt;
     private static int edits, missed;
+
+    static void reset() {
+        latency = new FrameStats();
+        originals.clear();
+        pos = null;
+        wantAir = false;
+        meshBefore = null;
+        lastEdit = seenAt = 0;
+        edits = missed = 0;
+    }
 
     static void frame(Minecraft mc, Scene scene, long now) {
         if (scene.edits.isEmpty()) return;

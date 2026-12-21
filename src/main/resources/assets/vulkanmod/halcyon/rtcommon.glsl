@@ -95,8 +95,10 @@ float gConeDist = -1.0;
 // Set by the water/glass walk around its own rays: plain glass is a cutout block in the game (frame opaque, middle clear), but for the walk it
 // is a refracting surface everywhere, so the alpha test lets all of it through (material medium 2 = glass).
 bool gDielectric = false;
+bool gPlant = false;   // the last candidate alphaPassSlim looked at is a plant or leaves (material flags 1, 2)
 float gVisLod = 1.0;   // mip level of the visibility rays' alpha test; shade.comp raises detail in reference mode
 bool alphaPassSlim(rayQueryEXT rq) {
+    gPlant = false;
     uvec2 addr; uint stride, mask;
     if (!geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)),
                       uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)), addr, stride, mask)) return true;
@@ -111,6 +113,7 @@ bool alphaPassSlim(rayQueryEXT rq) {
              + vec2(float(u2 & 0xFFFFu), float(u2 >> 16)) * b.y) / 32768.0;
     if (gDielectric && ((mats.rows[mat].x >> 24) & 255u) == 2u) return true;
     float threshold = (mats.rows[mat].y & 2u) != 0u ? 0.5 : 0.1;
+    gPlant = (mats.rows[mat].y & 3u) != 0u;
     // a camera ray (the walk): the primary pass' mip level for this distance, 16 texels per block as the vanilla atlas has
     float lod = gConeDist < 0.0 ? gVisLod
         : max(0.0, log2(max(1e-4, F.camPos.w * (gConeDist + rayQueryGetIntersectionTEXT(rq, false)) * 16.0)) + LOD_BIAS);
@@ -118,17 +121,28 @@ bool alphaPassSlim(rayQueryEXT rq) {
 }
 
 // The sun's visibility ray: like visibility(), and water and translucent faces are looked at too. They never block; wet says one may
-// lie on the way, and only then is the walk that attenuates through them (waterTransmit) worth tracing.
-float sunVisibility(vec3 o, vec3 d, float tmax, out bool wet) {
-    wet = false;
+// lie on the way, and only then is the walk that attenuates through them (waterTransmit) worth tracing. With scatter, a ray that
+// meets a plant or leaves (through a hole or not) is dropped and traced again along wide, a direction from a wider sun disc: light
+// that comes through foliage arrives from a larger patch of sky. used is the direction the answer is for.
+float sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, bool scatter, out bool wet, out vec3 used) {
+    used = d;
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, o, 0.001, d, tmax);
-    while (rayQueryProceedEXT(rq)) {
-        if (rayQueryGetIntersectionTypeEXT(rq, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
-        uvec2 addr; uint stride, mask;
-        if (geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)), uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)),
-                         addr, stride, mask) && mask == MASK_WATER) wet = true;
-        else if (alphaPassSlim(rq)) rayQueryConfirmIntersectionEXT(rq);
+    for (;;) {
+        wet = false;
+        bool again = false;
+        rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, o, 0.001, used, tmax);
+        while (rayQueryProceedEXT(rq)) {
+            if (rayQueryGetIntersectionTypeEXT(rq, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
+            uvec2 addr; uint stride, mask;
+            if (geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)), uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)),
+                             addr, stride, mask) && mask == MASK_WATER) { wet = true; continue; }
+            bool solid = alphaPassSlim(rq);
+            if (scatter && gPlant) { again = true; break; }
+            if (solid) rayQueryConfirmIntersectionEXT(rq);
+        }
+        if (!again) break;
+        scatter = false;
+        used = wide;
     }
     return rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
 }
