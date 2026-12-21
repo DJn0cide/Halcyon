@@ -1,0 +1,67 @@
+{
+ "name": "foliage-light",
+ "position": [
+  3901,
+  202,
+  -1712,
+  -90,
+  12
+ ],
+ "time": 1500,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "reference",
+ "shotFrames": 400,
+ "rig": [
+  "weather clear",
+  "fill 3896 196 -1724 3932 210 -1699 air",
+  "fill 3896 197 -1724 3932 198 -1699 stone",
+  "fill 3896 199 -1724 3932 199 -1699 grass_block",
+  "fill 3908 200 -1720 3909 200 -1718 short_grass",
+  "fill 3908 200 -1717 3909 200 -1715 tall_grass[half=lower]",
+  "fill 3908 201 -1717 3909 201 -1715 tall_grass[half=upper]",
+  "fill 3908 200 -1714 3909 200 -1713 poppy",
+  "setblock 3909 199 -1712 water",
+  "setblock 3908 200 -1712 sugar_cane",
+  "setblock 3908 201 -1712 sugar_cane",
+  "fill 3908 200 -1710 3908 201 -1709 oak_leaves[persistent=true]",
+  "fill 3908 200 -1707 3908 202 -1707 bamboo",
+  "fill 3907 200 -1706 3909 203 -1703 glass",
+  "fill 3908 200 -1705 3908 203 -1704 water",
+  "fill 3908 199 -1705 3908 199 -1704 sand",
+  "fill 3908 200 -1705 3908 201 -1704 kelp_plant",
+  "fill 3908 202 -1705 3908 202 -1704 kelp",
+  "fill 3908 200 -1702 3908 201 -1701 wheat[age=7]",
+  "fill 3922 200 -1720 3923 200 -1718 short_grass",
+  "fill 3922 200 -1717 3923 200 -1715 tall_grass[half=lower]",
+  "fill 3922 201 -1717 3923 201 -1715 tall_grass[half=upper]",
+  "fill 3922 200 -1714 3923 200 -1713 poppy",
+  "setblock 3923 199 -1712 water",
+  "setblock 3922 200 -1712 sugar_cane",
+  "setblock 3922 201 -1712 sugar_cane",
+  "fill 3922 200 -1710 3922 201 -1709 oak_leaves[persistent=true]",
+  "fill 3922 200 -1707 3922 202 -1707 bamboo",
+  "fill 3921 200 -1706 3923 203 -1703 glass",
+  "fill 3922 200 -1705 3922 203 -1704 water",
+  "fill 3922 199 -1705 3922 199 -1704 sand",
+  "fill 3922 200 -1705 3922 201 -1704 kelp_plant",
+  "fill 3922 202 -1705 3922 202 -1704 kelp",
+  "fill 3922 200 -1702 3922 201 -1701 wheat[age=7]"
+ ],
+ "cleanup": [
+  "fill 3896 196 -1724 3932 210 -1699 air"
+ ],
+ "views": [
+  {
+   "name": "near",
+   "yaw": -90,
+   "pitch": 12
+  },
+  {
+   "name": "kelp",
+   "yaw": -60,
+   "pitch": 8
+  }
+ ]
+}

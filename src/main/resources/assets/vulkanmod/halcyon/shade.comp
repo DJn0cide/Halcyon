@@ -235,7 +235,7 @@ Surf surfOf(uint row, vec3 albedo) {
     s.rough = float(m.x & 255u) / 255.0;
     s.metal = float((m.x >> 8) & 255u) / 255.0;
     s.emis = float((m.x >> 16) & 255u) / 15.0;
-    s.transl = (m.y & 2u) != 0u ? 1.0 : 0.0;   // leaves let some light through
+    s.transl = (m.y & 3u) != 0u ? 1.0 : 0.0;   // plants (flag 1) and leaves (flag 2) let some sunlight through
     return s;
 }
 
@@ -291,6 +291,8 @@ bool hasMedium(uint row) { return ((mats.rows[row].x >> 24) & 255u) != 0u; }
 
 // Where the shading point sits for the sun ray: in water (and with which absorption) or not; set by the walk, cleared after the first vertex.
 bool gMedium = false;
+bool gSeen = true;   // the shading point is the surface seen (the path's first), not one a bounce found
+float gPad = 0.01;   // how far in front of its surface the shading point stands
 vec3 gSigma = vec3(0.0);
 
 // Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while inside water, the tint of
@@ -364,9 +366,14 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
                 gPartDiff = lightRad * T * (diffuse * nl); gPartSpec = lightRad * T * spec;
 #endif
             }
-        } else if (s.transl > 0.5 && nl < 0.0) {
-            // leaves: light that reaches the back of the leaf, tinted by the leaf, from a ray that starts behind the surface
-            sun = lightRad * (-nl * 0.35) * s.albedo * s.albedo * visibility(o - n * 0.03, L, F.atlas.w);
+        } else if (s.transl > 0.5 && nl < 0.0 && gSeen) {
+            // leaves and plants: light that reaches the back, tinted by the surface, from a ray that starts behind it (o stands
+            // gPad in front, so twice that back; water and glass on the way count, or kelp would get the full sun)
+            vec3 behind = o - n * (2.0 * gPad);
+            bool wet;
+            vec3 T = vec3(sunVisibility(behind, L, F.atlas.w, wet));
+            if (T.r > 0.0 && wet) T = waterTransmit(behind, L, F.atlas.w, gMedium, gSigma);
+            sun = lightRad * (-nl * 0.6) * s.albedo * T;
 #ifdef SIGNALS
             gPartDiff = sun;
 #endif
@@ -391,6 +398,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 #endif
     for (uint b = 0u; ; b++) {
         if (b > 0u && specPrev) sum += throughput * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
+        gSeen = b == 0u;
         vec3 dl = directLight(vo, vn, V, cur, b == 0u ? 0u : devAblate());
         sum += throughput * dl;
 #ifdef SIGNALS
@@ -448,7 +456,8 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
             break;
         }
         throughput *= weight;
-        cur = surfOf(h.row, h.albedo); vn = h.n; vo = h.p + h.n * (0.01 + 0.002 * h.t); V = -S;
+        gPad = 0.01 + 0.002 * h.t;
+        cur = surfOf(h.row, h.albedo); vn = h.n; vo = h.p + h.n * gPad; V = -S;
     }
 #ifdef SIGNALS
     vec3 later = sum - gFirst;   // everything reached through the first bounce goes to the lobe that was sampled
@@ -492,7 +501,8 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         if (!diel || frame) {
             Surf cur = surfOf(h.row, h.albedo);
             gMedium = inM; gSigma = sig;
-            sum += thr * shadePath(h.p + h.n * (0.01 + 0.002 * dist), h.n, -d, cur, vec3(1.0));
+            gPad = 0.01 + 0.002 * dist;
+            sum += thr * shadePath(h.p + h.n * gPad, h.n, -d, cur, vec3(1.0));
             if (!furnace()) sum += thr * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
 #ifdef SIGNALS
             gModD = thr * gDC; gModS = thr * gSC;
@@ -557,7 +567,8 @@ void main() {
     } else {
         vec3 albedo = srgbToLinear(imageLoad(gAlbedo, px).rgb);
         vec3 n = octDecode(imageLoad(gNormal, px).rg);
-        vec3 o = F.camPos.xyz + dir * t + n * (0.01 + 0.002 * t);
+        gPad = 0.01 + 0.002 * t;
+        vec3 o = F.camPos.xyz + dir * t + n * gPad;
 
         uint row0 = (imageLoad(gIds, px).r >> 8) & 0xFFFFu;
         Surf cur = surfOf(row0, albedo);

@@ -328,18 +328,19 @@ One row of the material table (roughness, metal, emission, medium, reserved fiel
 ### `src/main/java/net/vulkanmod/halcyon/material/Materials.java`
 The material table, block state to row lookup, and the "baked shading" switch.
 <!-- auto -->
-- L25 class `Materials` — The material table and the block state to row lookup (docs/plans/M2/design.md).
-- L43 `Materials()`
-- L45 `pack(r, g, b)`
-- L50 `row(m)` — The table row for a material, adding it when new.
-- L64 `material(row)`
-- L70 `rowCount()`
-- L79 `swayBits(state)`
-- L90 `wordForBlock(state)` — The material word written into a vertex for a block (table row in bits 0..15, sway bits above).
-- L99 `wordForFluid(state, fluid)` — The word for the fluid part of a block (water gets its own medium; lava is a plain emitter).
-- L108 `bakedShading()` — True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing.
-- L116 `emissionColour(state)` — The colour of the light a glowing block casts, packed 0xRRGGBB (docs/plans/M3/lights.md).
-- L130 `classify(state)`
+- L34 class `Materials` — The material table and the block state to row lookup (docs/plans/M2/design.md).
+- L52 `Materials()`
+- L54 `pack(r, g, b)`
+- L59 `row(m)` — The table row for a material, adding it when new.
+- L73 `material(row)`
+- L79 `rowCount()`
+- L88 `swayBits(state)`
+- L99 `wordForBlock(state)` — The material word written into a vertex for a block (table row in bits 0..15, sway bits above).
+- L108 `wordForFluid(state, fluid)` — The word for the fluid part of a block (water gets its own medium; lava is a plain emitter).
+- L117 `bakedShading()` — True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing.
+- L125 `emissionColour(state)` — The colour of the light a glowing block casts, packed 0xRRGGBB (docs/plans/M3/lights.md).
+- L140 `isPlant(state)` — Plants thin enough for sunlight to come through from behind (FLAG_FOLIAGE; leaves have their own branch).
+- L149 `classify(state)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/material/OpaqueQuads.java`
@@ -3691,11 +3692,11 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L258 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
 - L271 — water and glass (docs/plans/M4/water.md)
 - L276 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L299 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L326 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L386 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L465 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
-- L525 `main()`
+- L301 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L328 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L393 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L474 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
+- L535 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

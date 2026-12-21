@@ -3,7 +3,16 @@ package net.vulkanmod.halcyon.material;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.block.BambooSaplingBlock;
+import net.minecraft.world.level.block.BambooStalkBlock;
+import net.minecraft.world.level.block.BigDripleafBlock;
+import net.minecraft.world.level.block.BigDripleafStemBlock;
 import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.GlowLichenBlock;
+import net.minecraft.world.level.block.GrowingPlantBlock;
+import net.minecraft.world.level.block.HangingRootsBlock;
+import net.minecraft.world.level.block.SporeBlossomBlock;
+import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -127,6 +136,16 @@ public final class Materials {
         return 0xFFD99A;
     }
 
+    /** Plants thin enough for sunlight to come through from behind (FLAG_FOLIAGE; leaves have their own branch). */
+    private static boolean isPlant(BlockState state) {
+        var block = state.getBlock();
+        if (block instanceof BushBlock || block instanceof VineBlock) return true;
+        // kelp and the hanging and climbing vines; sugar cane, bamboo, glow lichen, dripleaf, hanging roots, spore blossom
+        return block instanceof GrowingPlantBlock || block instanceof SugarCaneBlock || block instanceof BambooStalkBlock
+                || block instanceof BambooSaplingBlock || block instanceof GlowLichenBlock || block instanceof BigDripleafBlock
+                || block instanceof BigDripleafStemBlock || block instanceof HangingRootsBlock || block instanceof SporeBlossomBlock;
+    }
+
     private static Material classify(BlockState state) {
         var block = state.getBlock();
         int emission = state.getLightEmission();
@@ -135,7 +154,7 @@ public final class Materials {
         if (block instanceof LeavesBlock || state.is(BlockTags.LEAVES))
             return new Material(255, 0, emission, Material.Medium.NONE, 0,
                     Material.FLAG_FOLIAGE | Material.FLAG_LEAVES, 0, 0, 0);
-        if (block instanceof BushBlock || block instanceof VineBlock)
+        if (isPlant(state))
             return new Material(255, 0, emission, Material.Medium.NONE, 0, Material.FLAG_FOLIAGE, 0, 0, 0);
         if (path.contains("glass"))
             return GLASS.withEmission(emission);

@@ -42,3 +42,14 @@ Pictures (400-frame reference, cap held at 64) match before and after. Remaining
 under it are two faces in one plane, and which one a ray hits was already arbitrary; the new structures break some ties the
 other way (about as many pixels gain green as lose it). The `opt-before` water `pools` picture is an outlier: the old code
 captured again matches the new.
+
+## Round 2: 2026-12-21
+- **Sun and bounce in two passes: no gain, removed.** First-vertex direct light in one dispatch, the rest in a second: forest
+  7.08/6.99 ms against 7.08/7.07; cave 7.11/7.15 against 7.72/7.38, inside that scene's run-to-run spread (6.9-7.7).
+- **Opacity micromaps: still not exposed** (driver 26.10.1).
+- **Leaf test: nothing to gain losslessly.** Forest shade 7.0 as is, 4.8 with the test run but every face solid, 3.8 with no test
+  and every face solid: rays going on through the holes are ~2.3 ms, the testing ~1 ms. Reading the material only when the
+  texture alpha does not decide: 7.08/7.09 against 7.08/7.07, removed.
+- **Plants translucent** (`../M3/bounces.md`, scene `foliage-light`) costs forest shade +0.8 ms at 1440p native (7.07 -> 7.80/7.88)
+  and +0.4 ms at FSR 4.1 Quality (3.39 -> 3.78; frame 5.75 -> 6.12). Also at bounce hits it was +1.85 / +0.9 ms.
+

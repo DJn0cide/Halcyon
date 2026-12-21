@@ -13,8 +13,11 @@
 - **Materials**: roughness, metal, emission, leaves flag come from the material table row (`Materials.classify`: leaves/foliage
   255, metals 64/140, polished stone and quartz 77, obsidian 30, ice 10/38, default 204). Defaults only; LabPBR textures fill the
   table later (not started: it needs the atlas' `_s`/`_n` layers).
-- **Translucent leaves**: a leaf whose back faces the sun gets 0.35 x |n.l| x albedo^2 x sun, from a shadow ray that starts just
-  behind the leaf.
+- **Translucent leaves and plants** (flags 1 and 2; `Materials.isPlant`: bushes, vines, kelp, sugar cane, bamboo, glow lichen,
+  dripleaf, hanging roots, spore blossom): a surface whose back faces the sun gets 0.6 x |n.l| x albedo x sun (0.35 x albedo^2,
+  leaves only, until 2026-12-21). The ray starts behind the surface (`gPad`; before, beyond ~10 blocks it started in front and hit
+  the leaf itself) and goes through water and glass. Only on surfaces seen directly (`gSeen`): at bounce hits it doubled the cost
+  for ~1% of pixels.
 - **Emission**: block light is next-event only, so a surface's glow is added to a path only when a *specular* ray reaches it
   (nothing counted it); a diffuse bounce that hits a lamp adds nothing (the light list did).
 - Distances: bounce rays use the frame's ray length (`F.atlas.w`). Albedo at a bounce hit is read at a mip that grows with the
@@ -47,7 +50,7 @@ Materials rig (iron, gold, copper, polished andesite, obsidian, packed ice, ston
 
 ## Gotchas
 - A reflection sampled below the horizon of the shading normal must end the path, not be flipped: flipping brightens grazing views.
-- `Surf.transl` is the leaves flag only; moving foliage (M4) and subsurface scattering (after version 1) are separate fields.
+- `Surf.transl` is the leaves or foliage flag; moving foliage (M4) and subsurface scattering (after version 1) are separate fields.
 - Specular light from block lights is not sampled (diffuse only): an iron block next to a torch shows the torch only if a
   reflection ray reaches the lamp. BACKLOG.
 - `-PhalcyonRes=<w>x<h>` (build.gradle) sets the bench window: 1707x960 is the FSR Quality pixel count at 1440p.
