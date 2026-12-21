@@ -201,7 +201,8 @@ final class FoliageSway implements AutoCloseable {
         long at = m.vaddr;
         for (int g = 0; g < m.ranges.length; g++) {
             Range r = m.ranges[g];
-            var geo = geoms.get(g).sType$Default().geometryType(VK_GEOMETRY_TYPE_TRIANGLES_KHR).flags(r.opaque ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0);
+            var geo = geoms.get(g).sType$Default().geometryType(VK_GEOMETRY_TYPE_TRIANGLES_KHR).flags(r.opaque ? VK_GEOMETRY_OPAQUE_BIT_KHR
+                                    : org.lwjgl.vulkan.KHRAccelerationStructure.VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR);
             var t = geo.geometry().triangles().sType$Default().vertexFormat(VK_FORMAT_R16G16B16A16_SNORM).vertexStride(8)
                     .maxVertex(r.count - 1).indexType(indexType);
             t.vertexData().deviceAddress(at);

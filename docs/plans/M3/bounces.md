@@ -29,6 +29,9 @@
   water test no longer reads it twice.
 - **Gotcha:** not sampling the leaf texture on the second ray saved 0.4 ms but counted holes toward the 3-layer cap: hard black
   patches under tall grass. Dropped. Live noise inside leaf shadows: unchecked.
+- **Every traced ray but the sun's and camera's walk** now culls back faces too (bounce rays, forest: -0.24 ms at FSR Quality,
+  -0.46 native), and cutout/translucent geometry carries `NO_DUPLICATE_ANY_HIT_INVOCATION` (-0.15 / -0.35 ms, mostly the camera
+  rays). Pictures match in the reference view. Tried without effect: required subgroup size 32 or 64 on the shade pipelines.
 - **Emission**: block light is next-event only, so a surface's glow is added to a path only when a *specular* ray reaches it
   (nothing counted it); a diffuse bounce that hits a lamp adds nothing (the light list did).
 - Distances: bounce rays use the frame's ray length (`F.atlas.w`). Albedo at a bounce hit is read at a mip that grows with the

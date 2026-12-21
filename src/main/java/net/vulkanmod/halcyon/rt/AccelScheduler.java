@@ -502,7 +502,8 @@ public final class AccelScheduler implements AccelSource {
                         return idx;
                     });
                     var g = geoms.get(i).sType$Default().geometryType(VK_GEOMETRY_TYPE_TRIANGLES_KHR)
-                            .flags(r.opaque() ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0);
+                            .flags(r.opaque() ? VK_GEOMETRY_OPAQUE_BIT_KHR
+                                    : org.lwjgl.vulkan.KHRAccelerationStructure.VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR);
                     var tri = g.geometry().triangles().sType$Default().vertexFormat(VK_FORMAT_R16G16B16A16_SNORM)
                             .vertexStride(VERTEX_STRIDE).maxVertex(r.count() - 1).indexType(indexBuffer.indexType.value);
                     firstVertex[i] = base + (long) r.first() * VERTEX_STRIDE;

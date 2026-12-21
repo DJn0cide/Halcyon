@@ -508,14 +508,14 @@ Keeps the chunk BLAS up to date: bucketed keys, nearest-first batched builds und
 - L433 `retireDue()`
 - L437 `destroy(v)`
 - L444 `recordBuilds(cb, slot, camX, camY, camZ, t0)`
-- L607 `buildFlags()`
-- L612 `sq(v)`
-- L614 `removeBlas(b)`
-- L623 `gather(b, indexBuffer)`
-- L644 `source(b, recs, geom)`
-- L661 `recordSway(cb, camX, camY, camZ)` — Moves the foliage near the camera (after this frame's builds, before the top level).
-- L670 `swayReport()` — The moving foliage, for the bench report.
-- L673 `close()` — Frees everything.
+- L608 `buildFlags()`
+- L613 `sq(v)`
+- L615 `removeBlas(b)`
+- L624 `gather(b, indexBuffer)`
+- L645 `source(b, recs, geom)`
+- L662 `recordSway(cb, camX, camY, camZ)` — Moves the foliage near the camera (after this frame's builds, before the top level).
+- L671 `swayReport()` — The moving foliage, for the bench report.
+- L674 `close()` — Frees everything.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelSource.java`
@@ -685,10 +685,10 @@ Moving copies of foliage structures near the camera: compute writes positions, s
 - L190 `out(c, min, max)` — How far the camera is outside [min, max] on one axis.
 - L192 `barrier(cb, srcStage, srcAccess, dstStage, ds...)`
 - L199 `geometry(m, indexAddress, indexType)`
-- L215 `create(s, indexAddress, indexType)`
-- L265 `init()`
-- L285 `destroy(m)`
-- L294 `close()` — Call with the device idle.
+- L216 `create(s, indexAddress, indexType)`
+- L266 `init()`
+- L286 `destroy(m)`
+- L295 `close()` — Call with the device idle.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FrameCamera.java`
@@ -3706,16 +3706,16 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L90 `basis(n, t, b)`
 - L120 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
 - L190 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
-- L231 `surfOf(row, albedo)`
-- L250 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L258 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L271 — water and glass (docs/plans/M4/water.md)
-- L276 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L301 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L328 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L398 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L479 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
-- L540 `main()`
+- L232 `surfOf(row, albedo)`
+- L251 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L259 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L272 — water and glass (docs/plans/M4/water.md)
+- L277 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L302 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L329 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L399 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L480 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
+- L541 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

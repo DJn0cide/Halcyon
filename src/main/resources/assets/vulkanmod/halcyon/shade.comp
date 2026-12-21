@@ -192,7 +192,8 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
     bool shortRay = gBounceRay && ((pc.flags & 4u) != 0u || (devAblate() & 4u) != 0u);
     bool farSolid = gBounceRay && ((pc.flags & 8u) != 0u || (devAblate() & 8u) != 0u);
     float len = shortRay ? min(tmax, 48.0) : tmax;
-    rayQueryInitializeEXT(rq, tlas, 0u, mask, o, 0.001, d, len);
+    // a bounced ray skips back faces like the other rays: a plant's two sides are one stop in this loop, not two
+    rayQueryInitializeEXT(rq, tlas, gBounceRay ? gl_RayFlagsCullBackFacingTrianglesEXT : 0u, mask, o, 0.001, d, len);
     while (rayQueryProceedEXT(rq)) {
         if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT
                 && (farSolid && rayQueryGetIntersectionTEXT(rq, false) > 10.0 || alphaPassSlim(rq))) rayQueryConfirmIntersectionEXT(rq);
