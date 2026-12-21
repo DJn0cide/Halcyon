@@ -3665,9 +3665,9 @@ Shared ray code of primary.comp and shade.comp: kinds, masks, triangle fetch fro
 - L29 `geometryBase(instId, geom, addr, stride, mask)` — Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
 - L47 `fetchTri(instId, geom, prim, t)`
 - L79 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
-- L109 `alphaPassSlim(rq)`
-- L147 `sunVisibility(o, d, wide, tmax, leafLight, scattere...)` — The sun's visibility ray: how much of the sun gets from o, as a colour.
-- L194 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
+- L107 `alphaPassSlim(rq)`
+- L145 `sunVisibility(o, d, wide, tmax, leafLight, scattere...)` — The sun's visibility ray: how much of the sun gets from o, as a colour.
+- L192 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/shade.comp`
@@ -3714,9 +3714,9 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L277 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
 - L302 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
 - L329 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L400 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L481 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
-- L542 `main()`
+- L401 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L482 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
+- L543 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

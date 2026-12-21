@@ -140,7 +140,7 @@ public final class HalcyonPages {
                 v -> { TraceQuality.leafLight = "On".equals(v) ? TraceQuality.LEAF_SHARE : 0f; HalcyonSettings.save(); }, () -> TraceQuality.leafLight > 0 ? "On" : "Off");
         through.setTranslator(Component::literal);
         through.setTooltip(tooltip("A quarter of the sunlight passes through each layer of leaves and plants, lightly tinted by them and softened, up to "
-                + "three layers; a tenth, untinted, beyond 48 blocks. Off casts solid shadows. The saving from Off is the frame time named below.", LEAF_LIGHT_COST_MS, "on against off, forest, FSR Quality"));
+                + "three layers, within 48 blocks of you. Off casts solid shadows. The saving from Off is the frame time named below.", LEAF_LIGHT_COST_MS, "on against off, forest, FSR Quality"));
         grey(through, unavailable());
         return new OptionBlock[]{new OptionBlock("", new Option<?>[]{through, distance, leaves})};
     }

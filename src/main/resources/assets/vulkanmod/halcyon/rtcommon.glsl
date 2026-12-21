@@ -99,10 +99,8 @@ bool gPlant = false;   // the last candidate alphaPassSlim looked at is a plant 
 bool gWantTint = false;        // the sun ray also wants that plant's hue:
 vec3 gPlantTint = vec3(1.0);   // the hue light picks up there: white, LEAF_BLEED of the way to its colour (brightness 1, no channel above 2)
 const float LEAF_BLEED = 0.3;
-const float LEAF_FAR_LIGHT = 0.1;   // far off: this share gets through a layer, without the hue
 const uint LEAF_FACES = 6u;   // three layers when back faces count, too; the next one blocks
 bool gFlatLeaf = false;    // this sun ray skips the second ray: a leaf in the way gives one flat layer (indirect and far off)
-bool gFarLeaf = false;     // the point is far off: LEAF_FAR_LIGHT per layer, colourless
 bool gNoCull = false;      // the path goes through water, whose surface a sun ray meets from behind
 uint gCandMask = 0u;       // the last candidate's geometry mask
 float gVisLod = 1.0;   // mip level of the visibility rays' alpha test; shade.comp raises detail in reference mode
@@ -165,7 +163,7 @@ vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool 
             if (gCandMask == MASK_WATER) { wet = true; continue; }
             if (!pass) continue;
             if (second && gPlant && faces < maxFaces) {
-                vec3 share = gFarLeaf ? vec3(LEAF_FAR_LIGHT) : min(vec3(1.0), leafLight * gPlantTint);
+                vec3 share = min(vec3(1.0), leafLight * gPlantTint);
                 // a layer is one face when back faces are culled, two otherwise
                 if (!cull) share = sqrt(share);
                 through *= share;
@@ -183,7 +181,7 @@ vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool 
             return through;
         }
         if (second || !leaf || leafLight <= 0.0) return vec3(0.0);
-        if (gFlatLeaf) return gFarLeaf ? vec3(LEAF_FAR_LIGHT) : min(vec3(1.0), leafLight * first);
+        if (gFlatLeaf) return min(vec3(1.0), leafLight * first);
         second = true;
         used = wide;
     }

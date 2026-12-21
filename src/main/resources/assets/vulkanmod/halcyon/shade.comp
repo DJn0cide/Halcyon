@@ -351,12 +351,13 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     vec3 diffuse = s.albedo * (1.0 - s.metal) * (vec3(1.0) - specAlbedo);
     vec3 sun = vec3(0.0);
     if ((skip & 2u) == 0u && lum(lightRad) > 1e-5) {
-        gFarLeaf = distance(o, F.camPos.xyz) > 48.0;
+        bool far = distance(o, F.camPos.xyz) > 48.0;
+        float leafShare = far ? 0.0 : pc.leafLight;   // far off, leaves cast solid shadows
         if (nl > 0.0) {
             bool wet;
             vec3 used;
-            gFlatLeaf = !gSeen || gFarLeaf;
-            vec3 T = sunVisibility(o, L, Lw, F.atlas.w, pc.leafLight, false, wet, used);
+            gFlatLeaf = !gSeen;
+            vec3 T = sunVisibility(o, L, Lw, F.atlas.w, leafShare, false, wet, used);
             if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, gMedium, gSigma);
 #ifdef SIGNALS
             gPartVis = lum(T);
@@ -378,7 +379,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
             vec3 behind = o - n * (2.0 * gPad);
             bool wet;
             vec3 used;
-            vec3 T = sunVisibility(behind, L, Lw, F.atlas.w, pc.leafLight, true, wet, used);   // it has come through this leaf already
+            vec3 T = sunVisibility(behind, L, Lw, F.atlas.w, leafShare, true, wet, used);   // it has come through this leaf already
             if (wet && lum(T) > 0.0) T *= waterTransmit(behind, used, F.atlas.w, gMedium, gSigma);
             sun = lightRad * (-nl * 0.6) * s.albedo * T;
 #ifdef SIGNALS
