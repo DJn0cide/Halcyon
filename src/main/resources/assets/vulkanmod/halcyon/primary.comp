@@ -108,7 +108,9 @@ vec3 ramp(float v) {
     return clamp(vec3(1.5 - abs(4.0 * v - 3.0), 1.5 - abs(4.0 * v - 2.0), 1.5 - abs(4.0 * v - 1.0)), 0.0, 1.0);
 }
 
+#ifdef DEPTH_CHECK   // the comparison with the raster depth: a test, not part of the picture
 shared uint sc[64];   // the depth comparison counters of this workgroup, added to the global ones once at the end
+#endif
 
 void shade(uvec2 id) {
     uint W = F.dims.x, H = F.dims.y;
@@ -197,6 +199,7 @@ void shade(uvec2 id) {
     imageStore(gIds, px, uvec4(kind | ((row & 0xFFFFu) << 8) | (flags << 24), 0u, 0u, 0u));
     imageStore(gMotion, px, vec4(motion, 0.0, 0.0));
 
+#ifdef DEPTH_CHECK
     // depth comparison with the raster pass (counters per frame, read back by the bench)
     ivec2 rpx = ivec2((vec2(px) + 0.5) * vec2(textureSize(rasterDepth, 0)) / vec2(imageSize(gHitT)));   // the raster runs at display size, the rays at render size (4.5)
     float z = texelFetch(rasterDepth, rpx, 0).r;
@@ -231,6 +234,12 @@ void shade(uvec2 id) {
     if (t >= 0.0 && cls >= 2u) atomicAdd(sc[58u + (lastFront ? 0u : 1u)], 1u);   // hits by face side
     if (t >= 0.0 && cls >= 2u && kind == KIND_TERRAIN) atomicAdd(sc[60u + (cls == 3u ? 0u : 2u) + ((mats.rows[row].y & 1u) != 0u ? 0u : 1u)], 1u);   // foliage or not, mismatch or match                                                     // hits by kind
 
+#else
+    float z = 1.0, diff = 0.0;
+    bool rasterHit = false;
+    uint cls = 0u;
+#endif
+
     uint mode = F.dims.z;
     if (mode != 0u && (mode < 12u || mode == 14u || mode == 15u)) {   // 12 and 13 (shaded, reference) are drawn by shade.comp
         vec3 c = vec3(0.0);
@@ -262,10 +271,16 @@ void shade(uvec2 id) {
 void main() {
     uvec2 id = gl_GlobalInvocationID.xy;
     uint W = F.dims.x, H = F.dims.y;
+#ifdef DEPTH_CHECK
     uint li = gl_LocalInvocationIndex;
+#endif
+#ifdef DEPTH_CHECK
     sc[li] = 0u;
     barrier();
+#endif
     if (id.x < W && id.y < H) shade(id);
+#ifdef DEPTH_CHECK
     barrier();
     if (sc[li] != 0u) atomicAdd(cnt.c[li], sc[li]);
+#endif
 }

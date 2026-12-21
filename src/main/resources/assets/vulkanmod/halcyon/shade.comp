@@ -55,6 +55,10 @@ layout(set = 0, binding = 15) uniform sampler2D transLut;
 // member count + total weight), then from MEMBER_BASE the members (position + weight)
 layout(set = 0, binding = 16, std430) readonly buffer Lights { uvec4 head; vec4 d[]; } lights;
 const uint MEMBER_BASE = 3072u;   // LightList.MEMBER_BASE
+// after the members: the grid of which clusters reach which cell (LightGrid): origin + cell size, cells per axis + valid, one word per
+// cell (first index << 10 | count), then the cluster indices, ascending within a cell
+const uint GRID = MEMBER_BASE + 8192u, GRID_CELLS = GRID + 2u, GRID_INDICES = GRID_CELLS + 8192u;
+uint gridWord(uint base, uint i) { return floatBitsToUint(lights.d[base + (i >> 2u)][i & 3u]); }
 layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; } pc;
 
 #ifdef SIGNALS
@@ -93,7 +97,16 @@ void basis(vec3 n, out vec3 t, out vec3 b) {
 
 // pc.flags bit 0: white furnace (docs/plans/M3/furnace.md): uniform sky of radiance 1, no sun, moon or block light, every albedo 1;
 // the picture then shows radiance x 0.5 without tone mapping, and every pixel of an energy conserving estimator is 127.5 out of 255
+// LEAN (the build the game runs) compiles the test switches out.
+#ifdef LEAN
+bool furnace() { return false; }
+uint devAblate() { return 0u; }
+#else
 bool furnace() { return (pc.flags & 1u) != 0u; }
+uint devAblate() { return pc.ablate; }
+#endif
+// Quality trades (settings), for the bounce ray only: pc.flags bit 2 stops it at 48 blocks, bit 3 skips the leaf test beyond 10 blocks.
+bool gBounceRay = false;
 // pc.flags bit 1: the camera is in water (set from the game's camera). pc.layers: water/glass crossings one ray may bend or reflect at
 // (docs/plans/M4/water.md); a deeper stack is passed straight through.
 bool camWater() { return (pc.flags & 2u) != 0u; }
@@ -108,7 +121,19 @@ vec3 blockLight(vec3 o, vec3 n) {
     uint count = lights.head.x;
     float wsum = 0.0, wsel = 0.0;
     uint sel = 0u;
-    for (uint i = 0u; i < count; i++) {
+    uint start = 0u;
+    bool grid = floatBitsToUint(lights.d[GRID + 1u].w) != 0u;
+    if (grid) {   // only the clusters whose reach touches this point's cell; the same order, so the same pick as looping over all
+        vec4 g = lights.d[GRID];
+        uvec3 dims = floatBitsToUint(lights.d[GRID + 1u].xyz);
+        ivec3 c = ivec3(floor((o - g.xyz) / g.w));
+        if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, ivec3(dims)))) return vec3(0.0);
+        uint e = gridWord(GRID_CELLS, uint(c.x) + dims.x * (uint(c.y) + dims.y * uint(c.z)));
+        start = e >> 10u;
+        count = e & 1023u;
+    }
+    for (uint k = 0u; k < count; k++) {
+        uint i = grid ? gridWord(GRID_INDICES, start + k) : k;
         vec4 a = lights.d[3u * i], b = lights.d[3u * i + 1u];
         vec3 v = a.xyz - o;
         float d2 = dot(v, v), d = sqrt(d2);
@@ -164,11 +189,13 @@ struct Hit { vec3 p; vec3 n; vec3 albedo; uint row; float t; uint mask; bool fro
 // Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test is the slim one.
 bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
     rayQueryEXT rq;
-    float len = ((pc.ablate & 4u) != 0u && tmax >= F.atlas.w) ? 48.0 : tmax;
+    bool shortRay = gBounceRay && ((pc.flags & 4u) != 0u || (devAblate() & 4u) != 0u);
+    bool farSolid = gBounceRay && ((pc.flags & 8u) != 0u || (devAblate() & 8u) != 0u);
+    float len = shortRay ? min(tmax, 48.0) : tmax;
     rayQueryInitializeEXT(rq, tlas, 0u, mask, o, 0.001, d, len);
     while (rayQueryProceedEXT(rq)) {
         if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT
-                && ((pc.ablate & 8u) != 0u && rayQueryGetIntersectionTEXT(rq, false) > 10.0 || alphaPassSlim(rq))) rayQueryConfirmIntersectionEXT(rq);
+                && (farSolid && rayQueryGetIntersectionTEXT(rq, false) > 10.0 || alphaPassSlim(rq))) rayQueryConfirmIntersectionEXT(rq);
     }
     h.p = vec3(0.0); h.n = vec3(0.0, 1.0, 0.0); h.albedo = vec3(0.5); h.row = 0u; h.t = -1.0; h.mask = MASK_SOLID; h.front = true; h.alpha = 1.0;
     if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) return false;
@@ -319,9 +346,10 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     vec3 sun = vec3(0.0);
     if ((skip & 2u) == 0u && lum(lightRad) > 1e-5) {
         if (nl > 0.0) {
-            float vis = visibility(o, L, F.atlas.w);
+            bool wet;
+            float vis = sunVisibility(o, L, F.atlas.w, wet);
             vec3 T = vec3(vis);
-            if (vis > 0.0) T = waterTransmit(o, L, F.atlas.w, gMedium, gSigma);
+            if (vis > 0.0 && wet) T = waterTransmit(o, L, F.atlas.w, gMedium, gSigma);
 #ifdef SIGNALS
             gPartVis = lum(T);
 #endif
@@ -363,7 +391,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 #endif
     for (uint b = 0u; ; b++) {
         if (b > 0u && specPrev) sum += throughput * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
-        vec3 dl = directLight(vo, vn, V, cur, b == 0u ? 0u : pc.ablate);
+        vec3 dl = directLight(vo, vn, V, cur, b == 0u ? 0u : devAblate());
         sum += throughput * dl;
 #ifdef SIGNALS
         if (b == 0u) {
@@ -409,7 +437,9 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
             specPrev = false;
         }
         Hit h;
+        gBounceRay = true;
         bool bounceHit = traceHit(vo, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, h);
+        gBounceRay = false;
 #ifdef SIGNALS
         if (b == 0u && gLobeSpec) gSpecDist = bounceHit ? h.t : 10000.0;
 #endif

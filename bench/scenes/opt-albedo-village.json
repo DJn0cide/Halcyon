@@ -1,0 +1,20 @@
+{
+ "name": "opt-albedo-village",
+ "position": [
+  3872,
+  130,
+  -1720,
+  0,
+  35
+ ],
+ "recordSeconds": 8,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 35
+  }
+ ],
+ "debugView": "albedo",
+ "shotFrames": 60
+}

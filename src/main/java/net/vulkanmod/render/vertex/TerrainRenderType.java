@@ -29,6 +29,10 @@ public enum TerrainRenderType {
 
         COMPACT_RENDER_TYPES.add(CUTOUT_MIPPED);
         COMPACT_RENDER_TYPES.add(TRANSLUCENT);
+
+        // docs/base: with ray tracing the faces without transparent texels are meshed as solid (BlockRenderer), so both sets draw it
+        COMPACT_RENDER_TYPES.add(SOLID);
+        SEMI_COMPACT_RENDER_TYPES.add(SOLID);
     }
 
     public final float alphaCutout;

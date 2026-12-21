@@ -12,6 +12,7 @@ import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.AccelFrame;
 import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.SwayClock;
+import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.PrimaryPass;
 import net.vulkanmod.halcyon.rt.RtSupport;
 import net.vulkanmod.halcyon.rt.UpscalePass;
@@ -38,6 +39,9 @@ public final class HalcyonPages {
     /** Frame time added by 96 blocks of sway against off (docs/plans/M4/foliage.md). */
     static final double SWAY_COST_MS = 1.6;
 
+    /** What the full setting costs over the cheaper one (docs/plans/M4/optimise.md). */
+    static final double BOUNCE_COST_MS = 0.6, LEAVES_COST_MS = 0.5;
+
     private HalcyonPages() {}
 
     /** Why the ray tracing options cannot be used, or null when they can. */
@@ -50,6 +54,7 @@ public final class HalcyonPages {
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Upscaling", upscaling()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Post", post()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("World", world()));
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("Performance", performance()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Debug", debug()));
         return pages;
     }
@@ -116,6 +121,22 @@ public final class HalcyonPages {
                 + "move with them. Farther foliage stands still. Cost grows with the distance.", SWAY_COST_MS, "forest, 1440p without upscaling, 96 blocks against off; 48 blocks 0.9"));
         grey(sway, unavailable());
         return new OptionBlock[]{new OptionBlock("", new Option<?>[]{sway})};
+    }
+
+    private static OptionBlock[] performance() {
+        CyclingOption<String> distance = new CyclingOption<>(Component.literal("Bounced light distance"), new String[]{"Full", "48 blocks"},
+                v -> { TraceQuality.shortBounce = !"Full".equals(v); HalcyonSettings.save(); }, () -> TraceQuality.shortBounce ? "48 blocks" : "Full");
+        distance.setTranslator(Component::literal);
+        distance.setTooltip(tooltip("How far a bounced ray looks for a surface. At 48 blocks anything farther counts as open sky, so large "
+                + "halls and caves can turn a little brighter and bluer. The saving is the frame time named below.", BOUNCE_COST_MS, "full against 48, forest, 1440p without upscaling"));
+        grey(distance, unavailable());
+        CyclingOption<String> leaves = new CyclingOption<>(Component.literal("Leaves in bounced light"), new String[]{"Full detail", "Simple"},
+                v -> { TraceQuality.solidFarLeaves = "Simple".equals(v); HalcyonSettings.save(); }, () -> TraceQuality.solidFarLeaves ? "Simple" : "Full detail");
+        leaves.setTranslator(Component::literal);
+        leaves.setTooltip(tooltip("Simple treats leaves and grass more than 10 blocks along a bounced ray as solid, without their holes. "
+                + "Shade under distant foliage gets a little darker. The saving is the frame time named below.", LEAVES_COST_MS, "full against simple, forest, 1440p without upscaling"));
+        grey(leaves, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{distance, leaves})};
     }
 
     private static OptionBlock[] debug() {

@@ -6,6 +6,7 @@ accessible class net/minecraft/client/gui/Gui$HeartType
 
 accessible class net/minecraft/client/renderer/OutlineBufferSource$EntityOutlineGenerator
 
+accessible field net/minecraft/client/renderer/texture/SpriteContents originalImage Lcom/mojang/blaze3d/platform/NativeImage;
 accessible class net/minecraft/client/renderer/texture/SpriteContents$Ticker
 accessible class net/minecraft/client/renderer/texture/SpriteContents$FrameInfo
 accessible class net/minecraft/client/renderer/texture/SpriteContents$AnimatedTexture

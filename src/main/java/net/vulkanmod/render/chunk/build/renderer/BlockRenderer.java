@@ -15,6 +15,8 @@ import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import net.minecraft.world.phys.Vec3;
 import net.vulkanmod.Initializer;
 import net.vulkanmod.halcyon.material.Materials;
+import net.vulkanmod.halcyon.material.OpaqueQuads;
+import net.vulkanmod.halcyon.rt.AccelFrame;
 import net.vulkanmod.render.chunk.build.frapi.mesh.MutableQuadViewImpl;
 import net.vulkanmod.render.chunk.build.frapi.render.AbstractBlockRenderContext;
 import net.vulkanmod.render.chunk.build.light.LightPipeline;
@@ -39,6 +41,7 @@ public class BlockRenderer extends AbstractBlockRenderContext {
     final boolean backFaceCulling = Initializer.CONFIG.backFaceCulling;
 
     private TerrainRenderType renderType;
+    private TerrainRenderType blockLayer;   // the block's own layer, before the remap
 
     public void setResources(BuilderResources resources) {
         this.resources = resources;
@@ -58,6 +61,7 @@ public class BlockRenderer extends AbstractBlockRenderContext {
         this.seed = blockState.getSeed(blockPos);
 
         TerrainRenderType renderType = TerrainRenderType.get(ItemBlockRenderTypes.getChunkRenderType(blockState));
+        this.blockLayer = renderType;
         renderType = TerrainRenderType.getRemapped(renderType);
         this.renderType = renderType;
         this.terrainBuilder = this.resources.builderPack.builder(renderType);
@@ -83,6 +87,16 @@ public class BlockRenderer extends AbstractBlockRenderContext {
         final boolean vanillaShade = mat.shadeMode() == ShadeMode.VANILLA;
 
         TerrainBuilder terrainBuilder = getBufferBuilder(mat.blendMode());
+        if (AccelFrame.ENABLED) {
+            TerrainRenderType own = mat.blendMode() == BlendMode.DEFAULT ? this.blockLayer : TerrainRenderType.get(mat.blendMode().blockRenderLayer);
+            if (own != TerrainRenderType.TRANSLUCENT && own != TerrainRenderType.TRIPWIRE
+                    && (own == TerrainRenderType.SOLID
+                    // side faces of cutout blocks can lie under an overlay (grass): two surfaces at one distance must stay in one layer
+                    || (quad.lightFace().getAxis() == net.minecraft.core.Direction.Axis.Y && OpaqueQuads.opaque(quad)))) {
+                terrainBuilder = this.resources.builderPack.builder(TerrainRenderType.SOLID);
+                terrainBuilder.setBlockAttributes(this.blockState);
+            }
+        }
 
         LightPipeline lightPipeline = ao ? this.smoothLightPipeline : this.flatLightPipeline;
 

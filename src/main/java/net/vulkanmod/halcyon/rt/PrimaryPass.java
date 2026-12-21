@@ -343,7 +343,7 @@ public final class PrimaryPass {
                     .dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, depthWanted() ? checkPipeline() : pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
             AccelFrame.stamp(cb, slot, 11);
@@ -390,6 +390,29 @@ public final class PrimaryPass {
     /** A new world render starts: the next captureDepth() may copy again. */
     public static void newFrame() { depthFrameDone = false; }
 
+    /** -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth and compare. */
+    private static boolean depthWanted() { return DEPTH_CHECK || debugView == 7 || debugView == 10; }
+
+    private static final boolean DEPTH_CHECK = Boolean.getBoolean("halcyon.rt.depthCheck");
+    private static long pipelineCheck, moduleCheck;
+
+    /** primary.comp with the comparison against the raster depth and its counters, built when first wanted. */
+    private static long checkPipeline() {
+        if (pipelineCheck != 0) return pipelineCheck;
+        VkDevice dev = Vulkan.getVkDevice();
+        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("primary.comp", ShaderSource.load("primary.comp", "DEPTH_CHECK"), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            LongBuffer p = stack.mallocLong(1);
+            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "primary check module");
+            moduleCheck = p.get(0);
+            var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
+            ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(moduleCheck).pName(stack.UTF8("main"));
+            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "primary check pipeline");
+            pipelineCheck = p.get(0);
+        }
+        return pipelineCheck;
+    }
+
     public static void captureDepth() {
         if (depthFrameDone) return;
         if (!enabled() || failed || !FrameCamera.valid || !Float.isFinite(FrameCamera.proj.m00())) return;
@@ -404,6 +427,10 @@ public final class PrimaryPass {
                 if (gbuffer != null) gbuffer.close();
                 gbuffer = new GBuffer(rw, rh, swap.getDepthAttachment().format, w, h);
                 upscaleReset = true;
+            }
+            if (!depthWanted()) {   // nothing compares: no copy, and the render pass is not broken up
+                depthFrameDone = true;
+                return;
             }
             VulkanImage depth = swap.getDepthAttachment();
             r.endRenderPass(cb);
@@ -524,7 +551,7 @@ public final class PrimaryPass {
         m.put("mismatch", c[3] / frames);
         m.put("rayOnlyHit", c[4] / frames);
         m.put("rasterOnlyHit", c[5] / frames);
-        m.put("mismatchPercent", all == 0 ? 0 : Math.round(10000.0 * (c[3] + c[4] + c[5]) / all) / 100.0);
+        m.put("mismatchPercent", all == 0 ? -1 : Math.round(10000.0 * (c[3] + c[4] + c[5]) / all) / 100.0);
         String[] buckets = {"<0.02", "<0.05", "<0.15", "<0.5", "<1", "<4", ">=4"};
         Map<String, Long> hist = new LinkedHashMap<>();
         for (int i = 0; i < 7; i++) hist.put(buckets[i], c[8 + i] / frames);
@@ -590,6 +617,11 @@ public final class PrimaryPass {
         }
         vkDestroySampler(dev, sampler, null);
         vkDestroyDescriptorPool(dev, pool, null);
+        if (pipelineCheck != 0) {
+            vkDestroyPipeline(dev, pipelineCheck, null);
+            vkDestroyShaderModule(dev, moduleCheck, null);
+            pipelineCheck = 0;
+        }
         vkDestroyPipeline(dev, pipeline, null);
         vkDestroyShaderModule(dev, module, null);
         vkDestroyPipelineLayout(dev, pipelineLayout, null);

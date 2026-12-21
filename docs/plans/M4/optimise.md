@@ -14,3 +14,31 @@ RX 9070 XT, forest `m4-cost-f`, 2560x1440, upscaler off, sway 48, one run each (
 
 Primary rays 1.7 ms, exposure 0.3 ms, everything else under 0.3 ms. In this scene 64 of 152 light clusters are looped over at
 each path vertex. Temporary shader edits for the water and block ray rows; the other rows use existing dev switches.
+
+## Round 1: done 2026-12-21
+Same forest scene, one or two runs each.
+
+| | Frame ms | Shade ms |
+|---|---|---|
+| before | 10.7 / 10.9 | 8.07 / 8.18 |
+| after, full quality (4 runs) | 8.9 - 9.6 | 6.91 - 7.26 |
+| + bounced light distance 48 | 8.47 / 8.88 | 6.33 / 6.54 (0.6 under full) |
+| + simple leaves | 8.67 / 8.96 | 6.42 / 6.62 (0.5 under full) |
+| + both | 8.30 / 8.29 | 6.01 / 5.99 |
+
+- **Sun ray looks for water itself** (`sunVisibility`); the water walk only runs when the ray met water or glass.
+- **Light grid** (`rt/LightGrid`, after the members in the light buffer; `-Dhalcyon.rt.noLightGrid`). Cells list clusters in list
+  order, so the pick equals the full loop. Cap raised 64 -> 256: with the grid it costs the same as 64 (7.26 ms); without it
+  10.3 ms (forest), 13.2 ms (cave `m46-cave2`, against 8.3 at 64 without a grid). The cap now changes the picture where more
+  than 64 clusters were in range: they are lit instead of dropped.
+- **LEAN shading build**: furnace and dev ablations are compiled in only when asked for.
+- **Depth comparison** only with `-Dhalcyon.rt.depthCheck` (Gradle `halcyonDepthCheck`) or views depthdiff/rasterz. Without it
+  the bench's `mismatchPercent` reads -1.
+- **Solid faces**: two thirds of triangles are opaque now. Forest: no measurable gain (7.13 without, 7.27 with). Cave: about
+  0.5 ms (7.39/7.47 without, 7.00/6.86 with). Primary rays unchanged.
+- **Settings** (Performance page, off by default, `halcyonShortBounce`, `halcyonSolidFarLeaves`): bounce ray only.
+
+Pictures (400-frame reference, cap held at 64) match before and after. Remaining differences: the grass side fringe and the dirt
+under it are two faces in one plane, and which one a ray hits was already arbitrary; the new structures break some ties the
+other way (about as many pixels gain green as lose it). The `opt-before` water `pools` picture is an outlier: the old code
+captured again matches the new.

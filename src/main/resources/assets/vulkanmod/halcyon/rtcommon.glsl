@@ -117,6 +117,22 @@ bool alphaPassSlim(rayQueryEXT rq) {
     return textureLod(atlasTex, uv, lod).a > threshold;
 }
 
+// The sun's visibility ray: like visibility(), and water and translucent faces are looked at too. They never block; wet says one may
+// lie on the way, and only then is the walk that attenuates through them (waterTransmit) worth tracing.
+float sunVisibility(vec3 o, vec3 d, float tmax, out bool wet) {
+    wet = false;
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, o, 0.001, d, tmax);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
+        uvec2 addr; uint stride, mask;
+        if (geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)), uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)),
+                         addr, stride, mask) && mask == MASK_WATER) wet = true;
+        else if (alphaPassSlim(rq)) rayQueryConfirmIntersectionEXT(rq);
+    }
+    return rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
+}
+
 // 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
 // Terminates on the first hit; the alpha test runs only for cutout geometry (solid geometry is flagged opaque).
 float visibility(vec3 o, vec3 d, float tmax) {

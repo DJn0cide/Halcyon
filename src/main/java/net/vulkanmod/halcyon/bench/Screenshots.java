@@ -26,9 +26,10 @@ final class Screenshots {
         if ("halcyon".equals(scene.screen) && mc.screen == null)
             mc.setScreen(new net.vulkanmod.config.gui.VOptionScreen(net.minecraft.network.chat.Component.literal("Halcyon"), null,
                     net.vulkanmod.halcyon.ui.HalcyonPages::pages));
-        if (scene.screen != null && (scene.screen.equals("halcyon-post") || scene.screen.equals("halcyon-world")) && mc.screen == null)   // only that page: the screen always opens on its first one
+        int only = "halcyon-post".equals(scene.screen) ? 1 : "halcyon-world".equals(scene.screen) ? 2 : "halcyon-performance".equals(scene.screen) ? 3 : -1;
+        if (only >= 0 && mc.screen == null)   // only that page: the screen always opens on its first one
             mc.setScreen(new net.vulkanmod.config.gui.VOptionScreen(net.minecraft.network.chat.Component.literal("Halcyon"), null,
-                    () -> net.vulkanmod.halcyon.ui.HalcyonPages.pages().subList(scene.screen.endsWith("post") ? 1 : 2, scene.screen.endsWith("post") ? 2 : 3)));
+                    () -> net.vulkanmod.halcyon.ui.HalcyonPages.pages().subList(only, only + 1)));
         if ("video".equals(scene.screen) && mc.screen == null)
             mc.setScreen(new net.vulkanmod.config.gui.VOptionScreen(net.minecraft.network.chat.Component.literal("Video Setting"), null));
         if (wait == 0) {

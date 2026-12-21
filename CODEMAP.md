@@ -342,6 +342,15 @@ The material table, block state to row lookup, and the "baked shading" switch.
 - L130 `classify(state)`
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/material/OpaqueQuads.java`
+Whether a quad texture has no transparent texel, so it can be meshed as opaque.
+<!-- auto -->
+- L16 class `OpaqueQuads` — Whether a quad's texture has no transparent texel, so it can go into the solid layer and the rays need not ...
+- L19 `OpaqueQuads()`
+- L21 `opaque(quad)`
+- L27 `scan(sprite)`
+<!-- /auto -->
+
 ## `src/main/java/net/vulkanmod/halcyon/prof/`
 
 ### `src/main/java/net/vulkanmod/halcyon/prof/FrameStats.java`
@@ -721,25 +730,35 @@ Turns the glowing blocks of a section into few sphere lights (4x4x4 cell and col
 - L38 class `Acc`
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/LightGrid.java`
+Grid of which cluster lights reach which cell, read by blockLight.
+<!-- auto -->
+- L8 class `LightGrid` — Which cluster lights can reach each cell of a grid around them, so a shaded point looks at the few near it ...
+- L20 `build(spheres, n)` — spheres: x, y, z, reach of n clusters.
+- L56 `visit(spheres, n, fill)`
+- L75 `out(v, c)` — How far v is outside cell index c on one axis.
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightList.java`
 Block lights for the shading pass (3.3): lazy section scan, cache, nearest lights uploaded each frame.
 <!-- auto -->
 - L30 class `LightList` — Block lights for the shading pass (docs/plans/M3/lights.md, 3.3): the glowing blocks near the camera as a s...
-- L52 `LightList()`
-- L55 `blockChanged(x, y, z)` — A block changed: its section is scanned again when it is next in range.
-- L61 `used()`
-- L62 `clusterCount()`
-- L63 `sectionsWithLights()`
-- L64 `rescans()`
-- L65 `scanMsPerFrame()`
-- L66 `resetStats()`
-- L72 `upload(dst, cap, camX, camY, camZ, originX, ...)` — Scans what is due, picks the nearest cap lights to the camera and writes them to dst (HEADER_BYTES, then EN...
-- L126 `dist2(l, x, y, z)`
-- L132 `scan(level, camX, camY, camZ)` — Scans sections in range that have no entry yet, for at most #SCAN_NANOS; drops entries far outside the range.
-- L169 `scanSection(section, bx, by, bz)`
-- L185 `buried(section, x, y, z)` — A glowing block with a glowing or solid block on all six sides inside the section can not be seen from outs...
-- L192 `hides(s)`
-- L196 `clear()`
+- L57 `LightList()`
+- L60 `blockChanged(x, y, z)` — A block changed: its section is scanned again when it is next in range.
+- L66 `used()`
+- L67 `clusterCount()`
+- L68 `sectionsWithLights()`
+- L69 `rescans()`
+- L70 `scanMsPerFrame()`
+- L71 `resetStats()`
+- L77 `upload(dst, cap, camX, camY, camZ, originX, ...)` — Scans what is due, picks the nearest cap lights to the camera and writes them to dst (HEADER_BYTES, then EN...
+- L137 `writeGrid(bb, n)`
+- L152 `dist2(l, x, y, z)`
+- L158 `scan(level, camX, camY, camZ)` — Scans sections in range that have no entry yet, for at most #SCAN_NANOS; drops entries far outside the range.
+- L195 `scanSection(section, bx, by, bz)`
+- L211 `buried(section, x, y, z)` — A glowing block with a glowing or solid block on all six sides inside the section can not be seen from outs...
+- L218 `hides(s)`
+- L222 `clear()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
@@ -795,19 +814,21 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L316 — descriptors
 - L337 — commands
 - L391 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L393 `captureDepth()`
-- L445 `atlas()`
-- L451 `buffer(w, set, binding, type, buf, range, stack)`
-- L456 `sampled(w, set, binding, view, samp, stack)`
-- L464 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L470 `storageImage(w, set, binding, view, stack)`
-- L475 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L486 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L499 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
-- L503 `readCounters(slot)`
-- L512 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L570 `byKind(c, base, frames)`
-- L576 `shutdown()`
+- L394 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
+- L400 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
+- L416 `captureDepth()`
+- L472 `atlas()`
+- L478 `buffer(w, set, binding, type, buf, range, stack)`
+- L483 `sampled(w, set, binding, view, samp, stack)`
+- L491 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L497 `storageImage(w, set, binding, view, stack)`
+- L502 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L513 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L526 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
+- L530 `readCounters(slot)`
+- L539 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L597 `byKind(c, base, frames)`
+- L603 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -884,13 +905,14 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L89 `gpuMsPerFrame()`
 - L90 `gpuMsMax()`
 - L92 `signalBytes()` — Video memory of the signal targets (0 when the signal build never ran).
-- L94 `init()`
-- L151 `initSignalPipeline()` — The signal build of the shade shader (#define SIGNALS), compiled the first time it is needed.
-- L167 `initUpscalePipeline()` — The upscale build of the shade shader (#define UPSCALE: linear HDR colour out instead of the 8 bit picture)...
-- L183 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
-- L210 `freeAccum()`
-- L220 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L311 `shutdown()`
+- L95 `variant(defines)` — The defines of a shading build: LEAN (no test switches) unless the furnace test or a dev ablation asks for ...
+- L102 `init()`
+- L159 `initSignalPipeline()` — The signal build of the shade shader (#define SIGNALS), compiled the first time it is needed.
+- L175 `initUpscalePipeline()` — The upscale build of the shade shader (#define UPSCALE: linear HDR colour out instead of the 8 bit picture)...
+- L191 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L218 `freeAccum()`
+- L228 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L319 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -996,6 +1018,13 @@ Debug ray query compute pass: vertical grid rays per mask checked against the ga
 - L456 `dispatch(dev, pipeline, pipelineLayout, set, p...)`
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/TraceQuality.java`
+The two quality-for-speed settings of the Performance page.
+<!-- auto -->
+- L4 class `TraceQuality` — Settings that trade picture quality for trace time (Performance page; off is the full picture).
+- L10 `TraceQuality()`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/UpscalePass.java`
 Upscaling state (kind, quality), the render/display images, the built-in bilinear Upscaler, the upscale + tonemap sequence after the shading pass (docs/plans/M4/upscaler.md).
 <!-- auto -->
@@ -1097,17 +1126,18 @@ Cost levels (Negligible..Extreme) from measured ms, with colour and the written-
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPages.java`
 The pages of the Halcyon settings screen (Debug only at the end of M2), measured-cost tooltips, greying from the driver.
 <!-- auto -->
-- L31 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
-- L41 `HalcyonPages()`
-- L44 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
-- L48 `pages()`
-- L57 `available()`
-- L61 `upscaling()`
-- L93 `post()`
-- L110 `world()`
-- L121 `debug()`
-- L140 `grey(option, reason)`
-- L145 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L32 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
+- L45 `HalcyonPages()`
+- L48 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
+- L52 `pages()`
+- L62 `available()`
+- L66 `upscaling()`
+- L98 `post()`
+- L115 `world()`
+- L126 `performance()`
+- L142 `debug()`
+- L161 `grey(option, reason)`
+- L166 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -1125,18 +1155,18 @@ Preset tables (Low..Ultra) and match() giving Custom on any difference; the sele
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonSettings.java`
 Loads and saves the player's Halcyon settings in config/halcyon.json; dev properties win, bench runs ignore the file.
 <!-- auto -->
-- L22 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
-- L25 `HalcyonSettings()`
-- L27 `bench()`
-- L28 `file()`
-- L29 `overridden(key)`
-- L40 `load()` — At client start.
-- L50 `save()` — After a setting changed.
-- L62 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L72 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L81 `current()`
-- L93 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L108 `isString(o, key)`
+- L23 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
+- L26 `HalcyonSettings()`
+- L28 `bench()`
+- L29 `file()`
+- L30 `overridden(key)`
+- L43 `load()` — At client start.
+- L53 `save()` — After a setting changed.
+- L65 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L75 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L84 `current()`
+- L98 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L117 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -2458,13 +2488,13 @@ Upstream VulkanMod.
 - L14 `CUTOUT(0.1f)`
 - L15 `TRANSLUCENT(0.0f)`
 - L16 `TRIPWIRE(0.1f)`
-- L36 `TerrainRenderType(alphaCutout)`
-- L40 `setCutoutUniform()`
-- L44 `get(renderType)`
-- L48 `get(name)`
-- L59 `getRenderType(renderType)`
-- L69 `updateMapping()`
-- L84 `getRemapped(renderType)`
+- L40 `TerrainRenderType(alphaCutout)`
+- L44 `setCutoutUniform()`
+- L48 `get(renderType)`
+- L52 `get(name)`
+- L63 `getRenderType(renderType)`
+- L73 `updateMapping()`
+- L88 `getRemapped(renderType)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/vertex/VertexBuilder.java`
@@ -3603,8 +3633,8 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 - L94 `octEncode(n)`
 - L101 `hash3(x)`
 - L106 `ramp(v)`
-- L113 `shade(id)`
-- L262 `main()`
+- L115 `shade(id)`
+- L271 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`
@@ -3615,7 +3645,8 @@ Shared ray code of primary.comp and shade.comp: kinds, masks, triangle fetch fro
 - L47 `fetchTri(instId, geom, prim, t)`
 - L79 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
 - L99 `alphaPassSlim(rq)`
-- L122 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
+- L122 `sunVisibility(o, d, tmax, wet)` — The sun's visibility ray: like visibility(), and water and translucent faces are looked at too.
+- L138 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/shade.comp`
@@ -3645,26 +3676,26 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L52 binding 14: sampler2D `skyViewLut`
 - L53 binding 15: sampler2D `transLut`
 - L56 binding 16: buffer `Lights`
-- L58 push constants
-- L67 include tonemap.glsl
-- L68 include rtcommon.glsl
-- L69 include skycommon.glsl
-- L70 include skylookup.glsl
-- L72 `octDecode(e)`
-- L78 `pcg(v)`
-- L86 `basis(n, t, b)`
-- L107 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L165 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
-- L204 `surfOf(row, albedo)`
-- L223 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L231 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L244 — water and glass (docs/plans/M4/water.md)
-- L249 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L272 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L299 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L358 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L435 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
-- L495 `main()`
+- L62 push constants
+- L71 include tonemap.glsl
+- L72 include rtcommon.glsl
+- L73 include skycommon.glsl
+- L74 include skylookup.glsl
+- L76 `octDecode(e)`
+- L82 `pcg(v)`
+- L90 `basis(n, t, b)`
+- L120 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L190 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
+- L231 `surfOf(row, albedo)`
+- L250 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L258 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L271 — water and glass (docs/plans/M4/water.md)
+- L276 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L299 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L326 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L386 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L465 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
+- L525 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -4959,6 +4990,13 @@ Clusters keep the total power and the place of the emitters they replace, and ne
 - L47 `dimmerBlocksPullTheCentreLess()`
 - L53 `assertEquals(1.8f, lights.get(0)`
 - L57 `membersAreTheRealBlocksNotTheCentre()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/LightGridTest.java`
+Test: every light that reaches a point is in its grid cell, in list order.
+<!-- auto -->
+- L9 class `LightGridTest`
+- L12 `cellsHoldEveryClusterThatReachesThem()` — Every cluster that reaches a point is in that point's cell, and the cell lists them in ascending order.
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/OffViewMeshingTest.java`

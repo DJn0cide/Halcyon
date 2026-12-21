@@ -8,6 +8,7 @@ import net.vulkanmod.Initializer;
 import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.SwayClock;
+import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
 
@@ -20,7 +21,7 @@ import java.nio.file.Path;
  * captures do not depend on what was last clicked. The Debug page is not saved.
  */
 public final class HalcyonSettings {
-    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler";
+    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves";
 
     private HalcyonSettings() {}
 
@@ -32,6 +33,8 @@ public final class HalcyonSettings {
             case QUALITY -> System.getProperty("halcyon.quality") != null;
             case SWAY -> System.getProperty("halcyon.sway") != null;
             case PROFILER -> System.getProperty("halcyon.profiler") != null;
+            case SHORT_BOUNCE -> System.getProperty("halcyon.rt.shortBounce") != null;
+            case FAR_LEAVES -> System.getProperty("halcyon.rt.solidFarLeaves") != null;
             default -> System.getProperty("halcyon.exposure") != null || System.getProperty("halcyon.exposureBias") != null;
         };
     }
@@ -86,6 +89,8 @@ public final class HalcyonSettings {
         o.addProperty(COMPENSATION, ExposurePass.compensation);
         o.addProperty(SWAY, SwayClock.distance);
         o.addProperty(PROFILER, Prof.on);
+        o.addProperty(SHORT_BOUNCE, TraceQuality.shortBounce);
+        o.addProperty(FAR_LEAVES, TraceQuality.solidFarLeaves);
         return o;
     }
 
@@ -97,6 +102,10 @@ public final class HalcyonSettings {
             SwayClock.distance = SwayClock.clamp(o.get(SWAY).getAsInt());
         if (!overridden(PROFILER) && o.has(PROFILER) && o.get(PROFILER).isJsonPrimitive() && o.getAsJsonPrimitive(PROFILER).isBoolean())
             Prof.on = o.get(PROFILER).getAsBoolean();
+        if (!overridden(SHORT_BOUNCE) && o.has(SHORT_BOUNCE) && o.get(SHORT_BOUNCE).isJsonPrimitive() && o.getAsJsonPrimitive(SHORT_BOUNCE).isBoolean())
+            TraceQuality.shortBounce = o.get(SHORT_BOUNCE).getAsBoolean();
+        if (!overridden(FAR_LEAVES) && o.has(FAR_LEAVES) && o.get(FAR_LEAVES).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_LEAVES).isBoolean())
+            TraceQuality.solidFarLeaves = o.get(FAR_LEAVES).getAsBoolean();
         if (overridden(MANUAL)) return;
         if (o.has(MANUAL) && o.get(MANUAL).isJsonPrimitive() && o.getAsJsonPrimitive(MANUAL).isBoolean()) ExposurePass.manual = o.get(MANUAL).getAsBoolean();
         if (o.has(COMPENSATION) && o.get(COMPENSATION).isJsonPrimitive() && o.getAsJsonPrimitive(COMPENSATION).isNumber()) {

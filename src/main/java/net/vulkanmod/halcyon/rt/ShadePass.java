@@ -91,9 +91,17 @@ final class ShadePass {
     /** Video memory of the signal targets (0 when the signal build never ran). */
     static long signalBytes() { return signals == null ? 0 : signals.bytes(); }
 
+    /** The defines of a shading build: LEAN (no test switches) unless the furnace test or a dev ablation asks for them. */
+    private static String[] variant(String... defines) {
+        if (FURNACE || ABLATE != 0) return defines;
+        String[] all = java.util.Arrays.copyOf(defines, defines.length + 1);
+        all[defines.length] = "LEAN";
+        return all;
+    }
+
     private static void init() {
         VkDevice dev = Vulkan.getVkDevice();
-        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", ShaderSource.load("shade.comp"), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
+        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", ShaderSource.load("shade.comp", variant()), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
         int frames = Math.max(1, Renderer.getFramesNum());
         try (MemoryStack stack = MemoryStack.stackPush()) {
             int[] types = {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -151,7 +159,7 @@ final class ShadePass {
     private static void initSignalPipeline() {
         if (pipelineSig != 0) return;
         VkDevice dev = Vulkan.getVkDevice();
-        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", Boolean.getBoolean("halcyon.rt.sigNoStore") ? ShaderSource.load("shade.comp", "SIGNALS", "SIG_NOSTORE") : ShaderSource.load("shade.comp", "SIGNALS"), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
+        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", Boolean.getBoolean("halcyon.rt.sigNoStore") ? ShaderSource.load("shade.comp", variant("SIGNALS", "SIG_NOSTORE")) : ShaderSource.load("shade.comp", variant("SIGNALS")), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer p = stack.mallocLong(1);
             check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "shade signals module");
@@ -167,7 +175,7 @@ final class ShadePass {
     private static void initUpscalePipeline() {
         if (pipelineUp != 0) return;
         VkDevice dev = Vulkan.getVkDevice();
-        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", ShaderSource.load("shade.comp", "UPSCALE"), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
+        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", ShaderSource.load("shade.comp", variant("UPSCALE")), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer p = stack.mallocLong(1);
             check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "shade upscale module");
@@ -294,7 +302,7 @@ final class ShadePass {
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
             pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : view >= SIGNAL_VIEW ? view - 14 : 0)
-                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, (FURNACE ? 1 : 0) | (cameraInWater() ? 2 : 0)).putInt(28, WATER_LAYERS);
+                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, (FURNACE ? 1 : 0) | (cameraInWater() ? 2 : 0) | (TraceQuality.shortBounce ? 4 : 0) | (TraceQuality.solidFarLeaves ? 8 : 0)).putInt(28, WATER_LAYERS);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
             vkCmdDispatch(cb, (g.width + 7) / 8, (g.height + 7) / 8, 1);
             AccelFrame.stamp(cb, slot, 6);
