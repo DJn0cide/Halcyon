@@ -58,8 +58,8 @@ public final class LightList {
         }
     }
 
-    static int used() { return used; }
-    static int clusterCount() { return clusters; }
+    public static int used() { return used; }
+    public static int clusterCount() { return clusters; }
     static int sectionsWithLights() { return sectionsWithLights; }
     static int rescans() { return rescans; }
     static double scanMsPerFrame() { return frames == 0 ? 0 : scanMsTotal / frames; }

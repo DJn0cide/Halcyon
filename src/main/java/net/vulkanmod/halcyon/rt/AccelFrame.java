@@ -2,6 +2,7 @@ package net.vulkanmod.halcyon.rt;
 
 import net.minecraft.client.Minecraft;
 import net.vulkanmod.halcyon.prof.GpuTimers;
+import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.render.chunk.RenderSection;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.Vulkan;
@@ -38,6 +39,9 @@ public final class AccelFrame {
     private static boolean[] stampUsed, primaryStamped, shadeStamped, skyStamped, upscaleStamped;
     private static double timestampPeriod;
 
+    /** Per slot: 0..2 entity and top level builds, 3..4 the whole primary pass record, 5..10 shade, sky, post, 11 primary rays done. */
+    private static final int QUERIES = 12;
+
     private AccelFrame() {}
 
     private static long gcMillis() {
@@ -67,8 +71,10 @@ public final class AccelFrame {
             long gc0 = SLOW_LOG ? gcMillis() : 0;
             if (ENTITIES) EntityCapture.get().beginFrame();
             SwayClock.frame(cam.x, cam.y, cam.z, Minecraft.getInstance().isPaused() || PrimaryPass.debugView == 13);
+            long s0 = System.nanoTime();
             scheduler.record(cb, slot, cam.x, cam.y, cam.z);
             GpuTimers.mark("accel");
+            Prof.add("cpu.scheduler", (System.nanoTime() - s0) * 1e-6);
             if (SLOW_LOG && (System.nanoTime() - t0) * 1e-6 > 4)
                 System.out.printf("AccelFrame slow: scheduler %.2f ms (gc %d ms)%n", (System.nanoTime() - t0) * 1e-6,
                         gcMillis() - gc0);
@@ -92,12 +98,18 @@ public final class AccelFrame {
             scene.record(cb, slot, cam.x, cam.y, cam.z);
             stampEnd(cb, slot);
             vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, stampPools[slot], 3);
+            long t2 = System.nanoTime();
             PrimaryPass.record(cb, slot, scene);
+            long t3 = System.nanoTime();
+            Prof.add("cpu.entities", (t1 - t0) * 1e-6);
+            Prof.add("cpu.tlas", (t2 - t1) * 1e-6);
+            Prof.add("cpu.passes", (t3 - t2) * 1e-6);
             vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stampPools[slot], 4);   // the primary pass, its own span
             primaryStamped[slot] = PrimaryPass.dispatchedLastRecord();
             shadeStamped[slot] = ShadePass.dispatchedLastRecord();
             skyStamped[slot] = SkyPass.dispatchedLastRecord();
             upscaleStamped[slot] = UpscalePass.ranLastRecord();
+            if (!primaryStamped[slot]) stamp(cb, slot, 11);
             if (!upscaleStamped[slot]) {
                 stamp(cb, slot, 9);
                 stamp(cb, slot, 10);
@@ -140,7 +152,7 @@ public final class AccelFrame {
                 LongBuffer p = stack.mallocLong(1);
                 for (int s = 0; s < frames; s++) {
                     AccelUtil.check(vkCreateQueryPool(Vulkan.getVkDevice(), VkQueryPoolCreateInfo.calloc(stack).sType$Default()
-                            .queryType(VK_QUERY_TYPE_TIMESTAMP).queryCount(11), null, p), "accel timestamps");
+                            .queryType(VK_QUERY_TYPE_TIMESTAMP).queryCount(QUERIES), null, p), "accel timestamps");
                     stampPools[s] = p.get(0);
                 }
                 var props = VkPhysicalDeviceProperties.calloc(stack);
@@ -150,13 +162,20 @@ public final class AccelFrame {
         }
         if (stampUsed[slot]) {
             try (MemoryStack stack = MemoryStack.stackPush()) {
-                LongBuffer r = stack.mallocLong(11);
-                if (vkGetQueryPoolResults(Vulkan.getVkDevice(), stampPools[slot], 0, 11, r, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+                LongBuffer r = stack.mallocLong(QUERIES);
+                if (vkGetQueryPoolResults(Vulkan.getVkDevice(), stampPools[slot], 0, QUERIES, r, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
                     if (primaryStamped[slot]) PrimaryPass.addGpuMs((r.get(4) - r.get(3)) * timestampPeriod * 1e-6);
                     if (shadeStamped[slot]) ShadePass.addGpuMs((r.get(6) - r.get(5)) * timestampPeriod * 1e-6);
                     if (skyStamped[slot]) SkyPass.addGpuMs((r.get(8) - r.get(7)) * timestampPeriod * 1e-6);
                     if (upscaleStamped[slot]) UpscalePass.addGpuMs((r.get(10) - r.get(9)) * timestampPeriod * 1e-6);
                     double ms = (r.get(2) - r.get(0)) * timestampPeriod * 1e-6;
+                    double tick = timestampPeriod * 1e-6;
+                    Prof.add("gpu.entityAs", (r.get(1) - r.get(0)) * tick);
+                    Prof.add("gpu.tlas", (r.get(2) - r.get(1)) * tick);
+                    if (primaryStamped[slot]) Prof.add("gpu.primary", (r.get(11) - r.get(3)) * tick);
+                    if (skyStamped[slot]) Prof.add("gpu.sky", (r.get(8) - r.get(7)) * tick);
+                    if (shadeStamped[slot]) Prof.add("gpu.shade", (r.get(6) - r.get(5)) * tick);
+                    if (upscaleStamped[slot]) Prof.add("gpu.post", (r.get(10) - r.get(9)) * tick);
                     var st0 = EntityCapture.get().stats();
                     st0.gpuEntityMsSum += (r.get(1) - r.get(0)) * timestampPeriod * 1e-6;
                     var st = EntityCapture.get().stats();
@@ -166,7 +185,7 @@ public final class AccelFrame {
                 }
             }
         }
-        vkCmdResetQueryPool(cb, stampPools[slot], 0, 11);
+        vkCmdResetQueryPool(cb, stampPools[slot], 0, QUERIES);
         vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, stampPools[slot], 0);
     }
 

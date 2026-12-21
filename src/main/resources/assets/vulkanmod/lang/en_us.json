@@ -1,4 +1,8 @@
 {
+  "key.categories.halcyon": "Halcyon",
+  "key.halcyon.profiler.previous": "Profiler: previous page",
+  "key.halcyon.profiler.next": "Profiler: next page",
+
   "vulkanmod.options.unknown": "Unknown",
 
   "vulkanmod.options.pages.video": "Video",

@@ -73,6 +73,8 @@ final class ShadePass {
     /** Frames averaged into the reference so far (0 when not in reference mode). */
     static int accumulatedFrames() { return accumulated; }
 
+    public static int bounces() { return BOUNCES; }
+
     static void addGpuMs(double ms) {
         gpuSamples++;
         gpuMsSum += ms;

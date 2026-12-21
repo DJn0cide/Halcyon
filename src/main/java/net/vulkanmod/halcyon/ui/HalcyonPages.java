@@ -7,6 +7,8 @@ import net.vulkanmod.config.option.CyclingOption;
 import net.vulkanmod.config.option.Option;
 import net.vulkanmod.config.option.OptionPage;
 import net.vulkanmod.config.option.RangeOption;
+import net.vulkanmod.config.option.SwitchOption;
+import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.AccelFrame;
 import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.SwayClock;
@@ -127,7 +129,12 @@ public final class HalcyonPages {
                 + "Shown once this screen is closed. Cost: image views +0.1 ms, shadow ray +0.4, shaded +2.1, reference +2.4.",
                 VIEW_COST_MS, "reference view, measured, forest, 1440p"));
         grey(view, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{view})};
+        SwitchOption profiler = new SwitchOption(Component.literal("Profiler overlay"),
+                v -> { Prof.on = v; HalcyonSettings.save(); }, () -> Prof.on);
+        profiler.setTooltip(tooltip("Shows frame, pass, processor, scene and memory figures at the top right, against their budgets where "
+                + "one exists. Page Up and Page Down switch pages (Controls, category Halcyon). Cost: timestamps and a little text.",
+                0.0, "measured, forest: within run-to-run noise"));
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{view, profiler})};
     }
 
     private static void grey(Option<?> option, String reason) {

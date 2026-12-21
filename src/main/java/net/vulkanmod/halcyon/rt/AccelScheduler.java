@@ -358,7 +358,9 @@ public final class AccelScheduler implements AccelSource {
         if (!pending.isEmpty() || !copies.isEmpty()) buildBarrier(cb);
         pendingQueries[slot] = pending;
         pendingCopies[slot] = copies;
+        net.vulkanmod.halcyon.prof.GpuTimers.mark("accel");
         recordSway(cb, camX, camY, camZ);
+        net.vulkanmod.halcyon.prof.GpuTimers.mark("sway");
         stats.maxBacklog = Math.max(stats.maxBacklog, dirty.size());
         double ms = (System.nanoTime() - t0) * 1e-6;
         stats.frames++;

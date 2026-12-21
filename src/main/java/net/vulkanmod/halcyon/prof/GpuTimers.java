@@ -64,6 +64,7 @@ public final class GpuTimers {
 
     /** First thing in the frame's command buffer, outside any render pass. The slot's last frame has finished. */
     public static void frameBegin(VkCommandBuffer cmd) {
+        if (!enabled && Prof.on) enable();
         if (!enabled) return;
         slot = Renderer.getCurrentFrame();
         current = names.get(slot);
@@ -92,7 +93,7 @@ public final class GpuTimers {
 
     private static void read() {
         int n = current.size();
-        if (n < 2 || !recording) return;
+        if (n < 2 || !(recording || Prof.on)) return;
         try (MemoryStack stack = stackPush()) {
             LongBuffer ticks = stack.mallocLong(n);
             if (vkGetQueryPoolResults(Vulkan.getVkDevice(), pool, slot * MARKS, n, ticks, Long.BYTES,
@@ -102,7 +103,9 @@ public final class GpuTimers {
             for (int i = 1; i < n; i++)
                 frame.merge(current.get(i), (ticks.get(i) - ticks.get(i - 1)) * msPerTick, Double::sum);
             frame.put("total", (ticks.get(n - 1) - ticks.get(0)) * msPerTick);
-            frame.forEach((k, v) -> results.computeIfAbsent(k, x -> new FrameStats()).add(v));
+            // the on-screen profiler: "sky" and "total" here are the raster's (the ray tracing has its own spans, AccelFrame)
+            frame.forEach((k, v) -> Prof.add(k.equals("total") ? "gpu.raster" : k.equals("sky") ? "gpu.skyRaster" : "gpu." + k, v));
+            if (recording) frame.forEach((k, v) -> results.computeIfAbsent(k, x -> new FrameStats()).add(v));
         }
     }
 }

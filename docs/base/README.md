@@ -108,3 +108,7 @@ Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any mess
 Upstream files touched: `QuadFacing` (new `FOLIAGE` range after `UNDEFINED`), `DrawParametersBuffer.FACINGS` 8, `DrawBuffers` (draws the
 foliage range with and without face culling; `RangeSink` says which range is foliage), `TerrainBuilder.materialWord`, `BlockRenderer`
 (sway bits and foot anchoring per vertex), `terrain.vsh`/`.json` of both terrain pipelines, `Uniforms` (`SwayClock`, `SwayRadius`).
+
+## Profiler overlay (`docs/profiler/overlay.md`)
+Upstream files touched: `Initializer` (registers its keys), `en_us.json` (key names), `build.gradle` (includes
+`fabric-key-binding-api-v1`).

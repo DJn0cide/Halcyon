@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 import net.vulkanmod.Initializer;
+import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.UpscalePass;
@@ -19,7 +20,7 @@ import java.nio.file.Path;
  * captures do not depend on what was last clicked. The Debug page is not saved.
  */
 public final class HalcyonSettings {
-    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance";
+    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler";
 
     private HalcyonSettings() {}
 
@@ -30,6 +31,7 @@ public final class HalcyonSettings {
             case UPSCALER -> System.getProperty("halcyon.upscaler") != null;
             case QUALITY -> System.getProperty("halcyon.quality") != null;
             case SWAY -> System.getProperty("halcyon.sway") != null;
+            case PROFILER -> System.getProperty("halcyon.profiler") != null;
             default -> System.getProperty("halcyon.exposure") != null || System.getProperty("halcyon.exposureBias") != null;
         };
     }
@@ -83,6 +85,7 @@ public final class HalcyonSettings {
         o.addProperty(MANUAL, ExposurePass.manual);
         o.addProperty(COMPENSATION, ExposurePass.compensation);
         o.addProperty(SWAY, SwayClock.distance);
+        o.addProperty(PROFILER, Prof.on);
         return o;
     }
 
@@ -92,6 +95,8 @@ public final class HalcyonSettings {
         if (!overridden(QUALITY) && isString(o, QUALITY)) UpscalePass.quality = UpscaleQuality.parse(o.get(QUALITY).getAsString());
         if (!overridden(SWAY) && o.has(SWAY) && o.get(SWAY).isJsonPrimitive() && o.getAsJsonPrimitive(SWAY).isNumber())
             SwayClock.distance = SwayClock.clamp(o.get(SWAY).getAsInt());
+        if (!overridden(PROFILER) && o.has(PROFILER) && o.get(PROFILER).isJsonPrimitive() && o.getAsJsonPrimitive(PROFILER).isBoolean())
+            Prof.on = o.get(PROFILER).getAsBoolean();
         if (overridden(MANUAL)) return;
         if (o.has(MANUAL) && o.get(MANUAL).isJsonPrimitive() && o.getAsJsonPrimitive(MANUAL).isBoolean()) ExposurePass.manual = o.get(MANUAL).getAsBoolean();
         if (o.has(COMPENSATION) && o.get(COMPENSATION).isJsonPrimitive() && o.getAsJsonPrimitive(COMPENSATION).isNumber()) {

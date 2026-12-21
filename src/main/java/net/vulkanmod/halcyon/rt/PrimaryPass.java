@@ -115,6 +115,7 @@ public final class PrimaryPass {
     public static boolean enabled() { return AccelFrame.ENABLED && (PRIMARY || debugView != 0); }
 
     public static void setCamera(double[] pose) { camera = pose; }
+    public static int bounces() { return ShadePass.bounces(); }
     public static GBuffer gbuffer() { return gbuffer; }
     public static Stats stats() { return stats; }
     public static boolean failed() { return failed; }
@@ -345,6 +346,7 @@ public final class PrimaryPass {
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
+            AccelFrame.stamp(cb, slot, 11);
             dispatched = true;
             depthCaptured = false;
             ents.recordHistory(cb, stack);   // keep this frame's entity vertices for the next frame's motion vectors
