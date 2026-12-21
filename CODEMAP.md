@@ -231,8 +231,8 @@ Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L65 `stats(s)`
-- L73 `round(v)`
+- L66 `stats(s)`
+- L74 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
@@ -243,17 +243,17 @@ Unattended scene run: join, set up, settle, warm up, record, quit.
 - L53 `active()`
 - L58 `openWorld(title)` — From the title screen.
 - L84 `frame()` — Once per frame, at the top of Minecraft.runTick.
-- L118 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
-- L130 `setUp(mc)`
-- L157 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
-- L180 `ping(mc, now)`
-- L191 `sampleCpu()`
-- L199 `startRecording()`
-- L206 `fly(mc, t)`
-- L212 `finish(mc)`
-- L228 `run(mc, command)`
-- L233 `enter(next)`
-- L239 `fail(why)`
+- L119 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
+- L131 `setUp(mc)`
+- L158 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
+- L181 `ping(mc, now)`
+- L192 `sampleCpu()`
+- L201 `startRecording()`
+- L208 `fly(mc, t)`
+- L214 `finish(mc)`
+- L230 `run(mc, command)`
+- L235 `enter(next)`
+- L241 `fail(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/EditProbe.java`
@@ -873,6 +873,17 @@ Interface AreaBuffer gets through AreaBufferM: its area number that survives rea
 <!-- auto -->
 - L4 interface `StableArea` — Implemented by AreaBuffer through AreaBufferM when ray tracing frame work is on: its number that survives r...
 - L5 `halcyon$stableId()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/SwaySpike.java`
+4.7 cost spike: what moving foliage costs at 32/48/96 blocks (docs/plans/M4/foliage.md).
+<!-- auto -->
+- L27 class `SwaySpike` — 4.7 cost spike (docs/plans/M4/foliage.md), run once at the end of warm-up with -Dhalcyon.rt.swaySpike=true:...
+- L35 `run()`
+- L47 `buffer(size, usage, host)`
+- L53 `all(Map<String, out)`
+- L85 `one(triangles, sections, rebuild, pipelin...)`
+- L229 `median(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/Tlas.java`
@@ -3635,6 +3646,13 @@ What shade.comp takes from the sky tables: skyRadiance, sunLight, moonLight, cel
 - L21 `aboveHorizon(mu)` — 1 when a direction with elevation sine mu is above the planet's horizon seen from the camera, else 0.
 - L31 `hash13(p)`
 - L38 `celestial(d, skyLum)` — Sun disc, moon disc and stars for a primary ray that leaves the world (not for lighting: that is sunLight /...
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/sway_spike.comp`
+Spike compute pass that writes swayed foliage positions.
+<!-- auto -->
+- L9 push constants
+- L11 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/tonemap.comp`

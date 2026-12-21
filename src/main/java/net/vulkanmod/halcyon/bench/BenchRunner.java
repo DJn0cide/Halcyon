@@ -97,6 +97,7 @@ public final class BenchRunner {
             if (now - stateStart >= scene.warmupSeconds * 1_000_000_000L && Screenshots.frame(mc, scene)) {
                 if (net.vulkanmod.halcyon.rt.AccelFrame.ENABLED) {
                     if (!LiveAccelProbe.poll()) return;   // keeps rendering until the scheduler is idle and probed
+                    swaySpike = net.vulkanmod.halcyon.rt.SwaySpike.run();
                 } else {
                     accel = AccelSpike.run();
                 }
@@ -193,6 +194,7 @@ public final class BenchRunner {
             cpu.computeIfAbsent(r.name, x -> new FrameStats()).add(r.value);
     }
 
+    static java.util.Map<String, Object> swaySpike;
     /** G0 result (-PhalcyonAccelSpike), written into the JSON by BenchReport. */
     static java.util.Map<String, Object> accel;
 
