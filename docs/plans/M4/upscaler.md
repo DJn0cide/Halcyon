@@ -66,7 +66,7 @@ the SDK 2.4 headers written by hand, provider chosen by name from the runtime's 
 - **Device features FSR's shaders declare** (found from the validation layer, not from a doc): `shaderInt16` and `VK_KHR_compute_shader_derivatives` (`computeDerivativeGroupLinear`).
   `RtSupport` probes them with the ray tracing ones and `DeviceManager` enables them when present (`RtSupport.fsrFeatures()`); without them FSR is not offered and says why.
 - **Inputs:** colour linear HDR RGBA16F (flag HDR), depth R32F projective [0,1] (not inverted, finite far; near/far from the matrix), motion RG16F in uv units scaled by the render size
-  (previous - current, as FSR wants), jitter in pixels as our sample offset, auto exposure until 4.6, frame time in ms, reset on size change. States: inputs GENERIC_READ and output
+  (previous - current, as FSR wants), jitter in pixels as MINUS our sample offset (see the moving-camera check below), auto exposure until 4.6, frame time in ms, reset on size change. States: inputs GENERIC_READ and output
   UNORDERED_ACCESS, both GENERAL in Vulkan, so our images never leave GENERAL.
 - **Gotchas:** (1) `FfxApiDimensions2D` is 4-byte aligned: in `ffxCreateContextDescUpscale` the sizes sit at 20/24/28/32, not 24+ (wrong offsets gave zero-size images inside the runtime);
   (2) `vkGetDeviceProcAddr` comes from the Vulkan library via `VK.getFunctionProvider()`; (3) a failed context or dispatch switches to Bilinear with a console line, never a crash.
@@ -76,6 +76,17 @@ the SDK 2.4 headers written by hand, provider chosen by name from the runtime's 
   `rw_farthest_depth`, `rw_current_luma`) are accessed with a format that differs from the view's. Not ours to fix; `tools/captures.py --validate` prints them apart ("inside AMD's FSR runtime").
 - **Not tested (light test on purpose):** a moving camera or entities (motion vector sign and scale are from the docs, checked only by the static picture), jitter sign by a motion test,
   other scenes, the FSR 4.1 provider (4.5c), resize while running, NVIDIA or older AMD cards (untested here), the settings page in the game.
+
+### Moving-camera check (2026-12-21, done before 4.5c)
+Bench: `shotYawPerFrame` / `shotMovePerFrame` in a scene move the camera deterministically while the shot settles (pose = start + frame x rate, no interpolation), so every run photographs the
+same pose. Scene `m4-move-f` (forest, 0.4 deg/frame yaw, 0.04 block/frame strafe, shot at frame 120). Metric: mean absolute difference to the native (Off) frame after an 8x box blur, plus crops.
+- **Motion sign and scale: right.** FSR 3.1 as shipped 9.0 (average of the three channels); motion sign flipped 13.6 (much worse); bilinear 8.6. The crops show no trails or doubled silhouettes.
+- **Jitter sign: it was WRONG in the first 4.5b commit** (passed our sample shift as is). The SDK sample adds the offset to the projection (shifts the content) and passes `jitterOffset = -jitter`; our
+  jitter moves the sample, which shifts the content the other way, so the value to pass is minus ours. Flipped: moving metric 8.4 (better than 9.0), static crops visibly sharper (leaf and trunk edges,
+  texture pattern), static edge statistics are ambiguous (noise and sharpness mix) so the crop is the evidence. Now the default (`JITTER_SIGN = -1`), switchable for experiments.
+- **Settings page smoke check:** the Upscaling page opens (scene `settings`), Upscaler shows three positions (Off, Bilinear, FSR 3.1: offered because the runtime and the device features are there), Quality five. Tooltips and the greyed-out/absent FSR case (no runtime) were not looked at.
+- **After the fix (static forest, default sign):** frame avg 5.35 ms, 1% low 10.1 ms, upscale + depth + tonemap 0.60 ms, validation 0 ours (+10 inside AMD's runtime).
+- **Honest limits:** one scene, one speed, no entities or hand or glass in motion, 1 run each; the 8x-blur metric cannot see sub-pixel errors, the jitter call rests on the SDK sample and a crop.
 
 ## Open before 4.5b (kept for the record)
 - The user's SDK 2.4 folder (headers + runtime files) so layouts and file names are copied from the real thing, not from memory.

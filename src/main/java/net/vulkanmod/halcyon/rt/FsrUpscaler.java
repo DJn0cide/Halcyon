@@ -21,6 +21,13 @@ final class FsrUpscaler implements Upscaler {
     // create flags (ffx_upscale.h): HDR input; motion vectors at render size; depth [0,1] not inverted, finite far; auto exposure until 4.6
     private static final int FLAGS = (1 << 0) | (1 << 5) | (Boolean.getBoolean("halcyon.fsr.check") ? 1 << 7 : 0);
 
+    /**
+     * Sign switches (dev: -Dhalcyon.fsr.mvSign, -Dhalcyon.fsr.jitterSign). jitterOffset is, in the SDK sample, the pixel shift of the picture CONTENT
+     * (the sample adds it to the projection), while our jitter moves the SAMPLE point, which shifts the content the other way: pass -jitter.
+     * Motion: previous - current in uv units times the render size, as the docs say: +1. Both measured in 4.5b (docs/plans/M4/upscaler.md).
+     */
+    private static final float MV_SIGN = Float.parseFloat(System.getProperty("halcyon.fsr.mvSign", "1")), JITTER_SIGN = Float.parseFloat(System.getProperty("halcyon.fsr.jitterSign", "-1"));
+
     private final boolean ml;
     private long ctxSlot;
     private boolean haveCtx;
@@ -117,8 +124,8 @@ final class FsrUpscaler implements Upscaler {
         resource(d, 120, in.motionImage(), FMT_RG16F, in.renderWidth(), in.renderHeight(), STATE_GENERIC_READ);      // motionVectors
         // exposure (168), reactive (216), transparencyAndComposition (264): left empty, auto exposure is on
         resource(d, 312, in.outImage(), FMT_RGBA16F, in.displayWidth(), in.displayHeight(), STATE_UAV);              // output
-        d.putFloat(360, in.jitterX()).putFloat(364, in.jitterY());                                                   // jitterOffset, pixels
-        d.putFloat(368, in.renderWidth()).putFloat(372, in.renderHeight());                                          // motionVectorScale: uv units -> render pixels
+        d.putFloat(360, in.jitterX() * JITTER_SIGN).putFloat(364, in.jitterY() * JITTER_SIGN);                                                   // jitterOffset: content shift in pixels = minus our sample shift
+        d.putFloat(368, in.renderWidth() * MV_SIGN).putFloat(372, in.renderHeight() * MV_SIGN);                                          // motionVectorScale: uv units -> render pixels
         d.putInt(376, in.renderWidth()).putInt(380, in.renderHeight()).putInt(384, in.displayWidth()).putInt(388, in.displayHeight());
         d.put(392, (byte) 0).putFloat(396, 0f);                                                                      // no extra sharpening
         d.putFloat(400, in.frameMs()).putFloat(404, 1f).put(408, (byte) (in.reset() ? 1 : 0));                       // frameTimeDelta (ms), preExposure, reset

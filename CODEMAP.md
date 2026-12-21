@@ -295,8 +295,8 @@ Bench: per-second memory log.
 Scene file fields and loading.
 <!-- auto -->
 - L11 class `Scene` — One saved test scene (bench/scenes/*.json).
-- L35 record `View`
-- L48 `load(file)`
+- L38 record `View`
+- L51 `load(file)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
@@ -599,20 +599,20 @@ View and projection matrices and camera position of this and the previous frame,
 FSR through the FidelityFX runtime as an Upscaler: context per size, SDK struct layouts by hand, provider by name (3.1 or 4.x).
 <!-- auto -->
 - L17 class `FsrUpscaler` — FSR through AMD's runtime (FfxRuntime), as an Upscaler.
-- L30 `FsrUpscaler(ml)`
-- L32 `name()`
-- L33 `needsMotionAndDepth()`
-- L36 `jitterPhases(renderWidth, displayWidth)` — FSR's rule (the runtime has a query for it too): 8 x (display / render)^2 phases.
-- L42 `pickProvider(stack, deviceContext)` — The provider ids and names the runtime offers for the upscaler; logged once.
-- L66 `createContext(stack, rw, rh, dw, dh)`
-- L94 `destroyContext()`
-- L103 `resource(b, off, image, format, w, h, state)`
-- L110 `record(cb, slot, stack, in)`
-- L115 `resource(d, 24, in.colorImage()`
-- L116 `resource(d, 72, in.depthImage()`
-- L117 `resource(d, 120, in.motionImage()`
-- L119 `resource(d, 312, in.outImage()` — exposure (168), reactive (216), transparencyAndComposition (264): left empty, auto exposure is on
-- L131 `close()`
+- L37 `FsrUpscaler(ml)`
+- L39 `name()`
+- L40 `needsMotionAndDepth()`
+- L43 `jitterPhases(renderWidth, displayWidth)` — FSR's rule (the runtime has a query for it too): 8 x (display / render)^2 phases.
+- L49 `pickProvider(stack, deviceContext)` — The provider ids and names the runtime offers for the upscaler; logged once.
+- L73 `createContext(stack, rw, rh, dw, dh)`
+- L101 `destroyContext()`
+- L110 `resource(b, off, image, format, w, h, state)`
+- L117 `record(cb, slot, stack, in)`
+- L122 `resource(d, 24, in.colorImage()`
+- L123 `resource(d, 72, in.depthImage()`
+- L124 `resource(d, 120, in.motionImage()`
+- L126 `resource(d, 312, in.outImage()` — exposure (168), reactive (216), transparencyAndComposition (264): left empty, auto exposure is on
+- L138 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/GBuffer.java`

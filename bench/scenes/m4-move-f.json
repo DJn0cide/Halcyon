@@ -1,0 +1,27 @@
+{
+ "name": "m4-move-f",
+ "position": [
+  -96,
+  105,
+  32,
+  0,
+  30
+ ],
+ "recordSeconds": 2,
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 30
+  }
+ ],
+ "warmupSeconds": 20,
+ "shotYawPerFrame": 0.4,
+ "shotMovePerFrame": [
+  0.04,
+  0.0,
+  0.0
+ ]
+}

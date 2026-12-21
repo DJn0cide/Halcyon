@@ -32,6 +32,12 @@ final class Screenshots {
             mc.player.setYRot(v.yaw());
             mc.player.setXRot(v.pitch());
         }
+        if (wait > 0 && (scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null)) {   // moving-camera shot (4.5b): pose = start + frame * rate, no interpolation
+            double[] m = scene.shotMovePerFrame == null ? new double[3] : scene.shotMovePerFrame;
+            mc.player.moveTo(scene.position[0] + m[0] * wait, scene.position[1] + m[1] * wait, scene.position[2] + m[2] * wait,
+                    (float) (v.yaw() + scene.shotYawPerFrame * wait), v.pitch());
+            mc.player.setDeltaMovement(0, 0, 0);
+        }
         if (++wait < Math.max(SETTLE_FRAMES, scene.shotFrames)) return false;
         try {
             Path file = Path.of(PREFIX + "_" + scene.name + "_" + v.name() + ".png");
