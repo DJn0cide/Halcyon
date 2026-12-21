@@ -98,13 +98,18 @@ bool gDielectric = false;
 bool gPlant = false;   // the last candidate alphaPassSlim looked at is a plant or leaves (material flags 1, 2)
 bool gWantTint = false;        // the sun ray also wants that plant's hue:
 vec3 gPlantTint = vec3(1.0);   // its colour scaled to a brightness of 1, no channel above 2
-const uint LEAF_FACES = 6u;   // three layers; the next one blocks
+const uint LEAF_FACES = 6u;   // three layers when back faces count, too; the next one blocks
+bool gFlatLeaf = false;    // this sun ray skips the second ray: a leaf in the way gives one flat layer (indirect and far off)
+bool gNoCull = false;      // the path goes through water, whose surface a sun ray meets from behind
+uint gCandMask = 0u;       // the last candidate's geometry mask
 float gVisLod = 1.0;   // mip level of the visibility rays' alpha test; shade.comp raises detail in reference mode
 bool alphaPassSlim(rayQueryEXT rq) {
     gPlant = false;
+    gCandMask = 0u;
     uvec2 addr; uint stride, mask;
     if (!geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)),
                       uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)), addr, stride, mask)) return true;
+    gCandMask = mask;
     if (mask != MASK_SOLID || stride != 20u) return true;
     Words wd = Words(addr);
     uint v0, v1, v2;
@@ -141,21 +146,26 @@ vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool 
     used = scattered ? wide : d;
     bool second = scattered && leafLight > 0.0;
     rayQueryEXT rq;
+    bool cull = !gNoCull;   // one face of a plant plane or a leaf block's side per crossing instead of two: fewer loop exits
+    uint flags = gl_RayFlagsTerminateOnFirstHitEXT | (cull ? gl_RayFlagsCullBackFacingTrianglesEXT : 0u);
+    uint maxFaces = cull ? LEAF_FACES / 2u : LEAF_FACES;
     for (;;) {
         wet = false;
         uint faces = 0u;
         bool leaf = false;
         through = vec3(1.0);
         gWantTint = leafLight > 0.0;
-        rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, o, 0.001, used, tmax);
+        rayQueryInitializeEXT(rq, tlas, flags, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, o, 0.001, used, tmax);
         while (rayQueryProceedEXT(rq)) {
             if (rayQueryGetIntersectionTypeEXT(rq, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
-            uvec2 addr; uint stride, mask;
-            if (geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)), uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)),
-                             addr, stride, mask) && mask == MASK_WATER) { wet = true; continue; }
-            if (!alphaPassSlim(rq)) continue;
-            if (second && gPlant && faces < LEAF_FACES) {
-                through *= sqrt(min(vec3(1.0), leafLight * gPlantTint));
+            bool pass = alphaPassSlim(rq);
+            if (gCandMask == MASK_WATER) { wet = true; continue; }
+            if (!pass) continue;
+            if (second && gPlant && faces < maxFaces) {
+                vec3 share = min(vec3(1.0), leafLight * gPlantTint);
+                // a layer is one face when back faces are culled, two otherwise
+                if (!cull) share = sqrt(share);
+                through *= share;
                 faces++;
             } else {
                 leaf = gPlant;
@@ -170,6 +180,7 @@ vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool 
             return through;
         }
         if (second || !leaf || leafLight <= 0.0) return vec3(0.0);
+        if (gFlatLeaf) return min(vec3(1.0), leafLight * first);
         second = true;
         used = wide;
     }
@@ -179,7 +190,8 @@ vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool 
 // Terminates on the first hit; the alpha test runs only for cutout geometry (solid geometry is flagged opaque).
 float visibility(vec3 o, vec3 d, float tmax) {
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, MASK_SOLID | MASK_FAR | MASK_ENTITY, o, 0.001, d, tmax);
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullBackFacingTrianglesEXT,
+                          MASK_SOLID | MASK_FAR | MASK_ENTITY, o, 0.001, d, tmax);
     while (rayQueryProceedEXT(rq)) {
         if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT
                 && alphaPassSlim(rq)) rayQueryConfirmIntersectionEXT(rq);

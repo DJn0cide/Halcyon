@@ -21,7 +21,7 @@ import java.nio.file.Path;
  * captures do not depend on what was last clicked. The Debug page is not saved.
  */
 public final class HalcyonSettings {
-    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves";
+    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight";
 
     private HalcyonSettings() {}
 
@@ -35,6 +35,7 @@ public final class HalcyonSettings {
             case PROFILER -> System.getProperty("halcyon.profiler") != null;
             case SHORT_BOUNCE -> System.getProperty("halcyon.rt.shortBounce") != null;
             case FAR_LEAVES -> System.getProperty("halcyon.rt.solidFarLeaves") != null;
+            case LEAF_LIGHT -> System.getProperty("halcyon.rt.leafLight") != null;
             default -> System.getProperty("halcyon.exposure") != null || System.getProperty("halcyon.exposureBias") != null;
         };
     }
@@ -91,6 +92,7 @@ public final class HalcyonSettings {
         o.addProperty(PROFILER, Prof.on);
         o.addProperty(SHORT_BOUNCE, TraceQuality.shortBounce);
         o.addProperty(FAR_LEAVES, TraceQuality.solidFarLeaves);
+        o.addProperty(LEAF_LIGHT, TraceQuality.leafLight > 0);
         return o;
     }
 
@@ -106,6 +108,8 @@ public final class HalcyonSettings {
             TraceQuality.shortBounce = o.get(SHORT_BOUNCE).getAsBoolean();
         if (!overridden(FAR_LEAVES) && o.has(FAR_LEAVES) && o.get(FAR_LEAVES).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_LEAVES).isBoolean())
             TraceQuality.solidFarLeaves = o.get(FAR_LEAVES).getAsBoolean();
+        if (!overridden(LEAF_LIGHT) && o.has(LEAF_LIGHT) && o.get(LEAF_LIGHT).isJsonPrimitive() && o.getAsJsonPrimitive(LEAF_LIGHT).isBoolean())
+            TraceQuality.leafLight = o.get(LEAF_LIGHT).getAsBoolean() ? TraceQuality.LEAF_SHARE : 0f;
         if (overridden(MANUAL)) return;
         if (o.has(MANUAL) && o.get(MANUAL).isJsonPrimitive() && o.getAsJsonPrimitive(MANUAL).isBoolean()) ExposurePass.manual = o.get(MANUAL).getAsBoolean();
         if (o.has(COMPENSATION) && o.get(COMPENSATION).isJsonPrimitive() && o.getAsJsonPrimitive(COMPENSATION).isNumber()) {

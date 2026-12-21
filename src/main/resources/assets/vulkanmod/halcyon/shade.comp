@@ -353,6 +353,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
         if (nl > 0.0) {
             bool wet;
             vec3 used;
+            gFlatLeaf = !gSeen || distance(o, F.camPos.xyz) > 48.0;
             vec3 T = sunVisibility(o, L, Lw, F.atlas.w, pc.leafLight, false, wet, used);
             if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, gMedium, gSigma);
 #ifdef SIGNALS
@@ -504,7 +505,7 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         if (diel && !frame && !(crossings < pc.layers || inM)) { o = h.p + d * 0.002; continue; }   // beyond the layer cap
         if (!diel || frame) {
             Surf cur = surfOf(h.row, h.albedo);
-            gMedium = inM; gSigma = sig;
+            gMedium = inM; gSigma = sig; gNoCull = gNoCull || inM;
             gPad = 0.01 + 0.002 * dist;
             sum += thr * shadePath(h.p + h.n * gPad, h.n, -d, cur, vec3(1.0));
             if (!furnace()) sum += thr * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
@@ -544,6 +545,7 @@ void main() {
     bool reference = pc.mode == 1u;
     gVisLod = reference ? 0.0 : 1.0;
     rngState = pcg(id.x + pcg(id.y + pcg(pc.frame + pcg(pc.seed))));
+    gNoCull = camWater();
 
     float t = imageLoad(gHitT, px).r;
     uint kind = imageLoad(gIds, px).r & 255u;

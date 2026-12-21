@@ -1042,7 +1042,7 @@ Debug ray query compute pass: vertical grid rays per mask checked against the ga
 The two quality-for-speed settings of the Performance page.
 <!-- auto -->
 - L4 class `TraceQuality` — Settings that trade picture quality for trace time (Performance page; off is the full picture).
-- L16 `TraceQuality()`
+- L18 `TraceQuality()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/UpscalePass.java`
@@ -1155,9 +1155,9 @@ The pages of the Halcyon settings screen (Debug only at the end of M2), measured
 - L98 `post()`
 - L115 `world()`
 - L126 `performance()`
-- L142 `debug()`
-- L161 `grey(option, reason)`
-- L166 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L148 `debug()`
+- L167 `grey(option, reason)`
+- L172 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -1180,13 +1180,13 @@ Loads and saves the player's Halcyon settings in config/halcyon.json; dev proper
 - L28 `bench()`
 - L29 `file()`
 - L30 `overridden(key)`
-- L43 `load()` — At client start.
-- L53 `save()` — After a setting changed.
-- L65 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L75 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L84 `current()`
-- L98 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L117 `isString(o, key)`
+- L44 `load()` — At client start.
+- L54 `save()` — After a setting changed.
+- L66 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L76 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L85 `current()`
+- L100 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L121 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -3664,9 +3664,9 @@ Shared ray code of primary.comp and shade.comp: kinds, masks, triangle fetch fro
 - L29 `geometryBase(instId, geom, addr, stride, mask)` — Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
 - L47 `fetchTri(instId, geom, prim, t)`
 - L79 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
-- L103 `alphaPassSlim(rq)`
-- L139 `sunVisibility(o, d, wide, tmax, leafLight, scattere...)` — The sun's visibility ray: how much of the sun gets from o, as a colour.
-- L180 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
+- L106 `alphaPassSlim(rq)`
+- L144 `sunVisibility(o, d, wide, tmax, leafLight, scattere...)` — The sun's visibility ray: how much of the sun gets from o, as a colour.
+- L191 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/shade.comp`
@@ -3713,9 +3713,9 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L276 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
 - L301 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
 - L328 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L397 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L478 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
-- L539 `main()`
+- L398 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L479 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
+- L540 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

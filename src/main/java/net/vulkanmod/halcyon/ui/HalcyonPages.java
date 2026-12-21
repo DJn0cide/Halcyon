@@ -40,7 +40,7 @@ public final class HalcyonPages {
     static final double SWAY_COST_MS = 1.6;
 
     /** What the full setting costs over the cheaper one (docs/plans/M4/optimise.md). */
-    static final double BOUNCE_COST_MS = 0.6, LEAVES_COST_MS = 0.5;
+    static final double BOUNCE_COST_MS = 0.6, LEAVES_COST_MS = 0.5, LEAF_LIGHT_COST_MS = 0.3;
 
     private HalcyonPages() {}
 
@@ -136,7 +136,13 @@ public final class HalcyonPages {
         leaves.setTooltip(tooltip("Simple treats leaves and grass more than 10 blocks along a bounced ray as solid, without their holes. "
                 + "Shade under distant foliage gets a little darker. The saving is the frame time named below.", LEAVES_COST_MS, "full against simple, forest, 1440p without upscaling"));
         grey(leaves, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{distance, leaves})};
+        CyclingOption<String> through = new CyclingOption<>(Component.literal("Light through leaves"), new String[]{"On", "Off"},
+                v -> { TraceQuality.leafLight = "On".equals(v) ? TraceQuality.LEAF_SHARE : 0f; HalcyonSettings.save(); }, () -> TraceQuality.leafLight > 0 ? "On" : "Off");
+        through.setTranslator(Component::literal);
+        through.setTooltip(tooltip("A third of the sunlight passes through each layer of leaves and plants, tinted by them and softened, up to "
+                + "three layers. Off casts solid shadows. The saving from Off is the frame time named below.", LEAF_LIGHT_COST_MS, "on against off, forest, FSR Quality"));
+        grey(through, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{through, distance, leaves})};
     }
 
     private static OptionBlock[] debug() {

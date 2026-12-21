@@ -18,13 +18,17 @@
   leaves only, until 2026-12-21). The ray starts behind the surface (`gPad`; before, beyond ~10 blocks it started in front and hit
   the leaf itself) and goes through water and glass. Only on surfaces seen directly (`gSeen`): at bounce hits it doubled the cost
   for ~1% of pixels.
-- **Light through foliage** (`sunVisibility`; scene `canopy-light`): the sun ray sees leaves and plants as they are, so holes give
-  plain sun and outlines stay sharp. When a solid texel of one stops it, a **second ray** goes along a disc `leafScatter` times as
-  wide (default 8; `TraceQuality`, `-PhalcyonLeafScatter`) and passes through such texels, keeping `leafLight` (default 0.5, 0 is
-  off; `-PhalcyonLeafLight`) per layer in the leaf's hue (texture x vertex colour at brightness 1, no channel above 2). A layer is
-  two faces, each taking sqrt(half); 3 layers pass, the next blocks. A second ray that finds a gap still gets one layer's dimming.
-  Forest (`m4-cost-f`): shade +1.5 ms at FSR 4.1 Quality (frame 6.27 -> 7.76), +3.0 ms at 1440p native (10.53 -> 13.53).
-  One ray (no new direction) was tried first: cheaper (+0.93 ms) but looked like stained glass. Live noise inside leaf shadows: unchecked.
+- **Light through foliage** (`sunVisibility`; scene `canopy-light`; setting "Light through leaves", `halcyon.json` `leafLight`):
+  the sun ray sees leaves and plants as they are, so holes give plain sun and outlines stay sharp. When a solid texel stops it, a
+  **second ray** goes along a disc `leafScatter` (8) times as wide and passes such texels, keeping `LEAF_SHARE` (1/3; `TraceQuality`,
+  `-PhalcyonLeafLight`) per layer in the leaf's hue; 3 layers pass. A second ray that finds a gap still gets one layer's dimming.
+- **Shortcuts** (cost went from +1.52 to +0.27 ms of frame at FSR 4.1 Quality, forest; 1440p native +0.8 against +3.0 before):
+  sun and block-light rays cull back faces (half the plant exits; leaf shadows are a bit more open and patterned), except on paths
+  through water (`gNoCull`: the surface is met from behind); at bounce hits and beyond 48 blocks a leaf gives one flat layer with no
+  second ray (`gFlatLeaf`; can leak sun if something solid stands behind that leaf). `alphaPassSlim` reports the geometry mask, so the
+  water test no longer reads it twice.
+- **Gotcha:** not sampling the leaf texture on the second ray saved 0.4 ms but counted holes toward the 3-layer cap: hard black
+  patches under tall grass. Dropped. Live noise inside leaf shadows: unchecked.
 - **Emission**: block light is next-event only, so a surface's glow is added to a path only when a *specular* ray reaches it
   (nothing counted it); a diffuse bounce that hits a lamp adds nothing (the light list did).
 - Distances: bounce rays use the frame's ray length (`F.atlas.w`). Albedo at a bounce hit is read at a mip that grows with the
