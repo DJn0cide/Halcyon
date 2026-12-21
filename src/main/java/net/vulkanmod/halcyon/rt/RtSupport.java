@@ -55,6 +55,17 @@ public final class RtSupport {
         return missing;
     }
 
+    private static boolean fsrFeatures;
+    private static String fsrProblem = "ray tracing is off";
+    /** FSR's shaders need shaderInt16 and VK_KHR_compute_shader_derivatives (computeDerivativeGroupLinear) on the device. */
+    public static final String DERIVATIVES = "VK_KHR_compute_shader_derivatives";
+
+    /** True when the card has what AMD's FSR shaders declare, so the device was created with it. */
+    public static boolean fsrFeatures() { return fsrFeatures; }
+
+    /** Why FSR cannot run on this device, or null. */
+    public static String fsrProblem() { return fsrFeatures ? null : fsrProblem; }
+
     public static void check(VkPhysicalDevice device) {
         if (Boolean.getBoolean("halcyon.rt.forceOff")) {
             off("turned off by -Dhalcyon.rt.forceOff");
@@ -70,7 +81,9 @@ public final class RtSupport {
                 list.forEach(p -> extensions.add(p.extensionNameString()));
             }
 
-            var rayQuery = VkPhysicalDeviceRayQueryFeaturesKHR.calloc(stack).sType$Default();
+            // the KHR and NV compute derivative feature structs are identical in layout and sType (1000201000)
+            var deriv = VkPhysicalDeviceComputeShaderDerivativesFeaturesNV.calloc(stack).sType$Default();
+            var rayQuery = VkPhysicalDeviceRayQueryFeaturesKHR.calloc(stack).sType$Default().pNext(deriv.address());
             var structures = VkPhysicalDeviceAccelerationStructureFeaturesKHR.calloc(stack).sType$Default()
                     .pNext(rayQuery.address());
             var core12 = VkPhysicalDeviceVulkan12Features.calloc(stack).sType$Default().pNext(structures.address());
@@ -79,6 +92,10 @@ public final class RtSupport {
 
             List<String> missing = missing(extensions, structures.accelerationStructure(), rayQuery.rayQuery(),
                     core12.bufferDeviceAddress());
+            if (!extensions.contains(DERIVATIVES)) fsrProblem = "this graphics card or driver lacks " + DERIVATIVES;
+            else if (!features.features().shaderInt16()) fsrProblem = "this graphics card lacks shaderInt16";
+            else if (!deriv.computeDerivativeGroupLinear()) fsrProblem = "this graphics card lacks computeDerivativeGroupLinear";
+            else fsrFeatures = true;
             if (missing.isEmpty()) {
                 enabled = true;
                 problem = null;
@@ -97,6 +114,11 @@ public final class RtSupport {
                 .accelerationStructure(true).pNext(rayQuery.address());
         var core12 = VkPhysicalDeviceVulkan12Features.calloc(stack).sType$Default()
                 .bufferDeviceAddress(true).pNext(structures.address());
+        if (fsrFeatures) {
+            var deriv = VkPhysicalDeviceComputeShaderDerivativesFeaturesNV.calloc(stack).sType$Default().computeDerivativeGroupLinear(true)
+                    .pNext(core12.pNext());
+            core12.pNext(deriv.address());
+        }
         createInfo.pNext(core12.address());
     }
 

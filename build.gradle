@@ -46,6 +46,9 @@ loom {
 			// -PhalcyonUpscaler=<off|bilinear> and -PhalcyonQuality=<native|quality|balanced|performance|ultra> : the dev defaults of the Upscaling settings (M4 4.5)
 			if (project.hasProperty('halcyonUpscaler')) vmArg "-Dhalcyon.upscaler=${project.property('halcyonUpscaler')}"
 			if (project.hasProperty('halcyonQuality')) vmArg "-Dhalcyon.quality=${project.property('halcyonQuality')}"
+			// -PhalcyonFsrDir=<folder>: where AMD's FSR runtime files are (default <game dir>/halcyon/fsr); -PhalcyonFsrCheck: the runtime's own API checks
+			if (project.hasProperty('halcyonFsrDir')) vmArg "-Dhalcyon.fsr.dir=${project.property('halcyonFsrDir')}"
+			if (project.hasProperty('halcyonFsrCheck')) vmArg "-Dhalcyon.fsr.check=true"
 			// -PhalcyonSignals: the shading pass also writes the per-lobe signal targets (M4 4.4; the sig* debug views imply it)
 			if (project.hasProperty('halcyonSignals')) vmArg "-Dhalcyon.rt.signals=true"
 			if (project.hasProperty('halcyonSigNoStore')) vmArg "-Dhalcyon.rt.sigNoStore=true"   // dev: signal build without the image stores (cost experiment)

@@ -20,7 +20,10 @@ final class ComputeStage {
     private final long layout, pipelineLayout, module, pipeline, pool, sampler;
     private final long[] sets;
 
-    ComputeStage(String shader, String what) {
+    ComputeStage(String shader, String what) { this(shader, what, 0); }
+
+    /** pushBytes > 0: the shader has a push constant block of that size, passed to record. */
+    ComputeStage(String shader, String what, int pushBytes) {
         this.what = what;
         VkDevice dev = Vulkan.getVkDevice();
         int frames = Math.max(1, Renderer.getFramesNum());
@@ -31,7 +34,9 @@ final class ComputeStage {
             LongBuffer p = stack.mallocLong(1);
             check(vkCreateDescriptorSetLayout(dev, VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default().pBindings(b), null, p), what + " set layout");
             layout = p.get(0);
-            check(vkCreatePipelineLayout(dev, VkPipelineLayoutCreateInfo.calloc(stack).sType$Default().pSetLayouts(stack.longs(layout)), null, p), what + " pipeline layout");
+            var plci = VkPipelineLayoutCreateInfo.calloc(stack).sType$Default().pSetLayouts(stack.longs(layout));
+            if (pushBytes > 0) plci.pPushConstantRanges(VkPushConstantRange.calloc(1, stack).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT).offset(0).size(pushBytes));
+            check(vkCreatePipelineLayout(dev, plci, null, p), what + " pipeline layout");
             pipelineLayout = p.get(0);
             SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader(shader, ShaderSource.load(shader), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
             check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), what + " shader module");
@@ -59,13 +64,16 @@ final class ComputeStage {
     }
 
     /** Binds src (sampled) and dst (stored), and dispatches over the destination size. */
-    void record(VkCommandBuffer cb, int slot, MemoryStack stack, long srcView, long dstView, int w, int h) {
+    void record(VkCommandBuffer cb, int slot, MemoryStack stack, long srcView, long dstView, int w, int h) { record(cb, slot, stack, srcView, dstView, w, h, null); }
+
+    void record(VkCommandBuffer cb, int slot, MemoryStack stack, long srcView, long dstView, int w, int h, java.nio.ByteBuffer push) {
         var writes = VkWriteDescriptorSet.calloc(2, stack);
         PrimaryPass.sampledGeneral(writes.get(0), sets[slot], 0, srcView, sampler, stack);
         PrimaryPass.storageImage(writes.get(1), sets[slot], 1, dstView, stack);
         vkUpdateDescriptorSets(Vulkan.getVkDevice(), writes, null);
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(sets[slot]), null);
+        if (push != null) vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, push);
         vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
     }
 

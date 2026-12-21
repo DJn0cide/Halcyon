@@ -53,11 +53,15 @@ def run(label, scenes, validate=False):
         vu = ""
         if validate:
             log = ROOT / "debug" / "lighting" / f"cap_{label}" / f"{scene}.log"
-            lines = [l for l in log.read_text(encoding="utf-8", errors="replace").splitlines() if "VUID" in l] if log.exists() else None
+            alltext = log.read_text(encoding="utf-8", errors="replace").splitlines() if log.exists() else None
+            lines = [l for l in alltext if "VUID" in l] if alltext is not None else None
+            # AMD's FSR runtime: its own internal images (rw_spd_mip*, rw_dilated_motion_vectors...) have a different format than its shaders declare. Not ours, counted apart.
+            amd = [l for l in alltext or [] if "OpTypeImage that has a Format operand" in l and 'variable "rw_' in l]
+            if amd and lines is not None: lines = [l for l in lines if "has now been reported" not in l]
             # The screenshot readback itself (swapchain image without TRANSFER_SRC) raises these three per photograph: known, not the renderer.
             known = [l for l in lines or [] if "oldLayout-01212" in l or "srcImage-00186" in l]
             n = -1 if lines is None else len(lines) - len(known)
-            vu = f"  VUID {n}" + (f" (+{len(known)} from the screenshot readback)" if known else "") + ("" if n == 0 else "  <-- validation messages, see " + str(log))
+            vu = f"  VUID {n}" + (f" (+{len(known)} from the screenshot readback)" if known else "") + (f" (+{len(amd)} inside AMD's FSR runtime)" if amd else "") + ("" if n == 0 else "  <-- validation messages, see " + str(log))
         print(f"{scene}: {got}/{len(shots_of(scene))} images{vu}", "" if got else "  FAILED: " + r.stdout[-200:])
 
 

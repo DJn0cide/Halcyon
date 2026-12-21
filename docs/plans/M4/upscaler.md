@@ -57,7 +57,27 @@ What exists: `UpscaleQuality` (factors 1.0/1.5/1.7/2.0/3.0, 1440p Quality = 1707
   (the page builds and is registered; a click-through is part of the milestone closeout), three-run spreads.
 - **Toggle question:** the two settings are the toggle (the user asked for them); the dev flags only set their defaults.
 
-## Open before 4.5b
+## 4.5b: done (2026-12-21): the runtime loader and FSR 3.1
+What exists: `FfxRuntime` (loads the player's files, five exported C functions called through LWJGL `JNI.callPPI/PPPI`), `FsrUpscaler` (context per size, struct layouts of
+the SDK 2.4 headers written by hand, provider chosen by name from the runtime's own version list: 4.1.2, 3.1.6 and 2.3.4 are offered by this runtime), `upscale_depth.comp`
+(hitT -> projective depth at the jittered sample, render size, for FSR), settings choice **FSR 3.1** (offered only when the runtime and the device features are there).
+- **Files:** `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll` from AMD's SDK 2.4 (`Kits/FidelityFX/signedbin`) in `<game dir>/halcyon/fsr/`; dev override
+  `-PhalcyonFsrDir=<folder>`. Both folders are in `.gitignore` (the SDK copy in the repo root too): nothing of AMD's is ever committed, bundled or downloaded.
+- **Device features FSR's shaders declare** (found from the validation layer, not from a doc): `shaderInt16` and `VK_KHR_compute_shader_derivatives` (`computeDerivativeGroupLinear`).
+  `RtSupport` probes them with the ray tracing ones and `DeviceManager` enables them when present (`RtSupport.fsrFeatures()`); without them FSR is not offered and says why.
+- **Inputs:** colour linear HDR RGBA16F (flag HDR), depth R32F projective [0,1] (not inverted, finite far; near/far from the matrix), motion RG16F in uv units scaled by the render size
+  (previous - current, as FSR wants), jitter in pixels as our sample offset, auto exposure until 4.6, frame time in ms, reset on size change. States: inputs GENERIC_READ and output
+  UNORDERED_ACCESS, both GENERAL in Vulkan, so our images never leave GENERAL.
+- **Gotchas:** (1) `FfxApiDimensions2D` is 4-byte aligned: in `ffxCreateContextDescUpscale` the sizes sit at 20/24/28/32, not 24+ (wrong offsets gave zero-size images inside the runtime);
+  (2) `vkGetDeviceProcAddr` comes from the Vulkan library via `VK.getFunctionProvider()`; (3) a failed context or dispatch switches to Bilinear with a console line, never a crash.
+- **Measured (forest, 2560x1440, shaded, Quality 1707x960, static camera, one run, jitter on):** frame avg 5.31 ms (bilinear 4.85), 1% low 9.8 ms, upscale + depth + tonemap 0.58 ms
+  (bilinear 0.14-0.19), so FSR 3.1 itself is about 0.4 ms. The picture is cleaner than bilinear (foliage noise is accumulated away), no visible ghosting on the static scene.
+- **Validation:** 0 messages from our code. The layer reports 10 (its duplicate limit) from inside AMD's runtime: its internal images (`rw_spd_mip*`, `rw_dilated_motion_vectors`,
+  `rw_farthest_depth`, `rw_current_luma`) are accessed with a format that differs from the view's. Not ours to fix; `tools/captures.py --validate` prints them apart ("inside AMD's FSR runtime").
+- **Not tested (light test on purpose):** a moving camera or entities (motion vector sign and scale are from the docs, checked only by the static picture), jitter sign by a motion test,
+  other scenes, the FSR 4.1 provider (4.5c), resize while running, NVIDIA or older AMD cards (untested here), the settings page in the game.
+
+## Open before 4.5b (kept for the record)
 - The user's SDK 2.4 folder (headers + runtime files) so layouts and file names are copied from the real thing, not from memory.
 - Hardware range per AMD's own pages is stated inconsistently (6000+ INT8 vs 7000/9000): the runtime's own query decides at run time.
 - NVIDIA/older cards: FSR 3.1 only, untested on this dev machine (report as untested).

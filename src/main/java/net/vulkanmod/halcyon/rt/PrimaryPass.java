@@ -357,7 +357,7 @@ public final class PrimaryPass {
             // view) it is not shown, or the screen would vanish under it.
             if (up && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 9);
-                UpscalePass.record(cb, slot, stack, jitterX, jitterY, upscaleReset);
+                UpscalePass.record(cb, slot, stack, gbuffer, proj, jitterX, jitterY, upscaleReset);
                 AccelFrame.stamp(cb, slot, 10);
                 upscaleReset = false;
             }

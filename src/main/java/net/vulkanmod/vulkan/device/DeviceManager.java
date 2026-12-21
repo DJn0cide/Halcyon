@@ -216,6 +216,10 @@ public abstract class DeviceManager {
             if (RtSupport.enabled()) {
                 extensions.addAll(RtSupport.EXTENSIONS);
                 RtSupport.addFeatures(createInfo, stack);
+                if (RtSupport.fsrFeatures()) {   // what AMD's FSR shaders declare (RtSupport.fsrProblem)
+                    extensions.add(RtSupport.DERIVATIVES);
+                    deviceFeatures.features().shaderInt16(true);
+                }
             }
             createInfo.ppEnabledExtensionNames(asPointerBuffer(extensions));
 

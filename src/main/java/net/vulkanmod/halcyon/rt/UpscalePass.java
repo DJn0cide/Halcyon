@@ -1,6 +1,7 @@
 package net.vulkanmod.halcyon.rt;
 
 import net.vulkanmod.vulkan.Vulkan;
+import org.joml.Matrix4f;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vma.Vma;
@@ -25,14 +26,23 @@ import static org.lwjgl.vulkan.VK10.*;
 public final class UpscalePass {
     /** The upscalers built in. FSR comes in 4.5b and 4.5c, through AMD's runtime supplied by the player. */
     public enum Kind {
-        OFF("Off"), BILINEAR("Bilinear");
+        OFF("Off"), BILINEAR("Bilinear"), FSR3("FSR 3.1");
         public final String label;
         Kind(String label) { this.label = label; }
         public static Kind parse(String s) {
             for (Kind k : values()) if (k.name().equalsIgnoreCase(s) || k.label.equalsIgnoreCase(s)) return k;
             return OFF;
         }
+
+        /** Why this choice cannot be used, or null. FSR needs AMD's runtime, supplied by the player (never shipped). */
+        public String problem() {
+            if (this == FSR3) return !FfxRuntime.load() ? FfxRuntime.problem() : RtSupport.fsrProblem();
+            return null;
+        }
     }
+
+    /** Where the player puts AMD's runtime files (for the tooltip). */
+    public static String runtimeHint() { return FfxRuntime.hint(); }
 
     public static volatile Kind kind = Kind.parse(System.getProperty("halcyon.upscaler", "off"));
     public static volatile UpscaleQuality quality = UpscaleQuality.parse(System.getProperty("halcyon.quality", "quality"));
@@ -42,7 +52,9 @@ public final class UpscalePass {
     private static ComputeStage tonemap;
     private static boolean failed, ran, imagesReady;
     private static int rw, rh, dw, dh;
-    private static final long[] colorImg = new long[3], colorAlloc = new long[3], colorView = new long[3];   // 0 scene (render size), 1 upscaled HDR, 2 picture (8 bit)
+    private static final long[] colorImg = new long[4], colorAlloc = new long[4], colorView = new long[4];   // 0 scene (render size), 1 upscaled HDR, 2 picture (8 bit), 3 depth for FSR (render size)
+    private static ComputeStage depthStage;
+    private static long lastNanos;
     private static double gpuMsSum, gpuMsMax;
     private static long gpuSamples;
 
@@ -75,7 +87,11 @@ public final class UpscalePass {
     private static Upscaler current() {
         if (upscaler == null || upscalerKind != kind) {
             if (upscaler != null) upscaler.close();
-            upscaler = new Bilinear();
+            if (kind.problem() != null) {   // a choice that cannot run falls back to the built-in one, once, with the reason on the console
+                System.out.println("[Halcyon] " + kind.label + " unavailable: " + kind.problem() + "; using Bilinear");
+                kind = Kind.BILINEAR;
+            }
+            upscaler = kind == Kind.FSR3 ? new FsrUpscaler(false) : new Bilinear();
             upscalerKind = kind;
         }
         return upscaler;
@@ -85,13 +101,18 @@ public final class UpscalePass {
     static boolean ensure(int renderW, int renderH, int displayW, int displayH) {
         if (failed) return false;
         try {
-            if (imagesReady && renderW == rw && renderH == rh && displayW == dw && displayH == dh) return true;
+            boolean needDepth = current().needsMotionAndDepth();
+            if (imagesReady && renderW == rw && renderH == rh && displayW == dw && displayH == dh && (!needDepth || colorImg[3] != 0)) return true;
             free();
             if (tonemap == null) tonemap = new ComputeStage("tonemap.comp", "tonemap");
             rw = renderW; rh = renderH; dw = displayW; dh = displayH;
             create(0, rw, rh, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
             create(1, dw, dh, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
             create(2, dw, dh, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+            if (needDepth) {
+                create(3, rw, rh, VK_FORMAT_R32_SFLOAT, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+                if (depthStage == null) depthStage = new ComputeStage("upscale_depth.comp", "upscale depth", 80);
+            }
             imagesReady = true;
             needsInit = true;
             return true;
@@ -127,7 +148,8 @@ public final class UpscalePass {
         if (!imagesReady) return;
         VkDevice dev = Vulkan.getVkDevice();
         vkDeviceWaitIdle(dev);   // a size change is rare; the old images may still be in flight
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
+            if (colorImg[i] == 0) continue;
             vkDestroyImageView(dev, colorView[i], null);
             Vma.vmaDestroyImage(Vulkan.getAllocator(), colorImg[i], colorAlloc[i]);
             colorView[i] = colorImg[i] = colorAlloc[i] = 0;
@@ -138,8 +160,9 @@ public final class UpscalePass {
     /** Moves the images to GENERAL, once per (re)creation; PrimaryPass calls it before the shading pass. */
     static void recordInit(VkCommandBuffer cb, MemoryStack stack) {
         if (!needsInit) return;
-        var b = VkImageMemoryBarrier.calloc(3, stack);
-        for (int i = 0; i < 3; i++) {
+        int n = colorImg[3] != 0 ? 4 : 3;
+        var b = VkImageMemoryBarrier.calloc(n, stack);
+        for (int i = 0; i < n; i++) {
             b.get(i).sType$Default().srcAccessMask(0).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT)
                     .oldLayout(VK_IMAGE_LAYOUT_UNDEFINED).newLayout(VK_IMAGE_LAYOUT_GENERAL)
                     .srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).image(colorImg[i])
@@ -150,11 +173,33 @@ public final class UpscalePass {
     }
 
     /** The upscale and the tonemap, after the shading pass. The picture is then {@link #pictureImage()}. */
-    static void record(VkCommandBuffer cb, int slot, MemoryStack stack, float jitterX, float jitterY, boolean reset) {
+    static void record(VkCommandBuffer cb, int slot, MemoryStack stack, GBuffer g, Matrix4f proj, float jitterX, float jitterY, boolean reset) {
         var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
-        current().record(cb, slot, stack, new Upscaler.Inputs(colorImg[0], colorView[0], colorImg[1], colorView[1], rw, rh, dw, dh,
-                jitterX, jitterY, reset));
+        long now = System.nanoTime();
+        float frameMs = lastNanos == 0 ? 16.6f : (float) Math.min(100.0, (now - lastNanos) * 1e-6);
+        lastNanos = now;
+        Upscaler up = current();
+        float near = 0.05f, far = 1000f, fov = 1f;
+        if (up.needsMotionAndDepth() && colorImg[3] != 0) {
+            // the game's projective depth at the jittered sample, from hitT (the camera's near and far come from the matrix itself)
+            float n = proj.m32() / proj.m22(), f = proj.m32() / (proj.m22() + 1f);
+            if (Float.isFinite(n) && n > 0) near = n;
+            if (Float.isFinite(f) && f > near) far = f;
+            fov = (float) (2.0 * Math.atan(1.0 / Math.abs(proj.m11())));
+            java.nio.ByteBuffer push = stack.malloc(80);
+            proj.get(0, push);
+            push.putFloat(64, jitterX).putFloat(68, jitterY).putFloat(72, 0f).putFloat(76, 0f);
+            depthStage.record(cb, slot, stack, g.view[GBuffer.HIT_T], colorView[3], rw, rh, push);
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
+        }
+        try {
+            up.record(cb, slot, stack, new Upscaler.Inputs(colorImg[0], colorView[0], colorImg[1], colorView[1], rw, rh, dw, dh,
+                    jitterX, jitterY, reset, colorImg[3], g.image[GBuffer.MOTION], near, far, fov, frameMs));
+        } catch (RuntimeException e) {
+            System.out.println("[Halcyon] " + up.name() + " failed: " + e.getMessage() + "; switching to Bilinear");
+            kind = Kind.BILINEAR;
+        }
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
         tonemap.record(cb, slot, stack, colorView[1], colorView[2], dw, dh);
         ran = true;
@@ -164,6 +209,8 @@ public final class UpscalePass {
         if (upscaler != null) upscaler.close();
         upscaler = null;
         free();
+        if (depthStage != null) depthStage.close();
+        depthStage = null;
         if (tonemap != null) tonemap.close();
         tonemap = null;
     }

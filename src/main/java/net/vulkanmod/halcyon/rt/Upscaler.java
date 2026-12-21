@@ -12,6 +12,9 @@ public interface Upscaler {
     /** What the upscaler is called in the settings. */
     String name();
 
+    /** True when it reads depth (as projective depth at the jittered sample) and motion vectors; the pass then makes the depth image. */
+    default boolean needsMotionAndDepth() { return false; }
+
     /** Jitter phases it wants for this render and display width; 0 = no jitter (a spatial upscaler). FSR: 8 * (display/render)^2. */
     int jitterPhases(int renderWidth, int displayWidth);
 
@@ -25,5 +28,6 @@ public interface Upscaler {
 
     /** The inputs of one frame. Views for a shader, images for a runtime that wants them. */
     record Inputs(long colorImage, long colorView, long outImage, long outView, int renderWidth, int renderHeight,
-                  int displayWidth, int displayHeight, float jitterX, float jitterY, boolean reset) {}
+                  int displayWidth, int displayHeight, float jitterX, float jitterY, boolean reset,
+                  long depthImage, long motionImage, float cameraNear, float cameraFar, float fovY, float frameMs) {}
 }

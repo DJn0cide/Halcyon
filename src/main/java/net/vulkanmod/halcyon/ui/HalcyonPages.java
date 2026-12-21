@@ -49,14 +49,19 @@ public final class HalcyonPages {
     }
 
     private static OptionBlock[] upscaling() {
-        String[] kinds = new String[UpscalePass.Kind.values().length];
-        for (int i = 0; i < kinds.length; i++) kinds[i] = UpscalePass.Kind.values()[i].label;
+        // only what can run is offered; the tooltip says what the others need (FSR: AMD's runtime, supplied by the player)
+        java.util.List<String> avail = new ArrayList<>();
+        for (UpscalePass.Kind k : UpscalePass.Kind.values()) if (k.problem() == null) avail.add(k.label);
+        String[] kinds = avail.toArray(new String[0]);
+        String fsrNote = UpscalePass.Kind.FSR3.problem() == null ? "FSR 3.1 is loaded from AMD's runtime (" + net.vulkanmod.halcyon.rt.UpscalePass.runtimeHint() + ")."
+                : "FSR 3.1 is unavailable: " + UpscalePass.Kind.FSR3.problem();
         CyclingOption<String> upscaler = new CyclingOption<>(Component.literal("Upscaler"), kinds,
                 v -> UpscalePass.kind = UpscalePass.Kind.parse(v), () -> UpscalePass.kind.label);
         upscaler.setTranslator(Component::literal);
         upscaler.setTooltip(tooltip("Renders the ray traced picture at a smaller size and scales it up to the window. Off draws at the "
                 + "window size. Bilinear is a plain spatial scale-up that needs nothing else and is the floor the better upscalers "
-                + "(FSR, later) have to beat. Only the shaded debug view is scaled; the others are stretched as they are. "
+                + "have to beat. FSR 3.1 is AMD's temporal upscaler (any ray tracing GPU, uses jitter and motion vectors); Halcyon does not ship it, "
+                + "you supply AMD's runtime. " + fsrNote + " Only the shaded debug view is scaled; the others are stretched as they are. "
                 + "Cost: the scale-up and the tonemap pass are Negligible; the saving is the rays, about the pixel count ratio.",
                 UPSCALE_COST_MS, "bilinear upscale + tonemap, measured, 1440p"));
         grey(upscaler, unavailable());
