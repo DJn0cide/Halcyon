@@ -15,6 +15,8 @@ import java.nio.file.Path;
 final class Screenshots {
     private static final String PREFIX = System.getProperty("halcyon.bench.shots");
     private static final int SETTLE_FRAMES = 30;
+    /** Samples (frames at 1 per pixel) of a reference picture; 0 keeps the scene's own shotFrames. */
+    private static final int SAMPLES = Integer.getInteger("halcyon.bench.samples", 0);
     private static int view, wait;
 
     private Screenshots() {}
@@ -45,7 +47,9 @@ final class Screenshots {
                     (float) (v.yaw() + scene.shotYawPerFrame * wait), v.pitch());
             mc.player.setDeltaMovement(0, 0, 0);
         }
-        int frames = Math.max(SETTLE_FRAMES, scene.shotFrames);
+        net.vulkanmod.halcyon.rt.ExposurePass.snapFrames = 2;
+        int frames = Math.max(SETTLE_FRAMES, SAMPLES == 0 ? scene.shotFrames : net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() ? SAMPLES
+                : scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null ? scene.shotFrames : Math.min(scene.shotFrames, 120));
         if (++wait < frames) return false;
         // the reference restarts when a chunk changes: wait for that many frames in one piece (but not for ever)
         if (net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() && net.vulkanmod.halcyon.rt.PrimaryPass.referenceFrames() < frames

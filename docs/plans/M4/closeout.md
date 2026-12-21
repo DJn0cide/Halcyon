@@ -27,7 +27,7 @@ Milestone set on `water-glass`, 7800X3D + RX 9070 XT. Images: `debug/lighting/re
 
 ## Against M3 images
 Most differ strongly (MAE up to 79): M4 replaced the debug tone curve with exposure and PBR Neutral, and added water, glass and foliage light.
-Checked by eye, not numerically: nothing broken. The next comparisons use `m4-close` as the baseline.
+Checked by eye, not numerically: nothing broken. The baseline for later comparisons is `m4-base` (256 samples, the faster bench, `docs/profiler/tests.md`).
 
 ## Not checked
 Live play while moving (noise inside leaf shadows, upscaler on sway), the standalone game without the mod suite, NVIDIA cards, hovering the new tooltip.

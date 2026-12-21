@@ -48,6 +48,7 @@ final class SceneSettings {
                 case "sway" -> SwayClock.distance = SwayClock.clamp(Integer.parseInt(value));
                 case "upscaler" -> UpscalePass.kind = UpscalePass.Kind.parse(value);
                 case "quality" -> UpscalePass.quality = UpscaleQuality.parse(value);
+                case "rep" -> {}   // a second run of the same scene under its own name (tools/tests.py)
                 default -> throw new IllegalArgumentException("unknown scene setting " + key);
             }
         });

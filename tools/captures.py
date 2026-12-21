@@ -71,7 +71,7 @@ def run(label, scenes, validate=False):
             if src.exists():
                 shutil.move(str(src), str(dest / f"{s}.png"))
                 got += 1
-        print(f"{scene}: {got}/{len(shots_of(scene))} images", "" if got else "  FAILED: " + r.stdout[-200:])
+        print(f"{scene}: {got}/{len(shots_of(scene))} images", "" if got or not shots_of(scene) else "  FAILED: " + r.stdout[-200:])
 
 
 def luma(im):

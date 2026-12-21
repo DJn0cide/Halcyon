@@ -9,6 +9,8 @@ python tools/bench.py compare debug/<a> debug/<b>
 python tools/bench.py noise debug/<label>                    # spread between repeats
 ```
 
+Which run to use, and how long it takes: `tests.md` (`tools/tests.py`).
+
 ## Files
 | File | Job |
 |---|---|

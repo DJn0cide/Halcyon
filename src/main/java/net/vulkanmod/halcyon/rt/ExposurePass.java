@@ -106,6 +106,9 @@ public final class ExposurePass {
         return new float[]{(float) Math.pow(2, MemoryUtil.memGetFloat(state[2])), (float) Math.pow(2, MemoryUtil.memGetFloat(state[2] + 4))};
     }
 
+    /** Bench: frames left in which the exposure jumps to its target instead of adapting, so a picture does not depend on how long it waited. */
+    public static volatile int snapFrames;
+
     /** Measures {@code srcView} (linear HDR, GENERAL, {@code w x h}) and updates the exposure images. Callers barrier the colour beforehand. */
     void record(VkCommandBuffer cb, int slot, MemoryStack stack, long srcView, int w, int h, float dt, boolean reset) {
         if (!init) {
@@ -133,6 +136,7 @@ public final class ExposurePass {
         mem.srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
 
+        if (snapFrames > 0) { snapFrames--; reset = true; }
         ByteBuffer push = stack.malloc(PUSH);
         push.putInt(0, 0).putInt(4, reset ? 1 : 0).putFloat(8, dt).putFloat(12, manual ? (float) Math.pow(2, compensation) : 0f).putFloat(16, manual ? 0f : compensation).putFloat(20, FSR_SCALE).putFloat(24, FSR_FIXED);
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);

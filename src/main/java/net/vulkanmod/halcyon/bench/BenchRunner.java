@@ -34,7 +34,14 @@ public final class BenchRunner {
     private enum State { TITLE, JOINING, SETTLING, WARMUP, RECORD, DONE }
 
     private static final String SCENE_FILE = System.getProperty("halcyon.bench.scene");
-    private static final long SETTLE_NS = 8_000_000_000L, SETTLE_TIMEOUT_NS = 600_000_000_000L;
+    // Waits end on readiness, not on the clock: SETTLE_NS without a new or re-meshed chunk, then WARMUP_NS and everything meshed.
+    private static final long SETTLE_NS = Long.getLong("halcyon.bench.settleMs", 2000) * 1_000_000L, SETTLE_TIMEOUT_NS = 600_000_000_000L;
+    private static final long WARMUP_NS = Long.getLong("halcyon.bench.warmupMs", 1500) * 1_000_000L;
+    /** Caps of a scene's recordSeconds in seconds (0: none): still scenes, and flights or memory logs. */
+    private static final int RECORD_CAP = Integer.getInteger("halcyon.bench.record", 0), FLIGHT_CAP = Integer.getInteger("halcyon.bench.flight", 0);
+    private static int recordSeconds;
+    private static final int READY_FRAMES = 30;
+    private static int readyFrames;
 
     /** "I know what I'm doing!" (existing world) and "Proceed" / "Yes" (new world). */
     private static final Set<String> CONFIRM_KEYS = Set.of("selectWorld.backupJoinSkipButton", "gui.proceed", "gui.yes");
@@ -123,7 +130,7 @@ public final class BenchRunner {
         } else if (state == State.SETTLING) {
             settle(mc, now);
         } else if (state == State.WARMUP) {
-            if (now - stateStart >= scene.warmupSeconds * 1_000_000_000L && Screenshots.frame(mc, scene)) {
+            if (now - stateStart >= Math.min(scene.warmupSeconds * 1_000_000_000L, WARMUP_NS) && ready(mc, now) && Screenshots.frame(mc, scene)) {
                 if (net.vulkanmod.halcyon.rt.AccelFrame.ENABLED) {
                     if (!LiveAccelProbe.poll()) return;   // keeps rendering until the scheduler is idle and probed
                     swaySpike = net.vulkanmod.halcyon.rt.SwaySpike.run();
@@ -136,7 +143,7 @@ public final class BenchRunner {
             frames.add(ms);
             // Upstream's CPU profiler keeps a 200-frame average: take it every 200 frames.
             if (frames.count() % 200 == 0) sampleCpu();
-            double t = (now - stateStart) / (scene.recordSeconds * 1e9);
+            double t = (now - stateStart) / (recordSeconds * 1e9);
             if (scene.pathTo != null) fly(mc, Math.min(t, 1));
             EditProbe.frame(mc, scene, now);
             MemoryProbe.frame(scene, now);
@@ -183,7 +190,25 @@ public final class BenchRunner {
         run(mc, "tp @a " + p[0] + " " + p[1] + " " + p[2] + " " + p[3] + " " + p[4]);
         scene.commands.forEach(c -> run(mc, c));
         stableSince = System.nanoTime();
+        OffViewMeshing.boost = 8;
+        readyFrames = 0;
         enter(State.SETTLING);
+    }
+
+    /**
+     * Everything meshed and in the ray tracing structures for READY_FRAMES in a row: a picture taken earlier can still show blocks
+     * the previous scene removed. Latched once true (and given up on after a minute, so a busy scene cannot hang the run).
+     */
+    private static boolean ready(Minecraft mc, long now) {
+        if (readyFrames >= READY_FRAMES || now - stateStart > 60_000_000_000L) return true;
+        boolean idle = mc.levelRenderer.hasRenderedAllSections() && OffViewMeshing.settled();
+        if (net.vulkanmod.halcyon.rt.AccelFrame.ENABLED) {
+            var scheduler = net.vulkanmod.halcyon.rt.AccelFrame.scheduler();
+            var structures = net.vulkanmod.halcyon.rt.AccelFrame.scene();
+            idle &= scheduler != null && structures != null && scheduler.idle() && structures.liveReady();
+        }
+        readyFrames = idle ? readyFrames + 1 : 0;
+        return readyFrames >= READY_FRAMES;
     }
 
     /** Wait until no chunk has arrived or been re-meshed for a few seconds. */
@@ -231,6 +256,9 @@ public final class BenchRunner {
     static java.util.Map<String, Object> accel;
 
     private static void startRecording() {
+        OffViewMeshing.boost = 1;
+        int cap = scene.pathTo != null || scene.memoryLog ? FLIGHT_CAP : scene.edits.isEmpty() ? RECORD_CAP : 0;
+        recordSeconds = cap > 0 ? Math.min(cap, scene.recordSeconds) : scene.recordSeconds;
         cpu.clear();
         frames.clear();
         net.vulkanmod.halcyon.rt.AccelFrame.resetStats();

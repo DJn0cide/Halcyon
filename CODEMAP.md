@@ -240,22 +240,23 @@ Unattended scene run: join, set up, settle, warm up, record, quit.
 <!-- auto -->
 - L33 class `BenchRunner` — Runs scenes unattended in one game instance: open the world, then per scene set up, wait for chunks, warm u...
 - L34 enum `State`
-- L56 `active()`
-- L61 `openWorld(title)` — From the title screen.
-- L81 `load(i)`
-- L93 `next(mc)` — The next scene of the list in the same world, everything a scene left behind put back.
-- L113 `frame()` — Once per frame, at the top of Minecraft.runTick.
-- L148 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
-- L160 `setUp(mc)`
-- L190 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
-- L213 `ping(mc, now)`
-- L224 `sampleCpu()`
-- L233 `startRecording()`
-- L241 `fly(mc, t)`
-- L247 `finish(mc)`
-- L264 `run(mc, command)`
-- L269 `enter(next)`
-- L275 `fail(why)`
+- L63 `active()`
+- L68 `openWorld(title)` — From the title screen.
+- L88 `load(i)`
+- L100 `next(mc)` — The next scene of the list in the same world, everything a scene left behind put back.
+- L120 `frame()` — Once per frame, at the top of Minecraft.runTick.
+- L155 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
+- L167 `setUp(mc)`
+- L202 `ready(mc, now)` — Everything meshed and in the ray tracing structures for READY_FRAMES in a row: a picture taken earlier can ...
+- L215 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
+- L238 `ping(mc, now)`
+- L249 `sampleCpu()`
+- L258 `startRecording()`
+- L269 `fly(mc, t)`
+- L275 `finish(mc)`
+- L292 `run(mc, command)`
+- L297 `enter(next)`
+- L303 `fail(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/EditProbe.java`
@@ -277,13 +278,13 @@ Bench driver for the live scheduler: waits for idle, probes the live top level (
 - L24 enum `Phase`
 - L33 `LiveAccelProbe()`
 - L36 `reset()` — Returns true when all steps are done.
-- L45 `poll()`
-- L131 `collectBoxes(mc)` — What the game says is near the camera: entities (not the player) and blocks with a block entity.
-- L156 `result()`
-- L159 `report()` — Statistics of the recording window plus memory by role.
-- L197 `windowMap(sch, scene)` — Scheduler statistics since the last reset (the whole run for "fill", the recording window for "window").
-- L256 `mb(b)`
-- L257 `round(v)`
+- L48 `poll()`
+- L138 `collectBoxes(mc)` — What the game says is near the camera: entities (not the player) and blocks with a block entity.
+- L163 `result()`
+- L166 `report()` — Statistics of the recording window plus memory by role.
+- L204 `windowMap(sch, scene)` — Scheduler statistics since the last reset (the whole run for "fill", the recording window for "window").
+- L263 `mb(b)`
+- L264 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/MemoryProbe.java`
@@ -316,9 +317,9 @@ Per-scene runtime settings, so variants compare inside one game instance.
 Photographs a scene's views before recording (debug only).
 <!-- auto -->
 - L15 class `Screenshots` — Photographs a scene's "views" once warm-up is over, for the few steps whose change has to be judged by eye ...
-- L20 `Screenshots()`
-- L22 `reset()`
-- L25 `frame(mc, scene)` — Call once per frame during warm-up; true when there is nothing (more) to photograph.
+- L22 `Screenshots()`
+- L24 `reset()`
+- L27 `frame(mc, scene)` — Call once per frame during warm-up; true when there is nothing (more) to photograph.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/SectionCensus.java`
@@ -635,8 +636,8 @@ Automatic exposure on the GPU: histogram, smoothing, the two 1x1 exposure images
 - L99 `view()` — The 1x1 image the tone mapper reads (GENERAL layout).
 - L101 `fsrImage()` — The 1x1 image FSR 4.1 reads (GENERAL layout).
 - L104 `stats()` — The exposure and the scene's mean luminance as last written (a frame or two old): for the bench report.
-- L110 `record(cb, slot, stack, srcView, w, h, dt, r...)` — Measures srcView (linear HDR, GENERAL, w x h) and updates the exposure images.
-- L150 `close()`
+- L113 `record(cb, slot, stack, srcView, w, h, dt, r...)` — Measures srcView (linear HDR, GENERAL, w x h) and updates the exposure images.
+- L154 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FakeFarSource.java`
@@ -781,17 +782,17 @@ Block lights for the shading pass (3.3): lazy section scan, cache, nearest light
 Meshes sections the camera cannot see, for ray tracing.
 <!-- auto -->
 - L29 class `OffViewMeshing` — Rays need the world behind the camera and underground, but VulkanMod only meshes what the camera can see.
-- L49 `releasedBytes()`
-- L54 `settled()` — True once a whole pass over the render distance found nothing left to build (or this is off).
-- L58 `active()`
-- L63 `update(grid, dispatcher, regions)` — Once per frame from WorldRenderer, with the camera's section coordinates.
-- L139 `wake()` — A section was marked dirty (block change, chunk arrival): look again.
-- L144 `blockChanged(x, y, z)` — A block changed (render thread): remember the sections whose meshes it can alter.
-- L151 `touched(x, y, z)` — Section coordinates of the block and of its neighbours: a face next to a section border belongs to two.
-- L159 `buildEdited(grid, dispatcher, regions)` — Those the camera sees were already rebuilt by the sight walk and are no longer dirty.
-- L174 `refill(allowance, seconds)`
-- L178 `restart()`
-- L185 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
+- L52 `releasedBytes()`
+- L57 `settled()` — True once a whole pass over the render distance found nothing left to build (or this is off).
+- L61 `active()`
+- L66 `update(grid, dispatcher, regions)` — Once per frame from WorldRenderer, with the camera's section coordinates.
+- L142 `wake()` — A section was marked dirty (block change, chunk arrival): look again.
+- L147 `blockChanged(x, y, z)` — A block changed (render thread): remember the sections whose meshes it can alter.
+- L154 `touched(x, y, z)` — Section coordinates of the block and of its neighbours: a face next to a section border belongs to two.
+- L162 `buildEdited(grid, dispatcher, regions)` — Those the camera sees were already rebuilt by the sight walk and are no longer dirty.
+- L177 `refill(allowance, seconds)`
+- L181 `restart()`
+- L188 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/PlanetModel.java`
