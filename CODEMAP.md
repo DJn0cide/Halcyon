@@ -521,10 +521,12 @@ A full-screen compute pass of one sampled image in and one storage image out, on
 <!-- auto -->
 - L18 class `ComputeStage` — A full-screen compute pass of one sampled image in and one storage image out (binding 0 and 1, both GENERAL...
 - L23 `ComputeStage(shader, what)`
-- L26 `ComputeStage(shader, what, pushBytes)` — pushBytes > 0: the shader has a push constant block of that size, passed to record.
-- L67 `record(cb, slot, stack, srcView, dstView, w, h)` — Binds src (sampled) and dst (stored), and dispatches over the destination size.
-- L69 `record(cb, slot, stack, srcView, dstView, w,...)`
-- L80 `close()`
+- L24 `ComputeStage(shader, what, pushBytes)`
+- L28 `ComputeStage(shader, what, pushBytes, extraSampled)` — pushBytes > 0: the shader has a push constant block of that size, passed to record.
+- L70 `record(cb, slot, stack, srcView, dstView, w, h)` — Binds src (sampled) and dst (stored), and dispatches over the destination size.
+- L72 `record(cb, slot, stack, srcView, dstView, w,...)`
+- L74 `record(cb, slot, stack, srcView, dstView, ex...)`
+- L86 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/EntityCapture.java`
@@ -556,6 +558,18 @@ Entities, block entities and the held item as ray tracing geometry: draw-time ca
 - L438 `name()`
 - L441 `dynamic()`
 - L444 `collect(out, rx, ry, rz)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/ExposurePass.java`
+Automatic exposure on the GPU: histogram, smoothing, the two 1x1 exposure images (docs/plans/M4/exposure.md).
+<!-- auto -->
+- L23 class `ExposurePass` — Automatic exposure on the GPU (docs/plans/M4/exposure.md): histogram of the linear HDR frame, smoothed expo...
+- L38 `ExposurePass()`
+- L97 `view()` — The 1x1 image the tone mapper reads (GENERAL layout).
+- L99 `fsrImage()` — The 1x1 image FSR 4.1 reads (GENERAL layout).
+- L102 `stats()` — The exposure and the scene's mean luminance as last written (a frame or two old): for the bench report.
+- L108 `record(cb, slot, stack, srcView, w, h, dt, r...)` — Measures srcView (linear HDR, GENERAL, w x h) and updates the exposure images.
+- L148 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FakeFarSource.java`
@@ -598,24 +612,24 @@ View and projection matrices and camera position of this and the previous frame,
 ### `src/main/java/net/vulkanmod/halcyon/rt/FsrUpscaler.java`
 FSR through the FidelityFX runtime as an Upscaler: context per size, SDK struct layouts by hand, provider by name (3.1 or 4.x).
 <!-- auto -->
-- L26 class `FsrUpscaler` — FSR through AMD's runtime (FfxRuntime), as an Upscaler.
-- L40 `flags()`
-- L44 `exposureImage(cb, stack)`
-- L84 `FsrUpscaler(ml)`
-- L89 `name()`
-- L90 `needsMotionAndDepth()`
-- L93 `jitterPhases(renderWidth, displayWidth)` — FSR's rule (the runtime has a query for it too): 8 x (display / render)^2 phases.
-- L99 `pickProvider(stack, deviceContext)` — The provider ids and names the runtime offers for the upscaler; logged once.
-- L127 `probe(ml)` — Whether this runtime and card can make a context for the provider: creates and destroys a small one, once.
-- L142 `createContext(stack, rw, rh, dw, dh)`
-- L171 `destroyContext()`
-- L180 `resource(b, off, image, format, w, h, state)`
-- L187 `record(cb, slot, stack, in)`
-- L192 `resource(d, 24, in.colorImage()`
-- L193 `resource(d, 72, in.depthImage()`
-- L194 `resource(d, 120, in.motionImage()`
-- L200 `resource(d, 312, in.outImage()` — reactive (216), transparencyAndComposition (264): left empty
-- L212 `close()`
+- L18 class `FsrUpscaler` — FSR through AMD's runtime (FfxRuntime), as an Upscaler.
+- L29 `givesExposure()`
+- L30 `flags()`
+- L45 `FsrUpscaler(ml)`
+- L47 `name()`
+- L48 `needsMotionAndDepth()`
+- L51 `jitterPhases(renderWidth, displayWidth)` — FSR's rule (the runtime has a query for it too): 8 x (display / render)^2 phases.
+- L57 `pickProvider(stack, deviceContext)` — The provider ids and names the runtime offers for the upscaler; logged once.
+- L85 `probe(ml)` — Whether this runtime and card can make a context for the provider: creates and destroys a small one, once.
+- L100 `createContext(stack, rw, rh, dw, dh)`
+- L129 `destroyContext()`
+- L138 `resource(b, off, image, format, w, h, state)`
+- L145 `record(cb, slot, stack, in)`
+- L150 `resource(d, 24, in.colorImage()`
+- L151 `resource(d, 72, in.depthImage()`
+- L152 `resource(d, 120, in.motionImage()`
+- L155 `resource(d, 312, in.outImage()` — reactive (216), transparencyAndComposition (264): left empty
+- L167 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/GBuffer.java`
@@ -726,8 +740,8 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L495 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
 - L499 `readCounters(slot)`
 - L508 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L560 `byKind(c, base, frames)`
-- L566 `shutdown()`
+- L566 `byKind(c, base, frames)`
+- L572 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -901,32 +915,39 @@ Upscaling state (kind, quality), the render/display images, the built-in bilinea
 - L32 `parse(s)`
 - L38 `problem()` — Why this choice cannot be used, or null.
 - L48 `runtimeHint()` — Where the player puts AMD's runtime files (for the tooltip).
-- L64 `UpscalePass()`
-- L66 `active()`
-- L69 `renderSize(display, width)` — One axis of the size the passes render at for this display size.
-- L72 `wanted(view)` — The shaded view is the only one that is upscaled (the others are blitted to the display size as they are).
-- L75 `jitterPhases(displayWidth)` — The jitter phases the upscaler in use asks for at this display size; 0 when none is needed.
-- L80 `ranLastRecord()`
-- L81 `newRecord()`
-- L82 `sceneColorView()`
-- L83 `pictureImage()`
-- L85 `addGpuMs(ms)`
-- L86 `resetStats()`
-- L87 `gpuMsPerFrame()`
-- L88 `gpuMsMax()`
-- L90 `current()`
-- L104 `ensure(renderW, renderH, displayW, displayH)` — Makes the images for this render and display size (before the shading pass writes into them).
-- L131 `create(i, w, h, format, usage)`
-- L150 `free()`
-- L153 `vkDeviceWaitIdle(dev)`
-- L164 `recordInit(cb, stack)` — Moves the images to GENERAL, once per (re)creation; PrimaryPass calls it before the shading pass.
-- L179 `record(cb, slot, stack, g, proj, jitterX, ji...)` — The upscale and the tonemap, after the shading pass.
-- L211 `shutdown()`
-- L222 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
-- L225 `name()`
-- L226 `jitterPhases(renderWidth, displayWidth)`
-- L228 `record(cb, slot, stack, in)`
-- L232 `close()`
+- L66 `UpscalePass()`
+- L68 `active()`
+- L71 `upscaling()` — Whether this view's rays run below the display size: only the shaded view, with an upscaler on (the referen...
+- L74 `renderSize(display, width)` — One axis of the size the passes render at for this display size.
+- L77 `wanted(view)` — Views that go through the HDR display path (exposure and tone curve): shaded and reference.
+- L82 `jitterPhases(displayWidth)` — The jitter phases the upscaler in use asks for at this display size; 0 when none is needed.
+- L87 `ranLastRecord()`
+- L88 `newRecord()`
+- L89 `sceneColorView()`
+- L90 `pictureImage()`
+- L92 `addGpuMs(ms)`
+- L93 `resetStats()`
+- L94 `gpuMsPerFrame()`
+- L95 `gpuMsMax()`
+- L97 `exposureStats()` — {exposure, mean scene luminance} as last measured, or null before the first frame.
+- L99 `current()`
+- L114 `ensure(renderW, renderH, displayW, displayH)` — Makes the images for this render and display size (before the shading pass writes into them).
+- L142 `create(i, w, h, format, usage)`
+- L161 `free()`
+- L164 `vkDeviceWaitIdle(dev)`
+- L175 `recordInit(cb, stack)` — Moves the images to GENERAL, once per (re)creation; PrimaryPass calls it before the shading pass.
+- L190 `record(cb, slot, stack, g, proj, jitterX, ji...)` — The upscale and the tonemap, after the shading pass.
+- L225 `shutdown()`
+- L238 class `Native` — No upscaling (render size = display size): the tone curve reads the scene colour itself.
+- L239 `name()`
+- L240 `jitterPhases(renderWidth, displayWidth)`
+- L241 `record(cb, slot, stack, in)`
+- L242 `close()`
+- L246 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
+- L249 `name()`
+- L250 `jitterPhases(renderWidth, displayWidth)`
+- L252 `record(cb, slot, stack, in)`
+- L256 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/UpscaleQuality.java`
@@ -3434,6 +3455,17 @@ Upstream VulkanMod.
 
 ## `src/main/resources/assets/vulkanmod/halcyon/`
 
+### `src/main/resources/assets/vulkanmod/halcyon/exposure.comp`
+Log2 luminance histogram and the smoothed exposure, written for the tone mapper and FSR 4.1.
+<!-- auto -->
+- L7 binding 0: sampler2D `src`
+- L8 binding 1: buffer `State`
+- L15 binding 2: image2D `outExposure`
+- L16 binding 3: image2D `outFsr`
+- L18 push constants
+- L35 `main()`
+<!-- /auto -->
+
 ### `src/main/resources/assets/vulkanmod/halcyon/primary.comp`
 Primary pass compute shader: ray query per pixel, alpha test, vertex fetch through the shading table and area addresses, G-buffer writes, depth comparison counters, debug views (2.6).
 <!-- auto -->
@@ -3590,14 +3622,19 @@ What shade.comp takes from the sky tables: skyRadiance, sunLight, moonLight, cel
 ### `src/main/resources/assets/vulkanmod/halcyon/tonemap.comp`
 After the upscaler: linear HDR at display size to the 8 bit sRGB picture.
 <!-- auto -->
-- L4 binding 0: sampler2D `src`
-- L5 binding 1: image2D `dst`
-- L6 include tonemap.glsl
-- L7 `main()`
+- L5 binding 0: sampler2D `src`
+- L6 binding 1: image2D `dst`
+- L7 binding 2: sampler2D `exposure`
+- L8 push constants
+- L9 include tonemap.glsl
+- L10 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/tonemap.glsl`
 The tone curve and colour transfer functions shared by shade.comp and tonemap.comp.
+<!-- auto -->
+- L7 `pbrNeutral(color)` — Khronos PBR Neutral (glTF spec, tone mapping): keeps texture colours up to about 0.76, then rolls highlight...
+<!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/trace_probe.comp`
 TraceProbe compute shader: mode 0 grid rays per instance mask with water surface counting, mode 1 primary rays counting hits.

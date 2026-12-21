@@ -542,6 +542,12 @@ public final class PrimaryPass {
             m.put("shadeGpuMsMax", Math.round(ShadePass.gpuMsMax() * 1000) / 1000.0);
             m.put("referenceFrames", ShadePass.accumulatedFrames());
             m.put("skyGpuMsPerFrame", Math.round(SkyPass.gpuMsPerFrame() * 1000) / 1000.0);
+            float[] ex = UpscalePass.exposureStats();
+            if (ex != null) {
+                m.put("exposure", Math.round(ex[0] * 10000) / 10000.0);
+                m.put("sceneLuminance", Math.round(ex[1] * 100000) / 100000.0);
+                m.put("postGpuMsPerFrame", Math.round(UpscalePass.gpuMsPerFrame() * 1000) / 1000.0);   // exposure, upscaler and tone curve
+            }
             if (UpscalePass.active()) {
                 m.put("upscaler", UpscalePass.kind.label + " " + UpscalePass.quality.label);
                 m.put("upscaleGpuMsPerFrame", Math.round(UpscalePass.gpuMsPerFrame() * 1000) / 1000.0);   // the upscaler and the tonemap pass

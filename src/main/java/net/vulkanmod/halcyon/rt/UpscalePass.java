@@ -53,6 +53,8 @@ public final class UpscalePass {
     private static Upscaler upscaler;
     private static Kind upscalerKind;
     private static ComputeStage tonemap;
+    private static ExposurePass exposure;
+    private static final int CURVE = "aces".equalsIgnoreCase(System.getProperty("halcyon.tonemap")) ? 1 : 0;   // dev: -Dhalcyon.tonemap=aces
     private static boolean failed, ran, imagesReady;
     private static int rw, rh, dw, dh;
     private static final long[] colorImg = new long[4], colorAlloc = new long[4], colorView = new long[4];   // 0 scene (render size), 1 upscaled HDR, 2 picture (8 bit), 3 depth for FSR (render size)
@@ -65,15 +67,20 @@ public final class UpscalePass {
 
     public static boolean active() { return kind != Kind.OFF && !failed; }
 
-    /** One axis of the size the passes render at for this display size. */
-    public static int renderSize(int display, boolean width) { return active() ? quality.size(display) : display; }
+    /** Whether this view's rays run below the display size: only the shaded view, with an upscaler on (the reference and debug views are native). */
+    private static boolean upscaling() { return active() && PrimaryPass.debugView == 12; }
 
-    /** The shaded view is the only one that is upscaled (the others are blitted to the display size as they are). */
-    public static boolean wanted(int view) { return active() && view == 12; }
+    /** One axis of the size the passes render at for this display size. */
+    public static int renderSize(int display, boolean width) { return upscaling() ? quality.size(display) : display; }
+
+    /** Views that go through the HDR display path (exposure and tone curve): shaded and reference. Not the raw furnace test. */
+    public static boolean wanted(int view) { return !failed && !NO_POST && !ShadePass.FURNACE && (view == 12 || view == 13); }
+    /** Dev ablation (-Dhalcyon.noPost): the shade pass writes its own picture as before 4.6, with no exposure; upscalers must be off. */
+    private static final boolean NO_POST = Boolean.getBoolean("halcyon.noPost");
 
     /** The jitter phases the upscaler in use asks for at this display size; 0 when none is needed. */
     public static int jitterPhases(int displayWidth) {
-        if (!active()) return 0;
+        if (!upscaling()) return 0;
         return current().jitterPhases(renderSize(displayWidth, true), displayWidth);
     }
 
@@ -86,15 +93,18 @@ public final class UpscalePass {
     static void resetStats() { gpuSamples = 0; gpuMsSum = gpuMsMax = 0; }
     static double gpuMsPerFrame() { return gpuSamples == 0 ? 0 : gpuMsSum / gpuSamples; }
     static double gpuMsMax() { return gpuMsMax; }
+    /** {exposure, mean scene luminance} as last measured, or null before the first frame. */
+    static float[] exposureStats() { return exposure == null ? null : exposure.stats(); }
 
     private static Upscaler current() {
+        Kind kind = PrimaryPass.debugView == 12 ? UpscalePass.kind : Kind.OFF;   // the reference is never upscaled
         if (upscaler == null || upscalerKind != kind) {
             if (upscaler != null) upscaler.close();
             if (kind.problem() != null) {   // a choice that cannot run falls back to the built-in one, once, with the reason on the console
                 System.out.println("[Halcyon] " + kind.label + " unavailable: " + kind.problem() + "; using Bilinear");
-                kind = Kind.BILINEAR;
+                UpscalePass.kind = kind = Kind.BILINEAR;
             }
-            upscaler = kind == Kind.FSR3 ? new FsrUpscaler(false) : kind == Kind.FSR4 ? new FsrUpscaler(true) : new Bilinear();
+            upscaler = kind == Kind.FSR3 ? new FsrUpscaler(false) : kind == Kind.FSR4 ? new FsrUpscaler(true) : kind == Kind.OFF ? new Native() : new Bilinear();
             upscalerKind = kind;
         }
         return upscaler;
@@ -107,7 +117,8 @@ public final class UpscalePass {
             boolean needDepth = current().needsMotionAndDepth();
             if (imagesReady && renderW == rw && renderH == rh && displayW == dw && displayH == dh && (!needDepth || colorImg[3] != 0)) return true;
             free();
-            if (tonemap == null) tonemap = new ComputeStage("tonemap.comp", "tonemap");
+            if (tonemap == null) tonemap = new ComputeStage("tonemap.comp", "tonemap", 4, true);
+            if (exposure == null) exposure = new ExposurePass();
             rw = renderW; rh = renderH; dw = displayW; dh = displayH;
             create(0, rw, rh, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
             create(1, dw, dh, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
@@ -196,15 +207,18 @@ public final class UpscalePass {
             depthStage.record(cb, slot, stack, g.view[GBuffer.HIT_T], colorView[3], rw, rh, push);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
         }
+        exposure.record(cb, slot, stack, colorView[0], rw, rh, frameMs * 0.001f, reset);
+        boolean passthrough = up instanceof Native;
         try {
-            up.record(cb, slot, stack, new Upscaler.Inputs(colorImg[0], colorView[0], colorImg[1], colorView[1], rw, rh, dw, dh,
-                    jitterX, jitterY, reset, colorImg[3], g.image[GBuffer.MOTION], near, far, fov, frameMs));
+            if (!passthrough) up.record(cb, slot, stack, new Upscaler.Inputs(colorImg[0], colorView[0], colorImg[1], colorView[1], rw, rh, dw, dh,
+                    jitterX, jitterY, reset, colorImg[3], g.image[GBuffer.MOTION], near, far, fov, frameMs, exposure.fsrImage()));
         } catch (RuntimeException e) {
             System.out.println("[Halcyon] " + up.name() + " failed: " + e.getMessage() + "; switching to Bilinear");
             kind = Kind.BILINEAR;
         }
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
-        tonemap.record(cb, slot, stack, colorView[1], colorView[2], dw, dh);
+        java.nio.ByteBuffer curve = stack.malloc(4).putInt(0, CURVE);
+        tonemap.record(cb, slot, stack, colorView[passthrough ? 0 : 1], colorView[2], exposure.view(), dw, dh, curve);
         ran = true;
     }
 
@@ -216,6 +230,16 @@ public final class UpscalePass {
         depthStage = null;
         if (tonemap != null) tonemap.close();
         tonemap = null;
+        if (exposure != null) exposure.close();
+        exposure = null;
+    }
+
+    /** No upscaling (render size = display size): the tone curve reads the scene colour itself. */
+    private static final class Native implements Upscaler {
+        @Override public String name() { return "Off"; }
+        @Override public int jitterPhases(int renderWidth, int displayWidth) { return 0; }
+        @Override public void record(VkCommandBuffer cb, int slot, MemoryStack stack, Inputs in) {}
+        @Override public void close() {}
     }
 
     /** The built-in spatial upscaler: one bilinear fetch per output pixel. No jitter, no history; the floor the others must beat. */

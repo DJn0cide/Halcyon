@@ -29,5 +29,5 @@ public interface Upscaler {
     /** The inputs of one frame. Views for a shader, images for a runtime that wants them. */
     record Inputs(long colorImage, long colorView, long outImage, long outView, int renderWidth, int renderHeight,
                   int displayWidth, int displayHeight, float jitterX, float jitterY, boolean reset,
-                  long depthImage, long motionImage, float cameraNear, float cameraFar, float fovY, float frameMs) {}
+                  long depthImage, long motionImage, float cameraNear, float cameraFar, float fovY, float frameMs, long exposureImage) {}
 }

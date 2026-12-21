@@ -1,0 +1,27 @@
+{
+ "name": "m46-noon",
+ "position": [
+  -96,
+  105,
+  32,
+  90,
+  0
+ ],
+ "time": 6000,
+ "recordSeconds": 4,
+ "debugView": "shaded",
+ "shotFrames": 300,
+ "views": [
+  {
+   "name": "w",
+   "yaw": 90,
+   "pitch": 0
+  },
+  {
+   "name": "up",
+   "yaw": 90,
+   "pitch": -60
+  }
+ ],
+ "warmupSeconds": 20
+}

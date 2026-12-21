@@ -58,6 +58,7 @@ Lights: the light tree (B) and light reuse (C) are planned in M5 (`../M5/lights.
   Go: FSR Quality output of a noisy frame is correctly sized, stable, with jitter and motion vectors verified. Frame generation is not in M4 (assessment in `upscaler.md`).
 - **4.6 Exposure and tonemapping.** Exposure from scene luminance (histogram or downsample, smoothed), tone map replaces the debug ACES, sky/sun/torch scenes look right
   without manual exposure; furnace view stays raw. Go: night, noon, cave, lamp room readable without clipping.
+  **Done 2026-12-21** (`exposure.md`): GPU histogram exposure + PBR Neutral, post passes 0.31 ms, scenes readable, FSR 4.1 exposure = 0.012 x ours.
 - **4.7 Moving foliage, with motion vectors.** Leaves, grass and plants sway in the raster and in the traced scene identically (same vertex function, one source),
   their shadows and reflections move; refit cost measured (BLAS refit or rebuild for foliage only, under the 2.4 scratch caps). Go: foliage motion vector error test;
   cost in forest within the envelope; the foliage alpha/depth mismatch (BACKLOG) re-measured.

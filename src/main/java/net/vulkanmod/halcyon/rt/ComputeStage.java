@@ -21,16 +21,19 @@ final class ComputeStage {
     private final long[] sets;
 
     ComputeStage(String shader, String what) { this(shader, what, 0); }
+    ComputeStage(String shader, String what, int pushBytes) { this(shader, what, pushBytes, false); }
 
     /** pushBytes > 0: the shader has a push constant block of that size, passed to record. */
-    ComputeStage(String shader, String what, int pushBytes) {
+    /** extraSampled: a second sampled input at binding 2. */
+    ComputeStage(String shader, String what, int pushBytes, boolean extraSampled) {
         this.what = what;
         VkDevice dev = Vulkan.getVkDevice();
         int frames = Math.max(1, Renderer.getFramesNum());
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var b = VkDescriptorSetLayoutBinding.calloc(2, stack);
+            var b = VkDescriptorSetLayoutBinding.calloc(extraSampled ? 3 : 2, stack);
             b.get(0).binding(0).descriptorType(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
             b.get(1).binding(1).descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
+            if (extraSampled) b.get(2).binding(2).descriptorType(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
             LongBuffer p = stack.mallocLong(1);
             check(vkCreateDescriptorSetLayout(dev, VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default().pBindings(b), null, p), what + " set layout");
             layout = p.get(0);
@@ -46,7 +49,7 @@ final class ComputeStage {
             check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), what + " pipeline");
             pipeline = p.get(0);
             var sizes = VkDescriptorPoolSize.calloc(2, stack);
-            sizes.get(0).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(frames);
+            sizes.get(0).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(frames * (extraSampled ? 2 : 1));
             sizes.get(1).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames).pPoolSizes(sizes), null, p), what + " pool");
             pool = p.get(0);
@@ -66,10 +69,13 @@ final class ComputeStage {
     /** Binds src (sampled) and dst (stored), and dispatches over the destination size. */
     void record(VkCommandBuffer cb, int slot, MemoryStack stack, long srcView, long dstView, int w, int h) { record(cb, slot, stack, srcView, dstView, w, h, null); }
 
-    void record(VkCommandBuffer cb, int slot, MemoryStack stack, long srcView, long dstView, int w, int h, java.nio.ByteBuffer push) {
-        var writes = VkWriteDescriptorSet.calloc(2, stack);
+    void record(VkCommandBuffer cb, int slot, MemoryStack stack, long srcView, long dstView, int w, int h, java.nio.ByteBuffer push) { record(cb, slot, stack, srcView, dstView, 0, w, h, push); }
+
+    void record(VkCommandBuffer cb, int slot, MemoryStack stack, long srcView, long dstView, long extraView, int w, int h, java.nio.ByteBuffer push) {
+        var writes = VkWriteDescriptorSet.calloc(extraView != 0 ? 3 : 2, stack);
         PrimaryPass.sampledGeneral(writes.get(0), sets[slot], 0, srcView, sampler, stack);
         PrimaryPass.storageImage(writes.get(1), sets[slot], 1, dstView, stack);
+        if (extraView != 0) PrimaryPass.sampledGeneral(writes.get(2), sets[slot], 2, extraView, sampler, stack);
         vkUpdateDescriptorSets(Vulkan.getVkDevice(), writes, null);
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(sets[slot]), null);

@@ -98,8 +98,8 @@ same pose. Scene `m4-move-f` (forest, 0.4 deg/frame yaw, 0.04 block/frame strafe
 - **Exposure bias (the real finding).** With the runtime's auto exposure (about 4 in the forest) FSR 4.1 crushed shadows against a converged reference of the same pose (bands of reference luma 12/37/91/148 came
   out 2/15/54/129; mean luma 85 vs 103). FSR 3.1 stays within 10 to 20 percent (8/30/81/147). Sweep of a fixed exposure (1x1 R32F texture), 16x-blurred mean error vs the reference: auto 18.4, 4: 18.2,
   1: 14.7, 0.3: 10.9, 0.18: 9.3, 0.1: 7.5, 0.04: 5.5, 0.012: 4.3 (FSR 3.1: 6.0). Likely cause: the model accumulates in a tone-compressed domain, which biases noisy 1 spp frames downward; the lower the exposure,
-  the closer to linear. Detail (mean gradient in foliage) also rises with lower exposure (18 auto, 26 at 0.012, FSR 3.1 26.5). So ML uses `ML_EXPOSURE = 0.012` fixed until 4.6 supplies a real exposure for the
-  tone mapper and FSR together (then re-sweep with the same reference tool). Dev override `-PhalcyonFsrExposure=auto|<number>` (either provider).
+  the closer to linear. Detail (mean gradient in foliage) also rises with lower exposure (18 auto, 26 at 0.012, FSR 3.1 26.5). Until 4.6 ML used a fixed 0.012; since 4.6 it gets the tone mapper's measured
+  exposure times 0.012 (`exposure.md`, re-swept). Dev override `-PhalcyonFsrExposure=auto|<number>` (either provider).
 - **Results** (forest Quality 1707x960, static, one run each): bilinear 4.85 ms avg / 9.2 low / 0.18 upscale; FSR 3.1 5.32 / 9.8 / 0.59; **FSR 4.1 ML 5.63 / 10.3 / 0.96**. Moving sweep (`m4-move-f`, 8x blur error vs native;
   lower is closer): bilinear 8.6, FSR 3.1 8.5, FSR 4.1 with 0.04 exposure 5.5 (auto exposure 12.2 because of the crushed shadows). Underwater (two views, reference luma 62/100): bilinear 52/94, FSR 3.1 51/94, FSR 4.1 52/94.
 - **Validation:** ours 0 with FSR 4.1 (the exposure texture is freed at shutdown). 41 messages come from inside AMD's runtime and are counted apart by `tools/captures.py` (NVIDIA-path shader variants that this card

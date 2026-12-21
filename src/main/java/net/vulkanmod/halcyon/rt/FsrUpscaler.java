@@ -7,16 +7,8 @@ import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 
-import org.lwjgl.PointerBuffer;
-import org.lwjgl.util.vma.Vma;
-import org.lwjgl.util.vma.VmaAllocationCreateInfo;
-import org.lwjgl.vulkan.*;
-
 import java.nio.ByteBuffer;
-import java.nio.LongBuffer;
 
-import static net.vulkanmod.halcyon.rt.AccelUtil.check;
-import static org.lwjgl.vulkan.VK10.*;
 
 /**
  * FSR through AMD's runtime ({@link FfxRuntime}), as an {@link Upscaler}. One context per (render size, display size); a size change
@@ -29,44 +21,13 @@ final class FsrUpscaler implements Upscaler {
     private static final int STATE_GENERIC_READ = (1 << 4) | (1 << 2), STATE_UAV = 1 << 1;
     // create flags (ffx_upscale.h): HDR input; motion vectors at render size; depth [0,1] not inverted, finite far; auto exposure until 4.6
     /**
-     * Exposure. FSR 3.1 uses the runtime's auto exposure. The 4.1 ML upscaler accumulates in a tone-compressed domain and, with auto exposure (about 4 here),
-     * crushed shadows of our noisy 1 spp frames by 20 to 60 percent against the converged reference; a small fixed exposure keeps it near linear, within 10 percent
-     * (sweep in docs/plans/M4/upscaler.md). So ML gets a fixed ML_EXPOSURE until 4.6 brings a real exposure to feed both. Dev override:
-     * -Dhalcyon.fsr.exposure=auto or a number (applies to both providers).
+     * Exposure. FSR 3.1 uses the runtime's auto exposure. The 4.1 ML upscaler accumulates in a tone-compressed domain and, with auto exposure,
+     * crushed shadows of our noisy 1 spp frames, so it is given our own exposure image (ExposurePass writes the tone mapper's exposure times a
+     * small scale; docs/plans/M4/upscaler.md). Dev: -Dhalcyon.fsr.exposure=auto lets FSR 4.1 use auto exposure too, a number fixes it.
      */
-    static final float ML_EXPOSURE = 0.012f;
-    private static final String EXPOSURE_PROP = System.getProperty("halcyon.fsr.exposure");
-    private final float fixedExposure;   // NaN: the runtime's auto exposure
-    private int flags() { return (1 << 0) | (Float.isNaN(fixedExposure) ? 1 << 5 : 0) | (Boolean.getBoolean("halcyon.fsr.check") ? 1 << 7 : 0); }
-    private long expImg, expAlloc, expView;
-    private boolean expInit;
-
-    private void exposureImage(VkCommandBuffer cb, MemoryStack stack) {
-        VkDevice dev = Vulkan.getVkDevice();
-        if (expImg == 0) {
-            var ii = VkImageCreateInfo.calloc(stack).sType$Default().imageType(VK_IMAGE_TYPE_2D).format(VK_FORMAT_R32_SFLOAT)
-                    .extent(e -> e.width(1).height(1).depth(1)).mipLevels(1).arrayLayers(1).samples(VK_SAMPLE_COUNT_1_BIT)
-                    .tiling(VK_IMAGE_TILING_OPTIMAL).usage(VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)
-                    .sharingMode(VK_SHARING_MODE_EXCLUSIVE).initialLayout(VK_IMAGE_LAYOUT_UNDEFINED);
-            var ai = VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE);
-            LongBuffer p = stack.mallocLong(1);
-            PointerBuffer pa = stack.mallocPointer(1);
-            check(Vma.vmaCreateImage(Vulkan.getAllocator(), ii, ai, p, pa, null), "create exposure image");
-            expImg = p.get(0);
-            expAlloc = pa.get(0);
-        }
-        var ranges = VkImageSubresourceRange.calloc(1, stack);
-        ranges.get(0).aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1);
-        var b = VkImageMemoryBarrier.calloc(1, stack);
-        b.get(0).sType$Default().srcAccessMask(VK_ACCESS_SHADER_READ_BIT).dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT)
-                .oldLayout(expInit ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED).newLayout(VK_IMAGE_LAYOUT_GENERAL)
-                .srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).image(expImg).subresourceRange(ranges.get(0));
-        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, null, null, b);
-        vkCmdClearColorImage(cb, expImg, VK_IMAGE_LAYOUT_GENERAL, VkClearColorValue.calloc(stack).float32(0, fixedExposure), ranges);
-        b.get(0).srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT).oldLayout(VK_IMAGE_LAYOUT_GENERAL);
-        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, null, null, b);
-        expInit = true;
-    }
+    private static final boolean ML_AUTO = "auto".equals(System.getProperty("halcyon.fsr.exposure"));
+    private boolean givesExposure() { return ml && !ML_AUTO; }
+    private int flags() { return (1 << 0) | (givesExposure() ? 0 : 1 << 5) | (Boolean.getBoolean("halcyon.fsr.check") ? 1 << 7 : 0); }
 
     /**
      * Sign switches (dev: -Dhalcyon.fsr.mvSign, -Dhalcyon.fsr.jitterSign). jitterOffset is, in the SDK sample, the pixel shift of the picture CONTENT
@@ -81,10 +42,7 @@ final class FsrUpscaler implements Upscaler {
     private int cRw, cRh, cDw, cDh;
     private static boolean listed;
 
-    FsrUpscaler(boolean ml) {
-        this.ml = ml;
-        fixedExposure = EXPOSURE_PROP != null ? ("auto".equals(EXPOSURE_PROP) ? Float.NaN : Float.parseFloat(EXPOSURE_PROP)) : ml ? ML_EXPOSURE : Float.NaN;
-    }
+    FsrUpscaler(boolean ml) { this.ml = ml; }
 
     @Override public String name() { return ml ? "FSR 4.1" : "FSR 3.1"; }
     @Override public boolean needsMotionAndDepth() { return true; }
@@ -192,10 +150,7 @@ final class FsrUpscaler implements Upscaler {
         resource(d, 24, in.colorImage(), FMT_RGBA16F, in.renderWidth(), in.renderHeight(), STATE_GENERIC_READ);      // color
         resource(d, 72, in.depthImage(), FMT_R32F, in.renderWidth(), in.renderHeight(), STATE_GENERIC_READ);         // depth
         resource(d, 120, in.motionImage(), FMT_RG16F, in.renderWidth(), in.renderHeight(), STATE_GENERIC_READ);      // motionVectors
-        if (!Float.isNaN(fixedExposure)) {
-            exposureImage(cb, stack);
-            resource(d, 168, expImg, FMT_R32F, 1, 1, STATE_GENERIC_READ);                                            // exposure (dev experiment)
-        }
+        if (givesExposure()) resource(d, 168, in.exposureImage(), FMT_R32F, 1, 1, STATE_GENERIC_READ);              // exposure
         // reactive (216), transparencyAndComposition (264): left empty
         resource(d, 312, in.outImage(), FMT_RGBA16F, in.displayWidth(), in.displayHeight(), STATE_UAV);              // output
         d.putFloat(360, in.jitterX() * JITTER_SIGN).putFloat(364, in.jitterY() * JITTER_SIGN);                                                   // jitterOffset: content shift in pixels = minus our sample shift
@@ -209,12 +164,5 @@ final class FsrUpscaler implements Upscaler {
         if (rc != 0) throw new IllegalStateException(name() + ": ffxDispatch returned " + rc);
     }
 
-    @Override public void close() {
-        destroyContext();
-        if (expImg != 0) {   // shutdown: the 1x1 exposure texture (the device refuses to be destroyed with it alive)
-            Vma.vmaDestroyImage(Vulkan.getAllocator(), expImg, expAlloc);
-            expImg = expAlloc = 0;
-            expInit = false;
-        }
-    }
+    @Override public void close() { destroyContext(); }
 }

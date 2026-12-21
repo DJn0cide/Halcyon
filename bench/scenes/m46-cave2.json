@@ -1,0 +1,41 @@
+{
+ "name": "m46-cave2",
+ "position": [
+  3872,
+  40,
+  -1720,
+  0,
+  0
+ ],
+ "debugView": "shaded",
+ "shotFrames": 240,
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 0
+  },
+  {
+   "name": "b",
+   "yaw": 135,
+   "pitch": 10
+  }
+ ],
+ "rig": [
+  "weather clear",
+  "fill 3866 37 -1726 3878 46 -1714 stone",
+  "fill 3867 38 -1725 3877 45 -1715 air",
+  "setblock 3872 38 -1718 lantern",
+  "setblock 3875 38 -1722 soul_lantern",
+  "setblock 3869 38 -1722 lantern",
+  "tp @p 3872 40 -1720 0 0",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3866 37 -1726 3878 46 -1714 stone"
+ ]
+}

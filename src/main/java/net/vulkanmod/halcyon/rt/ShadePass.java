@@ -41,7 +41,7 @@ final class ShadePass {
 
     /** -Dhalcyon.rt.waterLayers: water/glass crossings one ray may bend or reflect at (docs/plans/M4/water.md). */
     private static final int WATER_LAYERS = Math.max(0, Integer.getInteger("halcyon.rt.waterLayers", 4));
-    private static final boolean FURNACE = Boolean.getBoolean("halcyon.rt.furnace");
+    static final boolean FURNACE = Boolean.getBoolean("halcyon.rt.furnace");
     private static final int REF_BOUNCES = Math.max(0, Integer.getInteger("halcyon.rt.refBounces", 6));
 
     /** -PhalcyonSignals: run the signal build of the shader (per-lobe radiance targets, docs/plans/M4/signals.md); the signal debug views imply it. */
@@ -224,7 +224,7 @@ final class ShadePass {
             if (sets == null) init();
             boolean reference = view == REFERENCE;
             boolean sig = signalsOn(view);
-            boolean up = upscaleView != 0 && !sig && !reference;
+            boolean up = upscaleView != 0 && !sig;
             if (up) initUpscalePipeline();
             if (sig) {
                 initSignalPipeline();
