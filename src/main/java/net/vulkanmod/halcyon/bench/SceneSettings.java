@@ -14,7 +14,7 @@ import java.util.Map;
 final class SceneSettings {
     private static boolean shortBounce, solidFarLeaves;
     private static int sway;
-    private static float sunScatter;
+    private static float leafLight;
     private static UpscalePass.Kind upscaler;
     private static UpscaleQuality quality;
     private static boolean saved;
@@ -26,14 +26,14 @@ final class SceneSettings {
             saved = true;
             shortBounce = TraceQuality.shortBounce;
             solidFarLeaves = TraceQuality.solidFarLeaves;
-            sunScatter = TraceQuality.sunScatter;
+            leafLight = TraceQuality.leafLight;
             sway = SwayClock.distance;
             upscaler = UpscalePass.kind;
             quality = UpscalePass.quality;
         }
         TraceQuality.shortBounce = shortBounce;
         TraceQuality.solidFarLeaves = solidFarLeaves;
-        TraceQuality.sunScatter = sunScatter;
+        TraceQuality.leafLight = leafLight;
         SwayClock.distance = sway;
         UpscalePass.kind = upscaler;
         UpscalePass.quality = quality;
@@ -41,7 +41,7 @@ final class SceneSettings {
             switch (key) {
                 case "shortBounce" -> TraceQuality.shortBounce = Boolean.parseBoolean(value);
                 case "solidFarLeaves" -> TraceQuality.solidFarLeaves = Boolean.parseBoolean(value);
-                case "sunScatter" -> TraceQuality.sunScatter = Float.parseFloat(value);
+                case "leafLight" -> TraceQuality.leafLight = Float.parseFloat(value);
                 case "sway" -> SwayClock.distance = SwayClock.clamp(Integer.parseInt(value));
                 case "upscaler" -> UpscalePass.kind = UpscalePass.Kind.parse(value);
                 case "quality" -> UpscalePass.quality = UpscaleQuality.parse(value);

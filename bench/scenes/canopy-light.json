@@ -1,0 +1,37 @@
+{
+ "name": "canopy-light",
+ "position": [
+  3897,
+  214,
+  -1712,
+  -90,
+  45
+ ],
+ "time": 4000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "reference",
+ "shotFrames": 400,
+ "rig": [
+  "weather clear",
+  "fill 3896 196 -1724 3932 214 -1699 air",
+  "fill 3896 197 -1724 3932 198 -1699 stone",
+  "fill 3896 199 -1724 3932 199 -1699 smooth_sandstone",
+  "fill 3904 205 -1720 3910 205 -1714 oak_leaves[persistent=true]",
+  "fill 3904 206 -1717 3910 206 -1714 oak_leaves[persistent=true]",
+  "fill 3906 207 -1716 3908 208 -1715 oak_leaves[persistent=true]",
+  "fill 3904 205 -1710 3910 205 -1705 cherry_leaves[persistent=true]",
+  "fill 3913 205 -1720 3916 205 -1716 stone"
+ ],
+ "cleanup": [
+  "fill 3896 196 -1724 3932 214 -1699 air"
+ ],
+ "views": [
+  {
+   "name": "top",
+   "yaw": -90,
+   "pitch": 45
+  }
+ ]
+}

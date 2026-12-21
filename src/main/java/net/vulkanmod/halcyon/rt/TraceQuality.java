@@ -7,8 +7,8 @@ public final class TraceQuality {
     /** The bounce ray treats leaves and other cutouts beyond 10 blocks as solid. */
     public static volatile boolean solidFarLeaves = Boolean.getBoolean("halcyon.rt.solidFarLeaves");
 
-    /** How many times wider the sun's disc is for a sun ray that passes through a plant or leaves: light scattered on the way. 1 is off. */
-    public static volatile float sunScatter = Float.parseFloat(System.getProperty("halcyon.rt.sunScatter", "2"));
+    /** The share of sunlight that gets through one layer of leaves or a plant, in its hue. 0: they cast solid shadows. */
+    public static volatile float leafLight = Float.parseFloat(System.getProperty("halcyon.rt.leafLight", "0.5"));
 
     private TraceQuality() {}
 }

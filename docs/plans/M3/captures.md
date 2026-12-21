@@ -48,7 +48,7 @@ So a difference above about 2 MAE or below 35 dB PSNR (SSIM under 0.99) is a cha
 ## One game instance (2026-12-21)
 `captures.py run` and `bench.py run` launch the game once for all their scenes (`BenchRunner` goes scene to scene in the same
 world; ~55-70 s a scene). `scene@key=value` runs a variant with those settings (`bench/SceneSettings`: shortBounce, solidFarLeaves,
-sunScatter, sway, upscaler, quality), so most comparisons need no second launch; shader or code changes and startup properties do.
+leafLight, sway, upscaler, quality), so most comparisons need no second launch; shader or code changes and startup properties do.
 The output is named after the whole spec. One log (`batch.log`), one validation count for the run.
 - The reference average restarts when a chunk is re-meshed, the time jumps, a setting changes or a view starts (`ShadePass`),
   and a shot waits for its full frame count in one piece. Before this, a rig built during the average left the old terrain
