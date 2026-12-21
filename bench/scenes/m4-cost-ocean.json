@@ -1,0 +1,37 @@
+{
+ "name": "m4-cost-ocean",
+ "position": [
+  3914,
+  208,
+  -1730,
+  0,
+  22
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 60,
+ "rig": [
+  "weather clear",
+  "fill 3896 196 -1740 3932 214 -1690 air",
+  "fill 3896 197 -1740 3932 198 -1690 stone",
+  "fill 3896 199 -1740 3932 199 -1690 sand",
+  "fill 3896 200 -1738 3932 205 -1692 water",
+  "setblock 3914 206 -1735 oak_planks",
+  "tp @p 3914 208 -1730 0 22",
+  "gamemode creative @p",
+  "effect give @p minecraft:night_vision 1 0 true"
+ ],
+ "cleanup": [
+  "fill 3896 196 -1740 3932 214 -1690 air"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 22
+  }
+ ]
+}

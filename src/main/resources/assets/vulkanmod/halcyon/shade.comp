@@ -381,7 +381,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
             vec3 used;
             vec3 T = sunVisibility(behind, L, Lw, F.atlas.w, leafShare, true, wet, used);   // it has come through this leaf already
             if (wet && lum(T) > 0.0) T *= waterTransmit(behind, used, F.atlas.w, gMedium, gSigma);
-            sun = lightRad * (-nl * leafShare) * s.albedo * T;   // the same share as lands in the shadow below; 0 far off or off
+            sun = lightRad * (-nl * leafShare * 0.5) * s.albedo * T;   // half the share that lands in the shadow below (user, 2026-12-21); 0 far off or off
 #ifdef SIGNALS
             gPartDiff = sun;
 #endif

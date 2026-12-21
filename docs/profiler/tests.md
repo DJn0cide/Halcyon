@@ -3,7 +3,7 @@
 | Run | Takes | Holds |
 |---|---|---|
 | `tests.py step [scene ...]` | ~50 s (one scene) | one launch: `m4-cost-f` at FSR Quality, or the scenes given |
-| `tests.py milestone <label> [--against <label>]` | ~9.5-10 min | 29 picture scenes with validation; 8 cost scenes once + 20 s flight; white furnace (+ geometry probe); comparison |
+| `tests.py milestone <label> [--against <label>]` | ~9.5-10 min | 29 picture scenes with validation; 9 cost scenes once (underwater added) + 20 s flight; white furnace (+ geometry probe); comparison |
 
 `--samples N` sets the samples per pixel of reference pictures (default 256, was 400). 2048 for a ground truth worth keeping; it
 breaks the time limit. Only compare pictures taken with the same count. Current baseline: `m4-base`.

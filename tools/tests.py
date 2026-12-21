@@ -19,7 +19,7 @@ PICTURES = ["reference-open", "reference-forest", "reference-village", "referenc
             "sky-night", "lights-ref", "lights-many-ref", "pbr-rig", "cornell", "m4-pond", "m4-window-day", "m4-window-night",
             "m4-glass-stack", "m4-refract", "m4-ice", "m4-underwater", "m4-mirror", "canopy-light", "foliage-light", "m4-motion",
             "m4-motent-m", "m4-motent-k", "m47-motion", "m4-sig-f", "m4-sig-w", "settings-performance"]
-COST = [FOREST, "m4-up-water@upscaler=fsr4", "m4-up-night@upscaler=fsr4", 
+COST = [FOREST, "m4-up-water@upscaler=fsr4", "m4-cost-under@upscaler=fsr4", "m4-up-night@upscaler=fsr4", 
         "m46-cave2@upscaler=fsr4", "lights-many@upscaler=fsr4", "lights-rig@upscaler=fsr4", "m4-cost-f"]
 FURNACE = ["furnace-box", "pbr-rig", "reference-forest"]
 

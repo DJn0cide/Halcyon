@@ -59,3 +59,18 @@ Images: `debug/lighting/reference/m4-after41/` (compare with `m4-before`).
 - The glass pane has a front and a back face: counting both against the cap used up the layers on the first pane (stack showed 2 of 4 colours).
 - Origins are offset 0.002 along the normal (reflect) or against it (refract); an opaque hit gets `0.01 + 0.002 * distance`.
 - The walk needs the camera position from `F.camPos`; the camera's own water state comes from `Camera.getFluidInCamera()`.
+
+## Refraction cost, 2026-12-22 (shade pass ms at FSR Quality; scenes `m4-cost-under|glass|ice|refract|pond|window|ocean`)
+| Scene | shade | frame |
+|---|---|---|
+| m4-cost-under (camera in water) | 2.74 | 4.26 |
+| m4-up-water (pool seen from above) | 2.41 | 3.88 |
+| m4-cost-ice / glass / window / refract / pond / ocean | 1.31 / 0.98 / 0.93 / 0.72 / 0.45 / 0.91 | 2.8 / 2.4 / 2.3 / 2.1 / 1.8 / 2.5 |
+- Taking `waterTransmit` out (the sun ray's loop of closest-hit rays through water) removes about half the shade time in the water scenes
+  (underwater 2.84 -> 1.49, pool 2.51 -> 1.31, ice 1.39 -> 0.79), so shadow rays through water cost more than the walk itself.
+- Folding it into the sun ray (collect Fresnel, tint and path length per water candidate, no extra rays; branch `water-sunray`) gave
+  -0.4 to -0.5 ms in water scenes and +0.15 to +0.27 ms in dry ones (cave, lights, night): the shader's register use grows. Not merged.
+- Reading triangle data per candidate is the cost, not the rays: a handler with no loads reached 1.5 ms underwater. A per-instance
+  "pure water" flag from the CPU side (no loads in the shader) is the next step if wanted.
+- Gotcha: shade.comp is sensitive to code shape. One cave scene moved 5.3 -> 3.2 ms with an unrelated edit; compare variants in one
+  session, with the committed shader in the same run, never against numbers from another day.

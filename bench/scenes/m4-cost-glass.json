@@ -1,0 +1,45 @@
+{
+ "name": "m4-cost-glass",
+ "position": [
+  3910,
+  203,
+  -1722,
+  0,
+  0
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 60,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "fill 3902 200 -1708 3918 207 -1708 white_concrete",
+  "fill 3913 200 -1716 3914 207 -1715 black_concrete",
+  "fill 3903 200 -1712 3906 206 -1712 red_stained_glass",
+  "fill 3907 200 -1712 3910 206 -1712 red_stained_glass",
+  "fill 3907 200 -1711 3910 206 -1711 blue_stained_glass",
+  "fill 3911 200 -1712 3914 206 -1712 red_stained_glass",
+  "fill 3911 200 -1711 3914 206 -1711 blue_stained_glass",
+  "fill 3911 200 -1710 3914 206 -1710 green_stained_glass",
+  "fill 3915 200 -1712 3918 206 -1712 red_stained_glass",
+  "fill 3915 200 -1711 3918 206 -1711 blue_stained_glass",
+  "fill 3915 200 -1710 3918 206 -1710 green_stained_glass",
+  "fill 3915 200 -1709 3918 206 -1709 yellow_stained_glass",
+  "tp @p 3910 203 -1722 0 0",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 0
+  }
+ ]
+}
