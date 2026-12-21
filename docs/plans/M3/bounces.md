@@ -20,7 +20,7 @@
   for ~1% of pixels.
 - **Light through foliage** (`sunVisibility`; scene `canopy-light`; setting "Light through leaves", `halcyon.json` `leafLight`):
   the sun ray sees leaves and plants as they are, so holes give plain sun and outlines stay sharp. When a solid texel stops it, a
-  **second ray** goes along a disc `leafScatter` (8) times as wide and passes such texels, keeping `LEAF_SHARE` (1/3; `TraceQuality`,
+  **second ray** goes along a disc `leafScatter` (8) times as wide and passes such texels, keeping `LEAF_SHARE` (1/4; `TraceQuality`,
   `-PhalcyonLeafLight`) per layer in the leaf's hue; 3 layers pass. A second ray that finds a gap still gets one layer's dimming.
 - **Shortcuts** (cost went from +1.52 to +0.27 ms of frame at FSR 4.1 Quality, forest; 1440p native +0.8 against +3.0 before):
   sun and block-light rays cull back faces (half the plant exits; leaf shadows are a bit more open and patterned), except on paths

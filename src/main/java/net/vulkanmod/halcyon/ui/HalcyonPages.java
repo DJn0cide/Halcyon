@@ -139,7 +139,7 @@ public final class HalcyonPages {
         CyclingOption<String> through = new CyclingOption<>(Component.literal("Light through leaves"), new String[]{"On", "Off"},
                 v -> { TraceQuality.leafLight = "On".equals(v) ? TraceQuality.LEAF_SHARE : 0f; HalcyonSettings.save(); }, () -> TraceQuality.leafLight > 0 ? "On" : "Off");
         through.setTranslator(Component::literal);
-        through.setTooltip(tooltip("A third of the sunlight passes through each layer of leaves and plants, tinted by them and softened, up to "
+        through.setTooltip(tooltip("A quarter of the sunlight passes through each layer of leaves and plants, tinted by them and softened, up to "
                 + "three layers. Off casts solid shadows. The saving from Off is the frame time named below.", LEAF_LIGHT_COST_MS, "on against off, forest, FSR Quality"));
         grey(through, unavailable());
         return new OptionBlock[]{new OptionBlock("", new Option<?>[]{through, distance, leaves})};

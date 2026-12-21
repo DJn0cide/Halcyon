@@ -8,7 +8,7 @@ public final class TraceQuality {
     public static volatile boolean solidFarLeaves = Boolean.getBoolean("halcyon.rt.solidFarLeaves");
 
     /** The share of sunlight that gets through a layer of leaves or a plant when the setting is on. */
-    public static final float LEAF_SHARE = 1f / 3f;
+    public static final float LEAF_SHARE = 1f / 4f;
     /** The share in use, in the leaf's hue. 0 (the setting off): leaves and plants cast solid shadows. */
     public static volatile float leafLight = Float.parseFloat(System.getProperty("halcyon.rt.leafLight", Float.toString(LEAF_SHARE)));
 
