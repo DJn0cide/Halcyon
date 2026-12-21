@@ -33,6 +33,7 @@ with its "done" test and what it won't do.
 - 4.4 Separate diffuse, specular and sun signals. 4.5 Upscaler behind an interface (FSR; check redistribution).
 - 4.6 Exposure and tonemapping. 4.7 Moving foliage, with motion vectors.
 - Done: a noisy but correctly upscaled frame, with every denoiser input verified.
+- **Closed 2026-12-21** (`plans/M4/closeout.md`).
 
 ## M5 Many lights and denoiser (branch from `main`)
 - Our own denoiser, vendor agnostic. Start from the findings in the old `docs/DENOISER_OVERHAUL.md` and `TRACER_AUDIT.md`. Lights: `plans/M5/lights.md`.

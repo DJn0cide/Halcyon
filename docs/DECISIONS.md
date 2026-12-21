@@ -62,3 +62,4 @@
 | 2026-12-21 | Frame generation (none / FSR 3 / FSR 4.1 ML, DLSS later) is wanted but not in M4: it needs swapchain replacement and a HUD split in the base; placement (inside version 1 or after) awaits the user | scope control: out of the current milestone |
 - 2026-12-21: exposure is a GPU histogram (no CPU readback); tone curve is Khronos PBR Neutral, ACES kept as a dev switch; FSR 4.1 gets our exposure x 0.012 (swept against the reference).
 - 2026-12-21: foliage sways within 48 blocks by default (ceiling 96); only sections in range get their own foliage structure, refitted each frame (split everywhere cost 0.4..1 ms even when off).
+| 2026-12-21 | M4 closed; 4.1b (meniscus) moved to the backlog | user |

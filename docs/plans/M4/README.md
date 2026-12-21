@@ -2,7 +2,7 @@
 
 Roadmap: `../../ROADMAP.md` (M4). Scope: `../../VERSION-1.md` (unchanged by this plan). Builds on: `../M2/design.md` (masks, G-buffer, `waterSurface`),
 `../M3/README.md` (path tracer, reference mode, captures). Branch: `water-glass` from `main` (M3 merged as `e09510e`).
-Status: **approved 2026-12-19** (with the two adjustments below).
+Status: **closed 2026-12-21** (`closeout.md`); approved 2026-12-19 with the two adjustments below.
 
 ## Decisions already made (user, 2026-12-19)
 - **Approved with adjustments:** 4.7 (moving foliage) stays at the end of M4 (motion vectors and the upscaler contract are wired there; moving it after M5
