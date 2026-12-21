@@ -14,7 +14,7 @@
   255, metals 64/140, polished stone and quartz 77, obsidian 30, ice 10/38, default 204). Defaults only; LabPBR textures fill the
   table later (not started: it needs the atlas' `_s`/`_n` layers).
 - **Translucent leaves and plants** (flags 1 and 2; `Materials.isPlant`: bushes, vines, kelp, sugar cane, bamboo, glow lichen,
-  dripleaf, hanging roots, spore blossom): a surface whose back faces the sun gets 0.6 x |n.l| x albedo x sun (0.35 x albedo^2,
+  dripleaf, hanging roots, spore blossom): a surface whose back faces the sun gets `LEAF_SHARE` (1/4; 0 beyond 48 blocks or with "Light through leaves" off) x |n.l| x albedo x sun (0.6 until 2026-12-21, more than its own shadow let through; 0.35 x albedo^2,
   leaves only, until 2026-12-21). The ray starts behind the surface (`gPad`; before, beyond ~10 blocks it started in front and hit
   the leaf itself) and goes through water and glass. Only on surfaces seen directly (`gSeen`): at bounce hits it doubled the cost
   for ~1% of pixels.
