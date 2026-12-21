@@ -26,7 +26,7 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class ShadePass {
     static final int SHADED = 12, REFERENCE = 13;
-    private static final int PUSH_BYTES = 36;
+    private static final int PUSH_BYTES = 40;
     /** -Dhalcyon.rt.seed: offsets the random sequence, so two runs can be compared as independent estimates. */
     private static final int SEED = Integer.getInteger("halcyon.rt.seed", 0);
     /** -Dhalcyon.rt.bounces: path vertices after the first surface in the shaded view (default 1); -Dhalcyon.rt.refBounces in the reference (default 6). */
@@ -249,7 +249,7 @@ final class ShadePass {
             ensureAccum(reference ? g.width : 1, reference ? g.height : 1);   // shaded mode binds a 1x1 stand-in: the binding needs a float image
 
             // the reference restarts whenever what it averages could have changed
-            float[] now = new float[22];
+            float[] now = new float[23];
             invViewProj.get(now);
             var level = net.minecraft.client.Minecraft.getInstance().level;
             long dayTime = level == null ? 0 : level.getDayTime();
@@ -257,6 +257,7 @@ final class ShadePass {
             now[19] = accumDayTime;
             now[20] = (cameraInWater() ? 1 : 0) | (TraceQuality.shortBounce ? 2 : 0) | (TraceQuality.solidFarLeaves ? 4 : 0) | SwayClock.distance << 3;
             now[21] = TraceQuality.leafLight;
+            now[22] = TraceQuality.leafScatter;
             now[16] = (float) cam[0];
             now[17] = (float) cam[1];
             now[18] = (float) cam[2];
@@ -311,7 +312,7 @@ final class ShadePass {
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
             pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : view >= SIGNAL_VIEW ? view - 14 : 0)
-                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, (FURNACE ? 1 : 0) | (cameraInWater() ? 2 : 0) | (TraceQuality.shortBounce ? 4 : 0) | (TraceQuality.solidFarLeaves ? 8 : 0)).putInt(28, WATER_LAYERS).putFloat(32, TraceQuality.leafLight);
+                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, (FURNACE ? 1 : 0) | (cameraInWater() ? 2 : 0) | (TraceQuality.shortBounce ? 4 : 0) | (TraceQuality.solidFarLeaves ? 8 : 0)).putInt(28, WATER_LAYERS).putFloat(32, TraceQuality.leafLight).putFloat(36, TraceQuality.leafScatter);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
             vkCmdDispatch(cb, (g.width + 7) / 8, (g.height + 7) / 8, 1);
             AccelFrame.stamp(cb, slot, 6);

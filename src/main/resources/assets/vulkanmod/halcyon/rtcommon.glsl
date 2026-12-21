@@ -98,7 +98,7 @@ bool gDielectric = false;
 bool gPlant = false;   // the last candidate alphaPassSlim looked at is a plant or leaves (material flags 1, 2)
 bool gWantTint = false;        // the sun ray also wants that plant's hue:
 vec3 gPlantTint = vec3(1.0);   // its colour scaled to a brightness of 1, no channel above 2
-const uint LEAF_FACES = 10u;
+const uint LEAF_FACES = 6u;   // three layers; the next one blocks
 float gVisLod = 1.0;   // mip level of the visibility rays' alpha test; shade.comp raises detail in reference mode
 bool alphaPassSlim(rayQueryEXT rq) {
     gPlant = false;
@@ -129,31 +129,50 @@ bool alphaPassSlim(rayQueryEXT rq) {
     return true;
 }
 
-// The sun's visibility ray: how much of the sun gets from o along d, as a colour. Water and translucent faces never block it; wet
-// says one may lie on the way, and only then is the walk that attenuates through them (waterTransmit) worth tracing. Plants and
-// leaves let light through their solid texels too: leafLight of it per layer, in the leaf's hue (0: they block like anything else).
-// A layer is a leaf block or a plant plane, and the ray crosses two faces of either (in and out, or the two sides of the plane), so
-// each face takes the square root. Holes are untouched, so the outline of a shadow is as sharp as any other.
-vec3 sunVisibility(vec3 o, vec3 d, float tmax, float leafLight, out bool wet) {
-    wet = false;
-    vec3 through = vec3(1.0);
-    uint faces = 0u;
+// The sun's visibility ray: how much of the sun gets from o, as a colour. Water and translucent faces never block it; wet says one
+// may lie on the way, and only then is the walk that attenuates through them (waterTransmit) worth tracing.
+// Plants and leaves (leafLight > 0): the ray along d sees them as they are, so holes give the plain sun. When a solid texel of one
+// stops it, a second ray goes along wide, a direction from a wider sun disc (light scattered in the leaf), and passes through such
+// texels keeping leafLight per layer in the leaf's hue. A layer is two faces (a leaf block in and out, a plant plane front and
+// back), each taking the square root. used is the direction the answer is for. scattered: the light has already come through a leaf,
+// so only the second ray is traced, and a clear path needs no further dimming.
+vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool scattered, out bool wet, out vec3 used) {
+    vec3 through = vec3(1.0), first = vec3(1.0);
+    used = scattered ? wide : d;
+    bool second = scattered && leafLight > 0.0;
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, o, 0.001, d, tmax);
-    gWantTint = leafLight > 0.0;
-    while (rayQueryProceedEXT(rq)) {
-        if (rayQueryGetIntersectionTypeEXT(rq, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
-        uvec2 addr; uint stride, mask;
-        if (geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)), uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)),
-                         addr, stride, mask) && mask == MASK_WATER) { wet = true; continue; }
-        if (!alphaPassSlim(rq)) continue;
-        if (gWantTint && gPlant && faces < LEAF_FACES) {   // some light goes on; past LEAF_FACES (1/32 left) the next one blocks
-            through *= sqrt(min(vec3(1.0), leafLight * gPlantTint));
-            faces++;
-        } else rayQueryConfirmIntersectionEXT(rq);
+    for (;;) {
+        wet = false;
+        uint faces = 0u;
+        bool leaf = false;
+        through = vec3(1.0);
+        gWantTint = leafLight > 0.0;
+        rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, o, 0.001, used, tmax);
+        while (rayQueryProceedEXT(rq)) {
+            if (rayQueryGetIntersectionTypeEXT(rq, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
+            uvec2 addr; uint stride, mask;
+            if (geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)), uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)),
+                             addr, stride, mask) && mask == MASK_WATER) { wet = true; continue; }
+            if (!alphaPassSlim(rq)) continue;
+            if (second && gPlant && faces < LEAF_FACES) {
+                through *= sqrt(min(vec3(1.0), leafLight * gPlantTint));
+                faces++;
+            } else {
+                leaf = gPlant;
+                if (leaf) first = gPlantTint;
+                rayQueryConfirmIntersectionEXT(rq);
+            }
+        }
+        gWantTint = false;
+        if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
+            // the second ray found a gap: the light still came through the leaf that stopped the first one, so the outline stays sharp
+            if (second && !scattered && faces == 0u) through = min(vec3(1.0), leafLight * first);
+            return through;
+        }
+        if (second || !leaf || leafLight <= 0.0) return vec3(0.0);
+        second = true;
+        used = wide;
     }
-    gWantTint = false;
-    return rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT ? through : vec3(0.0);
 }
 
 // 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).

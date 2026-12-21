@@ -59,7 +59,7 @@ const uint MEMBER_BASE = 3072u;   // LightList.MEMBER_BASE
 // cell (first index << 10 | count), then the cluster indices, ascending within a cell
 const uint GRID = MEMBER_BASE + 8192u, GRID_CELLS = GRID + 2u, GRID_INDICES = GRID_CELLS + 8192u;
 uint gridWord(uint base, uint i) { return floatBitsToUint(lights.d[base + (i >> 2u)][i & 3u]); }
-layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; float leafLight; } pc;
+layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; float leafLight; float leafScatter; } pc;
 
 #ifdef SIGNALS
 vec3 gPartDiff, gPartSpec, gPartBlk; float gPartVis;      // the parts of the last directLight call
@@ -340,6 +340,9 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
     vec3 L = normalize(st * (sz * cos(ph)) + sb * (sz * sin(ph)) + lightDir * cz);
     float nl = dot(n, L);
+    // where the second ray of light through leaves goes: a disc pc.leafScatter times as wide
+    float wz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w * pc.leafScatter)), ws = sqrt(max(0.0, 1.0 - wz * wz)), wph = 6.2831853 * rnd();
+    vec3 Lw = normalize(st * (ws * cos(wph)) + sb * (ws * sin(wph)) + lightDir * wz);
     // the diffuse layer sits under the specular one: what Fresnel reflects does not reach it (energy stays <= 1; the furnace test)
     vec3 f0s = mix(vec3(0.04), s.albedo, s.metal);
     vec2 ab = envAB(s.rough, max(dot(n, v), 1e-3));
@@ -349,8 +352,9 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     if ((skip & 2u) == 0u && lum(lightRad) > 1e-5) {
         if (nl > 0.0) {
             bool wet;
-            vec3 T = sunVisibility(o, L, F.atlas.w, pc.leafLight, wet);
-            if (wet && lum(T) > 0.0) T *= waterTransmit(o, L, F.atlas.w, gMedium, gSigma);
+            vec3 used;
+            vec3 T = sunVisibility(o, L, Lw, F.atlas.w, pc.leafLight, false, wet, used);
+            if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, gMedium, gSigma);
 #ifdef SIGNALS
             gPartVis = lum(T);
 #endif
@@ -370,8 +374,9 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
             // gPad in front, so twice that back; water and glass on the way count, or kelp would get the full sun)
             vec3 behind = o - n * (2.0 * gPad);
             bool wet;
-            vec3 T = sunVisibility(behind, L, F.atlas.w, pc.leafLight, wet);
-            if (wet && lum(T) > 0.0) T *= waterTransmit(behind, L, F.atlas.w, gMedium, gSigma);
+            vec3 used;
+            vec3 T = sunVisibility(behind, L, Lw, F.atlas.w, pc.leafLight, true, wet, used);   // it has come through this leaf already
+            if (wet && lum(T) > 0.0) T *= waterTransmit(behind, used, F.atlas.w, gMedium, gSigma);
             sun = lightRad * (-nl * 0.6) * s.albedo * T;
 #ifdef SIGNALS
             gPartDiff = sun;
