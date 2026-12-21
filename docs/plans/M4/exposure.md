@@ -19,7 +19,11 @@ Khronos PBR Neutral (keeps texture colours up to about 0.76, then rolls off). `-
 
 ## Dev switches
 `-PhalcyonExposure=<multiplier>` (fixed), `-PhalcyonExposureBias=<EV>`, `-PhalcyonTonemap=aces`, `-PhalcyonFsrExposureScale=<k>`,
-`-PhalcyonFsrExposure=auto|<value>`. No player setting yet: the toggle question is open.
+`-PhalcyonFsrExposure=auto|<value>`.
+
+## Settings (Halcyon button, **Post** page)
+"Exposure": Automatic or Manual. "Exposure compensation": -3..+3 EV in quarter steps (added to the automatic value; in Manual, the
+exposure is 2^compensation). Like every Halcyon setting it lasts until the game closes: nothing is saved yet.
 
 ## Results (RX 9070 XT, 2560x1440 window, one run each)
 - Post passes (exposure + tone curve, upscaler off): 0.31 ms GPU. Frame average, forest, two back-to-back A/B pairs: without 9.19 / 9.77, with 9.66 / 9.89 ms

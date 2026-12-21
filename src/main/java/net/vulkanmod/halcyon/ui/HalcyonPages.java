@@ -6,7 +6,9 @@ import net.vulkanmod.config.gui.OptionBlock;
 import net.vulkanmod.config.option.CyclingOption;
 import net.vulkanmod.config.option.Option;
 import net.vulkanmod.config.option.OptionPage;
+import net.vulkanmod.config.option.RangeOption;
 import net.vulkanmod.halcyon.rt.AccelFrame;
+import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.PrimaryPass;
 import net.vulkanmod.halcyon.rt.RtSupport;
 import net.vulkanmod.halcyon.rt.UpscalePass;
@@ -40,6 +42,7 @@ public final class HalcyonPages {
     public static List<OptionPage> pages() {
         List<OptionPage> pages = new ArrayList<>();
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Upscaling", upscaling()));
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("Post", post()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Debug", debug()));
         return pages;
     }
@@ -78,6 +81,23 @@ public final class HalcyonPages {
                 UPSCALE_COST_MS, "bilinear upscale + tonemap, measured, 1440p"));
         grey(quality, unavailable());
         return new OptionBlock[]{new OptionBlock("", new Option<?>[]{upscaler, quality})};
+    }
+
+    private static OptionBlock[] post() {
+        CyclingOption<String> mode = new CyclingOption<>(Component.literal("Exposure"), new String[]{"Automatic", "Manual"},
+                v -> ExposurePass.manual = "Manual".equals(v), () -> ExposurePass.manual ? "Manual" : "Automatic");
+        mode.setTranslator(Component::literal);
+        mode.setTooltip(tooltip("How bright the picture is developed. Automatic follows the scene like an eye: it brightens in caves and at "
+                + "night (night still stays darker than day) and darkens in sunlight. Manual keeps one fixed brightness, set by the slider below. "
+                + "Applies to the shaded view. Cost: the same in both modes.", 0.0, "exposure runs either way, measured 0.31 ms with the tone curve"));
+        grey(mode, unavailable());
+        RangeOption compensation = new RangeOption(Component.literal("Exposure compensation"), -12, 12, 1,
+                i -> Component.literal(i == 0 ? "0 EV" : String.format(java.util.Locale.ROOT, "%+.2f EV", i / 4.0)),
+                i -> ExposurePass.compensation = i / 4f, () -> Math.max(-12, Math.min(12, Math.round(ExposurePass.compensation * 4))));
+        compensation.setTooltip(tooltip("Makes the picture brighter (+) or darker (-). Each whole EV doubles or halves the light. In Automatic it is "
+                + "added to what the scene asks for; in Manual it is the brightness itself. Cost: none.", 0.0, "one multiplication"));
+        grey(compensation, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{mode, compensation})};
     }
 
     private static OptionBlock[] debug() {

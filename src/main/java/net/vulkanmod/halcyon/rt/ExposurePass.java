@@ -20,9 +20,11 @@ import static org.lwjgl.vulkan.VK10.*;
  * Automatic exposure on the GPU (docs/plans/M4/exposure.md): histogram of the linear HDR frame, smoothed exposure in a small buffer, written into
  * two 1x1 images (the tone mapper's, and the one FSR 4.1 reads). Dev: -Dhalcyon.exposure=&lt;multiplier&gt; (fixed), -Dhalcyon.exposureBias=&lt;EV&gt;.
  */
-final class ExposurePass {
-    private static final float MANUAL = Float.parseFloat(System.getProperty("halcyon.exposure", "0"));
-    private static final float BIAS = Float.parseFloat(System.getProperty("halcyon.exposureBias", "0"));
+public final class ExposurePass {
+    private static final float DEV_FIXED = Float.parseFloat(System.getProperty("halcyon.exposure", "0"));
+    /** The settings (Post processing page). Manual: the exposure is 2^compensation and nothing is followed. Automatic: compensation is added in EV. */
+    public static volatile boolean manual = DEV_FIXED > 0;
+    public static volatile float compensation = DEV_FIXED > 0 ? (float) (Math.log(DEV_FIXED) / Math.log(2)) : Float.parseFloat(System.getProperty("halcyon.exposureBias", "0"));
     /** FSR 4.1's exposure as a fraction of the tone mapper's (re-swept in 4.6), or a fixed number; "auto" lets FSR choose (FsrUpscaler). */
     private static final float FSR_SCALE = Float.parseFloat(System.getProperty("halcyon.fsr.exposureScale", "0.012"));
     private static final String FSR_PROP = System.getProperty("halcyon.fsr.exposure");
@@ -132,7 +134,7 @@ final class ExposurePass {
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
 
         ByteBuffer push = stack.malloc(PUSH);
-        push.putInt(0, 0).putInt(4, reset ? 1 : 0).putFloat(8, dt).putFloat(12, MANUAL).putFloat(16, BIAS).putFloat(20, FSR_SCALE).putFloat(24, FSR_FIXED);
+        push.putInt(0, 0).putInt(4, reset ? 1 : 0).putFloat(8, dt).putFloat(12, manual ? (float) Math.pow(2, compensation) : 0f).putFloat(16, manual ? 0f : compensation).putFloat(20, FSR_SCALE).putFloat(24, FSR_FIXED);
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(sets[slot]), null);
         vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, push);

@@ -564,12 +564,12 @@ Entities, block entities and the held item as ray tracing geometry: draw-time ca
 Automatic exposure on the GPU: histogram, smoothing, the two 1x1 exposure images (docs/plans/M4/exposure.md).
 <!-- auto -->
 - L23 class `ExposurePass` — Automatic exposure on the GPU (docs/plans/M4/exposure.md): histogram of the linear HDR frame, smoothed expo...
-- L38 `ExposurePass()`
-- L97 `view()` — The 1x1 image the tone mapper reads (GENERAL layout).
-- L99 `fsrImage()` — The 1x1 image FSR 4.1 reads (GENERAL layout).
-- L102 `stats()` — The exposure and the scene's mean luminance as last written (a frame or two old): for the bench report.
-- L108 `record(cb, slot, stack, srcView, w, h, dt, r...)` — Measures srcView (linear HDR, GENERAL, w x h) and updates the exposure images.
-- L148 `close()`
+- L40 `ExposurePass()`
+- L99 `view()` — The 1x1 image the tone mapper reads (GENERAL layout).
+- L101 `fsrImage()` — The 1x1 image FSR 4.1 reads (GENERAL layout).
+- L104 `stats()` — The exposure and the scene's mean luminance as last written (a frame or two old): for the bench report.
+- L110 `record(cb, slot, stack, srcView, w, h, dt, r...)` — Measures srcView (linear HDR, GENERAL, w x h) and updates the exposure images.
+- L150 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FakeFarSource.java`
@@ -1007,15 +1007,16 @@ Cost levels (Negligible..Extreme) from measured ms, with colour and the written-
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPages.java`
 The pages of the Halcyon settings screen (Debug only at the end of M2), measured-cost tooltips, greying from the driver.
 <!-- auto -->
-- L26 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
-- L33 `HalcyonPages()`
-- L36 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
-- L40 `pages()`
-- L47 `available()`
-- L51 `upscaling()`
-- L83 `debug()`
-- L97 `grey(option, reason)`
-- L102 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L28 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
+- L35 `HalcyonPages()`
+- L38 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
+- L42 `pages()`
+- L50 `available()`
+- L54 `upscaling()`
+- L86 `post()`
+- L103 `debug()`
+- L117 `grey(option, reason)`
+- L122 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
