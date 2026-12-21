@@ -57,11 +57,18 @@ def run(label, scenes, validate=False):
             lines = [l for l in alltext if "VUID" in l] if alltext is not None else None
             # AMD's FSR runtime: its own internal images (rw_spd_mip*, rw_dilated_motion_vectors...) have a different format than its shaders declare. Not ours, counted apart.
             amd = [l for l in alltext or [] if "OpTypeImage that has a Format operand" in l and 'variable "rw_' in l]
-            if amd and lines is not None: lines = [l for l in lines if "has now been reported" not in l]
+            if lines is not None: lines = [l for l in lines if "has now been reported" not in l]   # the layer's duplicate-limit notice repeats a message already counted
+            # FSR 4.1 ML also creates NVIDIA-path shader modules (SPV_NV_cooperative_matrix2: invalid on this card) and shows the same internal-image formats: in a run where the FSR runtime
+            # loaded, these ids are AMD's, not ours (our own shaders raised none of them in the FSR 3 / bilinear runs). Counted apart.
+            amd_ids = ("pCode-08737", "pCode-08740", "pCode-08742", "OpImageWrite-08795", "OpTypeImage-06924")
+            fsr_run = any("[Halcyon] FSR providers" in l for l in alltext or [])
+            amd_v = [l for l in lines or [] if fsr_run and any(i in l for i in amd_ids)]
+            if amd_v: lines = [l for l in lines if l not in amd_v]
+            amd_n = max(len(amd), len(amd_v))
             # The screenshot readback itself (swapchain image without TRANSFER_SRC) raises these three per photograph: known, not the renderer.
             known = [l for l in lines or [] if "oldLayout-01212" in l or "srcImage-00186" in l]
             n = -1 if lines is None else len(lines) - len(known)
-            vu = f"  VUID {n}" + (f" (+{len(known)} from the screenshot readback)" if known else "") + (f" (+{len(amd)} inside AMD's FSR runtime)" if amd else "") + ("" if n == 0 else "  <-- validation messages, see " + str(log))
+            vu = f"  VUID {n}" + (f" (+{len(known)} from the screenshot readback)" if known else "") + (f" (+{amd_n} inside AMD's FSR runtime)" if amd_n else "") + ("" if n == 0 else "  <-- validation messages, see " + str(log))
         print(f"{scene}: {got}/{len(shots_of(scene))} images{vu}", "" if got else "  FAILED: " + r.stdout[-200:])
 
 

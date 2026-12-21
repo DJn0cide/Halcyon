@@ -88,6 +88,25 @@ same pose. Scene `m4-move-f` (forest, 0.4 deg/frame yaw, 0.04 block/frame strafe
 - **After the fix (static forest, default sign):** frame avg 5.35 ms, 1% low 10.1 ms, upscale + depth + tonemap 0.60 ms, validation 0 ours (+10 inside AMD's runtime).
 - **Honest limits:** one scene, one speed, no entities or hand or glass in motion, 1 run each; the 8x-blur metric cannot see sub-pixel errors, the jitter call rests on the SDK sample and a crop.
 
+## 4.5c: done (2026-12-21): FSR 4.1 ML
+- **Kind "FSR 4.1 ML"** = `FsrUpscaler(true)`: same struct layouts, depth conversion, motion and jitter as 3.1; only the provider id differs (4.1.2 in this runtime's list). Offered only when the runtime
+  loads, the device has the features below, AND a real context can be created once (`FsrUpscaler.probe`, never a card-name list); otherwise the Upscaler list omits it and the tooltip says why.
+- **Device features the ML shaders declare** (found via validation, probed in `RtSupport`, enabled in `DeviceManager` only when all are present): `VK_KHR_cooperative_matrix`, `VK_EXT_shader_float8` (+ float8
+  cooperative matrix; hand-written struct, sType 1000567000, no LWJGL class), `VK_EXT_subgroup_size_control` (+ full subgroups), 16-bit storage buffers, `shaderFloat16`, `shaderInt8`, partially bound
+  descriptors, Vulkan memory model (+ device scope), variable pointers, `shaderStorageImageWriteWithoutFormat`. The instance now asks for API 1.3 when the loader has it (the ML shaders are SPIR-V 1.6;
+  nothing else of 1.3 is used).
+- **Exposure bias (the real finding).** With the runtime's auto exposure (about 4 in the forest) FSR 4.1 crushed shadows against a converged reference of the same pose (bands of reference luma 12/37/91/148 came
+  out 2/15/54/129; mean luma 85 vs 103). FSR 3.1 stays within 10 to 20 percent (8/30/81/147). Sweep of a fixed exposure (1x1 R32F texture), 16x-blurred mean error vs the reference: auto 18.4, 4: 18.2,
+  1: 14.7, 0.3: 10.9, 0.18: 9.3, 0.1: 7.5, 0.04: 5.5, 0.012: 4.3 (FSR 3.1: 6.0). Likely cause: the model accumulates in a tone-compressed domain, which biases noisy 1 spp frames downward; the lower the exposure,
+  the closer to linear. Detail (mean gradient in foliage) also rises with lower exposure (18 auto, 26 at 0.012, FSR 3.1 26.5). So ML uses `ML_EXPOSURE = 0.012` fixed until 4.6 supplies a real exposure for the
+  tone mapper and FSR together (then re-sweep with the same reference tool). Dev override `-PhalcyonFsrExposure=auto|<number>` (either provider).
+- **Results** (forest Quality 1707x960, static, one run each): bilinear 4.85 ms avg / 9.2 low / 0.18 upscale; FSR 3.1 5.32 / 9.8 / 0.59; **FSR 4.1 ML 5.63 / 10.3 / 0.96**. Moving sweep (`m4-move-f`, 8x blur error vs native;
+  lower is closer): bilinear 8.6, FSR 3.1 8.5, FSR 4.1 with 0.04 exposure 5.5 (auto exposure 12.2 because of the crushed shadows). Underwater (two views, reference luma 62/100): bilinear 52/94, FSR 3.1 51/94, FSR 4.1 52/94.
+- **Validation:** ours 0 with FSR 4.1 (the exposure texture is freed at shutdown). 41 messages come from inside AMD's runtime and are counted apart by `tools/captures.py` (NVIDIA-path shader variants that this card
+  cannot create, internal image formats). If the runtime is missing the choice falls back to Bilinear with a console line naming the files and the folder (checked with an empty folder).
+- **Not tested:** fast sweeps and entities/glass in motion, other resolutions and quality levels, NVIDIA/older AMD cards, the exposure choice at night and in very bright scenes (the night scene is almost black, so it
+  says nothing), the tooltip text of the missing-runtime state in the game (the console line was checked).
+
 ## Open before 4.5b (kept for the record)
 - The user's SDK 2.4 folder (headers + runtime files) so layouts and file names are copied from the real thing, not from memory.
 - Hardware range per AMD's own pages is stated inconsistently (6000+ INT8 vs 7000/9000): the runtime's own query decides at run time.

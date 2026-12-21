@@ -60,6 +60,28 @@ public final class RtSupport {
     /** FSR's shaders need shaderInt16 and VK_KHR_compute_shader_derivatives (computeDerivativeGroupLinear) on the device. */
     public static final String DERIVATIVES = "VK_KHR_compute_shader_derivatives";
 
+    private static boolean mlFeatures;
+    private static String mlProblem = "ray tracing is off";
+    public static final String COOP = "VK_KHR_cooperative_matrix", FLOAT8 = "VK_EXT_shader_float8", SUBGROUP = "VK_EXT_subgroup_size_control";
+    /** VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT8_FEATURES_EXT (no LWJGL class yet): sType, pNext, shaderFloat8 @16, shaderFloat8CooperativeMatrix @20. */
+    private static final int FLOAT8_STYPE = 1000567000;
+    private static boolean vmmDeviceScope, variablePointersSB, variablePointers;
+
+    /** True when the card has what FSR 4.1's machine-learning shaders declare (cooperative matrix, float8, 16-bit storage, subgroup control...). */
+    public static boolean mlFeatures() { return mlFeatures; }
+
+    /** Why FSR 4.1 ML cannot run on this device, or null. */
+    public static String mlProblem() { return mlFeatures ? null : mlProblem; }
+
+    /** Device extensions the ML build asks for. */
+    public static java.util.List<String> mlExtensions() { return java.util.List.of(COOP, FLOAT8, SUBGROUP); }
+
+    /** The Vulkan 1.1 features the ML shaders declare (16-bit storage, variable pointers); DeviceManager owns that struct. */
+    public static void addMlCore11(VkPhysicalDeviceVulkan11Features v11) {
+        v11.storageBuffer16BitAccess(true);
+        if (variablePointersSB) { v11.variablePointersStorageBuffer(true).variablePointers(variablePointers); }
+    }
+
     /** True when the card has what AMD's FSR shaders declare, so the device was created with it. */
     public static boolean fsrFeatures() { return fsrFeatures; }
 
@@ -83,6 +105,16 @@ public final class RtSupport {
 
             // the KHR and NV compute derivative feature structs are identical in layout and sType (1000201000)
             var deriv = VkPhysicalDeviceComputeShaderDerivativesFeaturesNV.calloc(stack).sType$Default();
+            // FSR 4.1 ML probes: chained only for extensions the card lists
+            var v11 = VkPhysicalDeviceVulkan11Features.calloc(stack).sType$Default();
+            long mlTail = v11.address();
+            VkPhysicalDeviceSubgroupSizeControlFeaturesEXT sg = null;
+            if (extensions.contains(SUBGROUP)) { sg = VkPhysicalDeviceSubgroupSizeControlFeaturesEXT.calloc(stack).sType$Default().pNext(mlTail); mlTail = sg.address(); }
+            java.nio.ByteBuffer f8 = null;
+            if (extensions.contains(FLOAT8)) { f8 = stack.calloc(24); f8.putInt(0, FLOAT8_STYPE); f8.putLong(8, mlTail); mlTail = org.lwjgl.system.MemoryUtil.memAddress(f8); }
+            VkPhysicalDeviceCooperativeMatrixFeaturesKHR coop = null;
+            if (extensions.contains(COOP)) { coop = VkPhysicalDeviceCooperativeMatrixFeaturesKHR.calloc(stack).sType$Default().pNext(mlTail); mlTail = coop.address(); }
+            deriv.pNext(mlTail);
             var rayQuery = VkPhysicalDeviceRayQueryFeaturesKHR.calloc(stack).sType$Default().pNext(deriv.address());
             var structures = VkPhysicalDeviceAccelerationStructureFeaturesKHR.calloc(stack).sType$Default()
                     .pNext(rayQuery.address());
@@ -96,6 +128,17 @@ public final class RtSupport {
             else if (!features.features().shaderInt16()) fsrProblem = "this graphics card lacks shaderInt16";
             else if (!deriv.computeDerivativeGroupLinear()) fsrProblem = "this graphics card lacks computeDerivativeGroupLinear";
             else fsrFeatures = true;
+            if (coop == null) mlProblem = "this graphics card or driver lacks " + COOP;
+            else if (f8 == null) mlProblem = "this graphics card or driver lacks " + FLOAT8;
+            else if (!coop.cooperativeMatrix()) mlProblem = "this graphics card lacks cooperativeMatrix";
+            else if (f8.getInt(16) == 0 || f8.getInt(20) == 0) mlProblem = "this graphics card lacks shaderFloat8 with cooperative matrices";
+            else if (sg == null || !sg.subgroupSizeControl() || !sg.computeFullSubgroups()) mlProblem = "this graphics card lacks subgroup size control";
+            else if (!v11.storageBuffer16BitAccess()) mlProblem = "this graphics card lacks 16-bit storage buffers";
+            else if (!core12.shaderFloat16() || !core12.shaderInt8()) mlProblem = "this graphics card lacks 16-bit float or 8-bit int shader arithmetic";
+            else if (!core12.descriptorBindingPartiallyBound() || !core12.vulkanMemoryModel()) mlProblem = "this graphics card lacks partially bound descriptors or the Vulkan memory model";
+            else if (!features.features().shaderStorageImageWriteWithoutFormat()) mlProblem = "this graphics card lacks shaderStorageImageWriteWithoutFormat";
+            else if (!fsrFeatures) mlProblem = fsrProblem;
+            else { mlFeatures = true; vmmDeviceScope = core12.vulkanMemoryModelDeviceScope(); variablePointersSB = v11.variablePointersStorageBuffer(); variablePointers = v11.variablePointers(); }
             if (missing.isEmpty()) {
                 enabled = true;
                 problem = null;
@@ -114,11 +157,21 @@ public final class RtSupport {
                 .accelerationStructure(true).pNext(rayQuery.address());
         var core12 = VkPhysicalDeviceVulkan12Features.calloc(stack).sType$Default()
                 .bufferDeviceAddress(true).pNext(structures.address());
+        long tail = core12.pNext();
         if (fsrFeatures) {
-            var deriv = VkPhysicalDeviceComputeShaderDerivativesFeaturesNV.calloc(stack).sType$Default().computeDerivativeGroupLinear(true)
-                    .pNext(core12.pNext());
-            core12.pNext(deriv.address());
+            var deriv = VkPhysicalDeviceComputeShaderDerivativesFeaturesNV.calloc(stack).sType$Default().computeDerivativeGroupLinear(true).pNext(tail);
+            tail = deriv.address();
         }
+        if (mlFeatures) {
+            core12.shaderFloat16(true).shaderInt8(true).descriptorBindingPartiallyBound(true).vulkanMemoryModel(true)
+                    .vulkanMemoryModelDeviceScope(vmmDeviceScope);
+            var sg = VkPhysicalDeviceSubgroupSizeControlFeaturesEXT.calloc(stack).sType$Default().subgroupSizeControl(true).computeFullSubgroups(true).pNext(tail);
+            java.nio.ByteBuffer f8 = stack.calloc(24);
+            f8.putInt(0, FLOAT8_STYPE).putLong(8, sg.address()).putInt(16, 1).putInt(20, 1);
+            var coop = VkPhysicalDeviceCooperativeMatrixFeaturesKHR.calloc(stack).sType$Default().cooperativeMatrix(true).pNext(org.lwjgl.system.MemoryUtil.memAddress(f8));
+            tail = coop.address();
+        }
+        core12.pNext(tail);
         createInfo.pNext(core12.address());
     }
 

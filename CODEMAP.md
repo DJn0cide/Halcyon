@@ -598,21 +598,24 @@ View and projection matrices and camera position of this and the previous frame,
 ### `src/main/java/net/vulkanmod/halcyon/rt/FsrUpscaler.java`
 FSR through the FidelityFX runtime as an Upscaler: context per size, SDK struct layouts by hand, provider by name (3.1 or 4.x).
 <!-- auto -->
-- L17 class `FsrUpscaler` — FSR through AMD's runtime (FfxRuntime), as an Upscaler.
-- L37 `FsrUpscaler(ml)`
-- L39 `name()`
-- L40 `needsMotionAndDepth()`
-- L43 `jitterPhases(renderWidth, displayWidth)` — FSR's rule (the runtime has a query for it too): 8 x (display / render)^2 phases.
-- L49 `pickProvider(stack, deviceContext)` — The provider ids and names the runtime offers for the upscaler; logged once.
-- L73 `createContext(stack, rw, rh, dw, dh)`
-- L101 `destroyContext()`
-- L110 `resource(b, off, image, format, w, h, state)`
-- L117 `record(cb, slot, stack, in)`
-- L122 `resource(d, 24, in.colorImage()`
-- L123 `resource(d, 72, in.depthImage()`
-- L124 `resource(d, 120, in.motionImage()`
-- L126 `resource(d, 312, in.outImage()` — exposure (168), reactive (216), transparencyAndComposition (264): left empty, auto exposure is on
-- L138 `close()`
+- L26 class `FsrUpscaler` — FSR through AMD's runtime (FfxRuntime), as an Upscaler.
+- L40 `flags()`
+- L44 `exposureImage(cb, stack)`
+- L84 `FsrUpscaler(ml)`
+- L89 `name()`
+- L90 `needsMotionAndDepth()`
+- L93 `jitterPhases(renderWidth, displayWidth)` — FSR's rule (the runtime has a query for it too): 8 x (display / render)^2 phases.
+- L99 `pickProvider(stack, deviceContext)` — The provider ids and names the runtime offers for the upscaler; logged once.
+- L127 `probe(ml)` — Whether this runtime and card can make a context for the provider: creates and destroys a small one, once.
+- L142 `createContext(stack, rw, rh, dw, dh)`
+- L171 `destroyContext()`
+- L180 `resource(b, off, image, format, w, h, state)`
+- L187 `record(cb, slot, stack, in)`
+- L192 `resource(d, 24, in.colorImage()`
+- L193 `resource(d, 72, in.depthImage()`
+- L194 `resource(d, 120, in.motionImage()`
+- L200 `resource(d, 312, in.outImage()` — reactive (216), transparencyAndComposition (264): left empty
+- L212 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/GBuffer.java`
@@ -735,11 +738,15 @@ Can the card ray trace; extensions, features, buffer usage; fallback reason.
 - L37 `problem()` — Why ray tracing is off, for the warning; null when it is on.
 - L42 `geometryUsage()` — Extra usage for buffers that hold geometry, so acceleration structures can be built from them.
 - L47 `missing(extensions, accelerationStructure, ra...)`
-- L64 `fsrFeatures()` — True when the card has what AMD's FSR shaders declare, so the device was created with it.
-- L67 `fsrProblem()` — Why FSR cannot run on this device, or null.
-- L69 `check(device)`
-- L110 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
-- L125 `off(why)`
+- L71 `mlFeatures()` — True when the card has what FSR 4.1's machine-learning shaders declare (cooperative matrix, float8, 16-bit ...
+- L74 `mlProblem()` — Why FSR 4.1 ML cannot run on this device, or null.
+- L77 `mlExtensions()` — Device extensions the ML build asks for.
+- L80 `addMlCore11(v11)` — The Vulkan 1.1 features the ML shaders declare (16-bit storage, variable pointers); DeviceManager owns that...
+- L86 `fsrFeatures()` — True when the card has what AMD's FSR shaders declare, so the device was created with it.
+- L89 `fsrProblem()` — Why FSR cannot run on this device, or null.
+- L91 `check(device)`
+- L153 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
+- L178 `off(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SceneAccel.java`
@@ -893,33 +900,33 @@ Upscaling state (kind, quality), the render/display images, the built-in bilinea
 - L31 `Kind(label)`
 - L32 `parse(s)`
 - L38 `problem()` — Why this choice cannot be used, or null.
-- L45 `runtimeHint()` — Where the player puts AMD's runtime files (for the tooltip).
-- L61 `UpscalePass()`
-- L63 `active()`
-- L66 `renderSize(display, width)` — One axis of the size the passes render at for this display size.
-- L69 `wanted(view)` — The shaded view is the only one that is upscaled (the others are blitted to the display size as they are).
-- L72 `jitterPhases(displayWidth)` — The jitter phases the upscaler in use asks for at this display size; 0 when none is needed.
-- L77 `ranLastRecord()`
-- L78 `newRecord()`
-- L79 `sceneColorView()`
-- L80 `pictureImage()`
-- L82 `addGpuMs(ms)`
-- L83 `resetStats()`
-- L84 `gpuMsPerFrame()`
-- L85 `gpuMsMax()`
-- L87 `current()`
-- L101 `ensure(renderW, renderH, displayW, displayH)` — Makes the images for this render and display size (before the shading pass writes into them).
-- L128 `create(i, w, h, format, usage)`
-- L147 `free()`
-- L150 `vkDeviceWaitIdle(dev)`
-- L161 `recordInit(cb, stack)` — Moves the images to GENERAL, once per (re)creation; PrimaryPass calls it before the shading pass.
-- L176 `record(cb, slot, stack, g, proj, jitterX, ji...)` — The upscale and the tonemap, after the shading pass.
-- L208 `shutdown()`
-- L219 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
-- L222 `name()`
-- L223 `jitterPhases(renderWidth, displayWidth)`
-- L225 `record(cb, slot, stack, in)`
-- L229 `close()`
+- L48 `runtimeHint()` — Where the player puts AMD's runtime files (for the tooltip).
+- L64 `UpscalePass()`
+- L66 `active()`
+- L69 `renderSize(display, width)` — One axis of the size the passes render at for this display size.
+- L72 `wanted(view)` — The shaded view is the only one that is upscaled (the others are blitted to the display size as they are).
+- L75 `jitterPhases(displayWidth)` — The jitter phases the upscaler in use asks for at this display size; 0 when none is needed.
+- L80 `ranLastRecord()`
+- L81 `newRecord()`
+- L82 `sceneColorView()`
+- L83 `pictureImage()`
+- L85 `addGpuMs(ms)`
+- L86 `resetStats()`
+- L87 `gpuMsPerFrame()`
+- L88 `gpuMsMax()`
+- L90 `current()`
+- L104 `ensure(renderW, renderH, displayW, displayH)` — Makes the images for this render and display size (before the shading pass writes into them).
+- L131 `create(i, w, h, format, usage)`
+- L150 `free()`
+- L153 `vkDeviceWaitIdle(dev)`
+- L164 `recordInit(cb, stack)` — Moves the images to GENERAL, once per (re)creation; PrimaryPass calls it before the shading pass.
+- L179 `record(cb, slot, stack, g, proj, jitterX, ji...)` — The upscale and the tonemap, after the shading pass.
+- L211 `shutdown()`
+- L222 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
+- L225 `name()`
+- L226 `jitterPhases(renderWidth, displayWidth)`
+- L228 `record(cb, slot, stack, in)`
+- L232 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/UpscaleQuality.java`
@@ -985,9 +992,9 @@ The pages of the Halcyon settings screen (Debug only at the end of M2), measured
 - L40 `pages()`
 - L47 `available()`
 - L51 `upscaling()`
-- L81 `debug()`
-- L95 `grey(option, reason)`
-- L100 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L83 `debug()`
+- L97 `grey(option, reason)`
+- L102 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -2546,21 +2553,21 @@ Upstream VulkanMod.
 - L174 `cleanUp()`
 - L202 `freeStagingBuffers()`
 - L206 `createInstance()`
-- L250 `checkValidationLayerSupport()`
-- L270 `populateDebugMessengerCreateInfo(debugCreateInfo)`
-- L279 `setupDebugMessenger()`
-- L300 `setDebugLabel(stack, objectType, handle, label)`
-- L311 `createSurface(handle)`
-- L325 `createVma()`
-- L349 `createCommandPool()`
-- L369 `getRequiredInstanceExtensions()`
-- L389 `checkResult(result, errorMessage)`
-- L395 `setVsync(b)`
-- L403 `getDefaultDepthFormat()`
-- L407 `getSurface()`
-- L411 `getCommandPool()`
-- L415 `getStagingBuffer()`
-- L419 `getDevice()`
+- L256 `checkValidationLayerSupport()`
+- L276 `populateDebugMessengerCreateInfo(debugCreateInfo)`
+- L285 `setupDebugMessenger()`
+- L306 `setDebugLabel(stack, objectType, handle, label)`
+- L317 `createSurface(handle)`
+- L331 `createVma()`
+- L355 `createCommandPool()`
+- L375 `getRequiredInstanceExtensions()`
+- L395 `checkResult(result, errorMessage)`
+- L401 `setVsync(b)`
+- L409 `getDefaultDepthFormat()`
+- L413 `getSurface()`
+- L417 `getCommandPool()`
+- L421 `getStagingBuffer()`
+- L425 `getDevice()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/device/`
@@ -2593,19 +2600,19 @@ Upstream VulkanMod.
 - L99 `pickPhysicalDevice()`
 - L122 `autoPickDevice()`
 - L155 `createLogicalDevice()`
-- L244 `getRequiredExtensions()`
-- L263 `isDeviceSuitable(device)`
-- L288 `getAvailableExtension(stack, device)`
-- L300 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
-- L311 `findSupportedFormat(tiling, features, formatCandidates)`
-- L332 `getAvailableDevicesInfo()`
-- L362 `destroy()`
-- L370 `getGraphicsQueue()`
-- L374 `getPresentQueue()`
-- L378 `getTransferQueue()`
-- L382 `getComputeQueue()`
-- L386 `querySurfaceProperties(device, stack)`
-- L413 class `SurfaceProperties`
+- L249 `getRequiredExtensions()`
+- L268 `isDeviceSuitable(device)`
+- L293 `getAvailableExtension(stack, device)`
+- L305 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
+- L316 `findSupportedFormat(tiling, features, formatCandidates)`
+- L337 `getAvailableDevicesInfo()`
+- L367 `destroy()`
+- L375 `getGraphicsQueue()`
+- L379 `getPresentQueue()`
+- L383 `getTransferQueue()`
+- L387 `getComputeQueue()`
+- L391 `querySurfaceProperties(device, stack)`
+- L418 class `SurfaceProperties`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/framebuffer/`

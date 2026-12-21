@@ -26,7 +26,7 @@ import static org.lwjgl.vulkan.VK10.*;
 public final class UpscalePass {
     /** The upscalers built in. FSR comes in 4.5b and 4.5c, through AMD's runtime supplied by the player. */
     public enum Kind {
-        OFF("Off"), BILINEAR("Bilinear"), FSR3("FSR 3.1");
+        OFF("Off"), BILINEAR("Bilinear"), FSR3("FSR 3.1"), FSR4("FSR 4.1 ML");
         public final String label;
         Kind(String label) { this.label = label; }
         public static Kind parse(String s) {
@@ -36,8 +36,11 @@ public final class UpscalePass {
 
         /** Why this choice cannot be used, or null. FSR needs AMD's runtime, supplied by the player (never shipped). */
         public String problem() {
-            if (this == FSR3) return !FfxRuntime.load() ? FfxRuntime.problem() : RtSupport.fsrProblem();
-            return null;
+            if (this != FSR3 && this != FSR4) return null;
+            if (!FfxRuntime.load()) return FfxRuntime.problem();
+            if (RtSupport.fsrProblem() != null) return RtSupport.fsrProblem();
+            if (this == FSR4 && RtSupport.mlProblem() != null) return RtSupport.mlProblem();
+            return FsrUpscaler.probe(this == FSR4);   // the runtime and this card must really make a context (ML needs a card that runs the model)
         }
     }
 
@@ -91,7 +94,7 @@ public final class UpscalePass {
                 System.out.println("[Halcyon] " + kind.label + " unavailable: " + kind.problem() + "; using Bilinear");
                 kind = Kind.BILINEAR;
             }
-            upscaler = kind == Kind.FSR3 ? new FsrUpscaler(false) : new Bilinear();
+            upscaler = kind == Kind.FSR3 ? new FsrUpscaler(false) : kind == Kind.FSR4 ? new FsrUpscaler(true) : new Bilinear();
             upscalerKind = kind;
         }
         return upscaler;

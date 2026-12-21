@@ -49,6 +49,7 @@ loom {
 			// -PhalcyonFsrDir=<folder>: where AMD's FSR runtime files are (default <game dir>/halcyon/fsr); -PhalcyonFsrCheck: the runtime's own API checks
 			if (project.hasProperty('halcyonFsrDir')) vmArg "-Dhalcyon.fsr.dir=${project.property('halcyonFsrDir')}"
 			if (project.hasProperty('halcyonFsrCheck')) vmArg "-Dhalcyon.fsr.check=true"
+			if (project.hasProperty('halcyonFsrExposure')) vmArg "-Dhalcyon.fsr.exposure=${project.property('halcyonFsrExposure')}"   // dev: fixed exposure instead of auto (4.5c)
 			if (project.hasProperty('halcyonFsrMvSign')) vmArg "-Dhalcyon.fsr.mvSign=${project.property('halcyonFsrMvSign')}"   // dev: sign checks of the temporal inputs (4.5b)
 			if (project.hasProperty('halcyonFsrJitterSign')) vmArg "-Dhalcyon.fsr.jitterSign=${project.property('halcyonFsrJitterSign')}"
 			// -PhalcyonSignals: the shading pass also writes the per-lobe signal targets (M4 4.4; the sig* debug views imply it)
