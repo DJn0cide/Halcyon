@@ -12,8 +12,8 @@ Upstream VulkanMod.
 <!-- auto -->
 - L15 class `Initializer`
 - L22 `onInitializeClient()`
-- L44 `loadConfig(path)`
-- L55 `getVersion()`
+- L46 `loadConfig(path)`
+- L57 `getVersion()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/config/`
@@ -1029,6 +1029,23 @@ Preset tables (Low..Ultra) and match() giving Custom on any difference; the sele
 - L30 `match(Map<String, values)` — The preset whose table equals the given values for every option the tables list; CUSTOM when none does.
 - L34 `match(Map<Preset, Map<String, tables, Map<S...)`
 - L47 `table(p)` — The values a preset sets; empty for CUSTOM.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonSettings.java`
+Loads and saves the player's Halcyon settings in config/halcyon.json; dev properties win, bench runs ignore the file.
+<!-- auto -->
+- L20 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
+- L23 `HalcyonSettings()`
+- L25 `bench()`
+- L26 `file()`
+- L27 `overridden(key)`
+- L36 `load()` — At client start.
+- L46 `save()` — After a setting changed.
+- L58 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L68 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L77 `current()`
+- L87 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L98 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -4856,6 +4873,14 @@ Checks that both compute shaders expand their includes and keep one #version lin
 <!-- /auto -->
 
 ## `src/test/java/net/vulkanmod/halcyon/ui/`
+
+### `src/test/java/net/vulkanmod/halcyon/ui/HalcyonSettingsTest.java`
+Settings round trip and broken-file handling.
+<!-- auto -->
+- L10 class `HalcyonSettingsTest`
+- L12 `savedValuesComeBack()`
+- L30 `brokenOrWrongValuesKeepTheCurrentOnes()`
+<!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/ui/SettingsModelTest.java`
 Unit tests of the settings model: cost levels, colour and words, presets.

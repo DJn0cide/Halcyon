@@ -61,7 +61,7 @@ public final class HalcyonPages {
         if (UpscalePass.Kind.FSR3.problem() == null && UpscalePass.Kind.FSR4.problem() != null)
             fsrNote += " FSR 4.1 ML is unavailable here: " + UpscalePass.Kind.FSR4.problem();
         CyclingOption<String> upscaler = new CyclingOption<>(Component.literal("Upscaler"), kinds,
-                v -> UpscalePass.kind = UpscalePass.Kind.parse(v), () -> UpscalePass.kind.label);
+                v -> { UpscalePass.kind = UpscalePass.Kind.parse(v); HalcyonSettings.save(); }, () -> UpscalePass.kind.label);
         upscaler.setTranslator(Component::literal);
         upscaler.setTooltip(tooltip("Renders the ray traced picture at a smaller size and scales it up to the window. Off draws at the "
                 + "window size. Bilinear is a plain spatial scale-up that needs nothing else and is the floor the better upscalers "
@@ -73,7 +73,7 @@ public final class HalcyonPages {
         String[] qs = new String[UpscaleQuality.values().length];
         for (int i = 0; i < qs.length; i++) qs[i] = UpscaleQuality.values()[i].label;
         CyclingOption<String> quality = new CyclingOption<>(Component.literal("Quality"), qs,
-                v -> UpscalePass.quality = UpscaleQuality.parse(v), () -> UpscalePass.quality.label);
+                v -> { UpscalePass.quality = UpscaleQuality.parse(v); HalcyonSettings.save(); }, () -> UpscalePass.quality.label);
         quality.setTranslator(Component::literal);
         quality.setTooltip(tooltip("How much smaller the picture is rendered: Native 1.0x, Quality 1.5x, Balanced 1.7x, Performance 2.0x, "
                 + "Ultra Performance 3.0x per axis (at 1440p: 2560x1440, 1707x960, 1506x847, 1280x720, 853x480). "
@@ -85,7 +85,7 @@ public final class HalcyonPages {
 
     private static OptionBlock[] post() {
         CyclingOption<String> mode = new CyclingOption<>(Component.literal("Exposure"), new String[]{"Automatic", "Manual"},
-                v -> ExposurePass.manual = "Manual".equals(v), () -> ExposurePass.manual ? "Manual" : "Automatic");
+                v -> { ExposurePass.manual = "Manual".equals(v); HalcyonSettings.save(); }, () -> ExposurePass.manual ? "Manual" : "Automatic");
         mode.setTranslator(Component::literal);
         mode.setTooltip(tooltip("How bright the picture is developed. Automatic follows the scene like an eye: it brightens in caves and at "
                 + "night (night still stays darker than day) and darkens in sunlight. Manual keeps one fixed brightness, set by the slider below. "
@@ -93,7 +93,7 @@ public final class HalcyonPages {
         grey(mode, unavailable());
         RangeOption compensation = new RangeOption(Component.literal("Exposure compensation"), -12, 12, 1,
                 i -> Component.literal(i == 0 ? "0 EV" : String.format(java.util.Locale.ROOT, "%+.2f EV", i / 4.0)),
-                i -> ExposurePass.compensation = i / 4f, () -> Math.max(-12, Math.min(12, Math.round(ExposurePass.compensation * 4))));
+                i -> { ExposurePass.compensation = i / 4f; HalcyonSettings.save(); }, () -> Math.max(-12, Math.min(12, Math.round(ExposurePass.compensation * 4))));
         compensation.setTooltip(tooltip("Makes the picture brighter (+) or darker (-). Each whole EV doubles or halves the light. In Automatic it is "
                 + "added to what the scene asks for; in Manual it is the brightness itself. Cost: none.", 0.0, "one multiplication"));
         grey(compensation, unavailable());
