@@ -33,6 +33,9 @@ public final class AreaAddresses {
         return n;
     }
 
+    /** The area's current vertex buffer, 0 when freed. */
+    static synchronized long handle(int area) { return area < count ? handles[area] : 0; }
+
     /** Number of areas ever registered (the table size the shader may index). */
     public static synchronized int count() { return count; }
 

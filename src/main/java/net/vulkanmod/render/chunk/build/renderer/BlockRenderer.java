@@ -110,6 +110,9 @@ public class BlockRenderer extends AbstractBlockRenderContext {
         if (renderType == TerrainRenderType.TRANSLUCENT || !this.backFaceCulling) {
             quadFacing = QuadFacing.UNDEFINED;
         }
+        final int word = terrainBuilder.materialWord();
+        final boolean sways = (word & Materials.SWAY) != 0 && renderType != TerrainRenderType.TRANSLUCENT;
+        if (sways) quadFacing = QuadFacing.FOLIAGE;
 
         TerrainBufferBuilder bufferBuilder = terrainBuilder.getBufferBuilder(quadFacing.ordinal());
 
@@ -125,6 +128,7 @@ public class BlockRenderer extends AbstractBlockRenderContext {
         bufferBuilder.ensureCapacity();
 
         for (byte i = 0; i < 4; ++i) {
+            if (sways) bufferBuilder.setMaterial((word & Materials.FOOT) != 0 && quad.getY(idx) <= 0.1f ? word & ~Materials.SWAY : word);
             final float x = pos.x() + quad.getX(idx);
             final float y = pos.y() + quad.getY(idx);
             final float z = pos.z() + quad.getZ(idx);

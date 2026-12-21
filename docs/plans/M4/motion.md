@@ -32,3 +32,6 @@ Contract: `contract.md` (jitter and motion rules). Code: `rt/PrimaryPass.java` (
 - **Entity behind glass/water** gets the camera-only vector; the frame texels of plain glass (opaque frame) follow the view behind them, not the frame (thin, wrong only under motion).
 - Depth-match counters get more edge mismatches with jitter on (the raster is not jittered): not measured.
 - 6 MB of history buffers exist whenever the primary pass runs.
+- **Swaying foliage (4.7):** the hit's sway weight (its vertices' sway bits, interpolated) times the difference of the sway at last
+  frame's clock and this frame's is added to the previous position (`primary.comp`, `foliage.md`). Foliage seen through water or glass
+  is treated as still.

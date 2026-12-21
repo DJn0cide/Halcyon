@@ -52,7 +52,7 @@ public final class PrimaryPass {
     private static int jitterFrame;
     private static float jitterX, jitterY, prevJitterX, prevJitterY;
     private static final int COUNTERS = 64;
-    private static final int UBO_BYTES = 320;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter, entity history
+    private static final int UBO_BYTES = 352;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter, entity history
 
     /** Debug camera: x, y, z, yaw, pitch (degrees, the game's convention); null uses the player's camera. */
     private static volatile double[] camera;
@@ -300,6 +300,8 @@ public final class PrimaryPass {
             long ha = ents.historyAddress(EntityCapture.ENTITY), hh = ents.historyAddress(EntityCapture.HAND);
             bb.putInt(288, (int) ha).putInt(292, (int) (ha >>> 32)).putInt(296, (int) hh).putInt(300, (int) (hh >>> 32));
             bb.putInt(304, histMask).putInt(308, 0).putInt(312, 0).putInt(316, 0);
+            bb.putFloat(320, SwayClock.wrap[0]).putFloat(324, SwayClock.wrap[1]).putFloat(328, SwayClock.wrap[2]).putFloat(332, SwayClock.now);
+            bb.putFloat(336, SwayClock.previous).putFloat(340, SwayClock.radius).putFloat(344, 0f).putFloat(348, 0f);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO_BYTES);
             int rows = Math.min(Materials.rowCount(), Materials.MAX_ROWS);
             for (int r = 0; r < rows; r++) {

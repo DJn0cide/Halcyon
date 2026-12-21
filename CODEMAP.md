@@ -277,9 +277,9 @@ Bench driver for the live scheduler: waits for idle, probes the live top level (
 - L122 `collectBoxes(mc)` — What the game says is near the camera: entities (not the player) and blocks with a block entity.
 - L147 `result()`
 - L150 `report()` — Statistics of the recording window plus memory by role.
-- L187 `windowMap(sch, scene)` — Scheduler statistics since the last reset (the whole run for "fill", the recording window for "window").
-- L246 `mb(b)`
-- L247 `round(v)`
+- L188 `windowMap(sch, scene)` — Scheduler statistics since the last reset (the whole run for "fill", the recording window for "window").
+- L247 `mb(b)`
+- L248 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/MemoryProbe.java`
@@ -334,11 +334,12 @@ The material table, block state to row lookup, and the "baked shading" switch.
 - L50 `row(m)` — The table row for a material, adding it when new.
 - L64 `material(row)`
 - L70 `rowCount()`
-- L77 `wordForBlock(state)` — The material word written into a vertex for a block (table row in bits 0..15, bits 16..31 spare).
-- L86 `wordForFluid(state, fluid)` — The word for the fluid part of a block (water gets its own medium; lava is a plain emitter).
-- L95 `bakedShading()` — True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing.
-- L103 `emissionColour(state)` — The colour of the light a glowing block casts, packed 0xRRGGBB (docs/plans/M3/lights.md).
-- L117 `classify(state)`
+- L79 `swayBits(state)`
+- L90 `wordForBlock(state)` — The material word written into a vertex for a block (table row in bits 0..15, sway bits above).
+- L99 `wordForFluid(state, fluid)` — The word for the fluid part of a block (water gets its own medium; lava is a plain emitter).
+- L108 `bakedShading()` — True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing.
+- L116 `emissionColour(state)` — The colour of the light a glowing block casts, packed 0xRRGGBB (docs/plans/M3/lights.md).
+- L130 `classify(state)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/prof/`
@@ -380,19 +381,19 @@ The acceleration structures in the frame: record() hook before the main pass, me
 - L43 `gcMillis()`
 - L49 `ready()`
 - L56 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
-- L80 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
-- L121 `fail(t)`
-- L127 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L128 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L172 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass, 7 and 8 the sky tables); no-op before th...
-- L176 `stampEnd(cb, slot)`
-- L181 `meshChanged(section)`
-- L186 `scheduler()`
-- L187 `scene()`
-- L188 `failed()`
-- L189 `error()`
-- L192 `shutdown()` — Frees the structures; the device is destroyed right after.
-- L208 `resetStats()`
+- L81 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
+- L122 `fail(t)`
+- L129 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L130 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L174 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass, 7 and 8 the sky tables); no-op before th...
+- L178 `stampEnd(cb, slot)`
+- L183 `meshChanged(section)`
+- L188 `scheduler()`
+- L189 `scene()`
+- L190 `failed()`
+- L191 `error()`
+- L194 `shutdown()` — Frees the structures; the device is destroyed right after.
+- L210 `resetStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
@@ -407,50 +408,56 @@ Keeps the chunk BLAS up to date: bucketed keys, nearest-first batched builds und
 <!-- auto -->
 - L42 class `AccelScheduler` — Builds and keeps the bottom-level structures of the chunks (docs/plans/M2, 2.4), inside the frame's command...
 - L55 class `Version` — One acceleration structure and its buffer.
-- L62 class `Blas` — A key's structure: its members, and the version that is in the top level.
-- L72 `Blas(key, water, own)`
-- L79 class `Info`
-- L83 record `Pending`
-- L84 record `Copy`
-- L85 record `Rec`
-- L111 class `Stats` — Counters for the bench report; reset when recording starts.
-- L120 `AccelScheduler()`
-- L155 `stats()`
-- L157 `resetStats()`
-- L168 — memory and structure counts for reports
-- L169 `uncompactedBytes()` — ---- memory and structure counts for reports
-- L170 `compactedBytes()`
-- L171 `peakUncompactedBytes()`
-- L172 `peakTotalBytes()`
-- L173 `structureCount()`
-- L174 `backlog()`
-- L175 `scratchTotalBytes()`
-- L178 `idle()` — True when nothing is waiting: no dirty keys and no compaction work in flight.
-- L184 — AccelSource
-- L186 `name()` — ---- AccelSource
-- L189 `consumeDirty()`
-- L196 `collect(out, rx, ry, rz)`
-- L207 — section events (main thread)
-- L208 `key(cx, cz, idx, water, own)` — ---- section events (main thread)
-- L213 `keyFor(s, tris, water)`
-- L221 `meshChanged(section)` — Called after a section's mesh was uploaded, replaced or freed.
-- L235 `refile(s, oldKey, newKey, water)`
-- L257 `markDirty(b)`
-- L261 `recenter(b)`
-- L287 — the frame
-- L289 `record(cb, slot, camX, camY, camZ)` — ---- the frame Records this frame's acceleration structure work into the command buffer; call outside any r...
-- L324 `finishCopies(slot)`
-- L337 `readQueries(slot)`
-- L360 `createVersion(bytes, compacted)`
-- L375 `retire(v)`
-- L381 `retireDue()`
-- L385 `destroy(v)`
-- L392 `recordBuilds(cb, slot, camX, camY, camZ, t0)`
-- L554 `buildFlags()`
-- L559 `sq(v)`
-- L561 `removeBlas(b)`
-- L570 `gather(b, indexBuffer)`
-- L590 `close()` — Frees everything.
+- L63 class `Blas` — A key's structure: its members, and the version that is in the top level.
+- L74 `Blas(key, water, own)`
+- L81 class `Info`
+- L86 record `Pending`
+- L87 record `Copy`
+- L88 record `Rec`
+- L118 class `Stats` — Counters for the bench report; reset when recording starts.
+- L127 `AccelScheduler()`
+- L162 `stats()`
+- L164 `resetStats()`
+- L175 — memory and structure counts for reports
+- L176 `uncompactedBytes()` — ---- memory and structure counts for reports
+- L177 `compactedBytes()`
+- L178 `peakUncompactedBytes()`
+- L179 `peakTotalBytes()`
+- L180 `structureCount()`
+- L181 `backlog()`
+- L182 `scratchTotalBytes()`
+- L185 `idle()` — True when nothing is waiting: no dirty keys and no compaction work in flight.
+- L191 — AccelSource
+- L193 `name()` — ---- AccelSource
+- L196 `consumeDirty()`
+- L203 `collect(out, rx, ry, rz)`
+- L216 `moved()`
+- L218 — section events (main thread)
+- L219 `key(cx, cz, idx, water, own)` — ---- section events (main thread)
+- L224 `keyFor(s, tris, water, foliage)`
+- L233 `meshChanged(section)` — Called after a section's mesh was uploaded, replaced or freed.
+- L255 `refile(s, oldKey, newKey, water)`
+- L278 `markDirty(b)`
+- L282 `recenter(b)`
+- L309 `swayNear(s, already)` — Enters at the sway distance plus 8 blocks, leaves at plus 24, so a section on the edge is not rebuilt back ...
+- L319 `updateSplit(camX, camY, camZ)` — When the camera has moved a few blocks or the sway distance changed, re-files the sections that crossed the...
+- L330 — the frame
+- L332 `record(cb, slot, camX, camY, camZ)` — ---- the frame Records this frame's acceleration structure work into the command buffer; call outside any r...
+- L372 `finishCopies(slot)`
+- L385 `readQueries(slot)`
+- L409 `createVersion(bytes, compacted)`
+- L424 `retire(v)`
+- L430 `retireDue()`
+- L434 `destroy(v)`
+- L441 `recordBuilds(cb, slot, camX, camY, camZ, t0)`
+- L604 `buildFlags()`
+- L609 `sq(v)`
+- L611 `removeBlas(b)`
+- L620 `gather(b, indexBuffer)`
+- L641 `source(b, recs, geom)`
+- L658 `recordSway(cb, camX, camY, camZ)` — Moves the foliage near the camera (after this frame's builds, before the top level).
+- L667 `swayReport()` — The moving foliage, for the bench report.
+- L670 `close()` — Frees everything.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelSource.java`
@@ -460,7 +467,8 @@ Interface for anything that puts geometry in the scene (chunks, entities, far ti
 - L10 `name()`
 - L13 `consumeDirty()` — True once after the source's instances changed since the last call (the top level must be rebuilt).
 - L16 `dynamic()` — True for a source whose instances change every frame (entities): kept apart, so the rest is not rewritten.
-- L19 `collect(out, rebaseX, rebaseY, rebaseZ)` — Adds this source's instances; positions are world coordinates minus (rebaseX, rebaseY, rebaseZ).
+- L19 `moved()` — True when geometry under unchanged instances moved this frame (the top level must be refitted).
+- L22 `collect(out, rebaseX, rebaseY, rebaseZ)` — Adds this source's instances; positions are world coordinates minus (rebaseX, rebaseY, rebaseZ).
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelUtil.java`
@@ -489,8 +497,9 @@ Stable numbers for chunk vertex buffers and a per-frame table of their current d
 - L19 `register()`
 - L25 `set(area, vkBuffer)` — The area's vertex buffer is now this one (called on creation and on every reallocation).
 - L30 `snapshot(dst, addressOf)` — Copies the current device address of every area into dst (two ints each: low, high); returns the count.
-- L37 `count()` — Number of areas ever registered (the table size the shader may index).
-- L40 `encode(area, byteOffset)` — Shading-table encoding of "byte offset in an area's vertex buffer": high word has bit 31 set.
+- L37 `handle(area)` — The area's current vertex buffer, 0 when freed.
+- L40 `count()` — Number of areas ever registered (the table size the shader may index).
+- L43 `encode(area, byteOffset)` — Shading-table encoding of "byte offset in an area's vertex buffer": high word has bit 31 set.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/CaveCut.java`
@@ -599,6 +608,29 @@ Loads AMD's FidelityFX runtime from files the player supplies (never shipped) an
 - L77 `destroyContext(ctxSlot)`
 - L78 `query(ctxSlotOrNull, desc)`
 - L79 `dispatch(ctxSlot, desc)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FoliageSway.java`
+Moving copies of foliage structures near the camera: compute writes positions, structures are refitted each frame (docs/plans/M4/foliage.md).
+<!-- auto -->
+- L27 class `FoliageSway` — Moving foliage in the traced scene (docs/plans/M4/foliage.md).
+- L29 record `Range` — One vertex range of a structure: area and first vertex in the raster buffer, vertex count, section offset i...
+- L32 record `Source` — A still foliage structure the scheduler offers: its ranges, origin and section bounds.
+- L34 class `Moving`
+- L57 `addressFor(geom)` — The moving structure's address for this content, or 0 to use the still one.
+- L63 `consumeMembership()` — True once when the set of moving structures changed (the top level's instance list must be rewritten).
+- L70 `moved()` — True when this frame's builds changed geometry under the top level (it must be refitted).
+- L73 `report()` — For the bench: moving structures, their triangles, their memory.
+- L82 `record(cb, sources, camX, camY, camZ, indexA...)`
+- L130 `barrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT)` — the previous frame's builds read the moved vertices, its rays the structures: finish those first
+- L151 `barrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_...)`
+- L190 `out(c, min, max)` — How far the camera is outside [min, max] on one axis.
+- L192 `barrier(cb, srcStage, srcAccess, dstStage, ds...)`
+- L199 `geometry(m, indexAddress, indexType)`
+- L215 `create(s, indexAddress, indexType)`
+- L265 `init()`
+- L285 `destroy(m)`
+- L294 `close()` — Call with the device idle.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FrameCamera.java`
@@ -726,22 +758,22 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L167 `init()`
 - L237 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
 - L257 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L313 — descriptors
-- L334 — commands
-- L387 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L389 `captureDepth()`
-- L441 `atlas()`
-- L447 `buffer(w, set, binding, type, buf, range, stack)`
-- L452 `sampled(w, set, binding, view, samp, stack)`
-- L460 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L466 `storageImage(w, set, binding, view, stack)`
-- L471 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L482 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L495 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
-- L499 `readCounters(slot)`
-- L508 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L566 `byKind(c, base, frames)`
-- L572 `shutdown()`
+- L315 — descriptors
+- L336 — commands
+- L389 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L391 `captureDepth()`
+- L443 `atlas()`
+- L449 `buffer(w, set, binding, type, buf, range, stack)`
+- L454 `sampled(w, set, binding, view, samp, stack)`
+- L462 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L468 `storageImage(w, set, binding, view, stack)`
+- L473 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L484 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L497 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
+- L501 `readCounters(slot)`
+- L510 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L568 `byKind(c, base, frames)`
+- L574 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -787,18 +819,18 @@ Scene entry point: sources register, rebuild() gathers instances into one world-
 - L128 `ringBytes()`
 - L134 `resetFrameStats()`
 - L140 `record(cb, slot, camX, camY, camZ)` — Records the top level build for this slot if anything changed.
-- L237 `ensureTable(sl, entries)` — Shading table sizes: one uint per instance slot, then the entries (16 bytes, 64 spare for the entity part).
-- L253 `tableEntryBase(sl)`
-- L256 `tableEntryBaseWords(scene)` — Where the geometry entries start in the live shading table, in 32-bit words (the shader's view of it).
-- L258 `writeInstances(sl, list, first, isStatic)`
-- L280 `ensure(sl, count)`
-- L323 `free(sl)`
-- L335 `tlas()`
-- L336 `rebaseX()`
-- L337 `rebaseY()`
-- L338 `rebaseZ()`
-- L339 `instanceCounts()`
-- L342 `close()`
+- L239 `ensureTable(sl, entries)` — Shading table sizes: one uint per instance slot, then the entries (16 bytes, 64 spare for the entity part).
+- L255 `tableEntryBase(sl)`
+- L258 `tableEntryBaseWords(scene)` — Where the geometry entries start in the live shading table, in 32-bit words (the shader's view of it).
+- L260 `writeInstances(sl, list, first, isStatic)`
+- L282 `ensure(sl, count)`
+- L325 `free(sl)`
+- L337 `tlas()`
+- L338 `rebaseX()`
+- L339 `rebaseY()`
+- L340 `rebaseZ()`
+- L341 `instanceCounts()`
+- L344 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShadePass.java`
@@ -873,6 +905,18 @@ Interface AreaBuffer gets through AreaBufferM: its area number that survives rea
 <!-- auto -->
 - L4 interface `StableArea` — Implemented by AreaBuffer through AreaBufferM when ray tracing frame work is on: its number that survives r...
 - L5 `halcyon$stableId()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/SwayClock.java`
+The frame's sway time, camera and distance setting, sampled once for raster, traced copy and motion vectors.
+<!-- auto -->
+- L9 class `SwayClock` — The frame's foliage sway values (docs/plans/M4/foliage.md), sampled once per frame before anything draws, s...
+- L26 `SwayClock()`
+- L28 `clamp(blocks)`
+- L31 `radius()` — The sway distance in force this frame.
+- L34 `frame(camX, camY, camZ, freeze)` — Once per frame.
+- L54 `wrap(v)` — v mod 1024, in [0, 1024).
+- L57 `stop()` — Nothing sways (ray tracing failed or is gone).
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SwaySpike.java`
@@ -1018,16 +1062,17 @@ Cost levels (Negligible..Extreme) from measured ms, with colour and the written-
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPages.java`
 The pages of the Halcyon settings screen (Debug only at the end of M2), measured-cost tooltips, greying from the driver.
 <!-- auto -->
-- L28 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
-- L35 `HalcyonPages()`
-- L38 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
-- L42 `pages()`
-- L50 `available()`
-- L54 `upscaling()`
-- L86 `post()`
-- L103 `debug()`
-- L117 `grey(option, reason)`
-- L122 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L29 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
+- L39 `HalcyonPages()`
+- L42 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
+- L46 `pages()`
+- L55 `available()`
+- L59 `upscaling()`
+- L91 `post()`
+- L108 `world()`
+- L119 `debug()`
+- L133 `grey(option, reason)`
+- L138 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -1045,18 +1090,18 @@ Preset tables (Low..Ultra) and match() giving Custom on any difference; the sele
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonSettings.java`
 Loads and saves the player's Halcyon settings in config/halcyon.json; dev properties win, bench runs ignore the file.
 <!-- auto -->
-- L20 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
-- L23 `HalcyonSettings()`
-- L25 `bench()`
-- L26 `file()`
-- L27 `overridden(key)`
-- L36 `load()` — At client start.
-- L46 `save()` — After a setting changed.
-- L58 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L68 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L77 `current()`
-- L87 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L98 `isString(o, key)`
+- L21 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
+- L24 `HalcyonSettings()`
+- L26 `bench()`
+- L27 `file()`
+- L28 `overridden(key)`
+- L38 `load()` — At client start.
+- L48 `save()` — After a setting changed.
+- L60 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L70 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L79 `current()`
+- L90 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L103 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -2023,15 +2068,15 @@ Upstream VulkanMod.
 - L194 `encodeSectionOffset(xOffset, yOffset, zOffset)`
 - L204 `updateChunkAreaOrigin(commandBuffer, pipeline, camX, camY, ...)`
 - L218 `buildDrawBatchesIndirect(cameraPos, indirectBuffer, queue, ter...)`
-- L328 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
-- L410 `getMask(camera, section)`
-- L427 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
-- L439 `releaseBuffers()`
-- L453 `free()`
-- L459 `isAllocated()`
-- L463 `getVertexBuffers()`
-- L467 `getIndexBuffer()`
-- L471 `getDrawParamsPtr()`
+- L326 `buildDrawBatchesDirect(cameraPos, queue, terrainRenderType)`
+- L406 `getMask(camera, section)`
+- L423 `bindBuffers(commandBuffer, pipeline, terrainRende...)`
+- L435 `releaseBuffers()`
+- L449 `free()`
+- L455 `isAllocated()`
+- L459 `getVertexBuffers()`
+- L463 `getIndexBuffer()`
+- L467 `getDrawParamsPtr()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/chunk/buffer/DrawParametersBuffer.java`
@@ -2071,10 +2116,10 @@ Upstream VulkanMod.
 Upstream VulkanMod.
 <!-- auto -->
 - L8 enum `QuadFacing`
-- L20 `fromDirection(direction)`
-- L31 `fromNormal(packedNormal)`
-- L39 `fromNormal(normal)`
-- L43 `fromNormal(x, y, z)`
+- L22 `fromDirection(direction)`
+- L33 `fromNormal(packedNormal)`
+- L41 `fromNormal(normal)`
+- L45 `fromNormal(x, y, z)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/render/chunk/frustum/`
@@ -2359,13 +2404,14 @@ Upstream VulkanMod.
 - L158 `clear()`
 - L167 `setBlockAttributes(blockState)` — Sets the material word every vertex of this block gets (a table row from the material table).
 - L172 `setFluidAttributes(blockState, fluidState)` — The same for the fluid part of a block.
-- L176 `setMaterialWord(word)`
-- L180 record `DrawState`
-- L183 `indexBufferSize()`
-- L187 `indexCount()`
-- L191 `indexType()`
-- L195 `indexOnly()`
-- L199 `sequentialIndex()`
+- L179 `materialWord()` — The material word of the block being meshed (bit 16: it sways, bit 17: its foot stays still).
+- L181 `setMaterialWord(word)`
+- L186 record `DrawState`
+- L189 `indexBufferSize()`
+- L193 `indexCount()`
+- L197 `indexType()`
+- L201 `indexOnly()`
+- L205 `sequentialIndex()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/vertex/TerrainRenderType.java`
@@ -3181,7 +3227,7 @@ Upstream VulkanMod.
 <!-- auto -->
 - L10 class `Uniforms`
 - L21 `setupDefaultUniforms()`
-- L55 `getUniformSupplier(type, name)`
+- L57 `getUniformSupplier(type, name)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/shader/converter/`
@@ -3500,28 +3546,30 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 <!-- auto -->
 - L12 binding 0: accelerationStructureEXT `tlas`
 - L13 binding 1: uniform `Frame`
-- L26 binding 2: buffer `Table`
-- L27 binding 3: sampler2D `atlasTex`
-- L28 binding 4: sampler2D `rasterDepth`
-- L29 binding 5: image2D `gHitT`
-- L30 binding 6: image2D `gBehind`
-- L31 binding 7: image2D `gAlbedo`
-- L32 binding 8: image2D `gNormal`
-- L33 binding 9: image2D `gMaterial`
-- L34 binding 10: uimage2D `gIds`
-- L35 binding 11: image2D `gMotion`
-- L36 binding 12: buffer `Cnt`
-- L37 binding 13: buffer `Mats`
-- L38 binding 14: image2D `gDebug`
-- L39 binding 15: buffer `Areas`
-- L41 include rtcommon.glsl
-- L45 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
-- L61 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
-- L80 `octEncode(n)`
-- L87 `hash3(x)`
-- L92 `ramp(v)`
-- L99 `shade(id)`
-- L244 `main()`
+- L28 binding 2: buffer `Table`
+- L29 binding 3: sampler2D `atlasTex`
+- L30 binding 4: sampler2D `rasterDepth`
+- L31 binding 5: image2D `gHitT`
+- L32 binding 6: image2D `gBehind`
+- L33 binding 7: image2D `gAlbedo`
+- L34 binding 8: image2D `gNormal`
+- L35 binding 9: image2D `gMaterial`
+- L36 binding 10: uimage2D `gIds`
+- L37 binding 11: image2D `gMotion`
+- L38 binding 12: buffer `Cnt`
+- L39 binding 13: buffer `Mats`
+- L40 binding 14: image2D `gDebug`
+- L41 binding 15: buffer `Areas`
+- L43 include rtcommon.glsl
+- L44 include sway.glsl
+- L47 `swayWeight(instId, geom, prim, b)` — How much of the sway the hit point has: the sway bits of its vertices, interpolated (0 for anything that do...
+- L59 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
+- L75 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
+- L94 `octEncode(n)`
+- L101 `hash3(x)`
+- L106 `ramp(v)`
+- L113 `shade(id)`
+- L262 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`
@@ -3648,6 +3696,14 @@ What shade.comp takes from the sky tables: skyRadiance, sunLight, moonLight, cel
 - L38 `celestial(d, skyLum)` — Sun disc, moon disc and stars for a primary ray that leaves the world (not for lighting: that is sunLight /...
 <!-- /auto -->
 
+### `src/main/resources/assets/vulkanmod/halcyon/sway.comp`
+Writes the swayed positions of one foliage vertex range.
+<!-- auto -->
+- L5 include sway.glsl
+- L10 push constants
+- L17 `main()`
+<!-- /auto -->
+
 ### `src/main/resources/assets/vulkanmod/halcyon/sway_spike.comp`
 Spike compute pass that writes swayed foliage positions.
 <!-- auto -->
@@ -3748,11 +3804,12 @@ Upstream VulkanMod.
 <!-- auto -->
 - L3 include light.glsl
 - L4 include fog.glsl
-- L6 binding 0: uniform `UniformBufferObject`
-- L10 push constants
-- L14 binding 3: sampler2D `Sampler2`
-- L39 `getVertexPosition()`
-- L49 `main()`
+- L5 include sway.glsl
+- L7 binding 0: uniform `UniformBufferObject`
+- L13 push constants
+- L17 binding 3: sampler2D `Sampler2`
+- L43 `getVertexPosition()`
+- L53 `main()`
 <!-- /auto -->
 
 ## `src/main/resources/assets/vulkanmod/shaders/basic/terrain_earlyZ/`
@@ -4770,6 +4827,12 @@ Upstream VulkanMod.
 Upstream VulkanMod.
 <!-- auto -->
 - L1 `projection_from_position(position)`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/shaders/include/sway.glsl`
+Upstream VulkanMod.
+<!-- auto -->
+- L3 `swayOffset(w, t)` — Foliage sway (docs/plans/M4/foliage.md).
 <!-- /auto -->
 
 ## `src/test/java/net/vulkanmod/halcyon/bench/`

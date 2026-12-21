@@ -62,7 +62,7 @@ Lights: the light tree (B) and light reuse (C) are planned in M5 (`../M5/lights.
 - **4.7 Moving foliage, with motion vectors.** Leaves, grass and plants sway in the raster and in the traced scene identically (same vertex function, one source),
   their shadows and reflections move; refit cost measured (BLAS refit or rebuild for foliage only, under the 2.4 scratch caps). Go: foliage motion vector error test;
   cost in forest within the envelope; the foliage alpha/depth mismatch (BACKLOG) re-measured.
-  **Cost spike done 2026-12-21** (`foliage.md`): sway up to 96 blocks fits (move + refit about 0.15 ms GPU); trace cost still open.
+  **Done 2026-12-21** (`foliage.md`): sway setting Off/32/48/96; in the forest +0.9 ms at 48, +1.6 ms at 96, nothing when off; motion checked by reprojection.
 
 ## Toggles to ask when each step lands (CLAUDE.md)
 Water/glass layer cap and quality, shimmer (debug), upscaler choice and quality mode, exposure mode and compensation, foliage sway strength: for each, debug flag

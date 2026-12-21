@@ -145,6 +145,8 @@ public final class SceneAccel implements AutoCloseable {
         boolean staticChanged = rebased || dirty;
         for (AccelSource s : sources) if (!s.dynamic()) staticChanged |= s.consumeDirty();
         if (staticChanged) staticVersion++;
+        boolean moved = false;
+        for (AccelSource s : sources) moved |= s.moved();
         long t0 = System.nanoTime();
         if (rebased && live != null) rebases++;
         rebaseX = nx;
@@ -168,7 +170,7 @@ public final class SceneAccel implements AutoCloseable {
                 || sl.staticEntries + tailGeoms > sl.shEntryCap;
         // nothing changed and this slot already holds the current top level: trace against it (never against another
         // slot's, which a later frame may rewrite while this one is still on the GPU)
-        if (!writeStatic && tail.isEmpty() && sl.tailCount == 0) {
+        if (!writeStatic && !moved && tail.isEmpty() && sl.tailCount == 0) {
             if (sl.built) {
                 live = sl;
                 liveCount = sl.staticCount;
@@ -179,7 +181,7 @@ public final class SceneAccel implements AutoCloseable {
         long sig = 0;
         for (AccelInstance in : tail) sig = sig * 31 + in.blas() + in.mask();
         // only the entity part changed, with the same structures: refit the top level instead of rebuilding it
-        boolean refit = REFIT && !writeStatic && sl.built && !tail.isEmpty() && tail.size() == sl.tailCount
+        boolean refit = REFIT && !writeStatic && sl.built && (moved || !tail.isEmpty()) && tail.size() == sl.tailCount
                 && sig == sl.tailSig && sl.sinceFull < FULL_EVERY;
         sl.sinceFull = refit ? sl.sinceFull + 1 : 0;
         sl.tailSig = sig;

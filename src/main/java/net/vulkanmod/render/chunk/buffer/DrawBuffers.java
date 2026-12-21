@@ -125,7 +125,7 @@ public class DrawBuffers {
 
     /** Receives each non-empty (layer, facing) range of a section: vertex buffer, first vertex, vertex count. */
     public interface RangeSink {
-        void range(TerrainRenderType layer, long vertexBuffer, int area, int firstVertex, int vertexCount);
+        void range(TerrainRenderType layer, boolean foliage, long vertexBuffer, int area, int firstVertex, int vertexCount);
     }
 
     /** For ray tracing structures (docs/plans/M2, G0): the vertex ranges a section's meshes occupy in this area. */
@@ -137,7 +137,7 @@ public class DrawBuffers {
                 long p = DrawParametersBuffer.getParamsPtr(this.drawParamsPtr, section.inAreaIndex, type.ordinal(), f);
                 int indexCount = DrawParametersBuffer.getIndexCount(p);
                 if (indexCount <= 0) continue;
-                sink.range(type, area.getId(), ((net.vulkanmod.halcyon.rt.StableArea) area).halcyon$stableId(), DrawParametersBuffer.getVertexOffset(p), indexCount / 6 * 4);
+                sink.range(type, f == QuadFacing.FOLIAGE.ordinal(), area.getId(), ((net.vulkanmod.halcyon.rt.StableArea) area).halcyon$stableId(), DrawParametersBuffer.getVertexOffset(p), indexCount / 6 * 4);
             }
         }
     }
@@ -285,15 +285,13 @@ public class DrawBuffers {
                 count++;
             }
 
-            final int facing = 6;
-            final long facingOffset = facing * DrawParametersBuffer.STRIDE;
-            drawParamsBasePtr += facingOffset;
 
             long ptr = bufferPtr;
-            for (int i = 0; i < count; ++i) {
-                int sectionIdx = sectionIndices[i];
+            for (int i = 0; i < count * 2; ++i) {
+                int sectionIdx = sectionIndices[i >> 1];
 
-                long drawParamsPtr = drawParamsBasePtr + (sectionIdx * facingsStride);
+                long drawParamsPtr = drawParamsBasePtr + (sectionIdx * facingsStride)
+                        + ((i & 1) == 0 ? QuadFacing.UNDEFINED : QuadFacing.FOLIAGE).ordinal() * (long) DrawParametersBuffer.STRIDE;
 
                 final int indexCount = DrawParametersBuffer.getIndexCount(drawParamsPtr);
                 final int firstIndex = DrawParametersBuffer.getFirstIndex(drawParamsPtr);
@@ -377,9 +375,6 @@ public class DrawBuffers {
 
         }
         else {
-            final int facing = 6;
-            final long facingOffset = facing * DrawParametersBuffer.STRIDE;
-            drawParamsBasePtr += facingOffset;
 
             for (var iterator = queue.iterator(isTranslucent); iterator.hasNext(); ) {
                 final RenderSection section = iterator.next();
@@ -388,10 +383,11 @@ public class DrawBuffers {
                 count++;
             }
 
-            for (int i = 0; i < count; ++i) {
-                int sectionIdx = sectionIndices[i];
+            for (int i = 0; i < count * 2; ++i) {
+                int sectionIdx = sectionIndices[i >> 1];
 
-                long drawParamsPtr = drawParamsBasePtr + (sectionIdx * facingsStride);
+                long drawParamsPtr = drawParamsBasePtr + (sectionIdx * facingsStride)
+                        + ((i & 1) == 0 ? QuadFacing.UNDEFINED : QuadFacing.FOLIAGE).ordinal() * (long) DrawParametersBuffer.STRIDE;
 
                 final int indexCount = DrawParametersBuffer.getIndexCount(drawParamsPtr);
                 final int firstIndex = DrawParametersBuffer.getFirstIndex(drawParamsPtr);
@@ -412,7 +408,7 @@ public class DrawBuffers {
         final int secY = section.yOffset;
         final int secZ = section.zOffset;
 
-        int mask = 1 << QuadFacing.UNDEFINED.ordinal();
+        int mask = 1 << QuadFacing.UNDEFINED.ordinal() | 1 << QuadFacing.FOLIAGE.ordinal();
 
         mask |= camera.x - secX >= 0 ? 1 << QuadFacing.X_POS.ordinal() : 0;
         mask |= camera.y - secY >= 0 ? 1 << QuadFacing.Y_POS.ordinal() : 0;

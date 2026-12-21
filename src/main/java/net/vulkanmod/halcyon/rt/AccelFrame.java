@@ -66,6 +66,7 @@ public final class AccelFrame {
             long t0 = System.nanoTime();
             long gc0 = SLOW_LOG ? gcMillis() : 0;
             if (ENTITIES) EntityCapture.get().beginFrame();
+            SwayClock.frame(cam.x, cam.y, cam.z, Minecraft.getInstance().isPaused() || PrimaryPass.debugView == 13);
             scheduler.record(cb, slot, cam.x, cam.y, cam.z);
             GpuTimers.mark("accel");
             if (SLOW_LOG && (System.nanoTime() - t0) * 1e-6 > 4)
@@ -120,6 +121,7 @@ public final class AccelFrame {
 
     private static void fail(Throwable t) {
         failed = true;
+        SwayClock.stop();
         error = String.valueOf(t);
         t.printStackTrace();
     }

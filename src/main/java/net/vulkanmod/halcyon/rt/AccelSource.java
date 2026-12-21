@@ -15,6 +15,9 @@ public interface AccelSource {
     /** True for a source whose instances change every frame (entities): kept apart, so the rest is not rewritten. */
     default boolean dynamic() { return false; }
 
+    /** True when geometry under unchanged instances moved this frame (the top level must be refitted). */
+    default boolean moved() { return false; }
+
     /** Adds this source's instances; positions are world coordinates minus (rebaseX, rebaseY, rebaseZ). */
     void collect(List<AccelInstance> out, long rebaseX, long rebaseY, long rebaseZ);
 }

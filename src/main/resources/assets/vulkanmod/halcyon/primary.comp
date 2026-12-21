@@ -22,6 +22,8 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
     uvec4 histAddr;     // device addresses of last frame's entity (xy) and hand (zw) vertices, camera relative to last frame's camera
     uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: the history has the same vertex count as this frame's (motion vectors from it)
+    vec4 swayNow;       // camera position mod 1024, foliage sway time
+    vec4 swayPrev;      // x last frame's sway time, y sway distance
 } F;
 layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
 layout(set = 0, binding = 3) uniform sampler2D atlasTex;
@@ -39,6 +41,18 @@ layout(set = 0, binding = 14, rgba8) uniform writeonly image2D gDebug;
 layout(set = 0, binding = 15, std430) readonly buffer Areas { uvec2 base[]; } areas;   // current vertex buffer address of each chunk area
 
 #include "rtcommon.glsl"
+#include "sway.glsl"
+
+// How much of the sway the hit point has: the sway bits of its vertices, interpolated (0 for anything that does not sway).
+float swayWeight(uint instId, uint geom, uint prim, vec2 b) {
+    uvec2 addr; uint stride, mask;
+    if (!geometryBase(instId, geom, addr, stride, mask) || stride != 20u) return 0.0;
+    Words wd = Words(addr);
+    uint v0, v1, v2;
+    quadCorners(prim, v0, v1, v2);
+    vec3 s = vec3((wd.w[v0 * 5u + 4u] >> 16) & 1u, (wd.w[v1 * 5u + 4u] >> 16) & 1u, (wd.w[v2 * 5u + 4u] >> 16) & 1u);
+    return dot(s, vec3(1.0 - b.x - b.y, b.x, b.y));
+}
 
 // Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always kept.
 // Leaves use the game's mipped cutout threshold (0.5), other cutouts 0.1, both at the mip level the raster would pick.
@@ -164,6 +178,10 @@ void shade(uvec2 id) {
             vec3 q2 = vec3(uintBitsToFloat(wd.w[v2 * 3u]), uintBitsToFloat(wd.w[v2 * 3u + 1u]), uintBitsToFloat(wd.w[v2 * 3u + 2u]));
             Pprev = q0 * (1.0 - bary.x - bary.y) + q1 * bary.x + q2 * bary.y;   // already relative to last frame's camera
         }
+    }
+    if (t >= 0.0 && kind == KIND_TERRAIN && F.swayPrev.y > 0.0) {   // swaying foliage: where it stood by last frame's clock
+        float w = swayWeight(inst, geom, prim, bary) * swayFade(length(P), F.swayPrev.y);
+        if (w > 0.0) Pprev += (swayOffset(P + F.swayNow.xyz, F.swayPrev.x) - swayOffset(P + F.swayNow.xyz, F.swayNow.w)) * w;
     }
     vec4 pc = F.prevViewProj * vec4(Pprev, 1.0);
     vec2 pndc = pc.xy / pc.w;

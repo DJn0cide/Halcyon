@@ -103,3 +103,8 @@ Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any mess
 | `vulkan/framebuffer/SwapChain.java` | colour image usage + TRANSFER_DST, depth + TRANSFER_SRC (debug view blit, depth copy); `getDepthAttachment()` (2.6) |
 | `render/chunk/buffer/AreaBuffer.java` | stable area number (`AreaAddresses`), set on every (re)allocation and cleared in `freeBuffer`; the primary pass follows reallocated buffers (2.6) |
 | `render/chunk/buffer/DrawBuffers.java` | `forEachRange` also reports the area number (2.6) |
+
+## Moving foliage (4.7, `docs/plans/M4/foliage.md`)
+Upstream files touched: `QuadFacing` (new `FOLIAGE` range after `UNDEFINED`), `DrawParametersBuffer.FACINGS` 8, `DrawBuffers` (draws the
+foliage range with and without face culling; `RangeSink` says which range is foliage), `TerrainBuilder.materialWord`, `BlockRenderer`
+(sway bits and foot anchoring per vertex), `terrain.vsh`/`.json` of both terrain pipelines, `Uniforms` (`SwayClock`, `SwayRadius`).

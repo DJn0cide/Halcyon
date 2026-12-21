@@ -29,7 +29,7 @@ final class ShaderSource {
     }
 
     private static String read(String name) {
-        try (InputStream in = ShaderSource.class.getResourceAsStream(DIR + name)) {
+        try (InputStream in = ShaderSource.class.getResourceAsStream((name.equals("sway.glsl") ? "/assets/vulkanmod/shaders/include/" : DIR) + name)) {
             if (in == null) throw new IllegalStateException(name + " missing");
             return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         } catch (IOException e) {

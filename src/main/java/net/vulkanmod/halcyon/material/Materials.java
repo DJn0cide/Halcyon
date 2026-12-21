@@ -73,11 +73,24 @@ public final class Materials {
         }
     }
 
-    /** The material word written into a vertex for a block (table row in bits 0..15, bits 16..31 spare). */
+    /** Vertex word bits above the row: this vertex sways; the block's foot (its lowest vertices) stays still. */
+    public static final int SWAY = 1 << 16, FOOT = 1 << 17;
+
+    private static int swayBits(BlockState state) {
+        var block = state.getBlock();
+        if (block instanceof LeavesBlock || state.is(BlockTags.LEAVES) || block instanceof VineBlock) return SWAY;
+        if (!(block instanceof BushBlock) || BuiltInRegistries.BLOCK.getKey(block).getPath().contains("lily_pad")) return 0;
+        // the upper half of a two-block plant moves as a whole, so it stays joined to the top of the lower half
+        boolean upper = block instanceof net.minecraft.world.level.block.DoublePlantBlock
+                && state.getValue(net.minecraft.world.level.block.DoublePlantBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER;
+        return upper ? SWAY : SWAY | FOOT;
+    }
+
+    /** The material word written into a vertex for a block (table row in bits 0..15, sway bits above). */
     public static int wordForBlock(BlockState state) {
         Integer cached = BLOCKS.get(state);
         if (cached != null) return cached;
-        int word = row(classify(state));
+        int word = row(classify(state)) | swayBits(state);
         BLOCKS.put(state, word);
         return word;
     }

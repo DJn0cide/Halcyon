@@ -179,6 +179,7 @@ final class LiveAccelProbe {
         m.put("topLevelRingMB", mb(scene.ringBytes()));
         m.put("entityMB", mb(net.vulkanmod.halcyon.rt.EntityCapture.get().bytes()));
         m.put("steadyTotalMB", mb(sch.compactedBytes() + sch.uncompactedBytes() + scene.ringBytes()));
+        out.put("sway", sch.swayReport());
         out.put("memory", m);
         return out;
     }

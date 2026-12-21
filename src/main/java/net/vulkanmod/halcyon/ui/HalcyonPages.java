@@ -9,6 +9,7 @@ import net.vulkanmod.config.option.OptionPage;
 import net.vulkanmod.config.option.RangeOption;
 import net.vulkanmod.halcyon.rt.AccelFrame;
 import net.vulkanmod.halcyon.rt.ExposurePass;
+import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.PrimaryPass;
 import net.vulkanmod.halcyon.rt.RtSupport;
 import net.vulkanmod.halcyon.rt.UpscalePass;
@@ -32,6 +33,9 @@ public final class HalcyonPages {
     /** Bilinear upscale + tonemap pass, GPU time per frame at 1440p output (filled from the 4.5a measurement). */
     static final double UPSCALE_COST_MS = 0.14;
 
+    /** Frame time added by 96 blocks of sway against off (docs/plans/M4/foliage.md). */
+    static final double SWAY_COST_MS = 1.6;
+
     private HalcyonPages() {}
 
     /** Why the ray tracing options cannot be used, or null when they can. */
@@ -43,6 +47,7 @@ public final class HalcyonPages {
         List<OptionPage> pages = new ArrayList<>();
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Upscaling", upscaling()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Post", post()));
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("World", world()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Debug", debug()));
         return pages;
     }
@@ -98,6 +103,17 @@ public final class HalcyonPages {
                 + "added to what the scene asks for; in Manual it is the brightness itself. Cost: none.", 0.0, "one multiplication"));
         grey(compensation, unavailable());
         return new OptionBlock[]{new OptionBlock("", new Option<?>[]{mode, compensation})};
+    }
+
+    private static OptionBlock[] world() {
+        CyclingOption<String> sway = new CyclingOption<>(Component.literal("Foliage sway"), new String[]{"Off", "32 blocks", "48 blocks", "96 blocks"},
+                v -> { SwayClock.distance = "Off".equals(v) ? 0 : Integer.parseInt(v.substring(0, v.indexOf(' '))); HalcyonSettings.save(); },
+                () -> SwayClock.distance == 0 ? "Off" : SwayClock.distance + " blocks");
+        sway.setTranslator(Component::literal);
+        sway.setTooltip(tooltip("Leaves, grass and plants move in the wind out to this distance from you, fading out towards the edge; their shadows "
+                + "move with them. Farther foliage stands still. Cost grows with the distance.", SWAY_COST_MS, "forest, 1440p without upscaling, 96 blocks against off; 48 blocks 0.9"));
+        grey(sway, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{sway})};
     }
 
     private static OptionBlock[] debug() {
