@@ -69,3 +69,7 @@ Materials rig (iron, gold, copper, polished andesite, obsidian, packed ice, ston
 - Specular light from block lights is not sampled (diffuse only): an iron block next to a torch shows the torch only if a
   reflection ray reaches the lamp. BACKLOG.
 - `-PhalcyonRes=<w>x<h>` (build.gradle) sets the bench window: 1707x960 is the FSR Quality pixel count at 1440p.
+- **Gotcha:** the sun ray used to stop on the first solid leaf texel it met (`TerminateOnFirstHit` ends on whatever is found first, not
+  the nearest), so a leaf above a cave's stone roof counted as the hit: the second ray cost every cave surface under a forest 1.5 ms and
+  its gap case let a blue-tinted 25% of the sun into the cave. Now the first ray only notes a leaf and stops at stone (opaque hit = 0).
+  Cost: forest +0.2 ms shade; cave under forest +0.9 ms (was +1.5) with the setting on, pictures equal to off (`m46-cave2`).

@@ -168,6 +168,14 @@ vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool 
                 if (!cull) share = sqrt(share);
                 through *= share;
                 faces++;
+            } else if (!second && gPlant && leafLight > 0.0) {
+                // the first solid leaf texel is noted, not committed: stone behind it blocks the sun all the same, and ending the ray
+                // here took a leaf above a cave's roof for the nearest hit (every surface of the cave then paid a second ray)
+                if (!leaf) {
+                    leaf = true;
+                    first = gPlantTint;
+                    gWantTint = false;   // one hue is enough; the colour maths ran for every leaf the ray met
+                }
             } else {
                 leaf = gPlant;
                 if (leaf) first = gPlantTint;
@@ -175,12 +183,13 @@ vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool 
             }
         }
         gWantTint = false;
-        if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
+        bool blocked = rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT;
+        if (!blocked && !(leaf && !second)) {
             // the second ray found a gap: the light still came through the leaf that stopped the first one, so the outline stays sharp
             if (second && !scattered && faces == 0u) through = min(vec3(1.0), leafLight * first);
             return through;
         }
-        if (second || !leaf || leafLight <= 0.0) return vec3(0.0);
+        if (blocked || second || !leaf || leafLight <= 0.0) return vec3(0.0);
         if (gFlatLeaf) return min(vec3(1.0), leafLight * first);
         second = true;
         used = wide;
