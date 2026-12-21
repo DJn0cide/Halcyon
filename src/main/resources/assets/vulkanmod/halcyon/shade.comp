@@ -351,10 +351,11 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     vec3 diffuse = s.albedo * (1.0 - s.metal) * (vec3(1.0) - specAlbedo);
     vec3 sun = vec3(0.0);
     if ((skip & 2u) == 0u && lum(lightRad) > 1e-5) {
+        gFarLeaf = distance(o, F.camPos.xyz) > 48.0;
         if (nl > 0.0) {
             bool wet;
             vec3 used;
-            gFlatLeaf = !gSeen || distance(o, F.camPos.xyz) > 48.0;
+            gFlatLeaf = !gSeen || gFarLeaf;
             vec3 T = sunVisibility(o, L, Lw, F.atlas.w, pc.leafLight, false, wet, used);
             if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, gMedium, gSigma);
 #ifdef SIGNALS

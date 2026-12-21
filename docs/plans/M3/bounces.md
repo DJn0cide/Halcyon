@@ -21,11 +21,12 @@
 - **Light through foliage** (`sunVisibility`; scene `canopy-light`; setting "Light through leaves", `halcyon.json` `leafLight`):
   the sun ray sees leaves and plants as they are, so holes give plain sun and outlines stay sharp. When a solid texel stops it, a
   **second ray** goes along a disc `leafScatter` (8) times as wide and passes such texels, keeping `LEAF_SHARE` (1/4; `TraceQuality`,
-  `-PhalcyonLeafLight`) per layer in the leaf's hue; 3 layers pass. A second ray that finds a gap still gets one layer's dimming.
+  `-PhalcyonLeafLight`) per layer with `LEAF_BLEED` (30%, `rtcommon.glsl`) of the leaf's hue; 3 layers pass. A second ray that finds a gap still gets one layer's dimming.
 - **Shortcuts** (cost went from +1.52 to +0.27 ms of frame at FSR 4.1 Quality, forest; 1440p native +0.8 against +3.0 before):
   sun and block-light rays cull back faces (half the plant exits; leaf shadows are a bit more open and patterned), except on paths
   through water (`gNoCull`: the surface is met from behind); at bounce hits and beyond 48 blocks a leaf gives one flat layer with no
-  second ray (`gFlatLeaf`; can leak sun if something solid stands behind that leaf). `alphaPassSlim` reports the geometry mask, so the
+  second ray (`gFlatLeaf`; can leak sun if something solid stands behind that leaf). Beyond 48 blocks (`gFarLeaf`) a layer also
+  drops the hue and passes `LEAF_FAR_LIGHT` (10%); bounce hits within 48 blocks keep 25% and the hue. `alphaPassSlim` reports the geometry mask, so the
   water test no longer reads it twice.
 - **Gotcha:** not sampling the leaf texture on the second ray saved 0.4 ms but counted holes toward the 3-layer cap: hard black
   patches under tall grass. Dropped. Live noise inside leaf shadows: unchecked.
