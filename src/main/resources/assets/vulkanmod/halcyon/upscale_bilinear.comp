@@ -1,0 +1,12 @@
+#version 460
+// The Bilinear upscaler (docs/plans/M4/upscaler.md, 4.5a): linear HDR colour at render size in, display size out, a hardware bilinear fetch.
+// Spatial only: no jitter, no motion, no history. It exists to run the pipeline without any AMD file and as the floor the real upscalers must beat.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D src;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D dst;
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 d = imageSize(dst);
+    if (p.x >= d.x || p.y >= d.y) return;
+    imageStore(dst, p, vec4(textureLod(src, (vec2(p) + 0.5) / vec2(d), 0.0).rgb, 1.0));
+}

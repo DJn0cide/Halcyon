@@ -39,9 +39,16 @@ public final class GBuffer implements AutoCloseable {
     public final int depthFormat;
     private boolean initialized;
 
-    public GBuffer(int width, int height, int depthFormat) {
+    /** Display size of the raster depth copy (the raster pass runs at the display size; the rays at width x height). */
+    public final int displayWidth, displayHeight;
+
+    public GBuffer(int width, int height, int depthFormat) { this(width, height, depthFormat, width, height); }
+
+    public GBuffer(int width, int height, int depthFormat, int displayWidth, int displayHeight) {
         this.width = width;
         this.height = height;
+        this.displayWidth = displayWidth;
+        this.displayHeight = displayHeight;
         this.depthFormat = depthFormat;
         long allocator = net.vulkanmod.vulkan.Vulkan.getAllocator();
         VkDevice dev = net.vulkanmod.vulkan.Vulkan.getVkDevice();
@@ -65,7 +72,7 @@ public final class GBuffer implements AutoCloseable {
                 view[i] = pi.get(0);
             }
             var di = VkImageCreateInfo.calloc(stack).sType$Default().imageType(VK_IMAGE_TYPE_2D).format(depthFormat)
-                    .extent(e -> e.width(width).height(height).depth(1)).mipLevels(1).arrayLayers(1)
+                    .extent(e -> e.width(displayWidth).height(displayHeight).depth(1)).mipLevels(1).arrayLayers(1)
                     .samples(VK_SAMPLE_COUNT_1_BIT).tiling(VK_IMAGE_TILING_OPTIMAL)
                     .usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
                     .sharingMode(VK_SHARING_MODE_EXCLUSIVE).initialLayout(VK_IMAGE_LAYOUT_UNDEFINED);

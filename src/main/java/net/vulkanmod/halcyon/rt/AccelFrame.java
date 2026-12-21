@@ -35,7 +35,7 @@ public final class AccelFrame {
     private static boolean failed;
     private static String error;
     private static long[] stampPools;
-    private static boolean[] stampUsed, primaryStamped, shadeStamped, skyStamped;
+    private static boolean[] stampUsed, primaryStamped, shadeStamped, skyStamped, upscaleStamped;
     private static double timestampPeriod;
 
     private AccelFrame() {}
@@ -96,6 +96,11 @@ public final class AccelFrame {
             primaryStamped[slot] = PrimaryPass.dispatchedLastRecord();
             shadeStamped[slot] = ShadePass.dispatchedLastRecord();
             skyStamped[slot] = SkyPass.dispatchedLastRecord();
+            upscaleStamped[slot] = UpscalePass.ranLastRecord();
+            if (!upscaleStamped[slot]) {
+                stamp(cb, slot, 9);
+                stamp(cb, slot, 10);
+            }
             if (!skyStamped[slot]) {
                 stamp(cb, slot, 7);
                 stamp(cb, slot, 8);
@@ -128,11 +133,12 @@ public final class AccelFrame {
             primaryStamped = new boolean[frames];
             shadeStamped = new boolean[frames];
             skyStamped = new boolean[frames];
+            upscaleStamped = new boolean[frames];
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 LongBuffer p = stack.mallocLong(1);
                 for (int s = 0; s < frames; s++) {
                     AccelUtil.check(vkCreateQueryPool(Vulkan.getVkDevice(), VkQueryPoolCreateInfo.calloc(stack).sType$Default()
-                            .queryType(VK_QUERY_TYPE_TIMESTAMP).queryCount(9), null, p), "accel timestamps");
+                            .queryType(VK_QUERY_TYPE_TIMESTAMP).queryCount(11), null, p), "accel timestamps");
                     stampPools[s] = p.get(0);
                 }
                 var props = VkPhysicalDeviceProperties.calloc(stack);
@@ -142,11 +148,12 @@ public final class AccelFrame {
         }
         if (stampUsed[slot]) {
             try (MemoryStack stack = MemoryStack.stackPush()) {
-                LongBuffer r = stack.mallocLong(9);
-                if (vkGetQueryPoolResults(Vulkan.getVkDevice(), stampPools[slot], 0, 9, r, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+                LongBuffer r = stack.mallocLong(11);
+                if (vkGetQueryPoolResults(Vulkan.getVkDevice(), stampPools[slot], 0, 11, r, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
                     if (primaryStamped[slot]) PrimaryPass.addGpuMs((r.get(4) - r.get(3)) * timestampPeriod * 1e-6);
                     if (shadeStamped[slot]) ShadePass.addGpuMs((r.get(6) - r.get(5)) * timestampPeriod * 1e-6);
                     if (skyStamped[slot]) SkyPass.addGpuMs((r.get(8) - r.get(7)) * timestampPeriod * 1e-6);
+                    if (upscaleStamped[slot]) UpscalePass.addGpuMs((r.get(10) - r.get(9)) * timestampPeriod * 1e-6);
                     double ms = (r.get(2) - r.get(0)) * timestampPeriod * 1e-6;
                     var st0 = EntityCapture.get().stats();
                     st0.gpuEntityMsSum += (r.get(1) - r.get(0)) * timestampPeriod * 1e-6;
@@ -157,7 +164,7 @@ public final class AccelFrame {
                 }
             }
         }
-        vkCmdResetQueryPool(cb, stampPools[slot], 0, 9);
+        vkCmdResetQueryPool(cb, stampPools[slot], 0, 11);
         vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, stampPools[slot], 0);
     }
 
@@ -184,6 +191,7 @@ public final class AccelFrame {
     /** Frees the structures; the device is destroyed right after. */
     public static void shutdown() {
         try {
+            UpscalePass.shutdown();
             PrimaryPass.shutdown();
             if (scene != null) scene.close();
             if (scheduler != null) scheduler.close();

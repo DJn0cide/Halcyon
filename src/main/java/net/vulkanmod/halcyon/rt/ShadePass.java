@@ -47,7 +47,12 @@ final class ShadePass {
     /** -PhalcyonSignals: run the signal build of the shader (per-lobe radiance targets, docs/plans/M4/signals.md); the signal debug views imply it. */
     private static final boolean SIGNALS = Boolean.getBoolean("halcyon.rt.signals");
     private static SignalTargets signals;
-    private static long pipelineSig, moduleSig;
+    private static long pipelineSig, moduleSig, pipelineUp, moduleUp;
+    /** Set by PrimaryPass before record: the render-size HDR image the upscaler reads (the UPSCALE build writes it in place of the 8 bit debug image); 0 = none. */
+    static long upscaleView;
+
+    /** True when this view runs the signal build of the shader (the upscaler is not used with it). */
+    static boolean signalsOn(int view) { return SIGNALS || view >= SIGNAL_VIEW; }
 
     private static long layout, pipelineLayout, module, pipeline, pool, accum, accumView, accumAlloc;
     private static long[] sets, lightBuf, lightAlloc, lightPtr;
@@ -156,6 +161,22 @@ final class ShadePass {
         }
     }
 
+    /** The upscale build of the shade shader (#define UPSCALE: linear HDR colour out instead of the 8 bit picture), compiled when first needed. */
+    private static void initUpscalePipeline() {
+        if (pipelineUp != 0) return;
+        VkDevice dev = Vulkan.getVkDevice();
+        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", ShaderSource.load("shade.comp", "UPSCALE"), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            LongBuffer p = stack.mallocLong(1);
+            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "shade upscale module");
+            moduleUp = p.get(0);
+            var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
+            ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(moduleUp).pName(stack.UTF8("main"));
+            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "shade upscale pipeline");
+            pipelineUp = p.get(0);
+        }
+    }
+
     /** The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resize or mode change. */
     private static void ensureAccum(int w, int h) {
         if (accum != 0 && accumW == w && accumH == h) return;
@@ -202,7 +223,9 @@ final class ShadePass {
             VkDevice dev = Vulkan.getVkDevice();
             if (sets == null) init();
             boolean reference = view == REFERENCE;
-            boolean sig = SIGNALS || view >= SIGNAL_VIEW;
+            boolean sig = signalsOn(view);
+            boolean up = upscaleView != 0 && !sig && !reference;
+            if (up) initUpscalePipeline();
             if (sig) {
                 initSignalPipeline();
                 if (signals == null || signals.width != g.width || signals.height != g.height) {
@@ -238,7 +261,7 @@ final class ShadePass {
             int[] targets = {GBuffer.HIT_T, GBuffer.ALBEDO, GBuffer.NORMAL, GBuffer.MATERIAL, GBuffer.IDS};
             for (int i = 0; i < targets.length; i++) PrimaryPass.storageImage(writes.get(6 + i), set, 6 + i, g.view[targets[i]], stack);
             PrimaryPass.storageImage(writes.get(11), set, 11, accumView, stack);
-            PrimaryPass.storageImage(writes.get(12), set, 12, g.view[GBuffer.DEBUG], stack);
+            PrimaryPass.storageImage(writes.get(12), set, 12, up ? upscaleView : g.view[GBuffer.DEBUG], stack);
             PrimaryPass.buffer(writes.get(13), set, 13, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SkyPass.ubo(slot), 64, stack);
             PrimaryPass.sampledGeneral(writes.get(14), set, 14, SkyPass.skyViewView(), SkyPass.sampler(), stack);
             PrimaryPass.sampledGeneral(writes.get(15), set, 15, SkyPass.transView(), SkyPass.sampler(), stack);
@@ -265,7 +288,7 @@ final class ShadePass {
                     .srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, 5);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, sig ? pipelineSig : pipeline);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, sig ? pipelineSig : up ? pipelineUp : pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
             pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : view >= SIGNAL_VIEW ? view - 14 : 0)
@@ -297,6 +320,7 @@ final class ShadePass {
         if (sets != null) {
             vkDestroyDescriptorPool(dev, pool, null);
             vkDestroyPipeline(dev, pipeline, null);
+            if (pipelineUp != 0) { vkDestroyPipeline(dev, pipelineUp, null); vkDestroyShaderModule(dev, moduleUp, null); pipelineUp = moduleUp = 0; }
             if (pipelineSig != 0) { vkDestroyPipeline(dev, pipelineSig, null); vkDestroyShaderModule(dev, moduleSig, null); pipelineSig = moduleSig = 0; }
             vkDestroyShaderModule(dev, module, null);
             vkDestroyPipelineLayout(dev, pipelineLayout, null);

@@ -54,7 +54,7 @@ Lights: the light tree (B) and light reuse (C) are planned in M5 (`../M5/lights.
   Go: recombining them equals the current shaded image (PSNR over 60 dB).
   **Done 2026-12-21** (`signals.md`): rebuild error at least 64 dB, validation 0; cost +0.75 ms shade in the forest with signals on (stores are free), recorded as an M5 watchpoint.
 - **4.5 Upscalers behind an interface** (`upscaler.md`, plan changed 2026-12-21). FSR through AMD's runtime supplied by the player (we ship none), FSR 3.1 as the any-GPU choice, FSR 4.1 ML where the runtime says the GPU runs it,
-  Bilinear/Off built in; settings Upscaler + Quality. Split: **4.5a** interface, internal size, bilinear, settings (no AMD file needed); **4.5b** runtime loader + FSR 3.1 (needs the user's SDK folder); **4.5c** FSR 4.1 ML.
+  Bilinear/Off built in; settings Upscaler + Quality. Split: **4.5a** (done: `upscaler.md`) interface, internal size, bilinear, settings (no AMD file needed); **4.5b** runtime loader + FSR 3.1 (needs the user's SDK folder); **4.5c** FSR 4.1 ML.
   Go: FSR Quality output of a noisy frame is correctly sized, stable, with jitter and motion vectors verified. Frame generation is not in M4 (assessment in `upscaler.md`).
 - **4.6 Exposure and tonemapping.** Exposure from scene luminance (histogram or downsample, smoothed), tone map replaces the debug ACES, sky/sun/torch scenes look right
   without manual exposure; furnace view stays raw. Go: night, noon, cave, lamp room readable without clipping.

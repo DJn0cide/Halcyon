@@ -180,7 +180,8 @@ void shade(uvec2 id) {
     imageStore(gMotion, px, vec4(motion, 0.0, 0.0));
 
     // depth comparison with the raster pass (counters per frame, read back by the bench)
-    float z = texelFetch(rasterDepth, px, 0).r;
+    ivec2 rpx = ivec2((vec2(px) + 0.5) * vec2(textureSize(rasterDepth, 0)) / vec2(imageSize(gHitT)));   // the raster runs at display size, the rays at render size (4.5)
+    float z = texelFetch(rasterDepth, rpx, 0).r;
     bool rasterHit = z < 0.99999;
     vec4 vp = F.invProj * vec4(ndc, z, 1.0);
     float rasterDist = length(vp.xyz / vp.w);

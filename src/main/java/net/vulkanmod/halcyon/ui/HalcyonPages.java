@@ -9,6 +9,8 @@ import net.vulkanmod.config.option.OptionPage;
 import net.vulkanmod.halcyon.rt.AccelFrame;
 import net.vulkanmod.halcyon.rt.PrimaryPass;
 import net.vulkanmod.halcyon.rt.RtSupport;
+import net.vulkanmod.halcyon.rt.UpscalePass;
+import net.vulkanmod.halcyon.rt.UpscaleQuality;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +27,8 @@ public final class HalcyonPages {
     /** Measured 2026-12-19, forest, 2560x1440, against view "off": image views +0.12 ms (albedo) / +0.09 ms (depthdiff), sunvis
      *  +0.4 ms, shaded +2.1 ms, reference +2.4 ms (the shading pass's own GPU span). The tooltip states the dearest one. */
     static final double VIEW_COST_MS = 2.4;
+    /** Bilinear upscale + tonemap pass, GPU time per frame at 1440p output (filled from the 4.5a measurement). */
+    static final double UPSCALE_COST_MS = 0.14;
 
     private HalcyonPages() {}
 
@@ -35,12 +39,38 @@ public final class HalcyonPages {
 
     public static List<OptionPage> pages() {
         List<OptionPage> pages = new ArrayList<>();
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("Upscaling", upscaling()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Debug", debug()));
         return pages;
     }
 
     public static boolean available() {
         return !pages().isEmpty();
+    }
+
+    private static OptionBlock[] upscaling() {
+        String[] kinds = new String[UpscalePass.Kind.values().length];
+        for (int i = 0; i < kinds.length; i++) kinds[i] = UpscalePass.Kind.values()[i].label;
+        CyclingOption<String> upscaler = new CyclingOption<>(Component.literal("Upscaler"), kinds,
+                v -> UpscalePass.kind = UpscalePass.Kind.parse(v), () -> UpscalePass.kind.label);
+        upscaler.setTranslator(Component::literal);
+        upscaler.setTooltip(tooltip("Renders the ray traced picture at a smaller size and scales it up to the window. Off draws at the "
+                + "window size. Bilinear is a plain spatial scale-up that needs nothing else and is the floor the better upscalers "
+                + "(FSR, later) have to beat. Only the shaded debug view is scaled; the others are stretched as they are. "
+                + "Cost: the scale-up and the tonemap pass are Negligible; the saving is the rays, about the pixel count ratio.",
+                UPSCALE_COST_MS, "bilinear upscale + tonemap, measured, 1440p"));
+        grey(upscaler, unavailable());
+        String[] qs = new String[UpscaleQuality.values().length];
+        for (int i = 0; i < qs.length; i++) qs[i] = UpscaleQuality.values()[i].label;
+        CyclingOption<String> quality = new CyclingOption<>(Component.literal("Quality"), qs,
+                v -> UpscalePass.quality = UpscaleQuality.parse(v), () -> UpscalePass.quality.label);
+        quality.setTranslator(Component::literal);
+        quality.setTooltip(tooltip("How much smaller the picture is rendered: Native 1.0x, Quality 1.5x, Balanced 1.7x, Performance 2.0x, "
+                + "Ultra Performance 3.0x per axis (at 1440p: 2560x1440, 1707x960, 1506x847, 1280x720, 853x480). "
+                + "Cost: lower quality renders fewer pixels, so the ray tracing passes cost less; the upscale itself does not change.",
+                UPSCALE_COST_MS, "bilinear upscale + tonemap, measured, 1440p"));
+        grey(quality, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{upscaler, quality})};
     }
 
     private static OptionBlock[] debug() {

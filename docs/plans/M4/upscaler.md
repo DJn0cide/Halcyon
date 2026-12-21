@@ -36,6 +36,27 @@ Output: display size colour image, then tonemapping (4.6) and the swapchain blit
 - **4.5c FSR 4.1 ML.** Same loader, different version id; capability gating; quality and cost compared with 3.1 on the 4.0 scenes (thin refractive edges: `modDiffuse`/`modSpecular` precision, colour fringes).
   Go: runs on the dev card (RX 9070 XT), greyed elsewhere with the right reason, cost measured.
 
+## 4.5a: done (2026-12-21)
+What exists: `UpscaleQuality` (factors 1.0/1.5/1.7/2.0/3.0, 1440p Quality = 1707x960), `Upscaler` (interface: name, jitter phases, record, close), `UpscalePass`
+(state `kind`/`quality`, images, bilinear implementation, tonemap, shutdown), `ComputeStage` (sampled in, storage out), shaders `upscale_bilinear.comp`, `tonemap.comp`,
+`tonemap.glsl` (the curve, shared with `shade.comp`), settings page **Upscaling** (Upscaler, Quality). Dev defaults: `-PhalcyonUpscaler=bilinear`, `-PhalcyonQuality=balanced`.
+- **Flow with an upscaler on:** primary and shade passes run at the render size; the shade pass `#define UPSCALE` build writes linear HDR (RGBA16F) into binding 12 instead of the 8 bit
+  debug image; bilinear (spatial, display size) -> tonemap (ACES for now, 4.6 replaces it) -> RGBA8 picture -> blit to the swapchain. The raster runs at the display size: its depth
+  copy stays display sized and `primary.comp` scales the pixel when it compares (so the depth-match counters still mean the same thing). Off changes nothing.
+- **Only the shaded view is upscaled.** Other debug views, reference and the signal views are blitted from the render size to the display size as they are. The signal build
+  (`-PhalcyonSignals`) does not combine with the upscale build (shade variants would multiply): with signals on the upscaler is skipped.
+- **Jitter:** an upscaler decides (`jitterPhases`): bilinear returns 0, so no jitter; FSR will ask for 8 x (display/render)^2. `-PhalcyonJitter` still forces it.
+- **Reset flag:** set when the render or display size changes (history is dropped); bilinear ignores it.
+- **Measured (forest `m4-cost-f`, 2560x1440 window, shaded, one run each, validation 0 on both):**
+  | | frame avg | frame 1% low | shade pass | primary pass | upscale + tonemap |
+  |---|---|---|---|---|---|
+  | Off (2560x1440) | 8.67 ms | 17.1 ms | 6.61 ms | 8.25 ms | n/a |
+  | Bilinear, Quality (1707x960) | 4.80 ms | 9.1 ms | 3.37 ms | 4.31 ms | 0.14 ms |
+  Mean picture colour of the two within 1.5/255 per channel. The upscale + tonemap is Negligible; the saving is the rays. (The 1% lows are single-run values.)
+- **Not tested (light test on purpose):** other scenes, FSR-style quality steps other than Quality, resize while running, Native with an upscaler on, the settings page in the game
+  (the page builds and is registered; a click-through is part of the milestone closeout), three-run spreads.
+- **Toggle question:** the two settings are the toggle (the user asked for them); the dev flags only set their defaults.
+
 ## Open before 4.5b
 - The user's SDK 2.4 folder (headers + runtime files) so layouts and file names are copied from the real thing, not from memory.
 - Hardware range per AMD's own pages is stated inconsistently (6000+ INT8 vs 7000/9000): the runtime's own query decides at run time.

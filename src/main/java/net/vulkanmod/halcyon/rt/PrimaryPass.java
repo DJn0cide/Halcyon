@@ -45,6 +45,7 @@ public final class PrimaryPass {
     private static final boolean PRIMARY = Boolean.getBoolean("halcyon.rt.primary");
     private static final float RAY_LENGTH = 4096f;
     /** -PhalcyonJitter: the primary sample moves inside its pixel each frame (Halton 2,3), motion vectors stay jitter free (docs/plans/M4/motion.md). */
+    private static boolean upscaleReset = true;   // the upscaler drops its history on the next frame (size change, first frame)
     public static final boolean JITTER = Boolean.getBoolean("halcyon.rt.jitter");
     /** Jitter phases: FSR's rule 8 x (display / render)^2, 18 at Quality; -Dhalcyon.rt.jitterPhases overrides. */
     public static final int JITTER_PHASES = Integer.getInteger("halcyon.rt.jitterPhases", 18);
@@ -126,6 +127,7 @@ public final class PrimaryPass {
         stats.gpuMsSum = stats.gpuMsMax = 0;
         ShadePass.resetStats();
         SkyPass.resetStats();
+        UpscalePass.resetStats();
     }
 
     /** Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included). */
@@ -242,11 +244,13 @@ public final class PrimaryPass {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkDevice dev = Vulkan.getVkDevice();
             SwapChain swap = Renderer.getInstance().getSwapChain();
-            int w = swap.getWidth(), h = swap.getHeight();
+            int dw = swap.getWidth(), dh = swap.getHeight();
+            int w = UpscalePass.renderSize(dw, true), h = UpscalePass.renderSize(dh, false);   // the rays run at the render size, the raster at the display size
             if (sets == null) init();
-            if (gbuffer == null || gbuffer.width != w || gbuffer.height != h) {
+            if (gbuffer == null || gbuffer.width != w || gbuffer.height != h || gbuffer.displayWidth != dw || gbuffer.displayHeight != dh) {
                 if (gbuffer != null) gbuffer.close();
-                gbuffer = new GBuffer(w, h, swap.getDepthAttachment().format);
+                gbuffer = new GBuffer(w, h, swap.getDepthAttachment().format, dw, dh);
+                upscaleReset = true;
             }
             readCounters(slot);
 
@@ -282,8 +286,9 @@ public final class PrimaryPass {
             bb.putFloat(256, eye.x).putFloat(260, eye.y).putFloat(264, eye.z).putFloat(268, 0f);
             prevJitterX = jitterX;
             prevJitterY = jitterY;
-            if (JITTER) {
-                float[] j = jitterOf(jitterFrame++, JITTER_PHASES);
+            int phases = JITTER ? JITTER_PHASES : UpscalePass.jitterPhases(dw);   // an upscaler that needs jitter turns it on by itself
+            if (phases > 0) {
+                float[] j = jitterOf(jitterFrame++, phases);
                 jitterX = j[0];
                 jitterY = j[1];
             } else {
@@ -341,12 +346,25 @@ public final class PrimaryPass {
             dispatched = true;
             depthCaptured = false;
             ents.recordHistory(cb, stack);   // keep this frame's entity vertices for the next frame's motion vectors
+            UpscalePass.newRecord();
+            boolean up = UpscalePass.wanted(debugView) && !ShadePass.signalsOn(debugView) && UpscalePass.ensure(w, h, dw, dh);
+            if (up) UpscalePass.recordInit(cb, stack);
+            ShadePass.upscaleView = up ? UpscalePass.sceneColorView() : 0;
             if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack))
                 ShadePass.record(cb, slot, scene, gbuffer, debugView, invViewProj, cam, uboBuf[slot], UBO_BYTES, matBuf[slot], areaBuf[slot],
                         AREA_TABLE * 8L, atlasImage, stack);
             // The debug image replaces the picture, GUI included: with a screen open (the settings screen that picks the
             // view) it is not shown, or the screen would vanish under it.
-            if (debugView != 0 && net.minecraft.client.Minecraft.getInstance().screen == null) blitDebug(cb, swap, w, h, stack);
+            if (up && ShadePass.dispatchedLastRecord()) {
+                AccelFrame.stamp(cb, slot, 9);
+                UpscalePass.record(cb, slot, stack, jitterX, jitterY, upscaleReset);
+                AccelFrame.stamp(cb, slot, 10);
+                upscaleReset = false;
+            }
+            if (debugView != 0 && net.minecraft.client.Minecraft.getInstance().screen == null) {
+                if (UpscalePass.ranLastRecord()) blitDebug(cb, swap, UpscalePass.pictureImage(), dw, dh, dw, dh, stack);
+                else blitDebug(cb, swap, gbuffer.image[GBuffer.DEBUG], w, h, dw, dh, stack);   // the other views are blitted up to the display size as they are
+            }
         } catch (Throwable t) {
             failed = true;
             t.printStackTrace();
@@ -376,10 +394,12 @@ public final class PrimaryPass {
             VkCommandBuffer cb = Renderer.getCommandBuffer();
             if (cb == null || r.getBoundRenderPass() == null) return;
             SwapChain swap = r.getSwapChain();
-            int w = swap.getWidth(), h = swap.getHeight();
-            if (gbuffer == null || gbuffer.width != w || gbuffer.height != h) {
+            int w = swap.getWidth(), h = swap.getHeight();   // the display size: this copies the raster's depth
+            int rw = UpscalePass.renderSize(w, true), rh = UpscalePass.renderSize(h, false);
+            if (gbuffer == null || gbuffer.width != rw || gbuffer.height != rh || gbuffer.displayWidth != w || gbuffer.displayHeight != h) {
                 if (gbuffer != null) gbuffer.close();
-                gbuffer = new GBuffer(w, h, swap.getDepthAttachment().format);
+                gbuffer = new GBuffer(rw, rh, swap.getDepthAttachment().format, w, h);
+                upscaleReset = true;
             }
             VulkanImage depth = swap.getDepthAttachment();
             r.endRenderPass(cb);
@@ -459,7 +479,7 @@ public final class PrimaryPass {
     }
 
     /** Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting. */
-    private static void blitDebug(VkCommandBuffer cb, SwapChain swap, int w, int h, MemoryStack stack) {
+    private static void blitDebug(VkCommandBuffer cb, SwapChain swap, long src, int sw, int sh, int w, int h, MemoryStack stack) {
         var barrier = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)
                 .dstAccessMask(VK_ACCESS_TRANSFER_READ_BIT);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, barrier, null, null);
@@ -469,10 +489,10 @@ public final class PrimaryPass {
         region.srcSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
         region.dstSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
         region.srcOffsets(0).set(0, 0, 0);
-        region.srcOffsets(1).set(w, h, 1);
+        region.srcOffsets(1).set(sw, sh, 1);
         region.dstOffsets(0).set(0, 0, 0);
         region.dstOffsets(1).set(w, h, 1);
-        vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG], VK_IMAGE_LAYOUT_GENERAL, color.getId(),
+        vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, color.getId(),
                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region, VK_FILTER_NEAREST);
     }
 
@@ -522,6 +542,11 @@ public final class PrimaryPass {
             m.put("shadeGpuMsMax", Math.round(ShadePass.gpuMsMax() * 1000) / 1000.0);
             m.put("referenceFrames", ShadePass.accumulatedFrames());
             m.put("skyGpuMsPerFrame", Math.round(SkyPass.gpuMsPerFrame() * 1000) / 1000.0);
+            if (UpscalePass.active()) {
+                m.put("upscaler", UpscalePass.kind.label + " " + UpscalePass.quality.label);
+                m.put("upscaleGpuMsPerFrame", Math.round(UpscalePass.gpuMsPerFrame() * 1000) / 1000.0);   // the upscaler and the tonemap pass
+                m.put("renderSize", gbuffer == null ? "" : gbuffer.width + "x" + gbuffer.height + " -> " + gbuffer.displayWidth + "x" + gbuffer.displayHeight);
+            }
             m.put("skyGpuMsMax", Math.round(SkyPass.gpuMsMax() * 1000) / 1000.0);
             m.put("lightsUsed", LightList.used());
             m.put("lightClusters", LightList.clusterCount());
