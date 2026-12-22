@@ -38,6 +38,7 @@ with its "done" test and what it won't do.
 ## M5 Many lights and denoiser (branch from `main`)
 - Our own denoiser, vendor agnostic. Start from the findings in the old `docs/DENOISER_OVERHAUL.md` and `TRACER_AUDIT.md`. Lights: `plans/M5/lights.md`.
 - 5.1 Light tree (no limit on light distance or count, flat cost). 5.2 Temporal. 5.3 Spatial. 5.4 Specular. 5.5 Sun shadows.
+- Done 2026-12-22: 5.2 to 5.4 (`plans/M5/denoiser.md`). Open: 5.1, 5.5 (penumbra width of the sun).
 - 5.6 Light reuse (ReSTIR, only if the numbers after 5.5 ask for it).
 - Done: within budget and an agreed error against the reference; thousands of lights in view at flat cost. Leave frame time free for far terrain.
 

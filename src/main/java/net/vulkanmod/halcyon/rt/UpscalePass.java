@@ -86,6 +86,7 @@ public final class UpscalePass {
 
     static boolean ranLastRecord() { return ran; }
     static void newRecord() { ran = false; }
+    static long sceneColorImage() { return colorImg[0]; }
     static long sceneColorView() { return colorView[0]; }
     static long pictureImage() { return colorImg[2]; }
 

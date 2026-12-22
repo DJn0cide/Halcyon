@@ -134,6 +134,7 @@ public final class PrimaryPass {
         ShadePass.resetStats();
         SkyPass.resetStats();
         UpscalePass.resetStats();
+        DenoisePass.resetStats();
     }
 
     /** Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included). */
@@ -362,11 +363,21 @@ public final class PrimaryPass {
             boolean up = UpscalePass.wanted(debugView) && !ShadePass.signalsOn(debugView) && UpscalePass.ensure(w, h, dw, dh);
             if (up) UpscalePass.recordInit(cb, stack);
             ShadePass.upscaleView = up ? UpscalePass.sceneColorView() : 0;
+            DenoisePass.newRecord();
+            ShadePass.denoise = up && DenoisePass.wanted(debugView);
+            if (!ShadePass.denoise) DenoisePass.close();
             if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack))
                 ShadePass.record(cb, slot, scene, gbuffer, debugView, invViewProj, cam, uboBuf[slot], UBO_BYTES, matBuf[slot], areaBuf[slot],
                         AREA_TABLE * 8L, atlasImage, stack);
             // The debug image replaces the picture, GUI included: with a screen open (the settings screen that picks the
             // view) it is not shown, or the screen would vanish under it.
+            if (ShadePass.denoise && ShadePass.dispatchedLastRecord()) {
+                AccelFrame.stamp(cb, slot, 12);
+                DenoisePass.record(cb, slot, stack, new Denoiser.Inputs(ShadePass.signals(), gbuffer, UpscalePass.sceneColorImage(), UpscalePass.sceneColorView(),
+                        new Denoiser.Frame(w, h, view, proj, viewProj, invViewProj, prevViewProj, (float) cam[3], (float) cam[4], (float) cam[5],
+                                jitterX, jitterY, prevJitterX, prevJitterY, upscaleReset || !hasPrev[0], ShadePass.cameraInWater())));
+                AccelFrame.stamp(cb, slot, 13);
+            }
             if (up && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 9);
                 UpscalePass.record(cb, slot, stack, gbuffer, proj, jitterX, jitterY, upscaleReset);
@@ -581,6 +592,9 @@ public final class PrimaryPass {
         if (ShadePass.wants(debugView)) {
             m.put("shadeGpuMsPerFrame", Math.round(ShadePass.gpuMsPerFrame() * 1000) / 1000.0);
             m.put("shadeGpuMsMax", Math.round(ShadePass.gpuMsMax() * 1000) / 1000.0);
+            m.put("denoiser", DenoisePass.wanted(debugView) ? DenoisePass.kind.label : "Off");
+            m.put("denoiseGpuMsPerFrame", Math.round(DenoisePass.gpuMsPerFrame() * 1000) / 1000.0);
+            m.put("denoiseMegabytes", (DenoisePass.bytes() + ShadePass.signalBytes()) >> 20);
             m.put("referenceFrames", ShadePass.accumulatedFrames());
             m.put("skyGpuMsPerFrame", Math.round(SkyPass.gpuMsPerFrame() * 1000) / 1000.0);
             float[] ex = UpscalePass.exposureStats();
@@ -613,6 +627,7 @@ public final class PrimaryPass {
     public static void shutdown() {
         VkDevice dev = Vulkan.getVkDevice();
         ShadePass.shutdown();
+        DenoisePass.close();
         SkyPass.shutdown();
         if (gbuffer != null) gbuffer.close();
         gbuffer = null;

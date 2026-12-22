@@ -11,7 +11,7 @@ licence to track: MAE/RMSE/PSNR as in tools/imgdiff.py; SSIM of Wang et al. 2004
 """
 import json, math, os, shutil, subprocess, sys
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageChops, ImageMath
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "debug" / "lighting" / "reference"
@@ -76,39 +76,29 @@ def run(label, scenes, validate=False):
 
 def luma(im):
     g = im.convert("L")
-    return g.resize((g.width // 2, g.height // 2), Image.BILINEAR)
+    g = g.resize((g.width // 2, g.height // 2), Image.BILINEAR)
+    return g.crop((0, 0, g.width // 8 * 8, g.height // 8 * 8)).convert("F")
 
 
 def ssim(a, b):
     c1, c2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
-    la, lb = luma(a), luma(b)
-    w, h = la.size
-    da, db = la.tobytes(), lb.tobytes()
-    tot, n = 0.0, 0
-    for by in range(0, h - 7, 8):
-        for bx in range(0, w - 7, 8):
-            xs, ys = [], []
-            for y in range(by, by + 8):
-                o = y * w + bx
-                xs.extend(da[o:o + 8]); ys.extend(db[o:o + 8])
-            mx, my = sum(xs) / 64, sum(ys) / 64
-            vx = sum((v - mx) ** 2 for v in xs) / 63
-            vy = sum((v - my) ** 2 for v in ys) / 63
-            cv = sum((p - mx) * (q - my) for p, q in zip(xs, ys)) / 63
-            tot += ((2 * mx * my + c1) * (2 * cv + c2)) / ((mx * mx + my * my + c1) * (vx + vy + c2))
-            n += 1
-    return tot / n
+    x, y = luma(a), luma(b)
+    calc = lambda f, *im: ImageMath.lambda_eval(lambda v: f(*(v[str(i)] for i in range(len(im)))), **{str(i): m for i, m in enumerate(im)})
+    mul = lambda p, q: calc(lambda u, v: u * v, p, q).reduce(8)   # means over 8x8 blocks
+    mx, my, xx, yy, xy = x.reduce(8), y.reduce(8), mul(x, x), mul(y, y), mul(x, y)
+    k = 64 / 63
+    s = calc(lambda mx, my, xx, yy, xy: ((mx * my * 2 + c1) * ((xy - mx * my) * (2 * k) + c2))
+             / ((mx * mx + my * my + c1) * ((xx - mx * mx + yy - my * my) * k + c2)), mx, my, xx, yy, xy)
+    return s.resize((1, 1), Image.BOX).getpixel((0, 0))
 
 
 def metrics(pa, pb):
     a, b = Image.open(pa).convert("RGB"), Image.open(pb).convert("RGB")
     if a.size != b.size:
         return None
-    da, db = a.tobytes(), b.tobytes()
-    s_abs = sum(abs(x - y) for x, y in zip(da, db))
-    s_sq = sum((x - y) ** 2 for x, y in zip(da, db))
-    n = len(da)
-    mae, rmse = s_abs / n, math.sqrt(s_sq / n)
+    hist = ImageChops.difference(a, b).histogram()   # exact: 256 bins per channel
+    n = a.width * a.height * 3
+    mae, rmse = sum(i % 256 * c for i, c in enumerate(hist)) / n, math.sqrt(sum((i % 256) ** 2 * c for i, c in enumerate(hist)) / n)
     psnr = float("inf") if rmse == 0 else 20 * math.log10(255 / rmse)
     return mae, rmse, psnr, ssim(a, b)
 

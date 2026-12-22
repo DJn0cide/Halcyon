@@ -27,15 +27,9 @@ Kinds: sky 0, terrain 1, water 2, glass 3, entity 4, hand 5, far 6 (7 reserved).
 **Flags (ids bits 24-31):** bit0 foliage, bit1 leaves (both alpha-tested, denoiser trusts them less), bit2 emissive, bits3-4 medium (0 none, 1 water, 2 glass,
 3 ice), bits5-7 reserved (5b: has pack data, parallax displaced, rough transmission).
 
-## Written by the shade pass (4.4 done 2026-12-21: `signals.md` has the final layout, six RGBA16F targets with modulation colours; the table below was the proposal)
-| Signal | Format | Holds |
-|---|---|---|
-| diffuseRad | RGBA16F | direct + indirect diffuse radiance divided by albedo (demodulated) |
-| specularRad | RGBA16F | specular radiance divided by the split-sum response; alpha = hit distance of the specular ray (for reprojection) |
-| sunVis | R8 | sun visibility of the primary vertex (soft where the sun lobe is) |
-| blockRad | RGBA16F | block light radiance, separate so many-light noise is treated alone (M5 5.1/5.6) |
-| composed | RGBA16F | the recombined frame; recombining the four must equal it (PSNR over 60 dB, 4.4 go) |
-Estimated memory at 1707x960 (1.64 M pixels): primary targets 56 MB (today: 126.6 MB at 2560x1440), signals 41 MB, denoiser history about 82 MB (M5): not measured.
+## Written by the shade pass (when a denoiser or a signal view is on)
+Six RGBA16F signals at the render size, layout and rebuild rule in `signals.md`: indirect, specular, direct, extra, modDiffuse, modSpecular. Reader: `rt/Denoiser.java`
+(`../M5/denoiser.md`), which writes the linear HDR scene colour the upscaler reads.
 
 ## Reserved (named, not allocated)
 - `shadingNormal` RG16_SNORM: normal after the normal map (M5b); equal to `normal` until then.

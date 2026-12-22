@@ -2,24 +2,26 @@
 
 Contract: `contract.md`. Code: `shade.comp` (`#ifdef SIGNALS`), `rt/SignalTargets.java`, `rt/ShadePass.java` (second pipeline, bindings 17-22, views), `ShaderSource.load(name, defines...)`.
 
-## What it writes (only with `-PhalcyonSignals` or a `sig*` view; otherwise the shader is the plain build, nothing allocated)
+**Since 2026-12-22 (M5):** direct and bounced diffuse light are apart (they were "block" and "diffuse"), and a denoiser switches the signals on.
+
+## What it writes (only with a denoiser, `-PhalcyonSignals` or a `sig*` view; otherwise the shader is the plain build, nothing allocated)
 Six RGBA16F targets at the G-buffer size (79 MB at 1707x960, measured by formula 6 x 8 B x pixels):
 | Target | rgb | a |
 |---|---|---|
-| diffuse | diffuse-lobe radiance / D, D = `albedo (1-metal) (1 - fv)` | sun visibility of the first vertex |
+| indirect | bounced light reached by the diffuse lobe / D, D = `albedo (1-metal) (1 - fv)` | distance of the bounced ray (0 = none; 10000 sky) |
 | specular | specular-lobe radiance / S, S = `fv * comp` | distance of the first specular ray (0 = none; 10000 sky) |
-| block | first-vertex block light / D | |
+| direct | the first vertex's sun (diffuse part) and block light / D | sun visibility of the first vertex |
 | extra | radiance that is not path shaded: sky, glow, hand, the end of a glass walk if it is the sky or a glowing surface | |
 | modDiffuse | D x walk transmittance | |
 | modSpecular | S x walk transmittance | |
-**Rebuild:** `pixel = modDiffuse * (diffuse + block) + modSpecular * specular + extra`. D and S are clamped at 1e-4 (the same clamped value demodulates and modulates).
-- **Which signal gets what:** at the first vertex the sun's diffuse part and leaf back light go to diffuse, the sun's GGX highlight to specular, block light to block. Everything
+**Rebuild:** `pixel = modDiffuse * (indirect + direct) + modSpecular * specular + extra`. D and S are clamped at 1e-4 (the same clamped value demodulates and modulates).
+- **Which signal gets what:** at the first vertex the sun's diffuse part, leaf back light and block light go to direct, the sun's GGX highlight to specular. Everything
   reached *through* the first bounce (later sun, later block light, sky, emission on a specular hit) goes to the lobe that was sampled (one path per pixel: the other lobe's
   indirect part is 0 that frame, as in any one-sample renderer).
 - **Glass and water pixels:** the signals are those of the surface the walk *ends* on (the opaque hit seen through or reflected by the glass), with the glass tint and absorption in
   `modDiffuse`/`modSpecular` only, so the signals stay untinted. A walk that ends in the sky or a glowing surface writes `extra` and zero signals. Albedo/normal guides in the G-buffer
   are still the front surface's: where the walk reflected, they do not describe the end vertex (M5 edge stopping must know: `ids` kind water/glass).
-- Block light at later vertices is folded into the lobe totals, not into `block`.
+- Block light at later vertices is folded into the lobe totals, not into `direct`.
 
 ## Views (drawn by `shade.comp`; 12, 13 and 16+; the primary pass draws up to 11 and 14, 15)
 `sigdiff` (|aces(shaded) - aces(rebuilt)| x 32; black = exact), `sigdiffuse`, `sigspec`, `sigblock` (tonemapped signals), `sigvis`.

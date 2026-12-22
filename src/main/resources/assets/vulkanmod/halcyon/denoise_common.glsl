@@ -1,0 +1,35 @@
+// Shared by the denoiser's passes (docs/plans/M5/denoiser.md). UBO: HalcyonDenoiser.record.
+layout(std140, set = 0, binding = UBO_BINDING) uniform Frame {
+    vec4 a, b, c;            // camera-relative position of pixel (x, y) at view depth z: eye + (a + b x + c y) z
+    vec4 pa, pb, pc;         // the same for last frame
+    vec4 eye, prevEye;
+    vec4 moved;              // camera position minus last frame's; w: 1 = the history can be used
+    mat4 prevViewProj;
+    ivec4 size;              // width, height, 1 = jittered (an upscaler averages the frames after us)
+} D;
+
+// What a pixel is, for the filter: surfaces of different classes never mix.
+const uint NONE = 0u;        // sky, hand: nothing to denoise
+const uint SOLID = 1u, FOLIAGE = 2u, ENTITY = 3u;
+const uint CLEAR = 4u;       // water and glass: the whole colour is one signal (which way the light went differs from frame to frame)
+
+float lum(vec3 v) { return dot(v, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 ray(ivec2 p) { return D.a.xyz + D.b.xyz * float(p.x) + D.c.xyz * float(p.y); }
+vec3 prevRay(ivec2 p) { return D.pa.xyz + D.pb.xyz * float(p.x) + D.pc.xyz * float(p.y); }
+
+vec3 octDecode(vec2 e) {
+    vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(n);
+}
+
+// Guide texel: x = octahedral normal 11 + 11 bits, roughness 8, reflection blur 2 (largest filter step 0, 1, 4, 16); y = view depth, its low 3 bits the class
+uvec2 packGuide(vec2 oct, float rough, uint blur, float z, uint cls) {
+    uvec2 o = uvec2(round(clamp(oct * 0.5 + 0.5, 0.0, 1.0) * 2046.0));   // even count of steps: 0 (an axis-aligned normal) is exact
+    return uvec2(o.x | o.y << 11u | uint(round(clamp(rough, 0.0, 1.0) * 255.0)) << 22u | blur << 30u, (floatBitsToUint(z) & ~7u) | cls);
+}
+vec3 guideNormal(uvec2 g) { return octDecode(vec2(g.x & 2047u, (g.x >> 11u) & 2047u) / 1023.0 - 1.0); }
+float guideRough(uvec2 g) { return float((g.x >> 22u) & 255u) / 255.0; }
+uint guideBlur(uvec2 g) { return g.x >> 30u; }
+float guideDepth(uvec2 g) { return uintBitsToFloat(g.y & ~7u); }
+uint guideClass(uvec2 g) { return g.y & 7u; }

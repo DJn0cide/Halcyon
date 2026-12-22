@@ -289,7 +289,7 @@ public final class BenchRunner {
         else mc.stop();
     }
 
-    private static void run(Minecraft mc, String command) {
+    static void run(Minecraft mc, String command) {
         var server = mc.getSingleplayerServer();
         server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command));
     }

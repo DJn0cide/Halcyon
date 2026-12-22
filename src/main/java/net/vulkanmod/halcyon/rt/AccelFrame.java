@@ -36,11 +36,11 @@ public final class AccelFrame {
     private static boolean failed;
     private static String error;
     private static long[] stampPools;
-    private static boolean[] stampUsed, primaryStamped, shadeStamped, skyStamped, upscaleStamped;
+    private static boolean[] stampUsed, primaryStamped, shadeStamped, skyStamped, upscaleStamped, denoiseStamped;
     private static double timestampPeriod;
 
     /** Per slot: 0..2 entity and top level builds, 3..4 the whole primary pass record, 5..10 shade, sky, post, 11 primary rays done. */
-    private static final int QUERIES = 12;
+    private static final int QUERIES = 14;
 
     private AccelFrame() {}
 
@@ -109,6 +109,11 @@ public final class AccelFrame {
             shadeStamped[slot] = ShadePass.dispatchedLastRecord();
             skyStamped[slot] = SkyPass.dispatchedLastRecord();
             upscaleStamped[slot] = UpscalePass.ranLastRecord();
+            denoiseStamped[slot] = DenoisePass.ranLastRecord();
+            if (!denoiseStamped[slot]) {
+                stamp(cb, slot, 12);
+                stamp(cb, slot, 13);
+            }
             if (!primaryStamped[slot]) stamp(cb, slot, 11);
             if (!upscaleStamped[slot]) {
                 stamp(cb, slot, 9);
@@ -148,6 +153,7 @@ public final class AccelFrame {
             shadeStamped = new boolean[frames];
             skyStamped = new boolean[frames];
             upscaleStamped = new boolean[frames];
+            denoiseStamped = new boolean[frames];
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 LongBuffer p = stack.mallocLong(1);
                 for (int s = 0; s < frames; s++) {
@@ -175,6 +181,10 @@ public final class AccelFrame {
                     if (primaryStamped[slot]) Prof.add("gpu.primary", (r.get(11) - r.get(3)) * tick);
                     if (skyStamped[slot]) Prof.add("gpu.sky", (r.get(8) - r.get(7)) * tick);
                     if (shadeStamped[slot]) Prof.add("gpu.shade", (r.get(6) - r.get(5)) * tick);
+                    if (denoiseStamped[slot]) {
+                        DenoisePass.addGpuMs((r.get(13) - r.get(12)) * tick);
+                        Prof.add("gpu.denoise", (r.get(13) - r.get(12)) * tick);
+                    }
                     if (upscaleStamped[slot]) Prof.add("gpu.post", (r.get(10) - r.get(9)) * tick);
                     var st0 = EntityCapture.get().stats();
                     st0.gpuEntityMsSum += (r.get(1) - r.get(0)) * timestampPeriod * 1e-6;

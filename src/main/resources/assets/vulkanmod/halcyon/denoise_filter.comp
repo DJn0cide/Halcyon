@@ -1,0 +1,112 @@
+#version 460
+// Denoiser passes 2.. (docs/plans/M5/denoiser.md): a 3x3 edge-stopping filter whose taps lie `step` pixels apart, wider each pass. How different a
+// neighbour's brightness may be follows from the noise still in the pixel (variance, in the alpha channels). FIRST turns the temporal moments into
+// that variance; LAST multiplies the lobe colours back in and writes the picture.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform usampler2D guide;
+layout(set = 0, binding = 1) uniform sampler2D inIndirect;
+layout(set = 0, binding = 2) uniform sampler2D inDirect;
+layout(set = 0, binding = 3) uniform sampler2D inSpecular;
+#ifdef LAST
+layout(set = 0, binding = 4) uniform sampler2D extra;
+layout(set = 0, binding = 5) uniform sampler2D modDiffuse;
+layout(set = 0, binding = 6) uniform sampler2D modSpecular;
+layout(set = 0, binding = 7, rgba16f) uniform writeonly image2D outColor;
+#define UBO_BINDING 8
+#else
+#ifdef FIRST
+layout(set = 0, binding = 4) uniform sampler2D moments;
+#define OUT 5
+#else
+#define OUT 4
+#endif
+layout(set = 0, binding = OUT, rgba16f) uniform writeonly image2D outIndirect;
+layout(set = 0, binding = OUT + 1, rgba16f) uniform writeonly image2D outDirect;
+layout(set = 0, binding = OUT + 2, rgba16f) uniform writeonly image2D outSpecular;
+#define UBO_BINDING (OUT + 3)
+#endif
+#include "denoise_common.glsl"
+layout(push_constant) uniform Push { int stride; } P;
+
+const float SHARP_INDIRECT = 3.0, SHARP_DIRECT = 2.0, SHARP_SPECULAR = 3.0;   // standard deviations a neighbour may differ
+
+#ifdef FIRST
+// Variance of the averaged signals: that of one sample divided by the number averaged; hardly known for a young pixel, so assumed large there.
+vec3 variance(ivec2 q, vec4 i, vec4 d, vec4 s) {
+    vec2 m = texelFetch(moments, q, 0).zw;
+    float n = max(i.a, 1.0);
+    vec3 l = vec3(lum(i.rgb), lum(d.rgb), lum(s.rgb)), v = max(vec3(m * m, s.a * s.a) - l * l, vec3(0.0));
+    if (n < 6.0) v = max(v, l * l * (6.0 - n));
+    return v / min(vec3(n), vec3(16.0, 12.0, 16.0));
+}
+#endif
+
+void store(ivec2 px, uint cls, vec4 i, vec4 d, vec4 s) {
+#ifdef LAST
+    vec3 c = cls == CLEAR ? i.rgb : texelFetch(extra, px, 0).rgb;
+    if (cls != CLEAR && cls != NONE) c += texelFetch(modDiffuse, px, 0).rgb * (i.rgb + d.rgb) + texelFetch(modSpecular, px, 0).rgb * s.rgb;
+    imageStore(outColor, px, vec4(max(c, vec3(0.0)), 1.0));
+#else
+    imageStore(outIndirect, px, i); imageStore(outDirect, px, d); imageStore(outSpecular, px, s);
+#endif
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = D.size.xy;
+    if (any(greaterThanEqual(px, size))) return;
+    uvec2 g = texelFetch(guide, px, 0).rg;
+    uint cls = guideClass(g);
+    if (cls == NONE) { store(px, cls, vec4(0.0), vec4(0.0), vec4(0.0)); return; }
+    vec4 i0 = texelFetch(inIndirect, px, 0), d0 = texelFetch(inDirect, px, 0), s0 = texelFetch(inSpecular, px, 0);
+    float z = guideDepth(g);
+    vec3 n = guideNormal(g), p0 = ray(px) * z;
+#ifdef FIRST
+    vec3 v0 = variance(px, i0, d0, s0);
+    // a pixel's own variance is itself noisy: the 3x3 mean steers the weights
+    vec3 vm = v0 * 4.0; float vw = 4.0;
+    vec4 ti[8], td[8], ts[8]; vec3 tv[8];
+#else
+    vec3 v0 = vec3(i0.a, d0.a, s0.a), vm = v0;
+#endif
+    if (cls == CLEAR && P.stride > (D.size.z != 0 ? 1 : 2)) { store(px, cls, vec4(i0.rgb, v0.x), vec4(d0.rgb, v0.y), vec4(s0.rgb, v0.z)); return; }
+    uint blur = guideBlur(g);
+    bool filterSpec = P.stride <= (blur == 0u ? 0 : blur == 1u ? 1 : blur == 2u ? 4 : 16);
+#ifdef FIRST
+    for (int k = 0; k < 8; k++) {
+        int j = k < 4 ? k : k + 1;
+        ivec2 q = clamp(px + ivec2(j % 3 - 1, j / 3 - 1), ivec2(0), size - 1);
+        ti[k] = texelFetch(inIndirect, q, 0); td[k] = texelFetch(inDirect, q, 0); ts[k] = texelFetch(inSpecular, q, 0);
+        tv[k] = variance(q, ti[k], td[k], ts[k]);
+        float w = (j & 1) == 1 ? 2.0 : 1.0;
+        vm += w * tv[k]; vw += w;
+    }
+    vm /= vw;
+#endif
+    vec3 l0 = vec3(lum(i0.rgb), lum(d0.rgb), lum(s0.rgb));
+    vec3 sharp = 1.0 / (vec3(SHARP_INDIRECT, SHARP_DIRECT, SHARP_SPECULAR) * sqrt(vm) + 1e-4 + 0.01 * l0);
+    if (cls == CLEAR) sharp *= 2.0;   // the textures behind the glass are in this signal
+    float tol = cls == SOLID || cls == CLEAR ? 1.0 / (0.01 + 0.002 * z) : 1.0 / (0.15 + 0.01 * z);
+    vec3 si = i0.rgb, sd = d0.rgb, ss = s0.rgb, sw = vec3(1.0), sv = v0;
+    for (int k = 0; k < 8; k++) {
+        int j = k < 4 ? k : k + 1;
+        ivec2 q = px + ivec2(j % 3 - 1, j / 3 - 1) * P.stride;
+        if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+        uvec2 gq = texelFetch(guide, q, 0).rg;
+        if (guideClass(gq) != cls) continue;
+        vec3 dp = ray(q) * guideDepth(gq) - p0;
+        float w = (j & 1) == 1 ? 0.5 : 0.25;
+        float c = max(dot(guideNormal(gq), n), 0.0);
+        c *= c; c *= c; c *= c; c *= c; c *= c;   // ^32
+        w *= c * exp(-abs(dot(dp, n)) * tol);
+        if (w < 1e-3) continue;
+#ifdef FIRST
+        vec4 i = ti[k], d = td[k], s = ts[k]; vec3 v = tv[k];
+#else
+        vec4 i = texelFetch(inIndirect, q, 0), d = texelFetch(inDirect, q, 0), s = texelFetch(inSpecular, q, 0); vec3 v = vec3(i.a, d.a, s.a);
+#endif
+        vec3 ww = w * exp(-abs(vec3(lum(i.rgb), lum(d.rgb), lum(s.rgb)) - l0) * sharp);
+        if (!filterSpec) ww.z = 0.0;
+        si += ww.x * i.rgb; sd += ww.y * d.rgb; ss += ww.z * s.rgb; sw += ww; sv += ww * ww * v;
+    }
+    store(px, cls, vec4(si / sw.x, sv.x / (sw.x * sw.x)), vec4(sd / sw.y, sv.y / (sw.y * sw.y)), vec4(ss / sw.z, sv.z / (sw.z * sw.z)));
+}

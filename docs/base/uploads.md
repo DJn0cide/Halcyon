@@ -19,4 +19,4 @@ game tick CPU and GPU ran one after the other. The 1% low was twice the average 
 - Freeing an image waits for all uploads first (`MemoryManager.freeImages`): one may still be writing it. Rare, so the stall is accepted.
 - Barriers to and from `SHADER_READ_ONLY` cover the compute stage: our passes read the atlas there. Upstream covered fragments only.
 
-**Result:** forest, FSR Quality: 1% low 9.90 -> 5.51 ms, average 5.16 -> 5.00.
+**Result:** forest, FSR Quality: 1% low 9.90 -> 5.51 ms, average 5.16 -> 5.00 (first measured against a flooded world; like for like on the drained one: 1% low 9.25 -> 5.38, average 4.81 -> 4.95, a later run 4.76: no change of the average).
