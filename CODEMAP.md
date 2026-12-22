@@ -3816,7 +3816,7 @@ Log2 luminance histogram and the smoothed exposure, written for the tone mapper 
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/packlight.glsl`
-TODO: summary.
+Light packed in 32 bits, noise in 30, lobe colours in 32: shared by the shading pass and the denoiser.
 <!-- auto -->
 - L3 `packLight(c)` — Light in 32 bits: 9 bits a channel and a shared 5 bit exponent (steps of 0.2 to 0.4% of the brightest chann...
 - L10 `packNoise(v)`
