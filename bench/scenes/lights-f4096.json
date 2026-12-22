@@ -1,0 +1,57 @@
+{
+ "name": "lights-f4096",
+ "position": [
+  3936,
+  607,
+  -1858,
+  0,
+  14
+ ],
+ "time": 18000,
+ "hideGui": true,
+ "warmupSeconds": 14,
+ "recordSeconds": 4,
+ "debugView": "shaded",
+ "shotFrames": 300,
+ "rig": [
+  "weather clear",
+  "tp @p 3936 607 -1858 0 14",
+  "gamemode creative @p",
+  "fill 3840 600 -1860 3935 600 -1669 chiseled_tuff_bricks keep",
+  "fill 3936 600 -1860 4031 600 -1669 chiseled_tuff_bricks keep",
+  "fill 3880 601 -1838 3898 605 -1838 polished_tuff keep",
+  "fill 3912 601 -1814 3930 605 -1814 polished_tuff keep",
+  "fill 3944 601 -1790 3962 605 -1790 polished_tuff keep",
+  "fill 3976 601 -1766 3994 605 -1766 polished_tuff keep",
+  "setblock 3841 601 -1859 lantern keep",
+  "clone 3841 601 -1859 3843 601 -1859 3844 601 -1859 filtered lantern",
+  "clone 3841 601 -1859 3846 601 -1859 3847 601 -1859 filtered lantern",
+  "clone 3841 601 -1859 3852 601 -1859 3853 601 -1859 filtered lantern",
+  "clone 3841 601 -1859 3864 601 -1859 3865 601 -1859 filtered lantern",
+  "clone 3841 601 -1859 3888 601 -1859 3889 601 -1859 filtered lantern",
+  "clone 3841 601 -1859 3936 601 -1859 3937 601 -1859 filtered lantern",
+  "clone 3840 601 -1859 4031 601 -1857 3840 601 -1856 filtered lantern",
+  "clone 3840 601 -1859 4031 601 -1854 3840 601 -1853 filtered lantern",
+  "clone 3840 601 -1859 4031 601 -1848 3840 601 -1847 filtered lantern",
+  "clone 3840 601 -1859 4031 601 -1836 3840 601 -1835 filtered lantern",
+  "clone 3840 601 -1859 4031 601 -1812 3840 601 -1811 filtered lantern",
+  "clone 3840 601 -1859 4031 601 -1764 3840 601 -1763 filtered lantern"
+ ],
+ "cleanup": [
+  "fill 3840 601 -1860 3935 601 -1669 air replace lantern",
+  "fill 3936 601 -1860 4031 601 -1669 air replace lantern",
+  "fill 3880 601 -1838 3898 605 -1838 air replace polished_tuff",
+  "fill 3912 601 -1814 3930 605 -1814 air replace polished_tuff",
+  "fill 3944 601 -1790 3962 605 -1790 air replace polished_tuff",
+  "fill 3976 601 -1766 3994 605 -1766 air replace polished_tuff",
+  "fill 3840 600 -1860 3935 600 -1669 air replace chiseled_tuff_bricks",
+  "fill 3936 600 -1860 4031 600 -1669 air replace chiseled_tuff_bricks"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 14
+  }
+ ]
+}
