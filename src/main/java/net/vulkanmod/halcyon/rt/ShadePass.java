@@ -36,7 +36,7 @@ final class ShadePass {
     /** -Dhalcyon.rt.bounceAblate (dev): bit 0 no block light, bit 1 no sun ray, bit 2 bounce rays stop at 48 blocks; at the bounce vertex only. */
     private static final int ABLATE = Integer.getInteger("halcyon.rt.bounceAblate", 0);
     /** -Dhalcyon.rt.furnace: the white furnace energy test (shade.comp, docs/plans/M3/furnace.md). */
-    private static boolean cameraInWater() {
+    static boolean cameraInWater() {
         var mc = net.minecraft.client.Minecraft.getInstance();
         return mc.gameRenderer != null && mc.gameRenderer.getMainCamera().getFluidInCamera() == net.minecraft.world.level.material.FogType.WATER;
     }
@@ -49,7 +49,9 @@ final class ShadePass {
     /** -PhalcyonSignals: run the signal build of the shader (per-lobe radiance targets, docs/plans/M4/signals.md); the signal debug views imply it. */
     private static final boolean SIGNALS = Boolean.getBoolean("halcyon.rt.signals");
     private static SignalTargets signals;
-    private static long pipelineSig, moduleSig, pipelineUp, moduleUp;
+    /** Set by PrimaryPass before record: a denoiser takes the signals and writes the picture. */
+    static boolean denoise;
+    static SignalTargets signals() { return signals; }
     /** Set by PrimaryPass before record: the render-size HDR image the upscaler reads (the UPSCALE build writes it in place of the 8 bit debug image); 0 = none. */
     static long upscaleView;
 
@@ -162,41 +164,26 @@ final class ShadePass {
         }
     }
 
-    /** The signal build of the shade shader (#define SIGNALS), compiled the first time it is needed. */
-    private static void initSignalPipeline() {
-        if (pipelineSig != 0) return;
-        VkDevice dev = Vulkan.getVkDevice();
-        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", Boolean.getBoolean("halcyon.rt.sigNoStore") ? ShaderSource.load("shade.comp", variant("SIGNALS", "SIG_NOSTORE")) : ShaderSource.load("shade.comp", variant("SIGNALS")), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            LongBuffer p = stack.mallocLong(1);
-            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "shade signals module");
-            moduleSig = p.get(0);
-            var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
-            ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(moduleSig).pName(stack.UTF8("main"));
-            ci.get(0).flags(PipelineStats.flags());
-            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "shade signals pipeline");
-            pipelineSig = p.get(0);
-            PipelineStats.report("shade signals", pipelineSig);
-        }
+    /** Another build of the shade shader, compiled the first time it is needed: SIGNALS (per-lobe targets), + DENOISED (nothing else), UPSCALE (linear HDR colour out). */
+    private static long build(String... defines) {
+        return builds.computeIfAbsent(String.join(" ", defines), name -> {
+            VkDevice dev = Vulkan.getVkDevice();
+            SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", ShaderSource.load("shade.comp", variant(defines)), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                LongBuffer p = stack.mallocLong(1);
+                check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "shade module " + name);
+                long m = p.get(0);
+                var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
+                ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(m).pName(stack.UTF8("main"));
+                ci.get(0).flags(PipelineStats.flags());
+                check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "shade pipeline " + name);
+                PipelineStats.report("shade " + name, p.get(0));
+                vkDestroyShaderModule(dev, m, null);
+                return p.get(0);
+            }
+        });
     }
-
-    /** The upscale build of the shade shader (#define UPSCALE: linear HDR colour out instead of the 8 bit picture), compiled when first needed. */
-    private static void initUpscalePipeline() {
-        if (pipelineUp != 0) return;
-        VkDevice dev = Vulkan.getVkDevice();
-        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", ShaderSource.load("shade.comp", variant("UPSCALE")), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            LongBuffer p = stack.mallocLong(1);
-            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "shade upscale module");
-            moduleUp = p.get(0);
-            var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
-            ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(moduleUp).pName(stack.UTF8("main"));
-            ci.get(0).flags(PipelineStats.flags());
-            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "shade upscale pipeline");
-            pipelineUp = p.get(0);
-            PipelineStats.report("shade upscale", pipelineUp);
-        }
-    }
+    private static final java.util.Map<String, Long> builds = new java.util.HashMap<>();
 
     /** The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resize or mode change. */
     private static void ensureAccum(int w, int h) {
@@ -244,15 +231,16 @@ final class ShadePass {
             VkDevice dev = Vulkan.getVkDevice();
             if (sets == null) init();
             boolean reference = view == REFERENCE;
-            boolean sig = signalsOn(view);
+            boolean sig = signalsOn(view) || denoise;
             boolean up = upscaleView != 0 && !sig;
-            if (up) initUpscalePipeline();
             if (sig) {
-                initSignalPipeline();
                 if (signals == null || signals.width != g.width || signals.height != g.height) {
                     if (signals != null) signals.close();
                     signals = new SignalTargets(g.width, g.height);
                 }
+            } else if (signals != null) {   // switched off: give the memory back
+                signals.close();
+                signals = null;
             }
             ensureAccum(reference ? g.width : 1, reference ? g.height : 1);   // shaded mode binds a 1x1 stand-in: the binding needs a float image
 
@@ -316,7 +304,7 @@ final class ShadePass {
                     .srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, 5);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, sig ? pipelineSig : up ? pipelineUp : pipeline);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, denoise ? build("SIGNALS", "DENOISED") : sig ? build("SIGNALS") : up ? build("UPSCALE") : pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
             pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : view >= SIGNAL_VIEW ? view - 14 : 0)
@@ -348,8 +336,8 @@ final class ShadePass {
         if (sets != null) {
             vkDestroyDescriptorPool(dev, pool, null);
             vkDestroyPipeline(dev, pipeline, null);
-            if (pipelineUp != 0) { vkDestroyPipeline(dev, pipelineUp, null); vkDestroyShaderModule(dev, moduleUp, null); pipelineUp = moduleUp = 0; }
-            if (pipelineSig != 0) { vkDestroyPipeline(dev, pipelineSig, null); vkDestroyShaderModule(dev, moduleSig, null); pipelineSig = moduleSig = 0; }
+            builds.values().forEach(p -> vkDestroyPipeline(dev, p, null));
+            builds.clear();
             vkDestroyShaderModule(dev, module, null);
             vkDestroyPipelineLayout(dev, pipelineLayout, null);
             vkDestroyDescriptorSetLayout(dev, layout, null);

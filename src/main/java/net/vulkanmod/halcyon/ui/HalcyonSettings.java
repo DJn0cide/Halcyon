@@ -9,6 +9,7 @@ import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
+import net.vulkanmod.halcyon.rt.DenoisePass;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
 
@@ -21,7 +22,7 @@ import java.nio.file.Path;
  * captures do not depend on what was last clicked. The Debug page is not saved.
  */
 public final class HalcyonSettings {
-    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight";
+    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", DENOISER = "denoiser";
 
     private HalcyonSettings() {}
 
@@ -31,6 +32,7 @@ public final class HalcyonSettings {
         return switch (key) {
             case UPSCALER -> System.getProperty("halcyon.upscaler") != null;
             case QUALITY -> System.getProperty("halcyon.quality") != null;
+            case DENOISER -> System.getProperty("halcyon.denoiser") != null;
             case SWAY -> System.getProperty("halcyon.sway") != null;
             case PROFILER -> System.getProperty("halcyon.profiler") != null;
             case SHORT_BOUNCE -> System.getProperty("halcyon.rt.shortBounce") != null;
@@ -86,6 +88,7 @@ public final class HalcyonSettings {
         JsonObject o = new JsonObject();
         o.addProperty(UPSCALER, UpscalePass.kind.name());
         o.addProperty(QUALITY, UpscalePass.quality.name());
+        o.addProperty(DENOISER, DenoisePass.kind.name());
         o.addProperty(MANUAL, ExposurePass.manual);
         o.addProperty(COMPENSATION, ExposurePass.compensation);
         o.addProperty(SWAY, SwayClock.distance);
@@ -100,6 +103,7 @@ public final class HalcyonSettings {
     static void apply(JsonObject o) {
         if (!overridden(UPSCALER) && isString(o, UPSCALER)) UpscalePass.kind = UpscalePass.Kind.parse(o.get(UPSCALER).getAsString());
         if (!overridden(QUALITY) && isString(o, QUALITY)) UpscalePass.quality = UpscaleQuality.parse(o.get(QUALITY).getAsString());
+        if (!overridden(DENOISER) && isString(o, DENOISER)) DenoisePass.kind = DenoisePass.Kind.parse(o.get(DENOISER).getAsString());
         if (!overridden(SWAY) && o.has(SWAY) && o.get(SWAY).isJsonPrimitive() && o.getAsJsonPrimitive(SWAY).isNumber())
             SwayClock.distance = SwayClock.clamp(o.get(SWAY).getAsInt());
         if (!overridden(PROFILER) && o.has(PROFILER) && o.get(PROFILER).isJsonPrimitive() && o.getAsJsonPrimitive(PROFILER).isBoolean())

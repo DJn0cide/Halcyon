@@ -32,6 +32,8 @@ public final class Scene {
     public List<View> views = List.of();
     /** Frames to wait after turning to a view before photographing it (at least 30); the reference view needs hundreds. */
     public int shotFrames = 30;
+    /** Chat commands run while the shot settles, SceneSettings "late" frames before the photograph (at its start without it): a lamp placed or broken. */
+    public List<String> shotCommands = List.of();
     /** Camera motion while the shot settles (deterministic per frame, so every run photographs the same pose): yaw degrees and block offset per frame. */
     public double shotYawPerFrame;
     public double[] shotMovePerFrame;

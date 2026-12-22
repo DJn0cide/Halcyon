@@ -147,7 +147,7 @@ public final class ProfilerOverlay {
                 timing(l, "Frame time", f, FRAME);
                 timing(l, "1% low", Prof.low1("frame"), FRAME_HARD);
                 text(l, "Frames per second", Double.isNaN(f) || f <= 0 ? "-" : String.format(Locale.ROOT, "%.0f", 1000 / f));
-                timing(l, "GPU, all passes", sum("gpu.raster", "gpu.entityAs", "gpu.tlas", "gpu.primary", "gpu.sky", "gpu.shade", "gpu.post"), FRAME);
+                timing(l, "GPU, all passes", sum("gpu.raster", "gpu.entityAs", "gpu.tlas", "gpu.primary", "gpu.sky", "gpu.shade", "gpu.denoise", "gpu.post"), FRAME);
                 timing(l, "CPU, renderer work", sum("cpu.scheduler", "cpu.entities", "cpu.tlas", "cpu.passes"), 2.0);
             }
             case 1 -> {
@@ -167,7 +167,7 @@ public final class ProfilerOverlay {
                 timing(l, "Sky tables", Prof.avg("gpu.sky"), 0.1);
                 timing(l, "Shading and bounces", Prof.avg("gpu.shade"), 4.2);
                 timing(l, "Exposure and upscale", Prof.avg("gpu.post"), 0.5);
-                timing(l, "Total", sum("gpu.entityAs", "gpu.tlas", "gpu.primary", "gpu.sky", "gpu.shade", "gpu.post"), 5.9);
+                timing(l, "Total", sum("gpu.entityAs", "gpu.tlas", "gpu.primary", "gpu.sky", "gpu.shade", "gpu.denoise", "gpu.post"), 5.9);
             }
             case 3 -> {
                 timing(l, "Chunk structure scheduler", Prof.avg("cpu.scheduler"), 0.8);

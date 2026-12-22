@@ -54,12 +54,21 @@ public final class LightList {
     private static long frames;
     private static final List<LightClusters.Light> NEAR = new ArrayList<>();
 
+    /** The list is rebuilt only when a section's lights, the camera's place (REBUILD_BLOCKS), the origin or the cap changed; each
+     *  frame slot's buffer is written once per version. A still camera costs nothing (was 0.22 ms of CPU per frame). */
+    private static final double REBUILD_BLOCKS = 2;
+    private static final Map<Long, Long> WRITTEN = new HashMap<>();   // buffer address -> version it holds
+    private static long version;
+    private static boolean dirty = true, scanned;
+    private static int scanX, scanY, scanZ, builtCap;
+    private static double builtX, builtY, builtZ, builtOx, builtOy, builtOz;
+
     private LightList() {}
 
     /** A block changed: its section is scanned again when it is next in range. */
     public static void blockChanged(int x, int y, int z) {
         synchronized (SECTIONS) {
-            SECTIONS.remove(SectionPos.asLong(x >> 4, y >> 4, z >> 4));
+            if (SECTIONS.remove(SectionPos.asLong(x >> 4, y >> 4, z >> 4)) != null) scanned = false;
         }
     }
 
@@ -82,14 +91,37 @@ public final class LightList {
             bb.putInt(0, 0);
             bb.putInt(HEADER_BYTES + (GRID_BASE + 1) * 16 + 12, 0);
             used = 0;
+            dirty = true;
+            WRITTEN.clear();
             return;
         }
         synchronized (SECTIONS) {
             if (level != lastLevel) {
                 SECTIONS.clear();
                 lastLevel = level;
+                scanned = false;
+                dirty = true;
             }
-            scan(level, camX, camY, camZ);
+            int sx = SectionPos.blockToSectionCoord(camX), sy = SectionPos.blockToSectionCoord(camY), sz = SectionPos.blockToSectionCoord(camZ);
+            if (!scanned || sx != scanX || sy != scanY || sz != scanZ) {
+                scanX = sx; scanY = sy; scanZ = sz;
+                scanned = scan(level, camX, camY, camZ);
+            }
+            double mx = camX - builtX, my = camY - builtY, mz = camZ - builtZ;
+            if (dirty || cap != builtCap || originX != builtOx || originY != builtOy || originZ != builtOz
+                    || mx * mx + my * my + mz * mz > REBUILD_BLOCKS * REBUILD_BLOCKS) {
+                version++;
+                dirty = false;
+                builtCap = cap;
+                builtX = camX; builtY = camY; builtZ = camZ;
+                builtOx = originX; builtOy = originY; builtOz = originZ;
+            }
+            Long has = WRITTEN.put(dst, version);
+            if (has != null && has == version) {
+                frames++;
+                scanMsTotal += (System.nanoTime() - t0) / 1e6;
+                return;
+            }
             NEAR.clear();
             int sr = (RADIUS >> 4) + 1;
             int cx = SectionPos.blockToSectionCoord(camX), cy = SectionPos.blockToSectionCoord(camY), cz = SectionPos.blockToSectionCoord(camZ);
@@ -154,12 +186,13 @@ public final class LightList {
         return dx * dx + dy * dy + dz * dz;
     }
 
-    /** Scans sections in range that have no entry yet, for at most {@link #SCAN_NANOS}; drops entries far outside the range. */
-    private static void scan(Level level, double camX, double camY, double camZ) {
+    /** Scans sections in range that have no entry yet, for at most {@link #SCAN_NANOS}; drops entries far outside the range. True when nothing is left to scan. */
+    private static boolean scan(Level level, double camX, double camY, double camZ) {
         int sr = (RADIUS >> 4) + 1;
         int cx = SectionPos.blockToSectionCoord(camX), cy = SectionPos.blockToSectionCoord(camY), cz = SectionPos.blockToSectionCoord(camZ);
         long deadline = System.nanoTime() + SCAN_NANOS;
         var source = level.getChunkSource();
+        boolean complete = true;
         for (int x = cx - sr; x <= cx + sr; x++)
             for (int z = cz - sr; z <= cz + sr; z++) {
                 LevelChunk chunk = null;
@@ -167,18 +200,23 @@ public final class LightList {
                 for (int y = cy - sr; y <= cy + sr; y++) {
                     long key = SectionPos.asLong(x, y, z);
                     if (SECTIONS.containsKey(key)) continue;
-                    if (System.nanoTime() > deadline) return;
+                    if (System.nanoTime() > deadline) return false;
                     if (!looked) {
                         chunk = (LevelChunk) source.getChunk(x, z, ChunkStatus.FULL, false);
                         looked = true;
                     }
-                    if (chunk == null) break;   // not loaded: tried again next frame
+                    if (chunk == null) {   // not loaded: tried again next frame
+                        complete = false;
+                        break;
+                    }
                     int idx = level.getSectionIndexFromSectionY(y);
                     if (idx < 0 || idx >= chunk.getSectionsCount()) {
                         SECTIONS.put(key, List.of());
                         continue;
                     }
-                    SECTIONS.put(key, scanSection(chunk.getSection(idx), x << 4, y << 4, z << 4));
+                    var found = scanSection(chunk.getSection(idx), x << 4, y << 4, z << 4);
+                    SECTIONS.put(key, found);
+                    dirty = true;   // even when empty: the lights of an edited section may be gone
                     rescans++;
                 }
             }
@@ -190,6 +228,7 @@ public final class LightList {
             }
             SECTIONS.keySet().removeAll(drop);
         }
+        return complete;
     }
 
     private static List<LightClusters.Light> scanSection(LevelChunkSection section, int bx, int by, int bz) {
@@ -222,6 +261,8 @@ public final class LightList {
     static void clear() {
         synchronized (SECTIONS) {
             SECTIONS.clear();
+            WRITTEN.clear();
+            dirty = true;
             lastLevel = null;
         }
     }

@@ -8,6 +8,9 @@
 `--samples N` sets the samples per pixel of reference pictures (default 256, was 400). 2048 for a ground truth worth keeping; it
 breaks the time limit. Only compare pictures taken with the same count. Current baseline: `m4-base`.
 
+**Denoiser quality:** `python tools/denoise.py <label> [--refs <label>] [scene ...]` (raw, denoised and reference pictures; PSNR, SSIM, light kept). A scene with
+`@still=true` is photographed at the last pose of its movement without moving. `@denoiser=off`, `@view=reference` and `@upscaler=fsr4` combine.
+
 ## What makes it fast (bench only; play is unchanged)
 - Waits end on readiness: 2 s without chunk changes (`halcyon.bench.settleMs`), then 1.5 s, everything meshed and the structures idle
   for 30 frames. `OffViewMeshing.boost` = 8 while waiting, 1 while recording. Scene `warmupSeconds` is now only an upper bound of the 1.5 s.
@@ -22,4 +25,9 @@ Differences above that are changes.
 ## Gotcha
 The test world is persistent: a scene whose `cleanup` misses a block its `rig` placed changes every later picture (`pbr-rig`'s quartz
 sat one column outside and showed up in three scenes). Check the cleanup box covers every `fill`/`setblock`.
+- **Water:** `m4-cost-ocean` once spilled over the plaza (a run killed before its cleanup) and flooded every picture from 2026-12-22 00:16
+  to 05:45, `m5-start` included; costs of the cave moved too (shade 2.16 wet, 3.01 dry, same code). The scene is walled in now, and
+  `plaza-reset` (first in every milestone) clears the plaza and lets 3,000 ticks run so stray water drains.
+- A result file has `frameSeries`: every recorded frame in ms. The cave alone and the cave after the forest differ (3.64 / 3.01): compare
+  runs with the same scene list only.
 - Register pressure of the shaders: `-PhalcyonPipelineStats` on a run (any `tests.capture` with props `{"halcyonPipelineStats": "true"}`) logs the compiler's `numUsedVgprs` and `scratchMemUsageInBytes` per pipeline.

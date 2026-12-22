@@ -12,7 +12,7 @@ class ShaderSourceTest {
             String src = ShaderSource.load(name);
             assertFalse(src.contains("#include"), name + " still has an include");
             assertTrue(src.contains("float visibility("), name + " lacks the shared visibility ray");
-            assertTrue(src.contains("bool fetchTri("), name + " lacks the shared triangle fetch");
+            assertTrue(src.contains("bool geometryBase("), name + " lacks the shared vertex access");
             assertEquals(1, src.split("#version", -1).length - 1, name + " must have exactly one #version");
         }
     }

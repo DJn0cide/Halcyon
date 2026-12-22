@@ -49,6 +49,7 @@ final class BenchReport {
         out.put("waterCheck", net.vulkanmod.halcyon.rt.WaterVolumeCheck.report(scene.position));
         out.put("frames", frames.count());
         out.put("frame", stats(frames));
+        out.put("frameSeries", frames.series());   // ms of every recorded frame, in order: shows whether slow frames are periodic
 
         Map<String, Object> g = new LinkedHashMap<>();
         gpu.forEach((name, s) -> g.put(name, stats(s)));

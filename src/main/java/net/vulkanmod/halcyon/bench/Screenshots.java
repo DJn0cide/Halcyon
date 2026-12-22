@@ -41,15 +41,17 @@ final class Screenshots {
             mc.player.setXRot(v.pitch());
             net.vulkanmod.halcyon.rt.PrimaryPass.resetAccumulation();
         }
-        if (wait > 0 && (scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null)) {   // moving-camera shot (4.5b): pose = start + frame * rate, no interpolation
+        if ((SceneSettings.still ? wait == 0 : wait > 0) && (scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null)) {   // moving-camera shot (4.5b): pose = start + frame * rate, no interpolation
             double[] m = scene.shotMovePerFrame == null ? new double[3] : scene.shotMovePerFrame;
-            mc.player.moveTo(scene.position[0] + m[0] * wait, scene.position[1] + m[1] * wait, scene.position[2] + m[2] * wait,
-                    (float) (v.yaw() + scene.shotYawPerFrame * wait), v.pitch());
+            int at = SceneSettings.still ? scene.shotFrames - 2 : wait;   // the photograph shows the frame before the one it is taken in
+            mc.player.moveTo(scene.position[0] + m[0] * at, scene.position[1] + m[1] * at, scene.position[2] + m[2] * at,
+                    (float) (v.yaw() + scene.shotYawPerFrame * at), v.pitch());
             mc.player.setDeltaMovement(0, 0, 0);
         }
         net.vulkanmod.halcyon.rt.ExposurePass.snapFrames = 2;
         int frames = Math.max(SETTLE_FRAMES, SAMPLES == 0 ? scene.shotFrames : net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() ? SAMPLES
                 : scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null ? scene.shotFrames : Math.min(scene.shotFrames, 120));
+        if (wait == (SceneSettings.late > 0 ? Math.max(0, frames - 1 - SceneSettings.late) : 0)) scene.shotCommands.forEach(c -> BenchRunner.run(mc, c));
         if (++wait < frames) return false;
         // the reference restarts when a chunk changes: wait for that many frames in one piece (but not for ever)
         if (net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() && net.vulkanmod.halcyon.rt.PrimaryPass.referenceFrames() < frames

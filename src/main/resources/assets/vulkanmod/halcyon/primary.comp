@@ -6,7 +6,11 @@
 // G-buffer (layout: GBuffer.java; docs/plans/M2/design.md), compared with the raster depth buffer, and optionally
 // drawn as a debug view. Vertex data is read through the shading table (SceneAccel): instance -> geometry entries ->
 // device address of the geometry's first vertex. Cutout triangles are alpha tested inside the ray query.
-layout(local_size_x = 8, local_size_y = 8) in;
+#ifdef DEPTH_CHECK
+layout(local_size_x = 8, local_size_y = 8) in;   // its counters need 64 invocations per group
+#else
+layout(local_size_x = 8, local_size_y = 4) in;   // one wave of 32 per group, as in shade.comp (PrimaryPass.GROUP_Y)
+#endif
 
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
@@ -56,17 +60,25 @@ float swayWeight(uint instId, uint geom, uint prim, vec2 b) {
 
 // Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always kept.
 // Leaves use the game's mipped cutout threshold (0.5), other cutouts 0.1, both at the mip level the raster would pick.
+// Reads word by word (no triangle struct): registers decide how many waves a core keeps in flight (docs/plans/M4/optimise-round3.md).
 bool alphaPass(rayQueryEXT rq) {
-    uint inst = uint(rayQueryGetIntersectionInstanceIdEXT(rq, false));
-    Tri t;
-    if (!fetchTri(inst, uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)),
-                  uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), t)) return true;
-    if (t.mask != MASK_SOLID || !t.hasUv) return true;
-    if (((mats.rows[t.mat].x >> 24) & 255u) == 2u) return true;   // glass: a refracting surface everywhere, the texture's clear middle included
+    uvec2 addr; uint stride, mask;
+    if (!geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)),
+                      uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)), addr, stride, mask)) return true;
+    if (mask != MASK_SOLID || stride != 20u) return true;
+    Words wd = Words(addr);
+    uint v0, v1, v2;
+    quadCorners(uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), v0, v1, v2);
+    v0 *= 5u; v1 *= 5u; v2 *= 5u;
+    uvec2 m = mats.rows[wd.w[v0 + 4u] & 0xFFFFu];
+    if (((m.x >> 24) & 255u) == 2u) return true;   // glass: a refracting surface everywhere, the texture's clear middle included
+    vec3 p0 = unpackPos(wd.w[v0], wd.w[v0 + 1u]);
+    float worldArea = length(cross(unpackPos(wd.w[v1], wd.w[v1 + 1u]) - p0, unpackPos(wd.w[v2], wd.w[v2 + 1u]) - p0));
+    vec2 uv0 = unpackUv(wd.w[v0 + 2u]), uv1 = unpackUv(wd.w[v1 + 2u]), uv2 = unpackUv(wd.w[v2 + 2u]);
+    vec2 e1 = (uv1 - uv0) * F.atlas.xy, e2 = (uv2 - uv0) * F.atlas.xy;
+    float lod = coneLodOf(worldArea, abs(e1.x * e2.y - e1.y * e2.x), rayQueryGetIntersectionTEXT(rq, false));
     vec2 b = rayQueryGetIntersectionBarycentricsEXT(rq, false);
-    vec2 uv = t.uv[0] * (1.0 - b.x - b.y) + t.uv[1] * b.x + t.uv[2] * b.y;
-    float threshold = (mats.rows[t.mat].y & 2u) != 0u ? 0.5 : 0.1;
-    return textureLod(atlasTex, uv, coneLod(t, rayQueryGetIntersectionTEXT(rq, false))).a > threshold;
+    return textureLod(atlasTex, uv0 * (1.0 - b.x - b.y) + uv1 * b.x + uv2 * b.y, lod).a > ((m.y & 2u) != 0u ? 0.5 : 0.1);
 }
 
 bool lastFront = true;   // front face of the last committed hit (the ray tracing API's winding rule)
@@ -132,24 +144,37 @@ void shade(uvec2 id) {
     float rough = 1.0, metal = 0.0, emis = 0.0;
     uvec2 m2 = uvec2(0u);   // the hit's material row words (flags for the ids target)
     if (t >= 0.0) {
-        Tri tri;
-        bool have = fetchTri(inst, geom, prim, tri);
-        uint mask = have ? tri.mask : MASK_SOLID;
+        uvec2 addr; uint stride, mask;
+        bool have = geometryBase(inst, geom, addr, stride, mask);
+        if (!have) mask = MASK_SOLID;
         kind = mask == MASK_WATER ? KIND_WATER : mask == MASK_FAR ? KIND_FAR : mask == MASK_ENTITY ? KIND_ENTITY
              : mask == MASK_HAND ? KIND_HAND : KIND_TERRAIN;
         albedo = kind == KIND_HAND ? vec3(0.9, 0.6, 0.5) : kind == KIND_ENTITY ? vec3(0.6) : vec3(0.5);
         if (have) {
-            row = tri.mat;
-            nrm = normalize(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
-            if (dot(nrm, dir) > 0.0) nrm = -nrm;
-            if (tri.hasUv) {
+            Words wd = Words(addr);
+            uint v0, v1, v2;
+            quadCorners(prim, v0, v1, v2);
+            if (stride == 20u) {
+                v0 *= 5u; v1 *= 5u; v2 *= 5u;
+                row = wd.w[v0 + 4u] & 0xFFFFu;
+                vec3 p0 = unpackPos(wd.w[v0], wd.w[v0 + 1u]);
+                vec3 cr = cross(unpackPos(wd.w[v1], wd.w[v1 + 1u]) - p0, unpackPos(wd.w[v2], wd.w[v2 + 1u]) - p0);
+                nrm = normalize(cr);
                 float w0 = 1.0 - bary.x - bary.y;
-                vec2 uv = tri.uv[0] * w0 + tri.uv[1] * bary.x + tri.uv[2] * bary.y;
-                vec4 col = tri.col[0] * w0 + tri.col[1] * bary.x + tri.col[2] * bary.y;
+                vec2 uv0 = unpackUv(wd.w[v0 + 2u]), uv1 = unpackUv(wd.w[v1 + 2u]), uv2 = unpackUv(wd.w[v2 + 2u]);
+                vec2 e1 = (uv1 - uv0) * F.atlas.xy, e2 = (uv2 - uv0) * F.atlas.xy;
                 // mip level from the pixel footprint against the texel density of this triangle
-                vec4 tex = textureLod(atlasTex, uv, coneLod(tri, t));
-                albedo = tex.rgb * col.rgb;
+                float lod = coneLodOf(length(cr), abs(e1.x * e2.y - e1.y * e2.x), t);
+                vec3 col = unpackUnorm4x8(wd.w[v0 + 3u]).rgb * w0 + unpackUnorm4x8(wd.w[v1 + 3u]).rgb * bary.x + unpackUnorm4x8(wd.w[v2 + 3u]).rgb * bary.y;
+                albedo = textureLod(atlasTex, uv0 * w0 + uv1 * bary.x + uv2 * bary.y, lod).rgb * col;
+            } else {
+                v0 *= 3u; v1 *= 3u; v2 *= 3u;
+                vec3 p0 = vec3(uintBitsToFloat(wd.w[v0]), uintBitsToFloat(wd.w[v0 + 1u]), uintBitsToFloat(wd.w[v0 + 2u]));
+                vec3 p1 = vec3(uintBitsToFloat(wd.w[v1]), uintBitsToFloat(wd.w[v1 + 1u]), uintBitsToFloat(wd.w[v1 + 2u]));
+                vec3 p2 = vec3(uintBitsToFloat(wd.w[v2]), uintBitsToFloat(wd.w[v2 + 1u]), uintBitsToFloat(wd.w[v2 + 2u]));
+                nrm = normalize(cross(p1 - p0, p2 - p0));
             }
+            if (dot(nrm, dir) > 0.0) nrm = -nrm;
         }
         uvec2 m = mats.rows[row];
         m2 = m;

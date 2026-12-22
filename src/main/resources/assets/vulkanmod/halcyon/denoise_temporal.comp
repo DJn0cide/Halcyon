@@ -1,0 +1,171 @@
+#version 460
+// Denoiser pass 1 (docs/plans/M5/denoiser.md): finds each surface in last frame's picture and averages the new sample into its history.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D hitT;
+layout(set = 0, binding = 1) uniform sampler2D normals;
+layout(set = 0, binding = 2) uniform usampler2D ids;
+layout(set = 0, binding = 3) uniform sampler2D material;
+layout(set = 0, binding = 4) uniform sampler2D motionTex;
+layout(set = 0, binding = 5) uniform sampler2D sigIndirect;
+layout(set = 0, binding = 6) uniform sampler2D sigSpecular;
+layout(set = 0, binding = 7) uniform sampler2D sigDirect;
+layout(set = 0, binding = 8) uniform sampler2D sigExtra;
+layout(set = 0, binding = 9) uniform sampler2D modDiffuse;
+layout(set = 0, binding = 10) uniform sampler2D modSpecular;
+layout(set = 0, binding = 11) uniform usampler2D oldGuide;
+layout(set = 0, binding = 12) uniform sampler2D oldIndirect;
+layout(set = 0, binding = 13) uniform sampler2D oldDirect;
+layout(set = 0, binding = 14) uniform sampler2D oldSpecular;
+layout(set = 0, binding = 15) uniform sampler2D oldMoments;
+layout(set = 0, binding = 16, rg32ui) uniform writeonly uimage2D outGuide;
+layout(set = 0, binding = 17, rgba16f) uniform writeonly image2D outIndirect;   // a: frames averaged
+layout(set = 0, binding = 18, rgba16f) uniform writeonly image2D outDirect;     // a: distance of the reflected ray
+layout(set = 0, binding = 19, rgba16f) uniform writeonly image2D outSpecular;   // a: root of the second moment
+layout(set = 0, binding = 20, rgba16f) uniform writeonly image2D outMoments;    // short averages of indirect and direct brightness, roots of their second moments
+#define UBO_BINDING 21
+#include "denoise_common.glsl"
+
+const float MAX_INDIRECT = 64.0, MAX_DIRECT = 32.0, MAX_SPECULAR = 48.0, MAX_CLEAR = 24.0, MAX_CLEAR_MOVING = 6.0;   // frames averaged
+const float FAST = 5.0;                                                                      // frames of the short average
+
+vec3 safe(vec3 v) { return any(isnan(v)) || any(isinf(v)) ? vec3(0.0) : clamp(v, 0.0, 4096.0); }
+
+// Is last frame's texel q the surface that stood at P (relative to last frame's camera)?
+bool same(uvec2 g, ivec2 q, uint cls, vec3 n, vec3 P, float z) {
+    if (guideClass(g) != cls) return false;
+    vec3 d = D.prevEye.xyz + prevRay(q) * guideDepth(g) - P;
+    if (cls == FOLIAGE || cls == ENTITY) return dot(d, d) < (0.3 + 0.02 * z) * (0.3 + 0.02 * z) && dot(guideNormal(g), n) > 0.5;   // it moves
+    return abs(dot(d, n)) < 0.03 + 0.004 * z && dot(guideNormal(g), n) > 0.8;
+}
+
+// Catmull-Rom read of the averaged colour of water and glass, which holds textures: bilinear reads soften it a little more every frame of motion.
+// Next to another surface it stays at the bilinear value it is given.
+vec3 sharpHistory(vec2 at, ivec2 size, vec3 plain) {
+    ivec2 b = ivec2(floor(at));
+    vec2 f = at - vec2(b);
+    vec2 w[4] = vec2[4](f * (-0.5 + f * (1.0 - 0.5 * f)), 1.0 + f * f * (-2.5 + 1.5 * f), f * (0.5 + f * (2.0 - 1.5 * f)), f * f * (-0.5 + 0.5 * f));
+    vec3 c = vec3(0.0), lo = vec3(1e9), hi = vec3(0.0);
+    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+        ivec2 q = clamp(b + ivec2(x, y) - 1, ivec2(0), size - 1);
+        if (guideClass(texelFetch(oldGuide, q, 0).rg) != CLEAR) return plain;
+        vec3 v = texelFetch(oldIndirect, q, 0).rgb;
+        c += w[x].x * w[y].y * v;
+        if ((x == 1 || x == 2) && (y == 1 || y == 2)) { lo = min(lo, v); hi = max(hi, v); }
+    }
+    return clamp(c, lo, hi);   // no ringing
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = D.size.xy;
+    if (any(greaterThanEqual(px, size))) return;
+    float t = texelFetch(hitT, px, 0).r;
+    uint id = texelFetch(ids, px, 0).r, kind = id & 255u;
+    uint cls = t < 0.0 || kind == 0u || kind == 5u ? NONE : kind == 2u || kind == 3u ? CLEAR : kind == 4u ? ENTITY : (id >> 24u & 3u) != 0u ? FOLIAGE : SOLID;
+    if (cls == NONE) {
+        imageStore(outGuide, px, uvec4(0u));
+        imageStore(outIndirect, px, vec4(0.0)); imageStore(outDirect, px, vec4(0.0)); imageStore(outSpecular, px, vec4(0.0)); imageStore(outMoments, px, vec4(0.0));
+        return;
+    }
+    vec3 d = ray(px);
+    float z = t / length(d);
+    vec2 oct = texelFetch(normals, px, 0).rg;
+    vec3 n = octDecode(oct);
+    float rough = texelFetch(material, px, 0).r;
+    vec4 s4 = texelFetch(sigSpecular, px, 0);
+    vec3 ind = safe(texelFetch(sigIndirect, px, 0).rgb), dir = safe(texelFetch(sigDirect, px, 0).rgb), spec = safe(s4.rgb);
+    if (cls == CLEAR) {
+        ind = safe(texelFetch(modDiffuse, px, 0).rgb * (ind + dir) + texelFetch(modSpecular, px, 0).rgb * spec + texelFetch(sigExtra, px, 0).rgb);
+        dir = spec = vec3(0.0);
+    }
+
+    // ---- where this surface was
+    vec3 P = D.eye.xyz + d * z + D.moved.xyz;                     // relative to last frame's camera
+    vec2 at = vec2(px) + texelFetch(motionTex, px, 0).rg * vec2(size);
+    if (all(lessThan(abs(at - round(at)), vec2(0.02)))) at = round(at);      // standing still: no resampling
+    vec4 hInd = vec4(0.0), hDir = vec4(0.0), hSpec = vec4(0.0), hMom = vec4(0.0);
+    float sum = 0.0;
+    if (D.moved.w > 0.5 && all(greaterThan(at, vec2(-1.0))) && all(lessThan(at, vec2(size)))) {
+        ivec2 q0 = ivec2(floor(at));
+        vec2 f = at - vec2(q0);
+        for (int i = 0; i < 4; i++) {
+            ivec2 o = ivec2(i & 1, i >> 1), q = q0 + o;
+            float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+            if (w < 1e-3 || any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+            if (!same(texelFetch(oldGuide, q, 0).rg, q, cls, n, P, z)) continue;
+            hInd += w * texelFetch(oldIndirect, q, 0); hDir += w * texelFetch(oldDirect, q, 0);
+            hSpec += w * texelFetch(oldSpecular, q, 0); hMom += w * texelFetch(oldMoments, q, 0);
+            sum += w;
+        }
+        if (sum < 0.05) {   // an edge or a leaf the jitter stepped over: any neighbour of the same surface
+            hInd = hDir = hSpec = hMom = vec4(0.0); sum = 0.0;
+            ivec2 c = ivec2(round(at));
+            for (int i = 0; i < 9; i++) {
+                ivec2 q = c + ivec2(i % 3 - 1, i / 3 - 1);
+                if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+                if (!same(texelFetch(oldGuide, q, 0).rg, q, cls, n, P, z)) continue;
+                hInd += texelFetch(oldIndirect, q, 0); hDir += texelFetch(oldDirect, q, 0);
+                hSpec += texelFetch(oldSpecular, q, 0); hMom += texelFetch(oldMoments, q, 0);
+                sum += 1.0;
+            }
+        }
+    }
+    float frames = 1.0;
+    float li = lum(ind), ld = lum(dir), hit = s4.a > 0.0 ? s4.a : 0.0;
+    vec4 mom = vec4(li, ld, li * li, ld * ld);
+    float specM2 = lum(spec) * lum(spec);
+    if (sum > 0.0) {
+        float k = 1.0 / sum;
+        hInd *= k; hDir *= k; hSpec *= k; hMom *= k;
+        // ---- light that changed: the long average may not leave what the short averages around it say
+        vec2 m1 = vec2(0.0), m2 = vec2(0.0);
+        ivec2 c = ivec2(round(at));
+        for (int i = 0; i < 9; i++) {
+            vec2 v = texelFetch(oldMoments, clamp(c + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), size - 1), 0).xy;
+            m1 += v; m2 += v * v;
+        }
+        m1 /= 9.0;
+        vec2 dev = sqrt(max(m2 / 9.0 - m1 * m1, vec2(0.0)));
+        vec2 slack = 3.0 * dev + 0.1 * m1 + 1e-4, l = vec2(lum(hInd.rgb), lum(hDir.rgb)), to = clamp(l, m1 - slack, m1 + slack);
+        if (hInd.a > FAST) { hInd.rgb *= to.x / max(l.x, 1e-6); hDir.rgb *= to.y / max(l.y, 1e-6); }
+
+        if (cls == CLEAR && sum > 0.999 && at != round(at)) hInd.rgb = sharpHistory(at, size, hInd.rgb);
+        frames = min(hInd.a + 1.0, MAX_INDIRECT);
+        float a = 1.0 / frames, ai = cls == CLEAR ? max(a, 1.0 / (D.size.z != 0 || at != round(at) ? MAX_CLEAR_MOVING : MAX_CLEAR)) : a, ad = max(a, 1.0 / MAX_DIRECT), as = max(a, 1.0 / MAX_SPECULAR);
+        ind = mix(hInd.rgb, ind, ai);
+        dir = mix(hDir.rgb, dir, ad);
+        float af = max(a, 1.0 / FAST), am = max(a, 1.0 / 24.0);
+        mom = vec4(mix(hMom.xy, mom.xy, af), mix(hMom.zw * hMom.zw, mom.zw, am));
+        hit = hit > 0.0 ? (hDir.a > 0.0 ? mix(hDir.a, min(hit, 1000.0), max(a, 0.1)) : min(hit, 1000.0)) : hDir.a;
+
+        // ---- reflections: on smooth surfaces the picture moves with the reflected object, behind the surface
+        vec4 rs = hSpec;
+        if (rough < 0.4 && hit > 0.0 && cls != CLEAR) {
+            vec4 v = D.prevViewProj * vec4(P + normalize(d) * hit, 1.0);
+            vec2 vat = (v.xy / v.w * vec2(0.5, -0.5) + 0.5) * vec2(size) - 0.5;   // integer coordinates name pixel centres
+            if (distance(vat, at) > 0.05 && v.w > 0.0) {
+                vec4 h = vec4(0.0); float sw = 0.0;
+                ivec2 q0 = ivec2(floor(vat)); vec2 f = vat - vec2(q0);
+                for (int i = 0; i < 4; i++) {
+                    ivec2 o = ivec2(i & 1, i >> 1), q = q0 + o;
+                    float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+                    if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+                    uvec2 g = texelFetch(oldGuide, q, 0).rg;
+                    if (guideClass(g) != cls || dot(guideNormal(g), n) < 0.95 || abs(guideRough(g) - rough) > 0.1) continue;
+                    h += w * texelFetch(oldSpecular, q, 0); sw += w;
+                }
+                if (sw > 0.05) rs = mix(h / sw, hSpec, smoothstep(0.2, 0.4, rough));
+                else as = max(as, 0.2);
+            }
+        }
+        spec = mix(rs.rgb, spec, as);
+        specM2 = mix(rs.a * rs.a, specM2, am);
+    }
+    // how far a reflection may be blurred: the width of its lobe where it left the surface, in pixels
+    float blurPx = rough * rough * 0.5 * hit / max(z * length(D.b.xyz), 1e-6);
+    uint blur = blurPx < 1.0 ? 0u : blurPx < 4.0 ? 1u : blurPx < 16.0 ? 2u : 3u;
+    imageStore(outGuide, px, uvec4(packGuide(oct, rough, blur, z, cls), 0u, 0u));
+    imageStore(outIndirect, px, vec4(ind, frames));
+    imageStore(outDirect, px, vec4(dir, hit));
+    imageStore(outSpecular, px, vec4(spec, min(sqrt(specM2), 60000.0)));
+    imageStore(outMoments, px, vec4(mom.xy, min(sqrt(mom.zw), vec2(60000.0))));
+}

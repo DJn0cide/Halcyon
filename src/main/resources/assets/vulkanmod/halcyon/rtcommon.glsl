@@ -1,21 +1,12 @@
 // Shared by the ray tracing compute shaders (primary.comp, shade.comp); included by ShaderSource, so the file never
 // compiles alone. The including shader declares, before the include: tlas, Frame F (dims.w = table entry base, atlas.xy,
-// camPos.w), table, atlasTex, mats, areas. Surface kinds, instance masks, triangle fetch from the shading table (SceneAccel)
+// camPos.w), table, atlasTex, mats, areas. Surface kinds, instance masks, vertex access through the shading table (SceneAccel)
 // and the cheap secondary rays of M3 3.0 (docs/plans/M3/rays.md) live here.
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words { uint w[]; };
 
 const uint KIND_SKY = 0u, KIND_TERRAIN = 1u, KIND_WATER = 2u, KIND_GLASS = 3u, KIND_ENTITY = 4u, KIND_HAND = 5u, KIND_FAR = 6u;
 const uint MASK_SOLID = 1u, MASK_WATER = 2u, MASK_FAR = 4u, MASK_ENTITY = 8u, MASK_HAND = 16u;
 const uint MASK_OPAQUE = MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_HAND;
-
-struct Tri {
-    vec3 p[3];
-    vec2 uv[3];
-    vec4 col[3];
-    uint mat;
-    uint mask;
-    bool hasUv;
-};
 
 // Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.
 void quadCorners(uint prim, out uint v0, out uint v1, out uint v2) {
@@ -44,37 +35,9 @@ bool geometryBase(uint instId, uint geom, out uvec2 addr, out uint stride, out u
     return true;
 }
 
-// A terrain vertex's position (words 0 and 1) and texture coordinate (word 2), unpacked; fetchTri and shade.comp's streamed hit fetch share them.
+// A terrain vertex's position (words 0 and 1) and texture coordinate (word 2), unpacked; shared by the streamed fetches of primary.comp and shade.comp.
 vec3 unpackPos(uint a, uint z) { return vec3(float(int(a << 16) >> 16), float(int(a) >> 16), float(int(z << 16) >> 16)) / 2048.0 + 4.0; }
 vec2 unpackUv(uint w) { return vec2(float(w & 0xFFFFu), float(w >> 16)) / 32768.0; }
-
-bool fetchTri(uint instId, uint geom, uint prim, out Tri t) {
-    t.mat = 0u;
-    t.mask = MASK_SOLID;
-    t.hasUv = false;
-    uvec2 addr; uint stride;
-    if (!geometryBase(instId, geom, addr, stride, t.mask)) { t.mask = MASK_SOLID; return false; }
-    Words wd = Words(addr);
-    uint vi[3];
-    quadCorners(prim, vi[0], vi[1], vi[2]);
-    for (int k = 0; k < 3; k++) {
-        if (stride == 20u) {
-            uint b = vi[k] * 5u;
-            uint a = wd.w[b], z = wd.w[b + 1u], uvw = wd.w[b + 2u];
-            t.p[k] = unpackPos(a, z);
-            t.uv[k] = unpackUv(uvw);
-            t.col[k] = unpackUnorm4x8(wd.w[b + 3u]);
-            if (k == 0) t.mat = wd.w[b + 4u] & 0xFFFFu;
-            t.hasUv = true;
-        } else {
-            uint b = vi[k] * 3u;
-            t.p[k] = vec3(uintBitsToFloat(wd.w[b]), uintBitsToFloat(wd.w[b + 1u]), uintBitsToFloat(wd.w[b + 2u]));
-            t.uv[k] = vec2(0.0);
-            t.col[k] = vec4(1.0);
-        }
-    }
-    return true;
-}
 
 // Calibrated against the raster pass (docs/plans/M2/gbuffer.md): -1 gave the fewest depth mismatches (the sampler adds its own -0.5).
 const float LOD_BIAS = -1.0;
@@ -84,11 +47,6 @@ float coneLodOf(float worldArea, float texArea, float t) {
     float texelsPerBlock = sqrt(texArea / max(worldArea, 1e-6));
     float foot = F.camPos.w * t * texelsPerBlock;
     return max(0.0, log2(max(1e-4, foot)) + LOD_BIAS);
-}
-float coneLod(Tri tri, float t) {
-    float worldArea = length(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
-    vec2 e1 = (tri.uv[1] - tri.uv[0]) * F.atlas.xy, e2 = (tri.uv[2] - tri.uv[0]) * F.atlas.xy;
-    return coneLodOf(worldArea, abs(e1.x * e2.y - e1.y * e2.x), t);
 }
 
 // Set by the water/glass walk while it traces a camera ray: the distance that ray has already travelled (through glass, water, reflections).

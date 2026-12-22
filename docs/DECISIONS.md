@@ -63,3 +63,5 @@
 - 2026-12-21: exposure is a GPU histogram (no CPU readback); tone curve is Khronos PBR Neutral, ACES kept as a dev switch; FSR 4.1 gets our exposure x 0.012 (swept against the reference).
 - 2026-12-21: foliage sways within 48 blocks by default (ceiling 96); only sections in range get their own foliage structure, refitted each frame (split everywhere cost 0.4..1 ms even when off).
 | 2026-12-21 | M4 closed; 4.1b (meniscus) moved to the backlog | user |
+| 2026-12-22 | The denoiser sits behind `rt/Denoiser.java` (setting Denoiser: Off, Halcyon, FSR Ray Regeneration when it can run); its inputs cover AMD's list; ours is plain compute with no vendor code | user: must be easy to switch to Ray Regeneration once AMD ships it for Vulkan; it is DirectX 12 only today |
+| 2026-12-22 | Water and glass are denoised as one colour with a short, sharp history instead of per lobe | the light's way through them is picked at random per frame, so lobe colours do not hold still |

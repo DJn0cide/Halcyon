@@ -2,6 +2,7 @@ package net.vulkanmod.halcyon.bench;
 
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
+import net.vulkanmod.halcyon.rt.DenoisePass;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
 
@@ -17,6 +18,11 @@ final class SceneSettings {
     private static float leafLight, leafScatter;
     private static UpscalePass.Kind upscaler;
     private static UpscaleQuality quality;
+    private static DenoisePass.Kind denoiser;
+    /** Photograph moving-camera scenes at their last pose without the movement: the picture the moving one is judged against. */
+    static boolean still;
+    /** Frames between Scene.shotCommands and the photograph; 0 = they run before the shot settles. */
+    static int late;
     private static boolean saved;
 
     private SceneSettings() {}
@@ -31,7 +37,11 @@ final class SceneSettings {
             sway = SwayClock.distance;
             upscaler = UpscalePass.kind;
             quality = UpscalePass.quality;
+            denoiser = DenoisePass.kind;
         }
+        DenoisePass.kind = denoiser;
+        still = false;
+        late = 0;
         TraceQuality.shortBounce = shortBounce;
         TraceQuality.solidFarLeaves = solidFarLeaves;
         TraceQuality.leafLight = leafLight;
@@ -48,6 +58,10 @@ final class SceneSettings {
                 case "sway" -> SwayClock.distance = SwayClock.clamp(Integer.parseInt(value));
                 case "upscaler" -> UpscalePass.kind = UpscalePass.Kind.parse(value);
                 case "quality" -> UpscalePass.quality = UpscaleQuality.parse(value);
+                case "denoiser" -> DenoisePass.kind = DenoisePass.Kind.parse(value);
+                case "view" -> net.vulkanmod.halcyon.rt.PrimaryPass.debugView = net.vulkanmod.halcyon.rt.PrimaryPass.parseView(value);
+                case "still" -> still = Boolean.parseBoolean(value);
+                case "late" -> late = Integer.parseInt(value);
                 case "rep" -> {}   // a second run of the same scene under its own name (tools/tests.py)
                 default -> throw new IllegalArgumentException("unknown scene setting " + key);
             }

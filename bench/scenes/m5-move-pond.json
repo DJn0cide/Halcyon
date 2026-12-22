@@ -1,0 +1,45 @@
+{
+ "name": "m5-move-pond",
+ "position": [
+  3910,
+  205,
+  -1725,
+  0,
+  20
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 2,
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "fill 3902 200 -1716 3918 203 -1702 stone",
+  "fill 3903 201 -1715 3917 203 -1703 air",
+  "fill 3903 200 -1715 3917 200 -1703 sand",
+  "fill 3903 201 -1715 3917 202 -1703 water",
+  "fill 3909 201 -1711 3910 204 -1710 oak_planks",
+  "fill 3905 201 -1706 3906 201 -1705 gravel",
+  "tp @p 3910 205 -1725 0 20",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 20
+  }
+ ],
+ "shotYawPerFrame": 0.15,
+ "shotMovePerFrame": [
+  0.02,
+  0.0,
+  0.01
+ ]
+}

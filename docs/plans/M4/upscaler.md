@@ -39,7 +39,7 @@ Output: display size colour image, then tonemapping (4.6) and the swapchain blit
 ## 4.5a: done (2026-12-21)
 What exists: `UpscaleQuality` (factors 1.0/1.5/1.7/2.0/3.0, 1440p Quality = 1707x960), `Upscaler` (interface: name, jitter phases, record, close), `UpscalePass`
 (state `kind`/`quality`, images, bilinear implementation, tonemap, shutdown), `ComputeStage` (sampled in, storage out), shaders `upscale_bilinear.comp`, `tonemap.comp`,
-`tonemap.glsl` (the curve, shared with `shade.comp`), settings page **Upscaling** (Upscaler, Quality). Dev defaults: `-PhalcyonUpscaler=bilinear`, `-PhalcyonQuality=balanced`.
+`tonemap.glsl` (the curve, shared with `shade.comp`), settings page **Picture** (was Upscaling) (Upscaler, Quality). Dev defaults: `-PhalcyonUpscaler=bilinear`, `-PhalcyonQuality=balanced`.
 - **Flow with an upscaler on:** primary and shade passes run at the render size; the shade pass `#define UPSCALE` build writes linear HDR (RGBA16F) into binding 12 instead of the 8 bit
   debug image; bilinear (spatial, display size) -> tonemap (ACES for now, 4.6 replaces it) -> RGBA8 picture -> blit to the swapchain. The raster runs at the display size: its depth
   copy stays display sized and `primary.comp` scales the pixel when it compares (so the depth-match counters still mean the same thing). Off changes nothing.

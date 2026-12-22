@@ -15,6 +15,7 @@ import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.PrimaryPass;
 import net.vulkanmod.halcyon.rt.RtSupport;
+import net.vulkanmod.halcyon.rt.DenoisePass;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
 
@@ -36,6 +37,9 @@ public final class HalcyonPages {
     /** Bilinear upscale + tonemap pass, GPU time per frame at 1440p output (filled from the 4.5a measurement). */
     static final double UPSCALE_COST_MS = 0.14;
 
+    /** The denoiser and the per-lobe light it needs from the shading pass (docs/plans/M5/denoiser.md). */
+    static final double DENOISE_COST_MS = 1.1;
+
     /** Frame time added by 96 blocks of sway against off (docs/plans/M4/foliage.md). */
     static final double SWAY_COST_MS = 1.6;
 
@@ -51,7 +55,7 @@ public final class HalcyonPages {
 
     public static List<OptionPage> pages() {
         List<OptionPage> pages = new ArrayList<>();
-        if (AccelFrame.ENABLED) pages.add(new OptionPage("Upscaling", upscaling()));
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("Picture", upscaling()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Post", post()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("World", world()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Performance", performance()));
@@ -92,7 +96,20 @@ public final class HalcyonPages {
                 + "Cost: lower quality renders fewer pixels, so the ray tracing passes cost less; the upscale itself does not change.",
                 UPSCALE_COST_MS, "bilinear upscale + tonemap, measured, 1440p"));
         grey(quality, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{upscaler, quality})};
+        java.util.List<String> usable = new ArrayList<>();
+        StringBuilder rest = new StringBuilder();
+        for (DenoisePass.Kind k : DenoisePass.Kind.values()) {
+            if (k.problem() == null) usable.add(k.label);
+            else rest.append(' ').append(k.label).append(" is unavailable: ").append(k.problem()).append('.');
+        }
+        CyclingOption<String> denoiser = new CyclingOption<>(Component.literal("Denoiser"), usable.toArray(new String[0]),
+                v -> { DenoisePass.kind = DenoisePass.Kind.parse(v); HalcyonSettings.save(); }, () -> DenoisePass.kind.label);
+        denoiser.setTranslator(Component::literal);
+        denoiser.setTooltip(tooltip("Turns the grainy ray traced light into a clean picture, by averaging over the last frames and over neighbouring "
+                + "pixels of the same surface. Halcyon is the built-in one and runs on every ray tracing card. Off shows the raw light, one sample per "
+                + "pixel: very noisy." + rest, DENOISE_COST_MS, "Halcyon against off, forest, FSR Quality, 1440p"));
+        grey(denoiser, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{denoiser}), new OptionBlock("", new Option<?>[]{upscaler, quality})};
     }
 
     private static OptionBlock[] post() {

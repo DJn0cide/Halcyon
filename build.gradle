@@ -44,6 +44,7 @@ loom {
 			// -PhalcyonJitter[=<phases>]: the primary sample moves inside its pixel every frame (Halton 2,3; FSR phase count 18 at Quality), motion stays jitter free
 			if (project.hasProperty('halcyonJitter')) { vmArg "-Dhalcyon.rt.jitter=true"; if (project.property('halcyonJitter')) vmArg "-Dhalcyon.rt.jitterPhases=${project.property('halcyonJitter')}" }
 			// -PhalcyonUpscaler=<off|bilinear> and -PhalcyonQuality=<native|quality|balanced|performance|ultra> : the dev defaults of the Upscaling settings (M4 4.5)
+			if (project.hasProperty('halcyonDenoiser')) vmArg "-Dhalcyon.denoiser=${project.property('halcyonDenoiser')}"   // off | halcyon: the dev default of the Denoiser setting
 			if (project.hasProperty('halcyonUpscaler')) vmArg "-Dhalcyon.upscaler=${project.property('halcyonUpscaler')}"
 			if (project.hasProperty('halcyonQuality')) vmArg "-Dhalcyon.quality=${project.property('halcyonQuality')}"
 			// -PhalcyonFsrDir=<folder>: where AMD's FSR runtime files are (default <game dir>/halcyon/fsr); -PhalcyonFsrCheck: the runtime's own API checks
