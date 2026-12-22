@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which surfaces flicker, sparkle or stray from the reference (docs/profiler/tests.md): water, solid faces by how flat they are seen, plants, the rest.
 
-  python tools/surfaces.py <label> [--refs <label>] [--samples N] scene     about a minute; the reference is made once and taken again with --refs
+  python tools/surfaces.py <label> [--refs <label>] [--samples N] [--native (no FSR, so no jitter)] scene     about a minute; the reference is made once and taken again with --refs
 
 swing: how far a pixel's brightness moves over 40 frames, camera and plants still; flicker: share of pixels that move by more than 10 of 255.
 dots: share of pixels brighter than 1.4 x the brightest reference pixel within 2 pixels, still / with the plants waving (scene setting wind=1, which ends in
@@ -37,7 +37,9 @@ def classes(flags, normal, yaw, pitch, fov=70.0):
 
 
 def main():
+    global ON
     args, refs, samples = sys.argv[1:], None, "4096"
+    if "--native" in args: args.remove("--native"); ON = ON.replace("fsr4", "off")
     for key in ("--refs", "--samples"):
         if key in args:
             i = args.index(key)

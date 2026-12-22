@@ -14,6 +14,9 @@ no water in a cave, no swimming mobs, no flicker number. Each step: numbers befo
 | R7 rare bright hits (after 5.1) | a dark cave far below glow berries: one ray in thousands finds a berry's glow. A blade of grass shares light with no neighbour (its plane is its own), and a pixel just come into view has nothing to average with: bright dots, blobs once filtered | plants share bounced light and sheen with plants as far away (`denoise_filter.comp near`); a sample may move a pixel's average by at most `RARE` (2) standard deviations of the tiles around it (`denoise_temporal.comp`) | berry hall: dots halved, light kept |
 | R8 the user's berry cave (`cave-berry`, 3888 -132 -1653) | R7 treated the symptom. The cause is the lamp pick: a group of berries was rated from its centre, so a berry right beside a surface was picked hundreds of times too seldom, and counted for as much when it was. And 10 % of a still picture kept restarting its history: direct light there is a few percent of the total and tripped the lamp-changed test | groups also rated from their nearest corner, 40 entries a cell, a pick's weight capped (`lights.md`); a change under 3 to 8 % of all the light in the tile does not count (`judge`) | fewer dots, still patches gone, lamp out and on as fast as before |
 | R9 black sun, black water from below | `finite()` in `shade.comp` turned values over 60,000 to 0, and the sun's disc is above that. The primary pass skipped back faces, so the water's surface seen from below was sky to the denoiser, which then dropped all it mirrors | `seen()` clamps what is looked at; no back face culling with the camera under water (`F.histInfo.y`) | `tests.py` checks both (`sun-disc`, `under-up`) |
+| R10 flat angles | the filter's taps form a square on the screen; on a step's top, a row or two high, nearly all miss | taps follow the surface: squeezed across its tilt, up to 4 x longer along it (`lieDown`, `lie`), below n.v 0.5; water and glass too | flicker < 3 % at n.v < 0.1 |
+| R11 thin water | water had no cap on rare hits, no wider look for new pixels, and lost its history when the jitter stepped over a strip a row high | all three, as solid surfaces have them | flicker < 10 % |
+| R12 revealed spots | a new pixel started from its own one ray: dark and speckled for a dozen frames | it starts from last frame's light of the same surface around it (nearest and longest averaged count most, for 3 frames; `LENDERS`), and the filter's wider look brings in light, not only noise | dark floor in view for 1 frame: right brightness |
 
 ## Results (2026-12-22, RX 9070 XT, 1440p, FSR 4.1 Quality; `tools/denoise.py`, scenes `m5-hall-*`)
 | | Before | After |
@@ -44,6 +47,14 @@ after 4 / 8 / 20 frames, on 0.83 / 0.91 / 0.96: unchanged. **Tried:** no history
 forest 5.99 -> 5.80 ms, cave 5.59 -> 5.42 (noise; not slower). `reference-cave_b` came out turned by 25 degrees (stray mouse movement); taken again, 59 dB.
 **Milestone `chunk-faults`** (574 s, against `light-tree`): validation 0 of ours, furnace and references unchanged, forest 5.85 -> 5.79 ms, cave 5.60 -> 5.54. Lamp out 1.60 / 1.30 / 1.05
 after 4 / 8 / 20 frames as before; lamp on 0.84 / 0.91 / 0.96, old and new alike; lava hall 35.0 dB, light 0.99.
+**R10 to R12** (`cave-berry`, `tools/surfaces.py`, against 4,096 samples; flicker = pixels moving more than 10 / 255 over 40 frames, camera still): water 50.8 -> 26 %, flat
+(n.v < 0.1) 11.0 -> 4 to 5 %, plants 1.69 -> 0.96 %, rest 0.52 -> 0.34 %; dots on water 35,000 -> 0 ppm. Goal met on plants only. Without FSR water flickers 1 %, flat 0.4 % (more
+pixels and no jitter): strips thinner than a render pixel are what is left. Turning 1 degree a frame (`cave-berry-turn`, `tools/reveal.py`), floor in view for 1 frame: light 0.87 -> 0.96,
+error 21 -> 16 %. **Waving plants** (`wind=1`): only 0.96 % of the pixels restart (0.4 % still), and no more error than still ones.
+**Tried and dropped:** crossing blades sharing history (plants 0.69 %, but blurred by day: `m4-move-f` SSIM 0.944 -> 0.915); direct light shared between far plants (no change);
+looking further along a strip of water for history (within the noise); lenders counted evenly (`cave-berry-move` washes out: error 7.0 -> 9.0 %).
+**Milestone `flat-water`** (607 s, against `berry-cave`): validation 0 of ours, furnace and references unchanged (`reference-cave_b` differs from the turned one of that run; 60 dB
+against `chunk-faults`). Forest 5.86 ms, cave 5.60, under water 4.57, native 9.81. Old and new in turn, three pairs: denoiser +0.11 / +0.04 / +0.10 ms (forest / cave / under water).
 **Not done:** a cave lit only from round the corner stays noisy at its darkest end: rare samples (5.1, 5.8). Mobs off screen are still missing in mirrors and shadows (backlog).
 
 **How:** R2 `rt/GroundMap.java` (ground height per column, 2 MB, binding 23; `shade.comp openSky`). R3 `denoise_filter.comp` (SPARSE). R4 `denoise_temporal.comp tile()`. R5 `shade.comp

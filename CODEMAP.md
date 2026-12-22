@@ -310,18 +310,18 @@ Scene file fields and loading.
 Per-scene runtime settings, so variants compare inside one game instance.
 <!-- auto -->
 - L15 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
-- L30 `SceneSettings()`
-- L32 `apply(Map<String, settings)`
+- L32 `SceneSettings()`
+- L34 `apply(Map<String, settings)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
 Photographs a scene's views before recording (debug only).
 <!-- auto -->
-- L15 class `Screenshots` — Photographs a scene's "views" once warm-up is over, for the few steps whose change has to be judged by eye ...
-- L23 `Screenshots()`
-- L28 `reset()`
-- L31 `frame(mc, scene)` — Call once per frame during warm-up; true when there is nothing (more) to photograph.
-- L91 `moveMobs(mc, m, at)` — Puts every mob at its first position + frame * rate; ticks are frozen, so nothing else moves them.
+- L16 class `Screenshots` — Photographs a scene's "views" once warm-up is over, for the few steps whose change has to be judged by eye ...
+- L24 `Screenshots()`
+- L29 `reset()`
+- L32 `frame(mc, scene)` — Call once per frame during warm-up; true when there is nothing (more) to photograph.
+- L97 `moveMobs(mc, m, at)` — Puts every mob at its first position + frame * rate; ticks are frozen, so nothing else moves them.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/SectionCensus.java`
@@ -1138,12 +1138,12 @@ A group of same-size storage images, recreated when the size changes.
 The frame's sway time, camera and distance setting, sampled once for raster, traced copy and motion vectors.
 <!-- auto -->
 - L9 class `SwayClock` — The frame's foliage sway values (docs/plans/M4/foliage.md), sampled once per frame before anything draws, s...
-- L26 `SwayClock()`
-- L28 `clamp(blocks)`
-- L31 `radius()` — The sway distance in force this frame.
-- L34 `frame(camX, camY, camZ, freeze)` — Once per frame.
-- L54 `wrap(v)` — v mod 1024, in [0, 1024).
-- L57 `stop()` — Nothing sways (ray tracing failed or is gone).
+- L31 `SwayClock()`
+- L33 `clamp(blocks)`
+- L36 `radius()` — The sway distance in force this frame.
+- L39 `frame(camX, camY, camZ, freeze)` — Once per frame.
+- L64 `wrap(v)` — v mod 1024, in [0, 1024).
+- L67 `stop()` — Nothing sways (ray tracing failed or is gone).
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SwaySpike.java`
@@ -3817,9 +3817,11 @@ Edge-stopping filter pass (FIRST / MIDDLE / LAST); the last one puts the lobe co
 - L30 include packlight.glsl
 - L31 include denoise_common.glsl
 - L32 push constants
-- L44 `store(px, cls, i, d, s, v, flags)`
-- L63 `clearFilter(px, size, g, w0)` — Water and glass: two pictures, each filtered along the surfaces it shows (their normals and places as seen ...
-- L118 `main()`
+- L50 `lieDown(tilt, nv)`
+- L59 `tapOn(k)` — A tap squeezed onto the pixel itself goes further along instead.
+- L66 `store(px, cls, i, d, s, v, flags)`
+- L85 `clearFilter(px, size, g, w0)` — Water and glass: two pictures, each filtered along the surfaces it shows (their normals and places as seen ...
+- L163 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/denoise_temporal.comp`
@@ -3852,19 +3854,19 @@ Finds each surface in the last frame and averages its light over time.
 - L30 binding 24: uimage2D `outWorkB`
 - L33 include packlight.glsl
 - L34 include denoise_common.glsl
-- L42 `same(g, q, cls, n, P, z)` — Is last frame's texel q the surface that stood at P (relative to last frame's camera)?
-- L50 — light that changed (docs/plans/M5/repairs.md, R4). One pixel of a cave tells nothing: most of its samples are black. So every tile compares what its
-- L58 `changeAt(at, factor, sure, recent)`
-- L67 `judge(now, was, var, samples, need, factor,...)` — How far the new samples (now) are from the history they met (was), given the variance of one sample and the...
-- L76 `tile()`
-- L118 `main()`
-- L126 — water and glass: what is seen through and what is reflected each lie at a place of their own behind the surface, are followed there, and count only
-- L129 `clearHistory(mirror, V, dist, code, n, size, h, mo...)` — ---- water and glass: what is seen through and what is reflected each lie at a place of their own behind th...
-- L157 `clearPixel(px, size, z, d, oct, n, rough, throug...)`
-- L196 `pixel()`
-- L218 — where this surface was
-- L283 — light that changed
-- L314 — reflections: on smooth surfaces the picture moves with the reflected object, behind the surface
+- L44 `same(g, q, cls, n, P, z)` — Is last frame's texel q the surface that stood at P (relative to last frame's camera)?
+- L52 — light that changed (docs/plans/M5/repairs.md, R4). One pixel of a cave tells nothing: most of its samples are black. So every tile compares what its
+- L60 `changeAt(at, factor, sure, recent)`
+- L69 `judge(now, was, var, samples, need, factor,...)` — How far the new samples (now) are from the history they met (was), given the variance of one sample and the...
+- L78 `tile()`
+- L120 `main()`
+- L128 — water and glass: what is seen through and what is reflected each lie at a place of their own behind the surface, are followed there, and count only
+- L131 `clearHistory(mirror, V, dist, code, n, size, h, mo...)` — ---- water and glass: what is seen through and what is reflected each lie at a place of their own behind th...
+- L175 `clearPixel(px, size, z, d, oct, n, rough, throug...)`
+- L226 `pixel()`
+- L248 — where this surface was
+- L330 — light that changed
+- L361 — reflections: on smooth surfaces the picture moves with the reflected object, behind the surface
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/exposure.comp`
