@@ -59,7 +59,7 @@ final class ShadePass {
     static boolean signalsOn(int view) { return SIGNALS || view >= SIGNAL_VIEW; }
 
     private static long layout, pipelineLayout, module, pipeline, pool, accum, accumView, accumAlloc;
-    private static long[] sets, lightBuf, lightAlloc, lightPtr;
+    private static long[] sets;
     private static int accumW, accumH, accumulated, frame, lastView = -1;
     private static float[] lastCam;
     private static boolean accumInit, failed, dispatched;
@@ -151,11 +151,6 @@ final class ShadePass {
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
                     .pPoolSizes(sizes), null, p), "shade pool");
             pool = p.get(0);
-            lightBuf = new long[frames]; lightAlloc = new long[frames]; lightPtr = new long[frames];
-            for (int s = 0; s < frames; s++) {
-                long[] lb = AccelUtil.createBuffer(Vulkan.getAllocator(), LightList.BUFFER_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
-                lightBuf[s] = lb[0]; lightAlloc[s] = lb[1]; lightPtr[s] = lb[2];
-            }
             sets = new long[frames];
             for (int s = 0; s < frames; s++) {
                 check(vkAllocateDescriptorSets(dev, VkDescriptorSetAllocateInfo.calloc(stack).sType$Default()
@@ -282,13 +277,10 @@ final class ShadePass {
             PrimaryPass.buffer(writes.get(13), set, 13, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SkyPass.ubo(slot), 64, stack);
             PrimaryPass.sampledGeneral(writes.get(14), set, 14, SkyPass.skyViewView(), SkyPass.sampler(), stack);
             PrimaryPass.sampledGeneral(writes.get(15), set, 15, SkyPass.transView(), SkyPass.sampler(), stack);
-            // block lights: the nearest ones (all, up to MAX, in the reference, which ignores the cap)
-            LightList.upload(lightPtr[slot], reference ? LightList.MAX : LightList.CAP, cam[0], cam[1], cam[2],
-                    scene.rebaseX(), scene.rebaseY(), scene.rebaseZ());
-            Vma.vmaFlushAllocation(Vulkan.getAllocator(), lightAlloc[slot], 0, LightList.BUFFER_BYTES);
-            PrimaryPass.buffer(writes.get(16), set, 16, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, lightBuf[slot], LightList.BUFFER_BYTES, stack);
             var mc = net.minecraft.client.Minecraft.getInstance();
             int distance = mc.options.getEffectiveRenderDistance();
+            LightList.update(slot, mc.level, distance, cam[0], cam[2], scene.rebaseX(), scene.rebaseY(), scene.rebaseZ());
+            PrimaryPass.buffer(writes.get(16), set, 16, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, LightList.buffer(slot), LightList.bytes(slot), stack);
             if (level != null) GroundMap.update(level, distance, cam[0], cam[2]);
             PrimaryPass.buffer(writes.get(17), set, 23, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, GroundMap.buffer(), GroundMap.BYTES, stack);
             EntityCapture.get().writeTextures(writes.get(18), set, ENTITY_TEXTURES, stack);
@@ -341,10 +333,6 @@ final class ShadePass {
         vkDeviceWaitIdle(dev);
         freeAccum();
         if (signals != null) { signals.close(); signals = null; }
-        if (lightBuf != null) {
-            for (int s = 0; s < lightBuf.length; s++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), lightBuf[s], lightAlloc[s]);
-            lightBuf = null;
-        }
         LightList.clear();
         GroundMap.close();
         if (sets != null) {

@@ -52,14 +52,9 @@ layout(set = 0, binding = 20, rg32ui) uniform writeonly uimage2D sigColours;   /
 layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 layout(set = 0, binding = 14) uniform sampler2D skyViewLut;
 layout(set = 0, binding = 15) uniform sampler2D transLut;
-// the block lights (LightList): the cluster count, then 3 vec4 per cluster (centre + radius, colour x power + reach, first member +
-// member count + total weight), then from MEMBER_BASE the members (position + weight)
-layout(set = 0, binding = 16, std430) readonly buffer Lights { uvec4 head; vec4 d[]; } lights;
-const uint MEMBER_BASE = 3072u;   // LightList.MEMBER_BASE
-// after the members: the grid of which clusters reach which cell (LightGrid): origin + cell size, cells per axis + valid, one word per
-// cell (first index << 10 | count), then the cluster indices, ascending within a cell
-const uint GRID = MEMBER_BASE + 8192u, GRID_CELLS = GRID + 2u, GRID_INDICES = GRID_CELLS + 8192u;
-uint gridWord(uint base, uint i) { return floatBitsToUint(lights.d[base + (i >> 2u)][i & 3u]); }
+// the glowing blocks of the loaded world in a tree (LightTree): root (address, length), reach; origin of the scene wrapped like the tree, power of a
+// level 15 block; 1,024 colours; then the lists, entries of 4 words
+layout(set = 0, binding = 16, std430) readonly buffer Lights { uvec2 root; float reach; uint spare; vec4 origin; uint colour[1024]; uvec4 d[]; } lights;
 layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; float leafLight; float leafScatter; float groundY; float groundReach; uint groundOrigin; } pc;
 layout(set = 0, binding = 23, std430) readonly buffer Ground { uint h[]; } ground;   // height of the highest solid block per column, 16 bits, wrapped every 1,024 blocks (GroundMap)
 
@@ -127,59 +122,67 @@ const float EMIT_RADIANCE = 4.0;   // what a level-15 block shows to a camera lo
 const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of an emitter's sphere, so its own block does not shadow it
 const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
 
-// Block light at the point o with normal n, divided by pi (the same factor the sun's light carries). A cluster is picked by its
-// estimated contribution (a one-pass weighted pick, no reuse between pixels), then one of its real emitter blocks by power, and
-// one visibility ray goes to a point inside the cone that block's sphere fills. The caller multiplies by the albedo.
+// What a light, or a group of them within the radius r, can bring to a point: v leads there, n is the surface's normal. Never 0 where some of it arrives.
+float lightWeight(vec3 v, vec3 n, float r, float level, float power) {
+    float d2 = dot(v, v), d = sqrt(d2), q = max(d - r, 0.0) / ((level + 2.0) * lights.reach);
+    if (q >= 1.0) return 0.0;
+    float win = 1.0 - q * q * q * q, cs = d <= r ? 1.0 : clamp((dot(n, v) + r) / d, 0.0, 1.0), de = max(d - 0.5 * r, 0.5 * r);
+    return power * win * win * cs / (de * de);
+}
+vec3 wrapped(vec3 v) { return v - 4096.0 * round(v / 4096.0); }
+
+// Block light at the point o with normal n, divided by pi (the same factor the sun's light carries). The walk down the tree picks one entry of each list
+// by what it can bring here, then one glowing block of the leaf, and one visibility ray goes to a point inside the cone that block's sphere fills.
+// The caller multiplies by the albedo.
 vec3 blockLight(vec3 o, vec3 n) {
-    uint count = lights.head.x;
-    float wsum = 0.0, wsel = 0.0;
-    uint sel = 0u;
-    uint start = 0u;
-    bool grid = floatBitsToUint(lights.d[GRID + 1u].w) != 0u;
-    if (grid) {   // only the clusters whose reach touches this point's cell; the same order, so the same pick as looping over all
-        vec4 g = lights.d[GRID];
-        uvec3 dims = floatBitsToUint(lights.d[GRID + 1u].xyz);
-        ivec3 c = ivec3(floor((o - g.xyz) / g.w));
-        if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, ivec3(dims)))) return vec3(0.0);
-        uint e = gridWord(GRID_CELLS, uint(c.x) + dims.x * (uint(c.y) + dims.y * uint(c.z)));
-        start = e >> 10u;
-        count = e & 1023u;
+    uint at = lights.root.x, count = lights.root.y;
+    vec3 p = o + lights.origin.xyz;
+    float share = 1.0;   // the probability of the way down so far
+    uvec4 e = uvec4(0u);
+    for (;;) {
+        float wsum = 0.0, wsel = 0.0, u = rnd();
+        uvec4 sel = uvec4(0u);
+        for (uint k = 0u; k < count; k++) {
+            uvec4 c = lights.d[at + k];
+            vec3 v = wrapped(vec3(c.x & 32767u, (c.x >> 15u) & 32767u, c.y & 32767u) * 0.125 - p);
+            float w = lightWeight(v, n, float((c.y >> 15u) & 32767u) * 0.125, float(c.x >> 30u | (c.y >> 30u) << 2u), uintBitsToFloat(c.w));
+            if (w <= 0.0) continue;
+            wsum += w;
+            // one random number for the whole list: the part of it that decided is stretched back to 0..1
+            float t = w / wsum;
+            if (u < t) { sel = c; wsel = w; u /= t; } else u = (u - t) / (1.0 - t);
+        }
+        if (wsum <= 0.0) return vec3(0.0);
+        share *= wsel / wsum;
+        e = sel;
+        at = e.z & 0xFFFFFFu;
+        count = (e.z >> 24u) & 15u;
+        if ((e.z & (1u << 28u)) != 0u) break;
     }
+    // one glowing block of the leaf
+    vec3 corner = floor(vec3(e.x & 32767u, (e.x >> 15u) & 32767u, e.y & 32767u) * (0.125 / 16.0)) * 16.0 + 0.5 - p;
+    float wsum = 0.0, wsel = 0.0;
+    uint m = 0u;
+    vec3 v = vec3(0.0);
     for (uint k = 0u; k < count; k++) {
-        uint i = grid ? gridWord(GRID_INDICES, start + k) : k;
-        vec4 a = lights.d[3u * i], b = lights.d[3u * i + 1u];
-        vec3 v = a.xyz - o;
-        float d2 = dot(v, v), d = sqrt(d2);
-        if (d >= b.w) continue;
-        float q = d / b.w;
-        float win = 1.0 - q * q * q * q;
-        float de = max(d - 0.5 * a.w, 0.5);
-        float cs = d <= a.w ? 1.0 : max(dot(n, v) / d + a.w / d, 0.0);
-        float w = max(b.r + b.g + b.b, 0.0) * win * win * cs / (de * de);
+        uint c = lights.d[at + (k >> 2u)][k & 3u];
+        vec3 vk = wrapped(corner + vec3(c & 15u, (c >> 4u) & 15u, (c >> 8u) & 15u));
+        float level = float((c >> 12u) & 15u);
+        vec4 rgb = unpackUnorm4x8(lights.colour[c >> 16u]);
+        float w = lightWeight(vk, n, EMITTER_R, level, level * level * (rgb.r + rgb.g + rgb.b));
         if (w <= 0.0) continue;
         wsum += w;
-        if (rnd() * wsum < w) { sel = i; wsel = w; }
+        if (rnd() * wsum < w) { m = c; wsel = w; v = vk; }
     }
     if (wsum <= 0.0) return vec3(0.0);
-    vec4 b = lights.d[3u * sel + 1u], c = lights.d[3u * sel + 2u];
-    float reachM = b.w - lights.d[3u * sel].w;   // a member's own reach: the cluster's without its bounding radius
-    // one member of the cluster, by weight
-    uint first = floatBitsToUint(c.x), cnt = floatBitsToUint(c.y);
-    float u = rnd() * c.w, acc = 0.0;
-    vec4 m = lights.d[MEMBER_BASE + first];
-    for (uint k = 0u; k < cnt; k++) {
-        vec4 mk = lights.d[MEMBER_BASE + first + k];
-        m = mk;
-        acc += mk.w;
-        if (acc >= u) break;
-    }
-    vec3 v = m.xyz - o;
-    float d = length(v);
+    share *= wsel / wsum;
+    float d = length(v), level = float((m >> 12u) & 15u), reachM = (level + 2.0) * lights.reach;
     if (d <= EMITTER_R || d >= reachM) return vec3(0.0);   // inside the lamp's own volume, or out of its reach
     vec3 L0 = v / d;
     float sinMax = EMITTER_R / d, cosMax = sqrt(max(0.0, 1.0 - sinMax * sinMax));
     vec3 lt, lb;
     basis(L0, lt, lb);
+    float omega = 6.2831853 * sinMax * sinMax / (1.0 + cosMax);   // 2 pi (1 - cosMax), exact far away as well
     float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
     vec3 L = normalize(lt * (sz * cos(ph)) + lb * (sz * sin(ph)) + L0 * cz);
     float nl = dot(n, L);
@@ -189,10 +192,8 @@ vec3 blockLight(vec3 o, vec3 n) {
     float vis = tEnd <= 0.0 ? 1.0 : visibility(o, L, tEnd);
     if (vis <= 0.0) return vec3(0.0);
     float q = d / reachM, win = 1.0 - q * q * q * q;
-    float omega = 6.2831853 * (1.0 - cosMax);
-    // the member's radiance is rgb / total weight x its weight; picking it with probability weight / total weight cancels both
-    vec3 le = b.rgb / (3.1415927 * EMITTER_R * EMITTER_R);
-    return le * (omega * nl * win * win * vis / 3.1415927) * (wsum / wsel);
+    vec3 le = unpackUnorm4x8(lights.colour[m >> 16u]).bgr * (lights.origin.w * level * level / (225.0 * 3.1415927 * EMITTER_R * EMITTER_R));
+    return le * (omega * nl * win * win * vis / (3.1415927 * share));
 }
 
 // Does a ray that found nothing end in the open? It stopped after len blocks or left the loaded chunks: below ground there that is a cave whose
