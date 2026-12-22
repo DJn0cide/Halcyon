@@ -53,8 +53,8 @@ layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo;
 layout(set = 0, binding = 14) uniform sampler2D skyViewLut;
 layout(set = 0, binding = 15) uniform sampler2D transLut;
 // the glowing blocks of the loaded world in a tree (LightTree): root (address, length), reach; origin of the scene wrapped like the tree, power of a
-// level 15 block; 1,024 colours; then the lists, entries of 4 words
-layout(set = 0, binding = 16, std430) readonly buffer Lights { uvec2 root; float reach; uint spare; vec4 origin; uint colour[1024]; uvec4 d[]; } lights;
+// level 1 block; 1,024 colours and their red + green + blue; then the lists: entries of 4 words, or a section's place and glowing blocks
+layout(set = 0, binding = 16, std430) readonly buffer Lights { uvec2 root; float reach; uint spare; vec4 origin; uint colour[1024]; float glow[1024]; uvec4 d[]; } lights;
 layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; float leafLight; float leafScatter; float groundY; float groundReach; uint groundOrigin; } pc;
 layout(set = 0, binding = 23, std430) readonly buffer Ground { uint h[]; } ground;   // height of the highest solid block per column, 16 bits, wrapped every 1,024 blocks (GroundMap)
 
@@ -122,60 +122,76 @@ const float EMIT_RADIANCE = 4.0;   // what a level-15 block shows to a camera lo
 const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of an emitter's sphere, so its own block does not shadow it
 const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
 
-// What a light, or a group of them within the radius r, can bring to a point: v leads there, n is the surface's normal. Never 0 where some of it arrives.
-float lightWeight(vec3 v, vec3 n, float r, float level, float power) {
-    float d2 = dot(v, v), d = sqrt(d2), q = max(d - r, 0.0) / ((level + 2.0) * lights.reach);
-    if (q >= 1.0) return 0.0;
-    float win = 1.0 - q * q * q * q, cs = d <= r ? 1.0 : clamp((dot(n, v) + r) / d, 0.0, 1.0), de = max(d - 0.5 * r, 0.5 * r);
-    return power * win * win * cs / (de * de);
+// What a light, or the lights in a box, can bring to a point: v leads to its centre, h is half its size, n the surface's normal. Never 0 where some arrives.
+float lightWeight(vec3 v, vec3 h, vec3 n, float level, float power) {
+    float up = dot(n, v) + dot(abs(n), h) + EMITTER_R;   // the highest corner over the surface
+    vec3 gap = max(abs(v) - h, vec3(0.0));
+    float reach = (level + 2.0) * lights.reach, near2 = dot(gap, gap);
+    if (up <= 0.0 || near2 >= reach * reach) return 0.0;
+    float q2 = near2 / (reach * reach), win = 1.0 - q2 * q2, d2 = dot(v, v), r2 = dot(h, h) + EMITTER_R * EMITTER_R;
+    return power * win * win * min(up * inversesqrt(max(d2, r2)), 1.0) / max(d2, r2);
 }
 vec3 wrapped(vec3 v) { return v - 4096.0 * round(v / 4096.0); }
 
-// Block light at the point o with normal n, divided by pi (the same factor the sun's light carries). The walk down the tree picks one entry of each list
-// by what it can bring here, then one glowing block of the leaf, and one visibility ray goes to a point inside the cone that block's sphere fills.
-// The caller multiplies by the albedo.
+const float OPEN = 1.0;      // a group closer than this many of its radii is opened: what it holds is compared instead
+const uint LIGHT_STACK = 6u;  // levels that can be open at once; deeper ones are picked as a whole
+
+// Block light at the point o with normal n, divided by pi (the same factor the sun's light carries). One look goes over the lights near the point one by
+// one and over those far away as groups, and picks one by what it can bring here; a picked group is looked into the same way, down to one glowing block.
+// One visibility ray goes to a point inside the cone that block's sphere fills. The caller multiplies by the albedo.
 vec3 blockLight(vec3 o, vec3 n) {
-    uint at = lights.root.x, count = lights.root.y;
-    vec3 p = o + lights.origin.xyz;
-    float share = 1.0;   // the probability of the way down so far
-    uvec4 e = uvec4(0u);
+    if (lights.root.y == 0u) return vec3(0.0);
+    vec3 p = o + lights.origin.xyz, v = vec3(0.0);
+    const uint LEAF = 1u << 22u, ONE = 1u << 23u, COUNT = 15u << 23u;
+    uint list = lights.root.x | lights.root.y << 23u;   // where it goes on: place, leaf (bit 22), entries left, blocks of a leaf already seen (bits 27-29)
+    uint sel = 0u, depth = 0u;
+    float share = 1.0, wsum = 0.0, wsel = 0.0;   // share: the probability of the picks so far
+    bool group = true;
+    uint stack[LIGHT_STACK];
+    // one step looks at one entry or glowing block, whatever the level: neighbouring pixels stay together
     for (;;) {
-        float wsum = 0.0, wsel = 0.0, u = rnd();
-        uvec4 sel = uvec4(0u);
-        for (uint k = 0u; k < count; k++) {
-            uvec4 c = lights.d[at + k];
-            vec3 v = wrapped(vec3(c.x & 32767u, (c.x >> 15u) & 32767u, c.y & 32767u) * 0.125 - p);
-            float w = lightWeight(v, n, float((c.y >> 15u) & 32767u) * 0.125, float(c.x >> 30u | (c.y >> 30u) << 2u), uintBitsToFloat(c.w));
-            if (w <= 0.0) continue;
-            wsum += w;
-            // one random number for the whole list: the part of it that decided is stretched back to 0..1
-            float t = w / wsum;
-            if (u < t) { sel = c; wsel = w; u /= t; } else u = (u - t) / (1.0 - t);
+        if ((list & COUNT) == 0u) {   // the end of a list
+            if (depth > 0u) { list = stack[--depth]; continue; }
+            if (wsum <= 0.0) return vec3(0.0);
+            share *= wsel / wsum;
+            if (!group) break;
+            list = sel;
+            wsum = 0.0;
+            continue;
         }
-        if (wsum <= 0.0) return vec3(0.0);
-        share *= wsel / wsum;
-        e = sel;
-        at = e.z & 0xFFFFFFu;
-        count = (e.z >> 24u) & 15u;
-        if ((e.z & (1u << 28u)) != 0u) break;
-    }
-    // one glowing block of the leaf
-    vec3 corner = floor(vec3(e.x & 32767u, (e.x >> 15u) & 32767u, e.y & 32767u) * (0.125 / 16.0)) * 16.0 + 0.5 - p;
-    float wsum = 0.0, wsel = 0.0;
-    uint m = 0u;
-    vec3 v = vec3(0.0);
-    for (uint k = 0u; k < count; k++) {
-        uint c = lights.d[at + (k >> 2u)][k & 3u];
-        vec3 vk = wrapped(corner + vec3(c & 15u, (c >> 4u) & 15u, (c >> 8u) & 15u));
-        float level = float((c >> 12u) & 15u);
-        vec4 rgb = unpackUnorm4x8(lights.colour[c >> 16u]);
-        float w = lightWeight(vk, n, EMITTER_R, level, level * level * (rgb.r + rgb.g + rgb.b));
+        uint at = list & 0x3FFFFFu;
+        uvec4 c = lights.d[at];
+        vec3 vk, h = vec3(0.0);
+        float level, power;
+        uint item;
+        bool leaf = (list & LEAF) != 0u;
+        if (leaf) {
+            uint k = (list >> 27u) + 1u;
+            item = k < 4u ? c[k] : lights.d[at + 1u][k - 4u];
+            vk = vec3(c.x & 255u, (c.x >> 8u) & 255u, (c.x >> 16u) & 255u) * 16.0 + 0.5 + vec3(item & 15u, (item >> 4u) & 15u, (item >> 8u) & 15u);
+            level = float((item >> 12u) & 15u);
+            power = lights.origin.w * level * level * lights.glow[item >> 16u];
+            list += (1u << 27u) - ONE;
+        } else {
+            item = c.z & ((1u << 27u) - 1u);
+            h = vec3((c.y >> 4u) & 2047u, (c.y >> 15u) & 2047u, c.y >> 26u | (c.z >> 27u) << 6u) * 0.5;
+            vk = vec3(c.x & 4095u, (c.x >> 12u) & 4095u, c.x >> 24u | (c.y & 15u) << 8u) + 0.5 + h;
+            level = float(c.w & 15u);
+            power = uintBitsToFloat(c.w);
+            list += 1u - ONE;
+        }
+        vk = wrapped(vk - p);
+        float w = lightWeight(vk, h, n, level, power);
         if (w <= 0.0) continue;
+        if (!leaf && dot(vk, vk) < OPEN * OPEN * dot(h, h) && depth < LIGHT_STACK) {
+            if ((list & COUNT) != 0u) stack[depth++] = list;
+            list = item;
+            continue;
+        }
         wsum += w;
-        if (rnd() * wsum < w) { m = c; wsel = w; v = vk; }
+        if (rnd() * wsum < w) { sel = item; wsel = w; group = !leaf; if (leaf) v = vk; }
     }
-    if (wsum <= 0.0) return vec3(0.0);
-    share *= wsel / wsum;
+    uint m = sel;
     float d = length(v), level = float((m >> 12u) & 15u), reachM = (level + 2.0) * lights.reach;
     if (d <= EMITTER_R || d >= reachM) return vec3(0.0);   // inside the lamp's own volume, or out of its reach
     vec3 L0 = v / d;
@@ -192,7 +208,7 @@ vec3 blockLight(vec3 o, vec3 n) {
     float vis = tEnd <= 0.0 ? 1.0 : visibility(o, L, tEnd);
     if (vis <= 0.0) return vec3(0.0);
     float q = d / reachM, win = 1.0 - q * q * q * q;
-    vec3 le = unpackUnorm4x8(lights.colour[m >> 16u]).bgr * (lights.origin.w * level * level / (225.0 * 3.1415927 * EMITTER_R * EMITTER_R));
+    vec3 le = unpackUnorm4x8(lights.colour[m >> 16u]).bgr * (lights.origin.w * level * level / (3.1415927 * EMITTER_R * EMITTER_R));
     return le * (omega * nl * win * win * vis / (3.1415927 * share));
 }
 

@@ -35,8 +35,8 @@ public final class LightList {
     static final float POWER = Float.parseFloat(System.getProperty("halcyon.rt.blockLightPower", "14"));
     /** -Dhalcyon.rt.lightReach: a light of level L fades to nothing at (L + 2) x this many blocks; 0: never, it only falls with the square of the distance. */
     private static final float REACH = Float.parseFloat(System.getProperty("halcyon.rt.lightReach", "1"));
-    /** Buffer layout, in vec4 (shade.comp): root (address, length, reach, 0), origin of the scene wrapped as the tree is, colours, the tree. */
-    private static final int COLOURS = 1024, POOL_BYTES = (2 + COLOURS / 4) * 16;
+    /** Buffer layout, in vec4 (shade.comp): root (address, length, reach, 0), origin of the scene wrapped as the tree is + power of a level 1 block, colours, their strength, the tree. */
+    private static final int COLOURS = 1024, POOL_BYTES = (2 + COLOURS / 2) * 16;
     /** Chunks looked at per frame, and time for searching new ones. */
     private static final int LOOKS = 128;
     private static final long NANOS = 1_000_000;
@@ -132,9 +132,12 @@ public final class LightList {
         MemoryUtil.memPutFloat(p + 16, wrap(originX));
         MemoryUtil.memPutFloat(p + 20, wrap(originY));
         MemoryUtil.memPutFloat(p + 24, wrap(originZ));
-        MemoryUtil.memPutFloat(p + 28, POWER);
+        MemoryUtil.memPutFloat(p + 28, POWER / 225f);
         if (s.version == TREE.version) return;
-        for (int i = 0; i < COLOURS; i++) MemoryUtil.memPutInt(p + 32 + 4L * i, colours[i]);
+        for (int i = 0; i < COLOURS; i++) {
+            MemoryUtil.memPutInt(p + 32 + 4L * i, colours[i]);
+            MemoryUtil.memPutFloat(p + 32 + 4L * (COLOURS + i), TREE.colourPower[i]);
+        }
         for (int page = 0, n = TREE.size() / LightTree.PAGE; page < n; page++) {
             if (TREE.pageVersion[page] <= s.version) continue;
             long at = p + POOL_BYTES + page * LightTree.PAGE * 4L;

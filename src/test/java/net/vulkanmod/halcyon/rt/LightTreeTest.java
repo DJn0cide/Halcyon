@@ -27,32 +27,35 @@ class LightTreeTest {
     private static List<double[]> entry(LightTree t, int at, Map<String, Integer> out, int depth) {
         assertTrue(depth < 12);
         int a = t.words[at * 4], b = t.words[at * 4 + 1], c = t.words[at * 4 + 2];
-        double cx = (a & 32767) / 8.0, cy = (a >>> 15 & 32767) / 8.0, cz = (b & 32767) / 8.0, r = (b >>> 15 & 32767) / 8.0;
-        int level = a >>> 30 | b >>> 30 << 2, list = c & 0xFFFFFF, n = c >>> 24 & 15;
+        double x0 = a & 4095, y0 = a >>> 12 & 4095, z0 = a >>> 24 | (b & 15) << 8;
+        int sx = b >>> 4 & 2047, sy = b >>> 15 & 2047, sz = b >>> 26 | c >>> 27 << 6;
+        int level = t.words[at * 4 + 3] & 15, list = c & 0x3FFFFF, n = c >>> 23 & 15;
         assertTrue(n >= 1 && n <= 8);
         List<double[]> all = new ArrayList<>();
         if ((c & LightTree.LEAF_BIT) != 0) {
-            int ox = (int) (cx / 16) * 16, oy = (int) (cy / 16) * 16, oz = (int) (cz / 16) * 16;
+            int s = t.words[list * 4], ox = (s & 255) * 16, oy = (s >> 8 & 255) * 16, oz = (s >> 16) * 16;
             for (int i = 0; i < n; i++) {
-                int m = t.words[list * 4 + i], x = ox + (m & 15), y = oy + (m >> 4 & 15), z = oz + (m >> 8 & 15), l = m >> 12 & 15;
+                int m = t.words[list * 4 + 1 + i], x = ox + (m & 15), y = oy + (m >> 4 & 15), z = oz + (m >> 8 & 15), l = m >> 12 & 15;
                 out.merge(x + " " + y + " " + z + " " + l + " " + (m >>> 16), 1, Integer::sum);
                 all.add(new double[]{x + 0.5, y + 0.5, z + 0.5, 14 * LightTree.weight(l) * (m >>> 16 == 0 ? (255 + 140 + 51) / 255.0 : (77 + 179 + 255) / 255.0), l});
             }
         } else for (int i = 0; i < n; i++) all.addAll(entry(t, list + i, out, depth + 1));
         double power = 0;
-        int max = 0;
+        int max = 0, fx = 0, fy = 0, fz = 0;
         for (double[] m : all) {
-            double d = Math.sqrt(sq(m[0] - cx) + sq(m[1] - cy) + sq(m[2] - cz));
-            assertTrue(d + LightTree.EMITTER_R <= r + 1e-6, "a block lies outside its entry: " + d + " > " + r);
+            double x = above(m[0], x0), y = above(m[1], y0), z = above(m[2], z0);
+            assertTrue(x < sx + 1 && y < sy + 1 && z < sz + 1, "a block lies outside its entry");
+            fx = Math.max(fx, (int) x); fy = Math.max(fy, (int) y); fz = Math.max(fz, (int) z);
             power += m[3];
             max = Math.max(max, (int) m[4]);
         }
         assertEquals(power, Float.intBitsToFloat(t.words[at * 4 + 3]), power * 1e-4);
         assertEquals(max, level);
+        assertEquals(List.of(sx, sy, sz), List.of(fx, fy, fz), "the box is not tight");
         return all;
     }
 
-    private static double sq(double v) { v -= W * Math.rint(v / W); return v * v; }
+    private static double above(double v, double corner) { return v - corner - W * Math.floor((v - corner) / W); }
 
     private static String name(int x, int y, int z, int l, int c) { return Math.floorMod(x, W) + " " + Math.floorMod(y, W) + " " + Math.floorMod(z, W) + " " + l + " " + c; }
 

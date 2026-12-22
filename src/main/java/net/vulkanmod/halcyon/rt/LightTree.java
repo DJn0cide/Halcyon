@@ -14,23 +14,23 @@ import java.util.TreeMap;
  * children vanish and a handful of lamps sits right at the root. Entries hold wrapped world positions, so nothing changes when the camera or
  * the origin of the scene moves. Pure arithmetic, no game types, unit tested.
  *
- * Entry (4 words): centre x, y (15 bits each, 1/8 block, wrapped every 4,096 blocks), level bits 0-1 | centre z, radius (15 bits each, 1/8 block),
- * level bits 2-3 | where its list starts (24 bits, in entries), length (4 bits), leaf (bit 28) | power (float).
- * A leaf's list holds glowing blocks, one word each: place in the section (x, y, z, 4 bits each), light level (4), colour (16, index).
+ * Entry (4 words), a box of whole blocks: lowest corner x, y (12 bits each, wrapped every 4,096 blocks), z bits 0-7 | z bits 8-11, size x, y (11 bits
+ * each, 0 = one block), size z bits 0-5 | where its list starts (22 bits, in entries), leaf (bit 22), length (4 bits), size z bits 6-10 | power (float,
+ * its last 4 bits replaced by the highest light level).
+ * A leaf's list: the section (x, y, z, 8 bits each, wrapped), then its glowing blocks, one word each: place in the section (x, y, z, 4 bits each),
+ * light level (4), colour (16, index).
  */
 final class LightTree {
-    static final int WIDTH = 8, LEAF = 8, WRAP = 4096, LEAF_BIT = 1 << 28;
+    static final int WIDTH = 8, LEAF = 7, WRAP = 4096, LEAF_BIT = 1 << 22;
     private static final int SECTION = 4, TOP = 11;   // log2 of the cell sizes: 16 to 2,048 blocks
     static final int PAGE = 1024;                     // words
-    /** An emitter's sphere; radii are rounded up to 1/8 block. */
-    static final float EMITTER_R = 0.4f;
 
     private static final class Node {
         Node parent;
         int size, slot;
         final Node[] child = new Node[8];
         int[] leaf;                       // the glowing blocks of a leaf
-        double power, x, y, z;            // summed power, power-weighted centre
+        double power;
         double x0, y0, z0, x1, y1, z1;    // box around the block centres
         int level;
         int[] list = {};                  // interior: the entries of its list
@@ -38,7 +38,7 @@ final class LightTree {
         final int[] entry = new int[4];
     }
 
-    private final float[] colourPower = new float[65536];   // red + green + blue of a colour index
+    final float[] colourPower = new float[65536];   // red + green + blue of a colour index
     private final float unit;
     private final Map<Long, Node> tops = new TreeMap<>(), sections = new HashMap<>();
     private final Map<Long, Integer> counts = new HashMap<>();
@@ -202,11 +202,13 @@ final class LightTree {
             for (int b : n.leaf) {
                 int level = b >> 12 & 15;
                 double w = unit * weight(level) * colourPower[b >>> 16], x = ox + (b & 15) + 0.5, y = oy + (b >> 4 & 15) + 0.5, z = oz + (b >> 8 & 15) + 0.5;
-                add(n, w, x, y, z, x, y, z, x, y, z, level);
+                add(n, w, x, y, z, x, y, z, level);
             }
-            finish(n);
-            store(n, n.leaf, (count + 3) / 4);
-            encode(n, count | LEAF_BIT >> 24);
+            int[] list = new int[count + 1];
+            list[0] = (int) Math.floor(ox / 16) & 255 | ((int) Math.floor(oy / 16) & 255) << 8 | ((int) Math.floor(oz / 16) & 255) << 16;
+            System.arraycopy(n.leaf, 0, list, 1, count);
+            store(n, list, (count + 4) / 4);
+            encode(n, 1 | count << 1);
             return n;
         }
         int[][] part = new int[8][];
@@ -226,11 +228,8 @@ final class LightTree {
         return n;
     }
 
-    private static void add(Node n, double w, double x, double y, double z, double x0, double y0, double z0, double x1, double y1, double z1, int level) {
+    private static void add(Node n, double w, double x0, double y0, double z0, double x1, double y1, double z1, int level) {
         n.power += w;
-        n.x += w * x;
-        n.y += w * y;
-        n.z += w * z;
         n.x0 = Math.min(n.x0, x0);
         n.y0 = Math.min(n.y0, y0);
         n.z0 = Math.min(n.z0, z0);
@@ -240,23 +239,16 @@ final class LightTree {
         n.level = Math.max(n.level & 15, level) | n.level & 16;
     }
 
-    private static void finish(Node n) {
-        n.x /= n.power;
-        n.y /= n.power;
-        n.z /= n.power;
-    }
-
     private void refresh(Node n) {
-        n.power = n.x = n.y = n.z = 0;
+        n.power = 0;
         n.x0 = n.y0 = n.z0 = Double.MAX_VALUE;
         n.x1 = n.y1 = n.z1 = -Double.MAX_VALUE;
         n.level &= 16;
         for (Node c : n.child)
-            if (c != null) add(n, c.power, c.x, c.y, c.z, c.x0, c.y0, c.z0, c.x1, c.y1, c.z1, c.level & 15);
-        finish(n);
+            if (c != null) add(n, c.power, c.x0, c.y0, c.z0, c.x1, c.y1, c.z1, c.level & 15);
         collect(n);
         store(n, n.list, n.list.length / 4);
-        encode(n, n.list.length / 4);
+        encode(n, n.list.length / 4 << 1);
     }
 
     /** The list of a node: its children, the strongest of them replaced by their own lists as long as all fit. */
@@ -284,15 +276,14 @@ final class LightTree {
         }
     }
 
-    /** {@code kind}: length of the list, with the leaf bit, as they sit above the 24 bits of the address. */
+    /** {@code kind}: length of the list, with the leaf bit, as they sit above the 22 bits of the address. */
     private static void encode(Node n, int kind) {
-        long qx = Math.round(n.x * 8), qy = Math.round(n.y * 8), qz = Math.round(n.z * 8);
-        double dx = Math.max(qx / 8.0 - n.x0, n.x1 - qx / 8.0), dy = Math.max(qy / 8.0 - n.y0, n.y1 - qy / 8.0), dz = Math.max(qz / 8.0 - n.z0, n.z1 - qz / 8.0);
-        int radius = Math.min(32767, (int) Math.ceil((Math.sqrt(dx * dx + dy * dy + dz * dz) + EMITTER_R) * 8 - 1e-6)), level = n.level & 15;
-        n.entry[0] = (int) (qx & 32767) | (int) (qy & 32767) << 15 | level << 30;
-        n.entry[1] = (int) (qz & 32767) | radius << 15 | level >> 2 << 30;
-        n.entry[2] = n.at | kind << 24;
-        n.entry[3] = Float.floatToRawIntBits((float) n.power);
+        int x = (int) Math.floor(n.x0) & 4095, y = (int) Math.floor(n.y0) & 4095, z = (int) Math.floor(n.z0) & 4095;
+        int sx = (int) (n.x1 - n.x0), sy = (int) (n.y1 - n.y0), sz = (int) (n.z1 - n.z0);
+        n.entry[0] = x | y << 12 | z << 24;
+        n.entry[1] = z >> 8 | sx << 4 | sy << 15 | sz << 26;
+        n.entry[2] = n.at | kind << 22 | sz >> 6 << 27;
+        n.entry[3] = Float.floatToRawIntBits((float) n.power) & ~15 | n.level & 15;
     }
 
     // ---- the pool: blocks of 1 to WIDTH entries
