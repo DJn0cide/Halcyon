@@ -22,7 +22,7 @@ def main():
     label, scene = args[0], args[1] if len(args) > 1 else "cave-berry-turn"
     on, ref = f"{scene}@upscaler=fsr4@denoiser=halcyon@view=shaded", f"{scene}@view=reference@still=true"
     fsr = ROOT / "FidelityFX-SDK-2.4.0/Kits/FidelityFX/signedbin"
-    env = dict(os.environ, CAPTURE_PROPS=f"halcyonSwayTime=10,halcyonRefBounces=1,halcyonBenchSamples=2048,halcyonBenchRecord=1,halcyonFsrDir={fsr.as_posix()}")
+    env = dict(os.environ, CAPTURE_PROPS=",".join(x for x in (f"halcyonSwayTime=10,halcyonBenchSamples=2048,halcyonBenchRecord=1,halcyonFsrDir={fsr.as_posix()}", os.environ.get("CAPTURE_PROPS")) if x))
     if not again: subprocess.run([sys.executable, str(ROOT / "tools/captures.py"), "run", label, on, *([] if refs else [ref])], cwd=ROOT, env=env, stdout=subprocess.DEVNULL)
     find = lambda l, s: Image.open(next((OUT / l).glob(s + "_?.png"))).convert("L")
     a, b = find(label, on), find(refs or label, ref)

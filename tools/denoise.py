@@ -82,7 +82,7 @@ def main():
         runs += [s + on + burst] + ([s + off, s + ref] if not refs else [])
         for a, b in zip(pic(s + off), pic(s + ref)): table.append((s, "off", a, b) if not refs else (s, "off", (refs, a[1]), b))
         table += [(s, "on", a, b) for a, b in zip(pic(s + on + burst), pic(s + ref))]
-    props = {"halcyonSwayTime": "10", "halcyonRefBounces": "1", "halcyonBenchSamples": samples, "halcyonBenchRecord": "2"}
+    props = {"halcyonSwayTime": "10", "halcyonBenchSamples": samples, "halcyonBenchRecord": "2"}
     if FSR.is_dir(): props["halcyonFsrDir"] = FSR.as_posix()
     env = dict(os.environ, CAPTURE_PROPS=",".join(f"{k}={v}" for k, v in props.items()) + "," + os.environ.get("CAPTURE_PROPS", ""))
     subprocess.run([sys.executable, str(ROOT / "tools/captures.py"), "run", label, *(["--validate"] if validate else []), *runs], cwd=ROOT, env=env)
