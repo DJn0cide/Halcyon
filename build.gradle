@@ -74,9 +74,8 @@ loom {
 			if (project.hasProperty('halcyonWaterLayers')) vmArg "-Dhalcyon.rt.waterLayers=${project.property('halcyonWaterLayers')}"
 			if (project.hasProperty('halcyonFurnace')) vmArg "-Dhalcyon.rt.furnace=true"
 			if (project.hasProperty('halcyonBlockLights')) vmArg "-Dhalcyon.rt.blockLights=${project.property('halcyonBlockLights')}"
-			// -PhalcyonLightReach=<f>: a light of level L fades out at (L + 2) x this many blocks (default 1, 0 = never); -PhalcyonLightDim=<f>: weaker light is traced now and then only (default 0.3, 0 = always)
+			// -PhalcyonLightReach=<f>: a light of level L fades out at (L + 2) x this many blocks (default 1, 0 = never)
 			if (project.hasProperty('halcyonLightReach')) vmArg "-Dhalcyon.rt.lightReach=${project.property('halcyonLightReach')}"
-			if (project.hasProperty('halcyonLightDim')) vmArg "-Dhalcyon.rt.lightDim=${project.property('halcyonLightDim')}"
 			if (project.hasProperty('halcyonBlockLightPower')) vmArg "-Dhalcyon.rt.blockLightPower=${project.property('halcyonBlockLightPower')}"
 			if (project.hasProperty('halcyonDebugView')) vmArg "-Dhalcyon.rt.debugView=${project.property('halcyonDebugView')}"
 			// -PhalcyonNoRefit: rebuild the entity structures every frame instead of refitting them (to compare)

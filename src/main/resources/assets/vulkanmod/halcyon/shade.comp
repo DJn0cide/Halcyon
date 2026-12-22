@@ -167,10 +167,8 @@ vec3 blockLight(vec3 o, vec3 n) {
             wsum += w;
             if (rnd() * wsum < w) { best = k; wsel = w; }
         }
-        // light that hardly shows at this exposure is traced now and then only, and counts more when it is: the same on average
-        float keep = lights.dim > 0.0 ? min(wsum / lights.dim, 1.0) : 1.0;
-        if (wsum <= 0.0 || keep < 1.0 && rnd() >= keep) return vec3(0.0);
-        share = keep * wsel / wsum;
+        if (wsum <= 0.0) return vec3(0.0);
+        share = wsel / wsum;
         list = cells.list[best].z & LIGHT_LIST;
     }
     while ((list & LIGHT_COUNT) != 0u) {   // a group: pick from what it holds
