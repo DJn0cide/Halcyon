@@ -106,6 +106,7 @@ public final class LightList {
         scanMsMax = Math.max(scanMsMax, ms);
     }
 
+    static int version() { return TREE.version; }
     static long buffer(int slot) { return slots[slot].buffer; }
     static long bytes(int slot) { return slots[slot].bytes; }
 

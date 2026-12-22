@@ -625,6 +625,7 @@ public final class PrimaryPass {
             m.put("skyGpuMsMax", Math.round(SkyPass.gpuMsMax() * 1000) / 1000.0);
             m.put("lightsUsed", LightList.used());
             m.put("lightTreeKB", LightList.entries() * 16 / 1024);
+            m.put("lightCellRuns", LightCells.runs());
             m.put("lightScanMsMax", Math.round(LightList.scanMsMax() * 1000) / 1000.0);
             m.put("lightScanMsPerFrame", Math.round(LightList.scanMsPerFrame() * 1000) / 1000.0);
         }
