@@ -1,4 +1,6 @@
 #version 460
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
 // Denoiser pass 1 (docs/plans/M5/denoiser.md): finds each surface in last frame's picture and averages the new sample into its history.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler2D hitT;
@@ -47,8 +49,9 @@ bool same(uvec2 g, ivec2 q, uint cls, vec3 n, vec3 P, float z) {
 // pixels' new samples and the history they met add up to, over 3 x 3 tiles and a few frames; a difference well above the noise is a lamp that went on or
 // out, and scales the history of every pixel there.
 const float TILE_FRAMES = 3.0, CHANGED_FRAMES = 8.0;
-shared vec4 tilePair[64];
+shared vec4 tilePair[64];   // sums, one place per subgroup
 shared vec3 tileVar[64];
+vec4 myPair = vec4(0.0); vec3 myVar = vec3(0.0);
 
 void changeAt(vec2 at, out vec2 factor, out vec2 sure, out float recent) {
     ivec2 top = (D.size.xy + 7) / 8 - 1;
@@ -67,7 +70,7 @@ void judge(vec2 now, vec2 was, vec2 var, float samples, vec2 need, out vec2 fact
 
 void tile() {
     vec4 pair = vec4(0.0); vec3 var = vec3(0.0);
-    for (int i = 0; i < 64; i++) { pair += tilePair[i]; var += tileVar[i]; }
+    for (uint i = 0u; i < gl_NumSubgroups; i++) { pair += tilePair[i]; var += tileVar[i]; }
     ivec2 t = ivec2(gl_WorkGroupID.xy), top = (D.size.xy + 7) / 8 - 1;
     if (var.z > 0.0) { pair /= var.z; var.xy /= var.z; }
     ivec2 c = min(t * 8 + 4, D.size.xy - 1), from = t;
@@ -108,8 +111,9 @@ void tile() {
 
 void pixel();
 void main() {
-    tilePair[gl_LocalInvocationIndex] = vec4(0.0); tileVar[gl_LocalInvocationIndex] = vec3(0.0);
     pixel();
+    vec4 pair = subgroupAdd(myPair); vec3 var = subgroupAdd(myVar);
+    if (subgroupElect()) { tilePair[gl_SubgroupID] = pair; tileVar[gl_SubgroupID] = var; }
     barrier();
     if (gl_LocalInvocationIndex == 0u) tile();
 }
@@ -162,8 +166,8 @@ void clearPixel(ivec2 px, ivec2 size, float z, vec3 d, vec2 oct, vec3 n, float r
             count = mix(count, min(count, factor.x > 1.05 ? 3.0 : CHANGED_FRAMES), max(sure.x, smoothstep(0.2, 0.5, recent)));
             float was = lum(h.rgb);
             if (side == 0 && lit && count >= 4.0) {
-                tilePair[gl_LocalInvocationIndex] = vec4(l, was, 0.0, 0.0);
-                tileVar[gl_LocalInvocationIndex] = vec3(max(max(h.a * h.a - was * was, 0.0), (l - was) * (l - was)), 0.0, 1.0);
+                myPair = vec4(l, was, 0.0, 0.0);
+                myVar = vec3(max(max(h.a * h.a - was * was, 0.0), (l - was) * (l - was)), 0.0, 1.0);
             }
         }
         if (lit) {
@@ -175,7 +179,7 @@ void clearPixel(ivec2 px, ivec2 size, float z, vec3 d, vec2 oct, vec3 n, float r
         kept[side] = h; frames[side] = count;
         if (side == 0) quick = mom.x;
     }
-    imageStore(outGuide, px, uvec4(packGuide(oct, rough, 3u, z, CLEAR), 0u, 0u));
+    imageStore(outGuide, px, uvec4(packGuide(oct, rough, 24.0, 3u, z, CLEAR), 0u, 0u));
     imageStore(outIndirect, px, vec4(kept[0].rgb, frames[0]));
     imageStore(outDirect, px, vec4(b.r, dist.y, b.b, dist.x));
     imageStore(outSpecular, px, kept[1]);
@@ -260,8 +264,8 @@ void pixel() {
         if (rough > 0.4) hSpec *= factor.y;   // the sheen of rough surfaces comes from the same lamps
         vec2 l = vec2(lum(hInd.rgb), lum(hDir.rgb)), var = max(hMom.zw * hMom.zw - l * l, vec2(0.0));
         if (hInd.a >= 4.0) {
-            tilePair[gl_LocalInvocationIndex] = vec4(li, l.x, ld, l.y);
-            tileVar[gl_LocalInvocationIndex] = vec3(max(var, (vec2(li, ld) - l) * (vec2(li, ld) - l)), 1.0);   // a few rare bright hits also raise the noise they are held against
+            myPair = vec4(li, l.x, ld, l.y);
+            myVar = vec3(max(var, (vec2(li, ld) - l) * (vec2(li, ld) - l)), 1.0);   // a few rare bright hits also raise the noise they are held against
         }
         // A shadow's edge that moves: where the samples are clean enough to tell, the long average may not leave what the short ones around it say.
         vec2 m1 = vec2(0.0), m2 = vec2(0.0);
@@ -297,7 +301,7 @@ void pixel() {
                     float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
                     if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
                     uvec2 g = texelFetch(oldGuide, q, 0).rg;
-                    if (guideClass(g) != cls || dot(guideNormal(g), n) < 0.95 || abs(guideRough(g) - rough) > 0.1) continue;
+                    if (guideClass(g) != cls || dot(guideNormal(g), n) < 0.95 || abs(guideRough(g) - rough) > 0.11) continue;
                     h += w * texelFetch(oldSpecular, q, 0); sw += w;
                 }
                 if (sw > 0.05) rs = mix(h / sw, hSpec, smoothstep(0.2, 0.4, rough));
@@ -310,7 +314,7 @@ void pixel() {
     // how far a reflection may be blurred: the width of its lobe where it left the surface, in pixels
     float blurPx = rough * rough * 0.5 * hit / max(z * length(D.b.xyz), 1e-6);
     uint blur = blurPx < 1.0 ? 0u : blurPx < 4.0 ? 1u : blurPx < 16.0 ? 2u : 3u;
-    imageStore(outGuide, px, uvec4(packGuide(oct, rough, blur, z, cls), 0u, 0u));
+    imageStore(outGuide, px, uvec4(packGuide(oct, rough, frames, blur, z, cls), 0u, 0u));
     imageStore(outIndirect, px, vec4(ind, frames));
     imageStore(outDirect, px, vec4(dir, hit));
     imageStore(outSpecular, px, vec4(spec, min(sqrt(specM2), 60000.0)));

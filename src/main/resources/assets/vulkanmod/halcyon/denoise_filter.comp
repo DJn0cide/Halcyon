@@ -17,8 +17,8 @@ layout(set = 0, binding = 6, rgba16f) uniform writeonly image2D outColor;
 #define UBO_BINDING 7
 #else
 #ifdef FIRST
-layout(set = 0, binding = 4) uniform sampler2D counts;      // a: frames averaged
-layout(set = 0, binding = 5) uniform sampler2D moments;     // y, CLEAR: frames averaged of what is reflected
+layout(set = 0, binding = 4) uniform sampler2D counts;      // CLEAR: a: frames averaged of what is seen through
+layout(set = 0, binding = 5) uniform sampler2D moments;     // CLEAR: y: frames averaged of what is reflected
 #define OUT 6
 #else
 #define OUT 4
@@ -142,7 +142,7 @@ void main() {
     vm /= 6.0;
     // In a cave few samples find light at all: a pixel that has found none yet looks certain that it is black, and so may its neighbours. Until enough
     // frames are averaged, look further out: what light and what noise the same surface has there (docs/plans/M5/repairs.md, R3).
-    float count = texelFetch(counts, px, 0).a;
+    float count = guideAge(g);
     if (count < SPARSE) {
         vec3 mean = vec3(0.0), noise = vec3(0.0); float seen = 0.0;
         for (int k = 0; k < 12; k++) {
