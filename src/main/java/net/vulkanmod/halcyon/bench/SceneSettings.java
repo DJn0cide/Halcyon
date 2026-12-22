@@ -23,6 +23,8 @@ final class SceneSettings {
     static boolean still;
     /** Frames between Scene.shotCommands and the photograph; 0 = they run before the shot settles. */
     static int late;
+    /** Photographs on consecutive frames per view (<view>, <view>~1, ...): how much a still picture flickers. */
+    static int burst;
     private static boolean saved;
 
     private SceneSettings() {}
@@ -42,6 +44,7 @@ final class SceneSettings {
         DenoisePass.kind = denoiser;
         still = false;
         late = 0;
+        burst = 1;
         TraceQuality.shortBounce = shortBounce;
         TraceQuality.solidFarLeaves = solidFarLeaves;
         TraceQuality.leafLight = leafLight;
@@ -62,6 +65,7 @@ final class SceneSettings {
                 case "view" -> net.vulkanmod.halcyon.rt.PrimaryPass.debugView = net.vulkanmod.halcyon.rt.PrimaryPass.parseView(value);
                 case "still" -> still = Boolean.parseBoolean(value);
                 case "late" -> late = Integer.parseInt(value);
+                case "burst" -> burst = Integer.parseInt(value);
                 case "rep" -> {}   // a second run of the same scene under its own name (tools/tests.py)
                 default -> throw new IllegalArgumentException("unknown scene setting " + key);
             }

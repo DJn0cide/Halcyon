@@ -4,8 +4,11 @@ Contract: `contract.md`. Code: `shade.comp` (`#ifdef SIGNALS`), `rt/SignalTarget
 
 **Since 2026-12-22 (M5):** direct and bounced diffuse light are apart (they were "block" and "diffuse"), and a denoiser switches the signals on.
 
+**With a denoiser (2026-12-22, M5 R5)** water and glass pixels are written by `splitWalk` instead: indirect = seen through, specular = reflected (`../M5/denoiser.md`).
+
 ## What it writes (only with a denoiser, `-PhalcyonSignals` or a `sig*` view; otherwise the shader is the plain build, nothing allocated)
-Six RGBA16F targets at the G-buffer size (79 MB at 1707x960, measured by formula 6 x 8 B x pixels):
+**Since 2026-12-22 packed:** four images, 28 bytes a pixel (46 MB at 1707x960): LIGHT = indirect, specular; DIRECT = direct, two ray distances; EXTRA; COLOURS = modDiffuse, modSpecular
+(`packlight.glsl`; sun visibility is no longer handed over). Before: six RGBA16F targets, 79 MB. What each holds:
 | Target | rgb | a |
 |---|---|---|
 | indirect | bounced light reached by the diffuse lobe / D, D = `albedo (1-metal) (1 - fv)` | distance of the bounced ray (0 = none; 10000 sky) |

@@ -1,54 +1,118 @@
 #version 460
-// Denoiser passes 2.. (docs/plans/M5/denoiser.md): a 3x3 edge-stopping filter whose taps lie `step` pixels apart, wider each pass. How different a
-// neighbour's brightness may be follows from the noise still in the pixel (variance, in the alpha channels). FIRST turns the temporal moments into
-// that variance; LAST multiplies the lobe colours back in and writes the picture.
+// Denoiser passes 2.. (docs/plans/M5/denoiser.md): an edge-stopping filter whose taps lie `step` pixels apart, wider each pass. How different a
+// neighbour's brightness may be follows from the noise still in the pixel (its variance). FIRST also looks after young pixels; LAST multiplies the lobe colours back in and writes the picture.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform usampler2D guide;
-layout(set = 0, binding = 1) uniform sampler2D inIndirect;
-layout(set = 0, binding = 2) uniform sampler2D inDirect;
-layout(set = 0, binding = 3) uniform sampler2D inSpecular;
+layout(set = 0, binding = 1) uniform usampler2D workA;      // bounced light, variances (denoise_common.glsl packLight, packNoise)
+layout(set = 0, binding = 2) uniform usampler2D workB;      // direct, specular light. Two images: a card reads 16 bytes in one go at a quarter of the speed
+layout(set = 0, binding = 3) uniform sampler2D codes;       // CLEAR: normals and distances of the two pictures (the temporal pass's direct image)
 #ifdef LAST
-layout(set = 0, binding = 4) uniform sampler2D extra;
-layout(set = 0, binding = 5) uniform sampler2D modDiffuse;
-layout(set = 0, binding = 6) uniform sampler2D modSpecular;
-layout(set = 0, binding = 7, rgba16f) uniform writeonly image2D outColor;
-#define UBO_BINDING 8
+#ifdef VIEW
+layout(set = 0, binding = 4) uniform sampler2D counts;
+#else
+layout(set = 0, binding = 4) uniform usampler2D extra;
+#endif
+layout(set = 0, binding = 5) uniform usampler2D colours;    // of the two lobes, diffuse and specular
+layout(set = 0, binding = 6, rgba16f) uniform writeonly image2D outColor;
+#define UBO_BINDING 7
 #else
 #ifdef FIRST
-layout(set = 0, binding = 4) uniform sampler2D moments;
-#define OUT 5
+layout(set = 0, binding = 4) uniform sampler2D counts;      // CLEAR: a: frames averaged of what is seen through
+layout(set = 0, binding = 5) uniform sampler2D moments;     // CLEAR: y: frames averaged of what is reflected
+#define OUT 6
 #else
 #define OUT 4
 #endif
-layout(set = 0, binding = OUT, rgba16f) uniform writeonly image2D outIndirect;
-layout(set = 0, binding = OUT + 1, rgba16f) uniform writeonly image2D outDirect;
-layout(set = 0, binding = OUT + 2, rgba16f) uniform writeonly image2D outSpecular;
-#define UBO_BINDING (OUT + 3)
+layout(set = 0, binding = OUT, rg32ui) uniform writeonly uimage2D outWorkA;
+layout(set = 0, binding = OUT + 1, rg32ui) uniform writeonly uimage2D outWorkB;
+#define UBO_BINDING (OUT + 2)
 #endif
+#include "packlight.glsl"
 #include "denoise_common.glsl"
-layout(push_constant) uniform Push { int stride; } P;
+layout(push_constant) uniform Push { int stride; int view; int diagonal; } P;   // view (VIEW build): 1 frames averaged, 2 noise left
 
+uvec4 work(ivec2 q) { uvec2 a = texelFetch(workA, q, 0).rg, b = texelFetch(workB, q, 0).rg; return uvec4(a.x, b.x, b.y, a.y); }   // bounced, direct, specular, variances
+
+const float SPARSE = 24.0;   // frames averaged below which a pixel's own noise estimate is not trusted
 const float SHARP_INDIRECT = 3.0, SHARP_DIRECT = 2.0, SHARP_SPECULAR = 3.0;   // standard deviations a neighbour may differ
 
-#ifdef FIRST
-// Variance of the averaged signals: that of one sample divided by the number averaged; hardly known for a young pixel, so assumed large there.
-vec3 variance(ivec2 q, vec4 i, vec4 d, vec4 s) {
-    vec2 m = texelFetch(moments, q, 0).zw;
-    float n = max(i.a, 1.0);
-    vec3 l = vec3(lum(i.rgb), lum(d.rgb), lum(s.rgb)), v = max(vec3(m * m, s.a * s.a) - l * l, vec3(0.0));
-    if (n < 6.0) v = max(v, l * l * (6.0 - n));
-    return v / min(vec3(n), vec3(16.0, 12.0, 16.0));
-}
-#endif
+// Four neighbours a pass, straight and diagonal in turn: as clean as all eight, for half the reads.
+const int TAPS = 4;
+const float TAP_WEIGHT = 0.6;
+ivec2 tapAt(int k) { ivec2 o = ivec2((k & 1) * 2 - 1, (k & 2) - 1); return P.diagonal != 0 ? o : ivec2(o.x + o.y, o.y - o.x) / 2; }
 
-void store(ivec2 px, uint cls, vec4 i, vec4 d, vec4 s) {
-#ifdef LAST
-    vec3 c = cls == CLEAR ? i.rgb : texelFetch(extra, px, 0).rgb;
-    if (cls != CLEAR && cls != NONE) c += texelFetch(modDiffuse, px, 0).rgb * (i.rgb + d.rgb) + texelFetch(modSpecular, px, 0).rgb * s.rgb;
-    imageStore(outColor, px, vec4(max(c, vec3(0.0)), 1.0));
+void store(ivec2 px, uint cls, vec3 i, vec3 d, vec3 s, vec3 v, uint flags) {
+#ifdef VIEW
+    imageStore(outColor, px, vec4(0.0));
+#elif defined(LAST)
+    vec3 c = unpackLight(texelFetch(extra, px, 0).r);
+    if (cls != NONE) {
+        uvec2 m = texelFetch(colours, px, 0).rg;
+        c += unpackColour(m.x) * (cls == CLEAR ? i : i + d) + unpackColour(m.y) * s;
+    }
+    imageStore(outColor, px, vec4(c, 1.0));
 #else
-    imageStore(outIndirect, px, i); imageStore(outDirect, px, d); imageStore(outSpecular, px, s);
+    if (cls == NONE) return;
+    imageStore(outWorkA, px, uvec4(packLight(i), packNoise(v) | flags, 0u, 0u));
+    imageStore(outWorkB, px, uvec4(packLight(d), packLight(s), 0u, 0u));
 #endif
+}
+
+// Water and glass: two pictures, each filtered along the surfaces it shows (their normals and places as seen from here, denoise_common.glsl). Their
+// textures were divided out, so they stay sharp.
+void clearFilter(ivec2 px, ivec2 size, uvec2 g, uvec4 w0) {
+    vec3 r0 = ray(px), i0 = unpackLight(w0.x), s0 = unpackLight(w0.z);
+    vec4 d0 = texelFetch(codes, px, 0);
+    float z = guideDepth(g), k0 = 1.0 / length(r0);
+    vec2 code = d0.rb, vz = z + d0.ag * k0;                       // through, mirrored
+    vec3 nT = codeNormal(code.x), nR = codeNormal(code.y), n = guideNormal(g);
+    bvec2 bare = equal(code, vec2(NO_SURFACE));                   // a mix of ways, texture and all: only its nearest neighbours
+    vec2 l0 = vec2(lum(i0), lum(s0)), v0 = unpackNoise(w0.w).xz, own = vec2(1.0), vm = v0;
+#ifdef FIRST
+    vec2 count = vec2(texelFetch(counts, px, 0).a, texelFetch(moments, px, 0).y);
+    own = min(count, vec2(1.0));                                  // a side not lit yet has nothing to say
+    float vw = 1.0;
+    for (int k = 0; k < 4; k++) {
+        ivec2 q = clamp(px + ivec2((k & 1) * 2 - 1, (k & 2) - 1), ivec2(0), size - 1);
+        if (guideClass(texelFetch(guide, q, 0).rg) != CLEAR) continue;
+        vm += unpackNoise(texelFetch(workA, q, 0).g).xz; vw += 1.0;
+    }
+    vm /= vw;
+#endif
+    vec2 sharp = 1.0 / (3.0 * sqrt(vm) + 1e-4 + 0.01 * l0);
+#ifdef FIRST
+    sharp *= clamp((count - 1.0) / 6.0, vec2(0.0), vec2(1.0));
+#endif
+    vec2 tol = 1.0 / (0.03 + 0.003 * vz), sw = own, sv = own * v0;
+    vec3 si = own.x * i0, ss = own.y * s0;
+    for (int k = 0; k < TAPS; k++) {
+        ivec2 q = px + tapAt(k) * P.stride;
+        if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+        uvec2 gq = texelFetch(guide, q, 0).rg;
+        if (guideClass(gq) != CLEAR || dot(guideNormal(gq), n) < 0.9) continue;
+        vec4 d = texelFetch(codes, q, 0);
+        vec3 r = ray(q);
+        vec2 vq = guideDepth(gq) + d.ag / length(r), w = vec2(TAP_WEIGHT);
+        if (d.r != code.x) w.x = bare.x || d.r == NO_SURFACE || dot(codeNormal(d.r), nT) < 0.95 ? 0.0 : w.x;
+        else if (bare.x) w.x = P.stride > 1 ? 0.0 : 0.5;
+        if (d.b != code.y) w.y = bare.y || d.b == NO_SURFACE || dot(codeNormal(d.b), nR) < 0.95 ? 0.0 : w.y;
+        else if (bare.y) w.y = P.stride > 1 ? 0.0 : 0.5;
+        if (w.x + w.y == 0.0) continue;
+        uvec4 p = work(q);
+        vec3 i = unpackLight(p.x), s = unpackLight(p.z);
+#ifdef FIRST
+        w *= vec2((p.w >> 30u) & 1u, p.w >> 31u);
+#endif
+        w *= exp(-abs(vec2(dot(r * vq.x - r0 * vz.x, nT), dot(r * vq.y - r0 * vz.y, nR))) * tol - abs(vec2(lum(i), lum(s)) - l0) * sharp);
+        si += w.x * i; ss += w.y * s; sw += w; sv += w * w * unpackNoise(p.w).xz;
+    }
+    sw = max(sw, vec2(1e-4));
+    si /= sw.x; ss /= sw.y; sv /= sw * sw;
+#ifdef FIRST   // young: hardly known, so the next passes may still change it a lot
+    vec2 l = vec2(lum(si), lum(ss));
+    sv = max(sv, l * l * max(6.0 - count, vec2(0.0)) / 8.0);
+#endif
+    store(px, CLEAR, si, vec3(0.0), ss, vec3(sv.x, 0.0, sv.y), 0u);
 }
 
 void main() {
@@ -56,57 +120,82 @@ void main() {
     if (any(greaterThanEqual(px, size))) return;
     uvec2 g = texelFetch(guide, px, 0).rg;
     uint cls = guideClass(g);
-    if (cls == NONE) { store(px, cls, vec4(0.0), vec4(0.0), vec4(0.0)); return; }
-    vec4 i0 = texelFetch(inIndirect, px, 0), d0 = texelFetch(inDirect, px, 0), s0 = texelFetch(inSpecular, px, 0);
+    if (cls == NONE) { store(px, cls, vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), 0u); return; }
+    uvec4 w0 = work(px);
+    if (cls == CLEAR) { clearFilter(px, size, g, w0); return; }
+    vec3 i0 = unpackLight(w0.x), d0 = unpackLight(w0.y), s0 = unpackLight(w0.z), v0 = unpackNoise(w0.w), vm = v0;
     float z = guideDepth(g);
-    vec3 n = guideNormal(g), p0 = ray(px) * z;
-#ifdef FIRST
-    vec3 v0 = variance(px, i0, d0, s0);
-    // a pixel's own variance is itself noisy: the 3x3 mean steers the weights
-    vec3 vm = v0 * 4.0; float vw = 4.0;
-    vec4 ti[8], td[8], ts[8]; vec3 tv[8];
-#else
-    vec3 v0 = vec3(i0.a, d0.a, s0.a), vm = v0;
-#endif
-    if (cls == CLEAR && P.stride > (D.size.z != 0 ? 1 : 2)) { store(px, cls, vec4(i0.rgb, v0.x), vec4(d0.rgb, v0.y), vec4(s0.rgb, v0.z)); return; }
+    vec3 n = guideNormal(g);
+    // distance of pixel q at depth zq from this surface's plane: (plane.x + plane.y q.x + plane.z q.y) zq - here
+    vec3 plane = vec3(dot(D.a.xyz, n), dot(D.b.xyz, n), dot(D.c.xyz, n));
+    float here = (plane.x + dot(plane.yz, vec2(px))) * z;
     uint blur = guideBlur(g);
     bool filterSpec = P.stride <= (blur == 0u ? 0 : blur == 1u ? 1 : blur == 2u ? 4 : 16);
 #ifdef FIRST
-    for (int k = 0; k < 8; k++) {
-        int j = k < 4 ? k : k + 1;
-        ivec2 q = clamp(px + ivec2(j % 3 - 1, j / 3 - 1), ivec2(0), size - 1);
-        ti[k] = texelFetch(inIndirect, q, 0); td[k] = texelFetch(inDirect, q, 0); ts[k] = texelFetch(inSpecular, q, 0);
-        tv[k] = variance(q, ti[k], td[k], ts[k]);
-        float w = (j & 1) == 1 ? 2.0 : 1.0;
-        vm += w * tv[k]; vw += w;
+    // a pixel's own variance is itself noisy: the mean with its neighbours steers the weights
+    uvec4 tap[TAPS];
+    vm *= 2.0;
+    for (int k = 0; k < TAPS; k++) {
+        tap[k] = work(clamp(px + tapAt(k), ivec2(0), size - 1));
+        vm += unpackNoise(tap[k].w);
     }
-    vm /= vw;
+    vm /= 6.0;
+    // In a cave few samples find light at all: a pixel that has found none yet looks certain that it is black, and so may its neighbours. Until enough
+    // frames are averaged, look further out: what light and what noise the same surface has there (docs/plans/M5/repairs.md, R3).
+    float count = guideAge(g);
+    if (count < SPARSE) {
+        vec3 mean = vec3(0.0), noise = vec3(0.0); float seen = 0.0;
+        for (int k = 0; k < 12; k++) {
+            float a = 2.3999632 * float(k) + float((px.x * 7 + px.y * 13) & 15) * 0.3926991, r = 3.0 + 1.6 * float(k);
+            ivec2 q = px + ivec2(round(vec2(cos(a), sin(a)) * r));
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+            uvec2 gq = texelFetch(guide, q, 0).rg;
+            if (guideClass(gq) != cls || dot(guideNormal(gq), n) < 0.9 || abs((plane.x + dot(plane.yz, vec2(q))) * guideDepth(gq) - here) > 0.05 + 0.01 * z) continue;
+            uvec4 p = work(q);
+            mean += vec3(lum(unpackLight(p.x)), lum(unpackLight(p.y)), lum(unpackLight(p.z)));
+            noise += unpackNoise(p.w);
+            seen += 1.0;
+        }
+        if (seen > 0.0) {
+            mean /= seen; noise /= seen;
+            vm = max(vm, noise * min(16.0 / max(count, 1.0), 4.0));
+            if (count < 6.0) { vm = max(vm, mean * mean * (6.0 - count)); v0 = max(v0, vm); }
+        }
+    }
 #endif
-    vec3 l0 = vec3(lum(i0.rgb), lum(d0.rgb), lum(s0.rgb));
+    vec3 l0 = vec3(lum(i0), lum(d0), lum(s0));
     vec3 sharp = 1.0 / (vec3(SHARP_INDIRECT, SHARP_DIRECT, SHARP_SPECULAR) * sqrt(vm) + 1e-4 + 0.01 * l0);
-    if (cls == CLEAR) sharp *= 2.0;   // the textures behind the glass are in this signal
-    float tol = cls == SOLID || cls == CLEAR ? 1.0 / (0.01 + 0.002 * z) : 1.0 / (0.15 + 0.01 * z);
-    vec3 si = i0.rgb, sd = d0.rgb, ss = s0.rgb, sw = vec3(1.0), sv = v0;
-    for (int k = 0; k < 8; k++) {
-        int j = k < 4 ? k : k + 1;
-        ivec2 q = px + ivec2(j % 3 - 1, j / 3 - 1) * P.stride;
+    float tol = cls == SOLID ? 1.0 / (0.01 + 0.002 * z) : 1.0 / (0.15 + 0.01 * z);
+    vec3 si = i0, sd = d0, ss = s0, sw = vec3(1.0), sv = v0;
+    for (int k = 0; k < TAPS; k++) {
+        ivec2 q = px + tapAt(k) * P.stride;
         if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
         uvec2 gq = texelFetch(guide, q, 0).rg;
         if (guideClass(gq) != cls) continue;
-        vec3 dp = ray(q) * guideDepth(gq) - p0;
-        float w = (j & 1) == 1 ? 0.5 : 0.25;
-        float c = max(dot(guideNormal(gq), n), 0.0);
-        c *= c; c *= c; c *= c; c *= c; c *= c;   // ^32
-        w *= c * exp(-abs(dot(dp, n)) * tol);
-        if (w < 1e-3) continue;
+        float w = TAP_WEIGHT, off = abs((plane.x + dot(plane.yz, vec2(q))) * guideDepth(gq) - here) * tol;
+        if (off > 6.0) continue;
+        if (((gq.x ^ g.x) & 0x3FFFFFu) != 0u) {   // most neighbours in a world of blocks have the very same normal
+            float c = max(dot(guideNormal(gq), n), 0.0);
+            c *= c; c *= c; c *= c; c *= c; c *= c;   // ^32
+            w *= c;
+            if (w < 1e-3) continue;
+        }
 #ifdef FIRST
-        vec4 i = ti[k], d = td[k], s = ts[k]; vec3 v = tv[k];
+        uvec4 p = tap[k];
 #else
-        vec4 i = texelFetch(inIndirect, q, 0), d = texelFetch(inDirect, q, 0), s = texelFetch(inSpecular, q, 0); vec3 v = vec3(i.a, d.a, s.a);
+        uvec4 p = work(q);
 #endif
-        vec3 ww = w * exp(-abs(vec3(lum(i.rgb), lum(d.rgb), lum(s.rgb)) - l0) * sharp);
+        vec3 i = unpackLight(p.x), d = unpackLight(p.y), s = unpackLight(p.z);
+        vec3 ww = w * exp(-off - abs(vec3(lum(i), lum(d), lum(s)) - l0) * sharp);
         if (!filterSpec) ww.z = 0.0;
-        si += ww.x * i.rgb; sd += ww.y * d.rgb; ss += ww.z * s.rgb; sw += ww; sv += ww * ww * v;
+        si += ww.x * i; sd += ww.y * d; ss += ww.z * s; sw += ww; sv += ww * ww * unpackNoise(p.w);
     }
-    store(px, cls, vec4(si / sw.x, sv.x / (sw.x * sw.x)), vec4(sd / sw.y, sv.y / (sw.y * sw.y)), vec4(ss / sw.z, sv.z / (sw.z * sw.z)));
+    vec3 k = 1.0 / sw;
+#ifdef VIEW   // the picture's exposure still applies: only colours and steps between neighbours mean something
+    float left = sqrt(sv.x * k.x * k.x + sv.y * k.y * k.y) / max(lum(si) * k.x + lum(sd) * k.y, 1e-5);
+    float good = P.view == 1 ? sqrt(texelFetch(counts, px, 0).a / 64.0) : exp(-4.0 * left);
+    imageStore(outColor, px, vec4(mix(vec3(0.5, 0.02, 0.0), vec3(0.0, 0.25, 0.05), clamp(good, 0.0, 1.0)), 1.0));   // red: young or noisy, green: settled
+    return;
+#endif
+    store(px, cls, si * k.x, sd * k.y, ss * k.z, sv * k * k, 0u);
 }

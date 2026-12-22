@@ -1,0 +1,52 @@
+# M5 repairs (5.7): what the user's cave pictures showed, 2026-12-22
+
+Approved by the user on 2026-12-22, before the light tree. Branch `denoiser-repairs`. The denoiser's first scores came from easy scenes: no dark cave,
+no water in a cave, no swimming mobs, no flicker number. Each step: numbers before and after on the same scene, its cost, then the docs.
+
+| Step | What was wrong (read in the code) | Repair | Passes when |
+|---|---|---|---|
+| R1 tests | nothing measured these cases | scenes below; views of history age and noise; flicker and error pictures in `tools/denoise.py` | every case has a number |
+| R2 dark caves | a ray that finds nothing counts as sky; with "Bounced light distance" at 48 blocks half the cave floors see blue sky | a ray that ends below ground brings no sky light | dark hall is black at both settings; outdoor pictures unchanged |
+| R3 new pixels | a young pixel whose samples were all black has variance 0, so the filter keeps it black (speckles where the view opens) | noise of young pixels from their neighbourhood; a wider repair step; firefly guard; blue noise if it measures better | lava cave, moving: no black speckles, PSNR up |
+| R4 light changes | the short average is itself noisy in caves, so the clamp hardly ever acts (up to 64 frames of lag) | a removed or added lamp shortens the history where it shone; other changes by a general change check that does not flash when mining | 3% off within 8 frames; mining a block: flicker unchanged |
+| R5 water and glass | reflection and see-through are one signal: 6 frames, 1 pixel filter | two signals with their own guides (normal, depth, motion, texture colour) at what they show | cave pool as clean as the dry floor next to it; mirror edges as sharp as the direct view |
+| R6 mobs | one vertex count for all mobs: any change drops every mob's motion; loose history test; plain grey (their textures never reach the rays) | motion per mob; tighter test; textures | swimming mobs: no trail over 2 frames; textured |
+
+## Results (2026-12-22, RX 9070 XT, 1440p, FSR 4.1 Quality; `tools/denoise.py`, scenes `m5-hall-*`)
+| | Before | After |
+|---|---|---|
+| R2 dark hall, "Bounced light distance" 48: mean brightness (should be 0) | 3.7 | 0 |
+| R3 lava hall, moving: PSNR / SSIM / light kept | 34.2 / 0.917 / 0.80 | 35.0 / 0.955 / 0.98 |
+| R4 lamp out, brightness against settled after 4 / 8 / 20 frames | 2.36 / 2.05 / 1.46 | 1.60 / 1.30 / 1.05 |
+| R5 cave pool, moving: PSNR / SSIM | 32.3 / 0.929 | 34.5 / 0.979 |
+| R5 pond / pond moving / window: SSIM | 0.9934 / 0.9927 / 0.985 | 0.9945 / 0.9943 / 0.989 |
+| R6 swimming mobs: PSNR / SSIM | 36.2 / 0.973 (grey mobs) | 38.0 / 0.980 (textured) |
+| Flicker, standing still: lit cave / pond | 0.56 / 0.44 | 0.27 / 0.29 |
+| Forest, moving: frame average | 6.2 ms | 6.4 to 6.6 ms |
+| Cave pool: frame average | 4.29 ms | 4.85 ms |
+**R4 misses its goal** (3% off within 8 frames): it takes about 20 with FSR. FSR itself lags: with no denoiser at all the picture is at 1.27 after 4 frames and 1.12 after 8.
+Both columns count from the frame the client sees the change (`late`). **Milestone `m5-rep`** (565 s): validation 0 of ours, white furnace
+unchanged (1.0126 / 1.0084 / 1.0081), references equal to `m5-dn` except where mobs and items now have cut out textures. Everything costs a little more than `m5-dn`:
+forest 6.02 -> 6.44 ms (1% low 6.42 -> 7.27), cave 5.96 -> 6.25, underwater 4.24 -> 4.49, forest native 10.43 -> 10.90 (over the 8.3 ms goal, as before).
+
+**Tried and dropped:** evenly spread random numbers (Owen scrambled Sobol over 256 frames, per pixel and choice): 34.3 dB against 35.0 for plain random in the lava hall, 37.1 against
+37.9 in the swimming scene. **Firefly guard:** not built, bright specks measure 0 to 0.5 per 10,000 pixels in every hall.
+**Not done:** a cave lit only from round the corner stays noisy at its darkest end: rare samples (5.1, 5.8). Mobs off screen are still missing in mirrors and shadows (backlog).
+
+**How:** R2 `rt/GroundMap.java` (ground height per column, 2 MB, binding 23; `shade.comp openSky`). R3 `denoise_filter.comp` (SPARSE). R4 `denoise_temporal.comp tile()`. R5 `shade.comp
+splitWalk`, `clearPixel`, `clearFilter`. R6 `rt/EntityCapture.java` (`follow`, `writeTextures`; 28 byte vertices), `rtcommon.glsl entityTexel`.
+**Budget:** forest FSR Quality stays under 8.3 ms. **Not in this plan:** light reach (5.1), caves lit only by bounces (5.8), ReSTIR (5.6, 5.9). **Toggles:** none (faults).
+
+## The user's checklist for a good denoiser, and where each point lives
+| # | Point | Have | Goes to |
+|---|---|---|---|
+| 1 | smart sampling (ReSTIR) | one light picked by estimated brightness, GGX visible normals | 5.1 tree + several candidates per pixel; 5.6 ReSTIR DI; 5.9 GI and full path reuse (optional setting) |
+| 2 | radiance cache in the world | no | 5.8 |
+| 3 | separate signals | direct, bounced, specular, glow; reflection and see-through of water and glass (R5) | done |
+| 4 | motion and confidence per signal | surface, reflection, see-through, each mob; confidence per side and tile | done |
+| 5 | anti-lag, checked history | change found per tile, short average | done. Rays to verify history: not worth it, geometry already tells what was hidden |
+| 6 | firefly guard | not needed: nothing to catch in any hall | again with 5.1, when far lamps count |
+| 7 | several filters | temporal + 5 widening passes + wider look for new pixels | done |
+| 8 | rays where the noise is | no | 5.10 |
+| 9 | GPU efficiency | packed guide, half floats | 5.11, each only if the numbers say so; even sampling: tried, worse |
+| 10 | debug views and checks | signal views, history age and noise (`dnage`, `dnnoise`), furnace, timings, reference | done |

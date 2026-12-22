@@ -37,6 +37,8 @@ public final class Scene {
     /** Camera motion while the shot settles (deterministic per frame, so every run photographs the same pose): yaw degrees and block offset per frame. */
     public double shotYawPerFrame;
     public double[] shotMovePerFrame;
+    /** Motion of every mob while the shot settles, blocks per frame (set on the client, so every run photographs the same pose). */
+    public double[] shotMobMovePerFrame;
     public record View(String name, float yaw, float pitch) {}
     /** Sample memory once a second while recording (MemoryProbe). */
     public boolean memoryLog;

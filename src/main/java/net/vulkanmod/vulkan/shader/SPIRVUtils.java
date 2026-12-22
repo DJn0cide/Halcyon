@@ -77,7 +77,14 @@ public class SPIRVUtils {
             throw new NullPointerException("source for %s.%s is null".formatted(filename, shaderKind));
         }
 
-        long result = shaderc_compile_into_spv(compiler, source, shaderKind.kind, filename, "main", options);
+        // from the heap: LWJGL would copy a string to its 64 KB stack, and shade.comp is longer than that
+        java.nio.ByteBuffer text = org.lwjgl.system.MemoryUtil.memUTF8(source, false), file = org.lwjgl.system.MemoryUtil.memUTF8(filename), entry = org.lwjgl.system.MemoryUtil.memUTF8("main");
+        long result;
+        try {
+            result = shaderc_compile_into_spv(compiler, text, shaderKind.kind, file, entry, options);
+        } finally {
+            org.lwjgl.system.MemoryUtil.memFree(text); org.lwjgl.system.MemoryUtil.memFree(file); org.lwjgl.system.MemoryUtil.memFree(entry);
+        }
 
         if (result == NULL) {
             throw new RuntimeException("Failed to compile shader " + filename + " into SPIR-V");

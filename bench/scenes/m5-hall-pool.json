@@ -1,0 +1,56 @@
+{
+ "name": "m5-hall-pool",
+ "position": [
+  3971,
+  235,
+  -1717.5,
+  -90,
+  25
+ ],
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 2,
+ "views": [
+  {
+   "name": "a",
+   "yaw": -90,
+   "pitch": 25
+  }
+ ],
+ "rig": [
+  "weather clear",
+  "fill 3950 230 -1725 4029 245 -1710 deepslate",
+  "fill 3951 233 -1724 4028 244 -1711 air",
+  "fill 3972 233 -1723 3973 244 -1722 dripstone_block",
+  "fill 3978 233 -1718 3980 234 -1716 stone",
+  "fill 3984 233 -1713 3986 235 -1711 stone",
+  "fill 3990 233 -1719 3991 244 -1718 dripstone_block",
+  "fill 3996 233 -1714 3998 234 -1712 stone",
+  "fill 4002 233 -1720 4004 235 -1718 stone",
+  "fill 4008 233 -1715 4009 244 -1714 dripstone_block",
+  "fill 4014 233 -1721 4016 234 -1719 stone",
+  "fill 4020 233 -1716 4022 235 -1714 stone",
+  "fill 3975 230 -1722 3988 230 -1713 moss_block",
+  "fill 3975 231 -1722 3988 232 -1713 water",
+  "fill 3978 230 -1719 3980 231 -1717 clay",
+  "setblock 3990 233 -1720 lantern",
+  "setblock 3973 236 -1711 shroomlight",
+  "setblock 3989 238 -1724 shroomlight",
+  "fill 3990 233 -1716 3991 235 -1714 smooth_quartz",
+  "tp @p 3971 235 -1717.5 -90 25",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "kill @e[type=axolotl]",
+  "fill 3950 230 -1725 4029 245 -1710 air"
+ ],
+ "shotMovePerFrame": [
+  0.02,
+  0,
+  0.005
+ ],
+ "shotYawPerFrame": 0.05
+}

@@ -8,12 +8,17 @@ Code: `Denoiser` (interface, inputs), `DenoisePass` (choice, fallback, timing), 
 ## Ours: plain Vulkan compute, every ray tracing card, no vendor code
 1. **Temporal** (`denoise_temporal.comp`): finds each surface in last frame's picture (motion vector, then class, plane distance and normal must match;
    if the jitter stepped over an edge, any matching neighbour) and averages: bounced light 64 frames, direct 32, specular 48.
-   - *Light that changed:* a second average over 5 frames (8 was slower to follow a lamp and no cleaner); the long one may not leave mean +- 3 deviations of the short ones around it.
+   - *Light that changed* (repair R4): each 8 x 8 tile compares its new samples with the history they met, over its neighbours (tent weights: equal ones make
+     tiles amplify each other into dots) and 3 frames. 6 to 8 standard deviations start a correction: darker scales the history, brighter shortens it. For some
+     frames after that, tiles next door need only 2 to 3.5. A moving shadow is caught per pixel: the long average stays within 3 deviations of a 5 frame one.
    - *Reflections* on smooth surfaces (roughness < 0.4) are followed at the reflected object's distance, not the surface's.
-2. **Filter** (`denoise_filter.comp`), five passes with taps 1, 2, 4, 8, 16 pixels apart: same class, same plane, same normal, and a brightness within a few
+2. **Filter** (`denoise_filter.comp`), four passes of four taps 1, 2, 5, 10 pixels apart, straight and diagonal in turn: same class, same plane, same normal, and a brightness within a few
    deviations of the noise that is left (measured per pixel). Specular stops at the width of its lobe. The last pass multiplies the lobe colours back in.
-- **Water and glass** (class CLEAR) are one signal, the whole colour: which way the light went (reflected or through) changes per frame. It holds textures, so:
-  sharp (Catmull-Rom) history, 24 frames standing still, 6 when moving or when an upscaler averages after us, filter of 1 to 2 pixels only.
+   - *New pixels* (R3): one that found no light yet looks certain to be black, so its noise is taken from 12 places further out on the same surface.
+- **Water and glass** (class CLEAR, R5) are two pictures, what is seen through (INDIRECT) and what is reflected (SPECULAR). `shade.comp splitWalk` follows both to what
+  they show every frame and lights one; each has its own history (counting only frames it was lit in), virtual distance (depth / index of refraction, or the mirrored path),
+  normal and texture colour, so textures stay sharp and only light is filtered. Guides of the two travel in the direct image. Behind a second water surface the way is
+  random again: that side is handed over whole (NO_SURFACE) and hardly filtered.
 - Sky and the hand pass through. NaN and infinity never enter the history.
 
 ## Adding another denoiser (AMD Ray Regeneration, DLSS Ray Reconstruction)
@@ -22,10 +27,11 @@ the bench work from there. A choice that cannot run is not offered; the tooltip 
 **AMD Ray Regeneration, state 2026-12 (FSR SDK 2.4, manual 1.2.1): DirectX 12 only, RX 9000 and later.** What it asks for and where it is here:
 | It wants | We have |
 |---|---|
-| direct diffuse, indirect diffuse + ray distance | signals DIRECT, INDIRECT (a) |
-| direct and indirect specular + ray distance | SPECULAR (a): both in one signal; split in `shade.comp` if it needs them apart |
-| dominant light: distance to the blocker | DIRECT.a is visibility: the distance is a small change in `sunVisibility` |
-| diffuse and specular albedo (square root encoded) | MOD_DIFFUSE, MOD_SPECULAR (linear: one conversion pass) |
+| direct diffuse, indirect diffuse + ray distance | signals DIRECT (x), LIGHT (x), distances in DIRECT (y); all packed (`packlight.glsl`): one unpacking pass for an outside denoiser |
+| direct and indirect specular + ray distance | LIGHT (y): both in one signal; split in `shade.comp` if it needs them apart |
+| water and glass | with a denoiser on they arrive split (above): an adapter for a denoiser that wants one surface per pixel picks the side with the larger share |
+| dominant light: distance to the blocker | not handed over: a small change in `sunVisibility` and one more image |
+| diffuse and specular albedo (square root encoded) | COLOURS (square root of half the colour, 11 + 11 + 10 bits) |
 | linear depth, normal + roughness + material type | guides HIT_T, NORMAL, MATERIAL, IDS (one packing pass) |
 | motion in uv plus the change of depth | MOTION (uv; the change of depth comes from `Frame.moved`, as in our temporal pass) |
 | jitter, view, unjittered projection, camera delta, frame index | `Frame` (index: count in the adapter) |
@@ -42,17 +48,14 @@ the bench work from there. A choice that cannot run is not offered; the tooltip 
 | pond (2 views) / mirror | 27.2, 25.8 / 30.0 | 46.9, 45.2 / 48.8 | 0.998 / 0.999 |
 | pond, camera moving; with FSR 4.1 Quality | 26.2; 34.6 | 43.9; 37.2 | 0.998 |
 
-**Light that changes** (scene `m5-lamp`: two of three lamps removed, photographed N frames later, setting `@late=N`): brightness against the settled picture 1.19 after
-8 frames, 1.03 after 20, 1.00 after 45.
+**Caves, cave water, mobs, lamps going out:** `repairs.md`, with numbers before and after.
 
-## Cost (RX 9070 XT, 1440p, FSR 4.1 Quality, frame average / 1% low)
-Forest 4.76 / 5.21 -> 5.82 / 6.23 ms, cave 4.68 / 5.14 -> 5.87 / 7.07, water 2.92 -> 3.05. Of the forest's 1.06 ms: denoiser 0.83, signals in the shading pass 0.33.
-Native 1440p: 1.8 ms + 0.7. Video memory: 275 MB at FSR Quality, 618 MB native (freed when off).
+## Cost
+`optimisation.md` (2026-12-22): per pass, what made it cheaper, what did not. GPU time per pass: bench report `denoisePassesMs` (temporal, then the filter steps).
 
 ## Not done, not measured
-- Moving mobs, and stability over time as a number (only single pictures were compared).
+- A mob seen in a mirror or through water has no motion of its own there; the upscaler softens it while it moves.
 - RTX and older Radeon cards: only core Vulkan features are used, none was tested.
-- Memory: R11G11B10 for the lobe colours and `extra` saves about 80 MB native. 16-bit maths, skipping sky tiles.
 - 5.1 light tree, 5.6 light reuse; FSR's reactive mask (moving water showed no trails without it).
 
 ## Milestone run `m5-dn` (2026-12-22, 559 s)

@@ -27,6 +27,9 @@ import java.util.Set;
  * view is not stuck behind streaming. {@link CaveCut} leaves far ground out, and it is freed again here. Off without ray tracing (-Dhalcyon.rt.offView=false turns it off too). docs/base.
  */
 public final class OffViewMeshing {
+    /** Block changes the client has seen (the bench times reactions from it). */
+    public static int changes;
+
     /** Part of the ray tracing frame work: only with -Dhalcyon.rt.accel (its hooks are the halcyon.accel mixins). */
     private static final boolean WANTED = Boolean.getBoolean("halcyon.rt.accel")
             && !"false".equals(System.getProperty("halcyon.rt.offView"));
@@ -147,6 +150,8 @@ public final class OffViewMeshing {
     public static void blockChanged(int x, int y, int z) {
         if (!active()) return;
         CaveCut.forget(x >> 4, z >> 4);
+        GroundMap.forget(x >> 4, z >> 4);
+        changes++;
         edited.addAll(touched(x, y, z));
     }
 

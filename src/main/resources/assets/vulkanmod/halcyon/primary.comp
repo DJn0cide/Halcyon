@@ -2,6 +2,7 @@
 #extension GL_EXT_ray_query : require
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_buffer_reference_uvec2 : require
+#extension GL_EXT_nonuniform_qualifier : require
 // Primary pass (docs/plans/M2, 2.6): one ray per pixel from the camera against the scene's top level, written to the
 // G-buffer (layout: GBuffer.java; docs/plans/M2/design.md), compared with the raster depth buffer, and optionally
 // drawn as a debug view. Vertex data is read through the shading table (SceneAccel): instance -> geometry entries ->
@@ -25,7 +26,7 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     vec4 eye;           // xyz eye offset from the camera position (view bobbing), already part of camPos
     vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
     uvec4 histAddr;     // device addresses of last frame's entity (xy) and hand (zw) vertices, camera relative to last frame's camera
-    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: the history has the same vertex count as this frame's (motion vectors from it)
+    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there (motion vectors from them)
     vec4 swayNow;       // camera position mod 1024, foliage sway time
     vec4 swayPrev;      // x last frame's sway time, y sway distance
 } F;
@@ -44,6 +45,7 @@ layout(set = 0, binding = 13, std430) readonly buffer Mats { uvec2 rows[]; } mat
 layout(set = 0, binding = 14, rgba8) uniform writeonly image2D gDebug;
 layout(set = 0, binding = 15, std430) readonly buffer Areas { uvec2 base[]; } areas;   // current vertex buffer address of each chunk area
 
+#define ENTITY_TEXTURES 16
 #include "rtcommon.glsl"
 #include "sway.glsl"
 
@@ -65,10 +67,11 @@ bool alphaPass(rayQueryEXT rq) {
     uvec2 addr; uint stride, mask;
     if (!geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)),
                       uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)), addr, stride, mask)) return true;
-    if (mask != MASK_SOLID || stride != 20u) return true;
+    if (stride != 28u && (mask != MASK_SOLID || stride != 20u)) return true;
     Words wd = Words(addr);
     uint v0, v1, v2;
     quadCorners(uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), v0, v1, v2);
+    if (stride == 28u) return entityTexel(wd, v0, v1, v2, rayQueryGetIntersectionBarycentricsEXT(rq, false)).a > 0.1;
     v0 *= 5u; v1 *= 5u; v2 *= 5u;
     uvec2 m = mats.rows[wd.w[v0 + 4u] & 0xFFFFu];
     if (((m.x >> 24) & 255u) == 2u) return true;   // glass: a refracting surface everywhere, the texture's clear middle included
@@ -149,7 +152,7 @@ void shade(uvec2 id) {
         if (!have) mask = MASK_SOLID;
         kind = mask == MASK_WATER ? KIND_WATER : mask == MASK_FAR ? KIND_FAR : mask == MASK_ENTITY ? KIND_ENTITY
              : mask == MASK_HAND ? KIND_HAND : KIND_TERRAIN;
-        albedo = kind == KIND_HAND ? vec3(0.9, 0.6, 0.5) : kind == KIND_ENTITY ? vec3(0.6) : vec3(0.5);
+        albedo = vec3(0.5);
         if (have) {
             Words wd = Words(addr);
             uint v0, v1, v2;
@@ -168,7 +171,8 @@ void shade(uvec2 id) {
                 vec3 col = unpackUnorm4x8(wd.w[v0 + 3u]).rgb * w0 + unpackUnorm4x8(wd.w[v1 + 3u]).rgb * bary.x + unpackUnorm4x8(wd.w[v2 + 3u]).rgb * bary.y;
                 albedo = textureLod(atlasTex, uv0 * w0 + uv1 * bary.x + uv2 * bary.y, lod).rgb * col;
             } else {
-                v0 *= 3u; v1 *= 3u; v2 *= 3u;
+                albedo = entityTexel(wd, v0, v1, v2, bary).rgb;
+                v0 *= 7u; v1 *= 7u; v2 *= 7u;
                 vec3 p0 = vec3(uintBitsToFloat(wd.w[v0]), uintBitsToFloat(wd.w[v0 + 1u]), uintBitsToFloat(wd.w[v0 + 2u]));
                 vec3 p1 = vec3(uintBitsToFloat(wd.w[v1]), uintBitsToFloat(wd.w[v1 + 1u]), uintBitsToFloat(wd.w[v1 + 2u]));
                 vec3 p2 = vec3(uintBitsToFloat(wd.w[v2]), uintBitsToFloat(wd.w[v2 + 1u]), uintBitsToFloat(wd.w[v2 + 2u]));
@@ -197,13 +201,21 @@ void shade(uvec2 id) {
     if (t >= 0.0 && (kind == KIND_ENTITY || kind == KIND_HAND)) {
         uint k = kind == KIND_HAND ? 1u : 0u;
         if (((F.histInfo.x >> k) & 1u) != 0u) {
-            Words wd = Words(k == 0u ? F.histAddr.xy : F.histAddr.zw);
-            uint v0, v1, v2;
+            uvec2 addr; uint stride, mask, v0, v1, v2;
             quadCorners(prim, v0, v1, v2);
-            vec3 q0 = vec3(uintBitsToFloat(wd.w[v0 * 3u]), uintBitsToFloat(wd.w[v0 * 3u + 1u]), uintBitsToFloat(wd.w[v0 * 3u + 2u]));
-            vec3 q1 = vec3(uintBitsToFloat(wd.w[v1 * 3u]), uintBitsToFloat(wd.w[v1 * 3u + 1u]), uintBitsToFloat(wd.w[v1 * 3u + 2u]));
-            vec3 q2 = vec3(uintBitsToFloat(wd.w[v2 * 3u]), uintBitsToFloat(wd.w[v2 * 3u + 1u]), uintBitsToFloat(wd.w[v2 * 3u + 2u]));
+            bool known = geometryBase(inst, geom, addr, stride, mask) && stride == 28u;
+            if (known) {   // where each vertex was in last frame's list
+                Words cur = Words(addr);
+                v0 = cur.w[v0 * 7u + 6u]; v1 = cur.w[v1 * 7u + 6u]; v2 = cur.w[v2 * 7u + 6u];
+                known = v0 != 0xFFFFFFFFu;
+            }
+            if (known) {
+            Words wd = Words(k == 0u ? F.histAddr.xy : F.histAddr.zw);
+            vec3 q0 = vec3(uintBitsToFloat(wd.w[v0 * 7u]), uintBitsToFloat(wd.w[v0 * 7u + 1u]), uintBitsToFloat(wd.w[v0 * 7u + 2u]));
+            vec3 q1 = vec3(uintBitsToFloat(wd.w[v1 * 7u]), uintBitsToFloat(wd.w[v1 * 7u + 1u]), uintBitsToFloat(wd.w[v1 * 7u + 2u]));
+            vec3 q2 = vec3(uintBitsToFloat(wd.w[v2 * 7u]), uintBitsToFloat(wd.w[v2 * 7u + 1u]), uintBitsToFloat(wd.w[v2 * 7u + 2u]));
             Pprev = q0 * (1.0 - bary.x - bary.y) + q1 * bary.x + q2 * bary.y;   // already relative to last frame's camera
+            }
         }
     }
     if (t >= 0.0 && kind == KIND_TERRAIN && F.swayPrev.y > 0.0) {   // swaying foliage: where it stood by last frame's clock

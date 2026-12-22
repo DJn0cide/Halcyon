@@ -6,10 +6,10 @@ package net.vulkanmod.halcyon.rt;
  *
  * <p>For shading, {@code geoms} lists the device address of each geometry's first vertex (in the structure's geometry
  * order) and {@code stride} says how a vertex is laid out: {@link #STRIDE_CHUNK} (position, light, UV, colour, material
- * row), {@link #STRIDE_POSITION} (three floats, quads) or 0 for no vertex data (docs/plans/M2/design.md, 2.6).
+ * row), {@link #STRIDE_ENTITY} (EntityCapture: position, colour, UV, texture, vertex of last frame; quads) or 0 for no vertex data (docs/plans/M2/design.md, 2.6).
  */
 public record AccelInstance(long blas, float[] transform, int mask, int customIndex, long[] geoms, int stride) {
-    public static final int STRIDE_CHUNK = 20, STRIDE_POSITION = 12;
+    public static final int STRIDE_CHUNK = 20, STRIDE_ENTITY = 28;
 
     /** An instance with no vertex data for shading (fake far tile in the tests). */
     public AccelInstance(long blas, float[] transform, int mask, int customIndex) {

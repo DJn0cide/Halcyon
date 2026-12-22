@@ -2,6 +2,7 @@
 #extension GL_EXT_ray_query : require
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_buffer_reference_uvec2 : require
+#extension GL_EXT_nonuniform_qualifier : require
 // Shading pass (docs/plans/M3/shading.md, 3.1): reads the G-buffer the primary pass wrote and lights each pixel with the
 // sun and the sky: one sun visibility ray (a point on the sun's disc) and one sky visibility ray (cosine weighted
 // over the hemisphere) per pixel and frame. Mode 0 shows that single sample. Mode 1 is the reference: the samples are
@@ -23,7 +24,7 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     vec4 eye;           // xyz eye offset from the camera position (view bobbing), already part of camPos
     vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
     uvec4 histAddr;     // device addresses of last frame's entity (xy) and hand (zw) vertices, camera relative to last frame's camera
-    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: the history has the same vertex count as this frame's (motion vectors from it)
+    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there
 } F;
 layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
 layout(set = 0, binding = 3) uniform sampler2D atlasTex;
@@ -43,12 +44,10 @@ layout(set = 0, binding = 12, rgba8) uniform writeonly image2D gDebug;
 #ifdef SIGNALS
 // 4.4 signals (docs/plans/M4/signals.md), compiled in only when asked for: radiance per lobe divided by that lobe's colour at the first
 // vertex, so a denoiser can filter it and the modulation colours put it back: pixel = modD * (diffuse + block) + modS * specular + extra
-layout(set = 0, binding = 17, rgba16f) uniform writeonly image2D sigD;    // rgb bounced diffuse light, a distance of the bounced ray (0: none, 10000: sky)
-layout(set = 0, binding = 18, rgba16f) uniform writeonly image2D sigS;    // rgb specular, a distance of the first specular ray (0: none)
-layout(set = 0, binding = 19, rgba16f) uniform writeonly image2D sigB;    // rgb direct diffuse light of the first vertex (sun, block light), a its sun visibility
-layout(set = 0, binding = 20, rgba16f) uniform writeonly image2D sigX;    // rgb radiance that is not path shaded: sky, glow, hand, glass tint of the end
-layout(set = 0, binding = 21, rgba16f) uniform writeonly image2D sigFD;   // rgb diffuse modulation colour (walk transmittance included)
-layout(set = 0, binding = 22, rgba16f) uniform writeonly image2D sigFS;   // rgb specular modulation colour
+layout(set = 0, binding = 17, rg32ui) uniform writeonly uimage2D sigLight;     // bounced diffuse light, specular light (packlight.glsl)
+layout(set = 0, binding = 18, rg32ui) uniform writeonly uimage2D sigDirect;    // direct diffuse light of the first vertex (sun, block light), distances of the bounced and the first specular ray (half floats; 0: none, 10000: sky)
+layout(set = 0, binding = 19, r32ui) uniform writeonly uimage2D sigExtra;      // radiance that is not path shaded: sky, glow, hand, glass tint of the end
+layout(set = 0, binding = 20, rg32ui) uniform writeonly uimage2D sigColours;   // diffuse and specular modulation colour (walk transmittance included)
 #endif
 layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 layout(set = 0, binding = 14) uniform sampler2D skyViewLut;
@@ -61,16 +60,18 @@ const uint MEMBER_BASE = 3072u;   // LightList.MEMBER_BASE
 // cell (first index << 10 | count), then the cluster indices, ascending within a cell
 const uint GRID = MEMBER_BASE + 8192u, GRID_CELLS = GRID + 2u, GRID_INDICES = GRID_CELLS + 8192u;
 uint gridWord(uint base, uint i) { return floatBitsToUint(lights.d[base + (i >> 2u)][i & 3u]); }
-layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; float leafLight; float leafScatter; } pc;
+layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; float leafLight; float leafScatter; float groundY; float groundReach; uint groundOrigin; } pc;
+layout(set = 0, binding = 23, std430) readonly buffer Ground { uint h[]; } ground;   // height of the highest solid block per column, 16 bits, wrapped every 1,024 blocks (GroundMap)
 
 #ifdef SIGNALS
 vec3 gPartDiff, gPartSpec, gPartBlk; float gPartVis;      // the parts of the last directLight call
 vec3 gFirst, gDC = vec3(1.0), gSC = vec3(1.0);   // the first vertex's direct light, its lobe colours
 bool gLobeSpec; float gSpecDist, gDiffDist;
 vec3 gSigD, gSigS, gSigB, gSigX, gModD = vec3(1.0), gModS = vec3(1.0); float gSigVis;
-vec3 h16(vec3 v) { return vec3(unpackHalf2x16(packHalf2x16(v.xy)), unpackHalf2x16(packHalf2x16(v.zz)).x); }
 #endif
+#include "packlight.glsl"
 #include "tonemap.glsl"
+#define ENTITY_TEXTURES 24
 #include "rtcommon.glsl"
 #include "skycommon.glsl"
 #include "skylookup.glsl"
@@ -115,7 +116,13 @@ uint gMaxB = 0u;   // path vertices after the first surface that shadePath may t
 const uint DEEP_WALK = 2u;
 // pc.flags bit 1: the camera is in water (set from the game's camera). pc.layers: water/glass crossings one ray may bend or reflect at
 // (docs/plans/M4/water.md); a deeper stack is passed straight through.
+// With the camera in the air the pass runs as two shaders (ShadePass): OPAQUE for all but water and glass, CLEAR for those. In one, every pixel pays for the
+// registers of the walk through water: 206 vector registers and some spilled to memory.
+#ifdef OPAQUE
+bool camWater() { return false; }
+#else
 bool camWater() { return (pc.flags & 2u) != 0u; }
+#endif
 const float EMIT_RADIANCE = 4.0;   // what a level-15 block shows to a camera looking straight at it (before its texture colour)
 const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of an emitter's sphere, so its own block does not shadow it
 const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
@@ -188,6 +195,19 @@ vec3 blockLight(vec3 o, vec3 n) {
     return le * (omega * nl * win * win * vis / 3.1415927) * (wsum / wsel);
 }
 
+// Does a ray that found nothing end in the open? It stopped after len blocks or left the loaded chunks: below ground there that is a cave whose
+// walls lie further on, not the sky.
+bool openSky(vec3 o, vec3 d, float len) {
+    vec2 v = (o.xz - F.camPos.xz) * sign(d.xz);
+    vec2 edge = (vec2(pc.groundReach) - v) / max(abs(d.xz), vec2(1e-6));
+    vec3 e = o + d * max(min(len, min(edge.x, edge.y)), 0.0);
+    ivec2 c = (ivec2(floor(e.xz)) + ivec2(pc.groundOrigin & 0xFFFFu, pc.groundOrigin >> 16)) & 1023;
+    uint i = uint(c.y) * 1024u + uint(c.x);
+    int top = bitfieldExtract(int(ground.h[i >> 1u]), int(i & 1u) * 16, 16);
+    return e.y + pc.groundY > float(top) + 1.0;
+}
+float bounceLength() { return (pc.flags & 4u) != 0u || (devAblate() & 4u) != 0u ? 48.0 : F.atlas.w; }
+
 // What a ray found: its point, the facing normal, the surface colour, the material row, the distance, and for water and glass the
 // instance mask, the side it hit (front = from outside), the texture alpha and the vertex colour.
 struct Hit { vec3 p; vec3 n; vec3 albedo; uint row; float t; uint mask; bool front; float alpha; };
@@ -195,9 +215,8 @@ struct Hit { vec3 p; vec3 n; vec3 albedo; uint row; float t; uint mask; bool fro
 // Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test is the slim one.
 bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
     rayQueryEXT rq;
-    bool shortRay = gBounceRay && ((pc.flags & 4u) != 0u || (devAblate() & 4u) != 0u);
     bool farSolid = gBounceRay && ((pc.flags & 8u) != 0u || (devAblate() & 8u) != 0u);
-    float len = shortRay ? min(tmax, 48.0) : tmax;
+    float len = gBounceRay ? min(tmax, bounceLength()) : tmax;
     // a bounced ray skips back faces like the other rays: a plant's two sides are one stop in this loop, not two
     rayQueryInitializeEXT(rq, tlas, gBounceRay ? gl_RayFlagsCullBackFacingTrianglesEXT : 0u, mask, o, 0.001, d, len);
     while (rayQueryProceedEXT(rq)) {
@@ -220,7 +239,7 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
     Words wd = Words(addr);
     uint c0, c1, c2;
     quadCorners(prim, c0, c1, c2);
-    h.albedo = h.mask == MASK_ENTITY ? vec3(0.6) : vec3(0.5);
+    h.albedo = vec3(0.5);
     float worldArea;
     if (stride == 20u) {
         uint b0 = c0 * 5u, b1 = c1 * 5u, b2 = c2 * 5u;
@@ -245,7 +264,8 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
         h.albedo = srgbToLinear(tex.rgb * col.rgb);
         h.alpha = tex.a * col.a;
     } else {
-        uint b0 = c0 * 3u, b1 = c1 * 3u, b2 = c2 * 3u;
+        h.albedo = srgbToLinear(entityTexel(wd, c0, c1, c2, bary).rgb);
+        uint b0 = c0 * 7u, b1 = c1 * 7u, b2 = c2 * 7u;
         h.row = 0u;
         vec3 p0 = vec3(uintBitsToFloat(wd.w[b0]), uintBitsToFloat(wd.w[b0 + 1u]), uintBitsToFloat(wd.w[b0 + 2u]));
         vec3 p1 = vec3(uintBitsToFloat(wd.w[b1]), uintBitsToFloat(wd.w[b1 + 1u]), uintBitsToFloat(wd.w[b1 + 2u]));
@@ -493,7 +513,8 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
         if (b == 0u) { float hd = bounceHit ? h.t : 10000.0; if (gLobeSpec) gSpecDist = hd; else gDiffDist = hd; }
 #endif
         if (!bounceHit) {
-            sum += throughput * weight * (furnace() ? vec3(1.0) : skyRadiance(S));
+            if (furnace()) sum += throughput * weight;
+            else if (openSky(vo, S, bounceLength())) sum += throughput * weight * skyRadiance(S);
             break;
         }
         throughput *= weight;
@@ -512,6 +533,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 // loses light to absorption, glass and ice also tint it by their texture when it enters, an opaque surface ends the walk with the
 // full path shading. Up to pc.layers entries bend the ray; later ones are skipped, but a ray already inside a medium always gets its
 // exit surface. Radiance is not scaled by the index of refraction squared: entering and leaving cancel.
+#ifndef OPAQUE
 vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
     vec3 sum = vec3(0.0), thr = vec3(1.0), sig = WATER_SIGMA;
     uint crossings = 0u;
@@ -574,6 +596,134 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
     }
     return sum;
 }
+#endif
+
+#if defined(DENOISED) && !defined(OPAQUE)
+#define SPLIT_WALK
+#endif
+bool gSplit = false;
+#ifdef SPLIT_WALK
+// The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are followed to what they show, so each
+// side has its distance, normal and texture every frame; one of the two is lit, and the denoiser averages each side over the frames it was lit in.
+// Which way a frame took is then no noise at all. A pane of glass counts as one surface (what its back reflects is added to its front).
+//   indirect: light on what is seen through / its colour, a: virtual distance behind the surface     modDiffuse: that colour x share x tint
+//   specular: the same for what is reflected                                                         modSpecular
+//   direct: r, b: the normals of the two as seen from here (packNormal), a: which side was lit (1 through, 2 reflected)
+//   extra: sky and glowing surfaces, both sides
+// Behind a second water surface the way is random again: that side is then handed over whole (normal code NO_SURFACE, colour 1).
+float packNormal(vec3 n) {
+    n /= abs(n.x) + abs(n.y) + abs(n.z);
+    vec2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    vec2 i = round(e * 22.0 + 22.0);
+    return i.x + 45.0 * i.y;
+}
+const float NO_SURFACE = 2047.0, FAR_AWAY = 2000.0;
+struct End { vec3 p, n, d, thr, albedo, sig, light; uint row, deep; float seen, dist; bool lit, inM, mixed; };
+
+void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
+    vec3 thr = vec3(1.0), sig = WATER_SIGMA;
+    float dist = 0.0, share = 0.0, camIor = inM ? WATER_IOR : 1.0;
+    Hit f;
+    bool surface = false;
+    for (uint it = 0u; it < 8u; it++) {   // to the first surface that bends light; panes without a medium only tint
+        gDielectric = true; gConeDist = dist;
+        bool found = traceHit(o, d, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, F.atlas.w, f);
+        gDielectric = false; gConeDist = -1.0;
+        if (!found) break;
+        bool glassRow = ((mats.rows[f.row].x >> 24) & 255u) == 2u;
+        if (!(f.mask == MASK_WATER || glassRow) || (f.mask != MASK_WATER && glassRow && f.alpha > 0.5)) break;
+        if (inM) thr *= exp(-sig * f.t);
+        dist += f.t;
+        if (hasMedium(f.row)) { surface = true; break; }
+        if (f.front) thr *= mix(vec3(1.0), f.albedo, f.alpha);
+        o = f.p + d * 0.002;
+    }
+    End e[2];
+    float eta = 1.0;
+    if (surface) {
+        eta = f.front ? 1.0 / iorOf(f.row) : iorOf(f.row);
+        share = fresnelDielectric(abs(dot(f.n, d)), eta);
+        if (f.front && !isWaterRow(f.row)) share = 2.0 * share / (1.0 + share);
+    }
+    for (uint side = 0u; side < 2u; side++) {
+        End w;
+        w.p = w.n = w.albedo = w.light = vec3(0.0); w.d = d; w.thr = thr; w.sig = sig; w.row = 0u; w.deep = 0u; w.seen = dist; w.dist = 0.0; w.lit = false; w.inM = inM; w.mixed = false;
+        e[side] = w;
+        if (side == 1u && !surface || side == 0u && share >= 1.0) continue;
+        vec3 at = o;
+        float ior = camIor;
+        if (surface) {
+            if (side == 1u) { w.d = reflect(d, f.n); at = f.p + f.n * 0.002; }
+            else {
+                w.d = refract(d, f.n, eta); at = f.p - f.n * 0.002; w.inM = f.front; ior = f.front ? iorOf(f.row) : 1.0;
+                if (w.inM) { w.sig = sigmaOf(f.row); if (!isWaterRow(f.row)) w.thr *= mix(vec3(1.0), f.albedo, f.alpha); }
+            }
+            w.deep = f.front ? 1u : 0u;
+        }
+        for (uint it = 0u; it < 16u; it++) {
+            Hit h;
+            gDielectric = true; gConeDist = w.seen;
+            bool found = traceHit(at, w.d, MASK_SOLID | MASK_FAR | MASK_ENTITY | (w.deep < pc.layers || w.inM ? MASK_WATER : 0u), F.atlas.w, h);
+            gDielectric = false; gConeDist = -1.0;
+            if (!found) { vec3 s = skyRadiance(w.d); w.light = s + celestial(w.d, s); w.dist = FAR_AWAY; break; }
+            if (w.inM) w.thr *= exp(-w.sig * h.t);
+            w.seen += h.t; w.dist += h.t * camIor / ior;   // bent light makes what lies behind look nearer
+            bool glassRow = ((mats.rows[h.row].x >> 24) & 255u) == 2u;
+            bool frame = h.mask != MASK_WATER && glassRow && h.alpha > 0.5, diel = (h.mask == MASK_WATER || glassRow) && !frame;
+            if (!diel) { w.p = h.p; w.n = h.n; w.albedo = h.albedo; w.row = h.row; w.lit = true; break; }
+            if (!hasMedium(h.row)) { if (h.front) w.thr *= mix(vec3(1.0), h.albedo, h.alpha); at = h.p + w.d * 0.002; continue; }
+            if (!(w.deep < pc.layers || w.inM)) { at = h.p + w.d * 0.002; continue; }
+            float bend = h.front ? 1.0 / iorOf(h.row) : iorOf(h.row), back = fresnelDielectric(abs(dot(h.n, w.d)), bend);
+            if (h.front) w.deep++;
+            bool pane = !h.front && !isWaterRow(h.row), turn = back > 0.97;
+            if (!pane && back > 0.03 && !turn) { w.mixed = true; turn = rnd() < back; }
+            if (turn) { w.d = reflect(w.d, h.n); at = h.p + h.n * 0.002; }
+            else {
+                w.d = refract(w.d, h.n, bend); at = h.p - h.n * 0.002; w.inM = h.front; ior = h.front ? iorOf(h.row) : 1.0;
+                if (w.inM) { w.sig = sigmaOf(h.row); if (!isWaterRow(h.row)) w.thr *= mix(vec3(1.0), h.albedo, h.alpha); }
+            }
+        }
+        e[side] = w;
+    }
+    dist = max(dist - tFirst, 0.0);   // from the surface in the G-buffer to the one that bends
+    // light the side that matters more, but both often enough; a side that shows only sky needs none
+    vec2 worth = vec2(e[0].lit || e[0].mixed ? (1.0 - share) * (lum(e[0].thr * e[0].albedo) + 0.02) : 0.0, e[1].lit || e[1].mixed ? share * (lum(e[1].thr * e[1].albedo) + 0.02) : 0.0);
+    float ps = worth.y <= 0.0 ? 0.0 : worth.x <= 0.0 ? 1.0 : clamp(worth.y / (worth.x + worth.y), 0.25, 0.75);
+    uint pick = rnd() < ps ? 1u : 0u;
+    vec3 sum = vec3(0.0);
+    End w = e[pick];
+    if (w.lit) {
+        Surf cur = surfOf(w.row, w.albedo);
+        gMedium = w.inM; gSigma = w.sig; gNoCull = gNoCull || w.inM;
+        gPad = 0.01 + 0.002 * w.seen;
+        gMaxB = w.deep >= DEEP_WALK ? 0u : pc.bounces;
+        sum = shadePath(w.p + (w.n - w.d) * gPad, w.n, -w.d, cur, vec3(1.0));
+        gMaxB = pc.bounces;
+    }
+    gSigX = vec3(0.0); gSigB = vec3(NO_SURFACE); gSigVis = worth.x + worth.y > 0.0 ? 1.0 + float(pick) : 0.0;
+    vec3 side[2], colour[2];
+    for (uint i = 0u; i < 2u; i++) {
+        float part = i == 0u ? 1.0 - share : share;
+        if (e[i].lit) { float g = surfOf(e[i].row, e[i].albedo).emis; e[i].light = e[i].albedo * (EMIT_RADIANCE * g * g); }
+        if (e[i].mixed) { colour[i] = vec3(part); side[i] = i == pick ? e[i].thr * (sum + e[i].light) : vec3(0.0); }
+        else {
+            vec3 c = max(e[i].albedo, vec3(0.03));
+            colour[i] = e[i].lit ? part * e[i].thr * c : vec3(0.0); side[i] = i == pick ? sum / c : vec3(0.0);
+            gSigX += part * e[i].thr * e[i].light;
+            if (e[i].lit) {   // a mirror turns the normal too: as seen from here
+                vec3 n = i == 1u ? reflect(e[i].n, f.n) : e[i].n;
+                if (i == 0u) gSigB.x = packNormal(n); else gSigB.z = packNormal(n);
+            }
+        }
+    }
+    gSigD = side[0]; gSigS = side[1]; gModD = colour[0]; gModS = colour[1];
+    gDiffDist = min(e[0].dist + dist, FAR_AWAY); gSpecDist = min(e[1].dist + dist, FAR_AWAY);
+}
+#endif
+
+#ifdef SIGNALS
+vec3 finite(vec3 v) { return all(lessThan(v, vec3(60000.0))) ? v : vec3(0.0); }   // a ray that went wrong (not a number, no end) never enters the history
+#endif
 
 void main() {
     uvec2 id = gl_GlobalInvocationID.xy;
@@ -589,6 +739,14 @@ void main() {
 
     float t = imageLoad(gHitT, px).r;
     uint kind = imageLoad(gIds, px).r & 255u;
+#if defined(OPAQUE) || defined(CLEAR)
+    bool clear = t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS);
+#ifdef OPAQUE
+    if (clear) return;
+#else
+    if (!clear) return;
+#endif
+#endif
     vec2 ndc = (vec2(id) + 0.5 + F.jitter.xy) / vec2(W, H) * 2.0 - 1.0;   // the G-buffer's sample (jitter: PrimaryPass)
     ndc.y = -ndc.y;
     vec4 far = F.invViewProj * vec4(ndc, 0.5, 1.0);
@@ -602,8 +760,16 @@ void main() {
 #ifdef SIGNALS
         gSigX = rad;
 #endif
+#ifdef SPLIT_WALK
+    } else if (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS)) {
+        splitWalk(F.camPos.xyz, dir, camWater(), t);
+        gSplit = true;
+        rad = vec3(0.0);   // the denoiser writes the picture
+#endif
+#ifndef OPAQUE
     } else if (camWater() || (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS))) {
         rad = transparentWalk(F.camPos.xyz, dir, camWater());   // the G-buffer's first hit is not used: the walk traces its own
+#endif
     } else if (t < 0.0) {
         vec3 s = furnace() ? vec3(1.0) : skyRadiance(dir);
         rad = furnace() ? s : s + celestial(dir, s);
@@ -635,15 +801,20 @@ void main() {
     vec4 outc = furnace() ? vec4(rad * 0.5, 1.0) : vec4(linearToSrgb(aces(rad)), 1.0);
 #ifdef SIGNALS
 #ifndef SIG_NOSTORE
-    imageStore(sigD, px, vec4(gSigD, gDiffDist));
-    imageStore(sigS, px, vec4(gSigS, gSpecDist));
-    imageStore(sigB, px, vec4(gSigB, gSigVis));
-    imageStore(sigX, px, vec4(gSigX, 0.0));
-    imageStore(sigFD, px, vec4(gModD, 1.0));
-    imageStore(sigFS, px, vec4(gModS, 1.0));
+    gSigD = finite(gSigD); gSigS = finite(gSigS); gSigB = finite(gSigB); gSigX = finite(gSigX);
+    uint direct = packLight(gSigB);
+#ifdef DENOISED
+    if (gSplit) direct = uint(gSigB.x) | uint(gSigB.z) << 11u | uint(gSigVis) << 22u;   // splitWalk: normal codes, which side was lit
+#endif
+    imageStore(sigLight, px, uvec4(packLight(gSigD), packLight(gSigS), 0u, 0u));
+    imageStore(sigDirect, px, uvec4(direct, packHalf2x16(vec2(gDiffDist, gSpecDist)), 0u, 0u));
+    imageStore(sigExtra, px, uvec4(packLight(gSigX)));
+    imageStore(sigColours, px, uvec4(packColour(gModD), packColour(gModS), 0u, 0u));
 #endif
     if (pc.mode >= 2u) {   // signal views: 2 recombination error (x32), 3 diffuse, 4 specular, 5 block light, 6 sun visibility
-        vec3 recomb = h16(gModD) * (h16(gSigD) + h16(gSigB)) + h16(gModS) * h16(gSigS) + h16(gSigX);
+#define R32(v) unpackLight(packLight(v))
+#define C32(v) unpackColour(packColour(v))
+        vec3 recomb = C32(gModD) * (R32(gSigD) + R32(gSigB)) + C32(gModS) * R32(gSigS) + R32(gSigX);
         vec3 c = pc.mode == 2u ? abs(aces(rad) - aces(recomb)) * 32.0 : pc.mode == 3u ? linearToSrgb(aces(gSigD))
                : pc.mode == 4u ? linearToSrgb(aces(gSigS)) : pc.mode == 5u ? linearToSrgb(aces(gSigB)) : vec3(gSigVis);
         outc = vec4(c, 1.0);

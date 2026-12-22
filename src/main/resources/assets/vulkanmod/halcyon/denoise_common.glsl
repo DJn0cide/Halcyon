@@ -11,7 +11,7 @@ layout(std140, set = 0, binding = UBO_BINDING) uniform Frame {
 // What a pixel is, for the filter: surfaces of different classes never mix.
 const uint NONE = 0u;        // sky, hand: nothing to denoise
 const uint SOLID = 1u, FOLIAGE = 2u, ENTITY = 3u;
-const uint CLEAR = 4u;       // water and glass: the whole colour is one signal (which way the light went differs from frame to frame)
+const uint CLEAR = 4u;       // water and glass: what is seen through (indirect) and what is reflected (specular) are two pictures with their own guides
 
 float lum(vec3 v) { return dot(v, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 ray(ivec2 p) { return D.a.xyz + D.b.xyz * float(p.x) + D.c.xyz * float(p.y); }
@@ -23,13 +23,21 @@ vec3 octDecode(vec2 e) {
     return normalize(n);
 }
 
-// Guide texel: x = octahedral normal 11 + 11 bits, roughness 8, reflection blur 2 (largest filter step 0, 1, 4, 16); y = view depth, its low 3 bits the class
-uvec2 packGuide(vec2 oct, float rough, uint blur, float z, uint cls) {
+// Guide texel: x = octahedral normal 11 + 11 bits, roughness 5, frames averaged 3 (AGE), reflection blur 2 (largest filter step 0, 1, 4, 16); y = view depth, its low 3 bits the class
+const float AGE[8] = float[8](1.0, 2.0, 3.0, 4.5, 7.0, 12.0, 19.0, 24.0);
+uvec2 packGuide(vec2 oct, float rough, float frames, uint blur, float z, uint cls) {
+    uint age = frames < 1.5 ? 0u : frames < 2.5 ? 1u : frames < 3.5 ? 2u : frames < 5.5 ? 3u : frames < 9.0 ? 4u : frames < 16.0 ? 5u : frames < 24.0 ? 6u : 7u;
     uvec2 o = uvec2(round(clamp(oct * 0.5 + 0.5, 0.0, 1.0) * 2046.0));   // even count of steps: 0 (an axis-aligned normal) is exact
-    return uvec2(o.x | o.y << 11u | uint(round(clamp(rough, 0.0, 1.0) * 255.0)) << 22u | blur << 30u, (floatBitsToUint(z) & ~7u) | cls);
+    return uvec2(o.x | o.y << 11u | uint(round(clamp(rough, 0.0, 1.0) * 31.0)) << 22u | age << 27u | blur << 30u, (floatBitsToUint(z) & ~7u) | cls);
 }
 vec3 guideNormal(uvec2 g) { return octDecode(vec2(g.x & 2047u, (g.x >> 11u) & 2047u) / 1023.0 - 1.0); }
-float guideRough(uvec2 g) { return float((g.x >> 22u) & 255u) / 255.0; }
+float guideRough(uvec2 g) { return float((g.x >> 22u) & 31u) / 31.0; }
+float guideAge(uvec2 g) { return AGE[(g.x >> 27u) & 7u]; }   // 24: that or more
 uint guideBlur(uvec2 g) { return g.x >> 30u; }
 float guideDepth(uvec2 g) { return uintBitsToFloat(g.y & ~7u); }
 uint guideClass(uvec2 g) { return g.y & 7u; }
+
+// CLEAR pixels keep their guides in the direct image: normal and virtual distance behind the surface of what is seen through (r, a) and of what is
+// reflected (b, g); normals as shade.comp's packNormal wrote them.
+const float NO_SURFACE = 2047.0;
+vec3 codeNormal(float c) { return octDecode((vec2(mod(c, 45.0), floor(c / 45.0)) - 22.0) / 22.0); }

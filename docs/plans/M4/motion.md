@@ -15,6 +15,8 @@ Contract: `contract.md` (jitter and motion rules). Code: `rt/PrimaryPass.java` (
 - Checks (light, one run each): shaded `m4-window-day` with jitter on vs off 38.8 dB, validation 0. `-PhalcyonWaterLayers=0` does not interact (the layer cap is in the walk, jitter only moves the first ray).
 
 ## Done (4.3b, 2026-12-21)
+- **Since 2026-12-22 (M5 R6)** each captured vertex names its own place in last frame's list (`EntityCapture.follow`: per mesh and texture, quads matched from both ends,
+  same UV and within a block), so a mob coming or going no longer drops every mob's motion. The next lines describe the first version.
 - **Entity and hand motion:** `EntityCapture` keeps a copy of last frame's captured vertices per kind (`historyAddress`, 3 MB each, copied at the end of the primary
   pass in `recordHistory`, so no race with the next frame's capture). The primary pass looks up the hit triangle's previous corners (same prim, same barycentrics) and
   projects that point with the previous matrices: previous positions are already relative to the previous camera, so no camera delta. Used only when the vertex count

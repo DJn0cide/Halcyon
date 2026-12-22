@@ -49,7 +49,7 @@ class StorageImages implements AutoCloseable {
     /** Video memory, by the formats' texel sizes. */
     long bytes() {
         long b = 0;
-        for (int f : formats) b += (long) width * height * (f == VK_FORMAT_R16G16B16A16_SFLOAT || f == VK_FORMAT_R32G32_UINT ? 8 : 4);
+        for (int f : formats) b += (long) width * height * (f == VK_FORMAT_R32G32B32A32_UINT ? 16 : f == VK_FORMAT_R16G16B16A16_SFLOAT || f == VK_FORMAT_R32G32_UINT ? 8 : 4);
         return b;
     }
 
