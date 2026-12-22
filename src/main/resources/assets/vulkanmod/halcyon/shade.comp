@@ -531,7 +531,11 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
         }
 #endif
         gMedium = false;   // the sun ray's start medium is only known for the first vertex
+#ifdef RADCACHE
+        if (b >= min(gMaxB, 1u)) break;   // the cache has the bounces after the first
+#else
         if (b >= gMaxB) break;
+#endif
         vec3 f0 = mix(vec3(0.04), cur.albedo, cur.metal);
         vec2 ab = envAB(cur.rough, max(dot(vn, V), 1e-3));
         vec3 fv = f0 * ab.x + ab.y;   // what the specular lobe reflects in total

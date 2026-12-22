@@ -37,6 +37,8 @@ final class RadianceCache {
     private static long buffer, allocation;
     private static boolean fresh;
     private static Object world;
+    /** The lamp reach the cells were made for: it parts near lamps from far ones. */
+    private static float reach;
     private static int now;
     private static final float[] events = new float[EVENTS * 4];
     private static final int[] infos = new int[EVENTS * 3];
@@ -71,12 +73,13 @@ final class RadianceCache {
         buffer();
         var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
-        if (fresh || level != world) {
+        if (fresh || level != world || reach != TraceQuality.lightReach) {
             vkCmdFillBuffer(cb, buffer, 0, BYTES, 0);
             mem.srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, mem, null, null);
             fresh = false;
             world = level;
+            reach = TraceQuality.lightReach;
             java.util.Arrays.fill(events, 0f);
             java.util.Arrays.fill(infos, 0);
         }

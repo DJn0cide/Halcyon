@@ -27,7 +27,7 @@ uint rcAsk(uint now, vec3 n) {
 uint rcPlace(vec3 w, vec3 n, uint level, out uint key) {
     vec3 a = abs(n);
     uvec3 b = (uvec3(ivec3(floor(w - n * 0.02))) & 4095u) >> level;
-    uint axis = a.y >= max(a.x, a.z) ? 1u : a.x >= a.z ? 0u : 2u;
+    uint axis = a.y >= max(a.x, a.z) ? 1u : a.x > a.z - 0.05 ? 0u : 2u;   // the margin: a plant's diagonal must not fall to either side
     uint k1 = b.x | b.y << 12u | b.z << 24u, k2 = b.z >> 8u | axis << 4u | (n[axis] < 0.0 ? 64u : 0u) | level << 7u;
     key = pcg(k2 + pcg(k1 ^ 0x9E3779B9u)) | 1u;
     return pcg(k1 + pcg(k2)) & (RC_CELLS - 4u);
@@ -79,6 +79,8 @@ uint rcFar(vec3 p, vec3 n, vec2 u) {
     vec3 known;
     rcRead(p, n, known);
     uint c = gCell, level = uint(rcSize(distance(p, F.camPos.xyz))), key;
+    vec3 an = abs(n);
+    if (max(an.x, max(an.y, an.z)) < 0.99) return c == RC_NONE ? 0u : rc.far[c];   // a plant: next to it stands another with a light of its own
     vec3 t, b;
     basis(n, t, b);
     vec3 w = p + lights.origin.xyz + (t * (u.x - 0.5) + b * (u.y - 0.5)) * float(1u << level);
