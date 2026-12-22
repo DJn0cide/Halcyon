@@ -26,7 +26,7 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class ShadePass {
     static final int SHADED = 12, REFERENCE = 13;
-    private static final int PUSH_BYTES = 52;
+    private static final int PUSH_BYTES = 52, ENTITY_TEXTURES = 24;
     /** shade.comp's local_size (x, y): the dispatch divides the frame by it. */
     private static final int GROUP_X = 8, GROUP_Y = 4;
     /** -Dhalcyon.rt.seed: offsets the random sequence, so two runs can be compared as independent estimates. */
@@ -120,10 +120,10 @@ final class ShadePass {
                     VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER};
             var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
             for (int i = 0; i < types.length; i++)
-                bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
+                bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(i == ENTITY_TEXTURES ? EntityCapture.TEXTURES : 1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
             LongBuffer p = stack.mallocLong(1);
             check(vkCreateDescriptorSetLayout(dev, VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default().pBindings(bindings),
                     null, p), "shade set layout");
@@ -146,7 +146,7 @@ final class ShadePass {
             sizes.get(0).type(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).descriptorCount(frames);
             sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(2 * frames);
             sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(5 * frames);
-            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(3 * frames);
+            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount((3 + EntityCapture.TEXTURES) * frames);
             sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(13 * frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
                     .pPoolSizes(sizes), null, p), "shade pool");
@@ -264,7 +264,7 @@ final class ShadePass {
             accumulated = same ? accumulated : 0;
             frame++;
 
-            var writes = VkWriteDescriptorSet.calloc(sig ? 24 : 18, stack);
+            var writes = VkWriteDescriptorSet.calloc(sig ? 25 : 19, stack);
             long set = sets[slot];
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));
@@ -291,7 +291,8 @@ final class ShadePass {
             int distance = mc.options.getEffectiveRenderDistance();
             if (level != null) GroundMap.update(level, distance, cam[0], cam[2]);
             PrimaryPass.buffer(writes.get(17), set, 23, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, GroundMap.buffer(), GroundMap.BYTES, stack);
-            if (sig) for (int i = 0; i < SignalTargets.COUNT; i++) PrimaryPass.storageImage(writes.get(18 + i), set, 17 + i, signals.view[i], stack);
+            EntityCapture.get().writeTextures(writes.get(18), set, ENTITY_TEXTURES, stack);
+            if (sig) for (int i = 0; i < SignalTargets.COUNT; i++) PrimaryPass.storageImage(writes.get(19 + i), set, 17 + i, signals.view[i], stack);
             vkUpdateDescriptorSets(dev, writes, null);
             if (sig) signals.recordInit(cb, stack);
 

@@ -40,7 +40,8 @@ vec3 safe(vec3 v) { return any(isnan(v)) || any(isinf(v)) ? vec3(0.0) : clamp(v,
 bool same(uvec2 g, ivec2 q, uint cls, vec3 n, vec3 P, float z) {
     if (guideClass(g) != cls) return false;
     vec3 d = D.prevEye.xyz + prevRay(q) * guideDepth(g) - P;
-    if (cls == FOLIAGE || cls == ENTITY) return dot(d, d) < (0.3 + 0.02 * z) * (0.3 + 0.02 * z) && dot(guideNormal(g), n) > 0.5;   // it moves
+    if (cls == ENTITY) return dot(d, d) < (0.15 + 0.01 * z) * (0.15 + 0.01 * z) && dot(guideNormal(g), n) > 0.8;   // its motion is known: no more than one frame's step
+    if (cls == FOLIAGE) return dot(d, d) < (0.3 + 0.02 * z) * (0.3 + 0.02 * z) && dot(guideNormal(g), n) > 0.5;   // it moves
     return abs(dot(d, n)) < 0.03 + 0.004 * z && dot(guideNormal(g), n) > 0.8;
 }
 

@@ -190,10 +190,10 @@ public final class PrimaryPass {
                     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER};
             var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
             for (int i = 0; i < types.length; i++)
-                bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
+                bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(i == ENTITY_TEXTURES ? EntityCapture.TEXTURES : 1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
             LongBuffer p = stack.mallocLong(1);
             check(vkCreateDescriptorSetLayout(dev, VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default()
                     .pBindings(bindings), null, p), "primary set layout");
@@ -215,7 +215,7 @@ public final class PrimaryPass {
             sizes.get(0).type(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).descriptorCount(frames);
             sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(frames);
             sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(4 * frames);
-            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(2 * frames);
+            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount((2 + EntityCapture.TEXTURES) * frames);
             sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(8 * frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
                     .pPoolSizes(sizes), null, p), "primary pool");
@@ -329,7 +329,8 @@ public final class PrimaryPass {
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), matAlloc[slot], 0, Math.max(8, rows * 8L));
 
             // ---- descriptors
-            var writes = VkWriteDescriptorSet.calloc(16, stack);
+            var writes = VkWriteDescriptorSet.calloc(17, stack);
+            ents.writeTextures(writes.get(16), sets[slot], ENTITY_TEXTURES, stack);
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));
             long set = sets[slot];
@@ -503,6 +504,9 @@ public final class PrimaryPass {
         var gl = VkGlTexture.getTexture(tex.getId());
         return gl == null ? null : gl.getVulkanImage();
     }
+
+    /** primary.comp's binding of the mobs' textures (EntityCapture). */
+    private static final int ENTITY_TEXTURES = 16;
 
     static void buffer(VkWriteDescriptorSet w, long set, int binding, int type, long buf, long range, MemoryStack stack) {
         w.sType$Default().dstSet(set).dstBinding(binding).descriptorCount(1).descriptorType(type)

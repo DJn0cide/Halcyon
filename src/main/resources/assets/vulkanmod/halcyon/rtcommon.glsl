@@ -16,6 +16,20 @@ void quadCorners(uint prim, out uint v0, out uint v1, out uint v2) {
     v2 = q * 4u + 2u + (prim & 1u);
 }
 
+// A mob's or held item's vertex (EntityCapture): 7 words = position (3 floats), colour, UV (2 x 16 bits), texture number | 256 when hurt, last frame's vertex.
+layout(set = 0, binding = ENTITY_TEXTURES) uniform sampler2D entityTex[128];   // EntityCapture.TEXTURES; 0: no texture
+vec2 entityUv(uint w) { return vec2(float(w & 0xFFFFu), float(w >> 16)) / 65535.0; }
+// Its texture there (sRGB, alpha); lod 0: these textures have no mips worth reading.
+vec4 entityTexel(Words wd, uint v0, uint v1, uint v2, vec2 b) {
+    uint info = wd.w[v0 * 7u + 5u];
+    if ((info & 255u) == 0u) return vec4(vec3(0.6), 1.0);
+    float w0 = 1.0 - b.x - b.y;
+    vec4 c = textureLod(entityTex[nonuniformEXT(info & 255u)], entityUv(wd.w[v0 * 7u + 4u]) * w0 + entityUv(wd.w[v1 * 7u + 4u]) * b.x + entityUv(wd.w[v2 * 7u + 4u]) * b.y, 0.0);
+    c *= unpackUnorm4x8(wd.w[v0 * 7u + 3u]);
+    if ((info & 256u) != 0u) c.rgb = mix(c.rgb, vec3(1.0, 0.0, 0.0), 0.3);
+    return c;
+}
+
 // Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
 bool geometryBase(uint instId, uint geom, out uvec2 addr, out uint stride, out uint mask) {
     uint start = table.words[instId];
@@ -75,10 +89,11 @@ bool alphaPassSlim(rayQueryEXT rq) {
     if (!geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)),
                       uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)), addr, stride, mask)) return true;
     gCandMask = mask;
-    if (mask != MASK_SOLID || stride != 20u) return true;
+    if (stride != 28u && (mask != MASK_SOLID || stride != 20u)) return true;
     Words wd = Words(addr);
     uint v0, v1, v2;
     quadCorners(uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), v0, v1, v2);
+    if (stride == 28u) return entityTexel(wd, v0, v1, v2, rayQueryGetIntersectionBarycentricsEXT(rq, false)).a > 0.1;
     uint u0 = wd.w[v0 * 5u + 2u], u1 = wd.w[v1 * 5u + 2u], u2 = wd.w[v2 * 5u + 2u];
     uint mat = wd.w[v0 * 5u + 4u] & 0xFFFFu;
     vec2 b = rayQueryGetIntersectionBarycentricsEXT(rq, false);

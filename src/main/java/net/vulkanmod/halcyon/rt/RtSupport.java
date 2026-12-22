@@ -145,6 +145,10 @@ public final class RtSupport {
             else if (!features.features().shaderStorageImageWriteWithoutFormat()) mlProblem = "this graphics card lacks shaderStorageImageWriteWithoutFormat";
             else if (!fsrFeatures) mlProblem = fsrProblem;
             else { mlFeatures = true; vmmDeviceScope = core12.vulkanMemoryModelDeviceScope(); variablePointersSB = v11.variablePointersStorageBuffer(); variablePointers = v11.variablePointers(); }
+            if (!core12.shaderSampledImageArrayNonUniformIndexing()) {   // the textures of mobs: every card with ray queries has it
+                missing = new java.util.ArrayList<>(missing);
+                missing.add("shaderSampledImageArrayNonUniformIndexing");
+            }
             if (missing.isEmpty()) {
                 enabled = true;
                 problem = null;
@@ -162,7 +166,7 @@ public final class RtSupport {
         var structures = VkPhysicalDeviceAccelerationStructureFeaturesKHR.calloc(stack).sType$Default()
                 .accelerationStructure(true).pNext(rayQuery.address());
         var core12 = VkPhysicalDeviceVulkan12Features.calloc(stack).sType$Default()
-                .bufferDeviceAddress(true).pNext(structures.address());
+                .bufferDeviceAddress(true).shaderSampledImageArrayNonUniformIndexing(true).pNext(structures.address());
         long tail = core12.pNext();
         if (fsrFeatures) {
             var deriv = VkPhysicalDeviceComputeShaderDerivativesFeaturesNV.calloc(stack).sType$Default().computeDerivativeGroupLinear(true).pNext(tail);
