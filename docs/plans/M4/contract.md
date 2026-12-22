@@ -28,7 +28,7 @@ Kinds: sky 0, terrain 1, water 2, glass 3, entity 4, hand 5, far 6 (7 reserved).
 3 ice), bits5-7 reserved (5b: has pack data, parallax displaced, rough transmission).
 
 ## Written by the shade pass (when a denoiser or a signal view is on)
-Six RGBA16F signals at the render size, layout and rebuild rule in `signals.md`: indirect, specular, direct, extra, modDiffuse, modSpecular. Reader: `rt/Denoiser.java`
+Six signals (packed into four images, `packlight.glsl`) at the render size, layout and rebuild rule in `signals.md`: indirect, specular, direct, extra, modDiffuse, modSpecular. Reader: `rt/Denoiser.java`
 (`../M5/denoiser.md`), which writes the linear HDR scene colour the upscaler reads.
 
 ## Reserved (named, not allocated)

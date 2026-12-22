@@ -1,0 +1,40 @@
+# Denoiser optimisation (2026-12-22, after the repairs)
+
+Goal: the same picture for less. RX 9070 XT, 1440p, FSR 4.1 Quality. Each step against the same references (`tools/denoise.py --refs ref-opt`), before = `m5-rep`'s code.
+| Scene, milestones `m5-rep` -> `m5-opt` | Denoiser | Shading | Frame average | 1% low |
+|---|---|---|---|---|
+| forest | 1.13 -> 0.72 ms | 3.16 -> 2.83 | 6.44 -> 5.69 | 7.27 -> 6.30 |
+| cave, three lamps | 1.21 -> 0.91 | 3.59 -> 3.19 | 6.25 -> 5.60 | 7.07 -> 6.20 |
+| underwater | 0.88 -> 0.63 | 2.28 -> 2.21 | 4.49 -> 4.09 | 5.11 -> 4.62 |
+| many lamps | 0.78 -> 0.57 | 1.38 -> 1.25 | 3.39 -> 3.05 | 6.35 -> 5.05 |
+| forest, native 1440p | 1.99 -> 1.59 | 6.83 -> 6.11 | 10.90 -> 9.74 | 11.87 -> 10.55 |
+
+Cave pool (`m5-hall-pool`): denoiser 1.21 -> 0.80, frame 4.65 -> 4.18. Video memory of the denoiser and signals: 276 -> 219 MB, native 621 -> 494 MB.
+Lamp going out: unchanged (1.60 / 1.30 / 1.05 after 4 / 8 / 20 frames). Validation 0 of ours, furnace unchanged. **`m5-opt` is the baseline from here on**;
+`foliage-light` differs between any two runs (animated kelp, turning items).
+**Same picture?** Error against the reference with its grain averaged out (4 x 4 blocks, RMS of 255), before / after: cave 0.88 / 0.88 and 0.71 / 0.71, lava hall 1.49 / 1.47,
+swimming mobs 1.83 / 1.84. PSNR and SSIM within 0.1 dB and 0.0005.
+
+## What helped
+| Change | Gain |
+|---|---|
+| four taps a pass, straight and diagonal in turn, instead of eight | wide passes 0.11-0.13 -> 0.08-0.10 ms |
+| four passes (1, 2, 5, 10 pixels) instead of five | 0.08-0.1 ms |
+| light handed from pass to pass in 32 bits a colour (`packlight.glsl`), two images of 8 bytes instead of three | first pass 0.21-0.28 -> 0.12-0.14 with the fewer taps |
+| shading as two shaders with the camera in the air: OPAQUE (everything but water and glass) and CLEAR | shade -0.10 to -0.31 ms: one shader needed 206 vector registers and spilled 224 bytes |
+| signals 28 instead of 48 bytes a pixel, history through the sampler's own filter when all four neighbours fit | temporal about -5% |
+| tiles summed with subgroup operations, pixel age in the guide | about -3% each of their pass |
+
+## What did not
+- **One image of 16 bytes a pixel:** slower than three of 8 (0.13 -> 0.155 a pass): the card reads 128 bit texels at a fraction of the speed.
+- **Three passes:** 0.08 ms less, 3 to 5% more error everywhere. Not taken.
+- **Five instead of nine samples for the ghosting guard:** more noise in the moving forest (SSIM 0.944 -> 0.938), and the guard costs nothing measurable.
+- **Shared exponent for the lobe colours:** next to a saturated green the dark red is a few steps off: square root coding instead.
+
+## Traps
+- A filtered read mixes in a trace (1/256) of a neighbour with nearly no weight. Water keeps normal codes in the direct image: coloured lines at the shore. Filter only when all four fit.
+- Half floats turned a broken ray into infinity, which was then dropped; packed light has no infinity: `finite()` in `shade.comp` drops it before packing.
+
+## What is left
+The temporal pass is half of the cost and mostly memory traffic (removing 9 of its 26 reads changed nothing; bytes do). Keeping the history itself packed could save up to an estimated
+0.1 ms, at the risk of flicker from rounding. The shading pass still needs 192 registers (188 without a denoiser).

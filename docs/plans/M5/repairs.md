@@ -25,7 +25,7 @@ no water in a cave, no swimming mobs, no flicker number. Each step: numbers befo
 | Forest, moving: frame average | 6.2 ms | 6.4 to 6.6 ms |
 | Cave pool: frame average | 4.29 ms | 4.85 ms |
 **R4 misses its goal** (3% off within 8 frames): it takes about 20 with FSR. FSR itself lags: with no denoiser at all the picture is at 1.27 after 4 frames and 1.12 after 8.
-Both columns count from the frame the client sees the change (`late`). **Milestone `m5-rep`** (565 s, the baseline from here on): validation 0 of ours, white furnace
+Both columns count from the frame the client sees the change (`late`). **Milestone `m5-rep`** (565 s): validation 0 of ours, white furnace
 unchanged (1.0126 / 1.0084 / 1.0081), references equal to `m5-dn` except where mobs and items now have cut out textures. Everything costs a little more than `m5-dn`:
 forest 6.02 -> 6.44 ms (1% low 6.42 -> 7.27), cave 5.96 -> 6.25, underwater 4.24 -> 4.49, forest native 10.43 -> 10.90 (over the 8.3 ms goal, as before).
 

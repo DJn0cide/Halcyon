@@ -443,18 +443,18 @@ The acceleration structures in the frame: record() hook before the main pass, me
 - L53 `ready()`
 - L60 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
 - L87 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
-- L139 `fail(t)`
-- L146 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L147 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L203 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass, 7 and 8 the sky tables); no-op before th...
-- L207 `stampEnd(cb, slot)`
-- L212 `meshChanged(section)`
-- L217 `scheduler()`
-- L218 `scene()`
-- L219 `failed()`
-- L220 `error()`
-- L223 `shutdown()` — Frees the structures; the device is destroyed right after.
-- L239 `resetStats()`
+- L140 `fail(t)`
+- L147 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L148 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L206 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass, 7 and 8 the sky tables); no-op before th...
+- L210 `stampEnd(cb, slot)`
+- L215 `meshChanged(section)`
+- L220 `scheduler()`
+- L221 `scene()`
+- L222 `failed()`
+- L223 `error()`
+- L226 `shutdown()` — Frees the structures; the device is destroyed right after.
+- L242 `resetStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
@@ -608,16 +608,18 @@ Chooses the denoiser (Off, Halcyon, FSR Ray Regeneration when it can run), falls
 - L19 `parse(s)`
 - L25 `problem()` — Why this choice cannot be used, or null.
 - L32 `create()`
-- L43 `DenoisePass()`
-- L46 `wanted(view)` — Only the shaded view is denoised; the reference and the debug views show what they always did.
-- L48 `ranLastRecord()`
-- L49 `newRecord()`
-- L50 `addGpuMs(ms)`
-- L51 `resetStats()`
-- L52 `gpuMsPerFrame()`
-- L53 `bytes()`
-- L55 `record(cb, slot, stack, in)`
-- L75 `close()` — Frees the denoiser in use (switched, turned off or shut down).
+- L46 `DenoisePass()`
+- L49 `wanted(view)` — Only the shaded view is denoised; the reference and the debug views show what they always did.
+- L51 `ranLastRecord()`
+- L52 `newRecord()`
+- L53 `addGpuMs(ms)`
+- L54 `resetStats()`
+- L55 `gpuMsPerFrame()`
+- L57 `passStamps()` — Whether the denoiser in use wrote a timestamp after each of its passes.
+- L58 `passMsPerFrame()`
+- L59 `bytes()`
+- L61 `record(cb, slot, stack, in)`
+- L81 `close()` — Frees the denoiser in use (switched, turned off or shut down).
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/Denoiser.java`
@@ -802,19 +804,20 @@ Our denoiser: histories, temporal pass, five filter passes, the UBO. `docs/plans
 - L63 `ensure(w, h)`
 - L79 `basis(viewProj, invViewProj, eye, w, h, jx,...)` — {a, b, c} (4 floats each) so that eye + (a + b x + c y) z is the camera-relative position seen by pixel (x,...
 - L94 `record(cb, slot, stack, in)`
-- L135 `view(push)`
-- L141 `barrier(cb, stack)`
-- L146 `closeImages()`
-- L151 `close()`
+- L137 `view(push)`
+- L143 `barrier(cb, stack)`
+- L148 `closeImages()`
+- L153 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ImageStage.java`
 A compute pass with sampled inputs, storage outputs, optional UBO and push constants, run several times per frame.
 <!-- auto -->
 - L19 class `ImageStage` — A full-screen compute pass (8x8 groups) with any number of images: sampled inputs at bindings 0.., stored o...
-- L25 `ImageStage(shader, what, sampled, stored, unifor...)`
-- L71 `record(cb, slot, run, outer, in, out, ubo, u...)` — Records run run of this frame: in are the sampled views, out the stored ones, in binding order.
-- L87 `close()`
+- L27 `ImageStage(shader, what, sampled, stored, unifor...)`
+- L73 `linear(bindings)` — These sampled bindings are filtered between texels.
+- L86 `record(cb, slot, run, outer, in, out, ubo, u...)` — Records run run of this frame: in are the sampled views, out the stored ones, in binding order.
+- L102 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightClusters.java`
@@ -942,28 +945,28 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L559 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
 - L563 `readCounters(slot)`
 - L572 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L634 `byKind(c, base, frames)`
-- L640 `shutdown()`
+- L635 `byKind(c, base, frames)`
+- L641 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
 Can the card ray trace; extensions, features, buffer usage; fallback reason.
 <!-- auto -->
-- L25 class `RtSupport` — Whether this card can ray trace, and what to switch on if it can.
-- L32 `enabled()`
-- L37 `problem()` — Why ray tracing is off, for the warning; null when it is on.
-- L42 `geometryUsage()` — Extra usage for buffers that hold geometry, so acceleration structures can be built from them.
-- L47 `missing(extensions, accelerationStructure, ra...)`
-- L66 `statsEnabled()`
-- L76 `mlFeatures()` — True when the card has what FSR 4.1's machine-learning shaders declare (cooperative matrix, float8, 16-bit ...
-- L79 `mlProblem()` — Why FSR 4.1 ML cannot run on this device, or null.
-- L82 `mlExtensions()` — Device extensions the ML build asks for.
-- L85 `addMlCore11(v11)` — The Vulkan 1.1 features the ML shaders declare (16-bit storage, variable pointers); DeviceManager owns that...
-- L91 `fsrFeatures()` — True when the card has what AMD's FSR shaders declare, so the device was created with it.
-- L94 `fsrProblem()` — Why FSR cannot run on this device, or null.
-- L96 `check(device)`
-- L163 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
-- L192 `off(why)`
+- L28 class `RtSupport` — Whether this card can ray trace, and what to switch on if it can.
+- L35 `enabled()`
+- L40 `problem()` — Why ray tracing is off, for the warning; null when it is on.
+- L45 `geometryUsage()` — Extra usage for buffers that hold geometry, so acceleration structures can be built from them.
+- L50 `missing(extensions, accelerationStructure, ra...)`
+- L69 `statsEnabled()`
+- L79 `mlFeatures()` — True when the card has what FSR 4.1's machine-learning shaders declare (cooperative matrix, float8, 16-bit ...
+- L82 `mlProblem()` — Why FSR 4.1 ML cannot run on this device, or null.
+- L85 `mlExtensions()` — Device extensions the ML build asks for.
+- L88 `addMlCore11(v11)` — The Vulkan 1.1 features the ML shaders declare (16-bit storage, variable pointers); DeviceManager owns that...
+- L94 `fsrFeatures()` — True when the card has what AMD's FSR shaders declare, so the device was created with it.
+- L97 `fsrProblem()` — Why FSR cannot run on this device, or null.
+- L99 `check(device)`
+- L172 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
+- L201 `off(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SceneAccel.java`
@@ -1029,7 +1032,7 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L190 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
 - L217 `freeAccum()`
 - L227 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L332 `shutdown()`
+- L338 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -3732,73 +3735,73 @@ Upstream VulkanMod.
 Denoiser UBO, surface classes and the packed guide texel.
 <!-- auto -->
 - L20 `octDecode(e)`
-- L27 `packGuide(oct, rough, blur, z, cls)` — Guide texel: x = octahedral normal 11 + 11 bits, roughness 8, reflection blur 2 (largest filter step 0, 1, ...
+- L28 `packGuide(oct, rough, frames, blur, z, cls)`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/denoise_filter.comp`
 Edge-stopping filter pass (FIRST / MIDDLE / LAST); the last one puts the lobe colours back.
 <!-- auto -->
-- L6 binding 0: usampler2D `guide`
-- L7 binding 1: sampler2D `inIndirect`
-- L8 binding 2: sampler2D `inDirect`
-- L9 binding 3: sampler2D `inSpecular`
-- L11 binding 4: sampler2D `extra`
-- L12 binding 5: sampler2D `modDiffuse`
-- L13 binding 6: sampler2D `modSpecular`
-- L14 binding 7: image2D `outColor`
-- L18 binding 4: sampler2D `moments`
-- L28 include denoise_common.glsl
-- L29 push constants
-- L36 `variance(q, i, d, s)` — Variance of the averaged signals: that of one sample divided by the number averaged; hardly known for a you...
-- L45 `store(px, cls, i, d, s)`
-- L57 `clearFilter(px, size, g, i0, d0, s0)` — Water and glass: two pictures, each filtered along the surfaces it shows (their normals and places as seen ...
-- L125 `main()`
+- L5 binding 0: usampler2D `guide`
+- L6 binding 1: usampler2D `workA`
+- L7 binding 2: usampler2D `workB`
+- L8 binding 3: sampler2D `codes`
+- L11 binding 4: sampler2D `counts`
+- L13 binding 4: usampler2D `extra`
+- L15 binding 5: usampler2D `colours`
+- L16 binding 6: image2D `outColor`
+- L20 binding 4: sampler2D `counts`
+- L21 binding 5: sampler2D `moments`
+- L30 include packlight.glsl
+- L31 include denoise_common.glsl
+- L32 push constants
+- L44 `store(px, cls, i, d, s, v, flags)`
+- L63 `clearFilter(px, size, g, w0)` — Water and glass: two pictures, each filtered along the surfaces it shows (their normals and places as seen ...
+- L118 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/denoise_temporal.comp`
 Finds each surface in the last frame and averages its light over time.
 <!-- auto -->
-- L4 binding 0: sampler2D `hitT`
-- L5 binding 1: sampler2D `normals`
-- L6 binding 2: usampler2D `ids`
-- L7 binding 3: sampler2D `material`
-- L8 binding 4: sampler2D `motionTex`
-- L9 binding 5: sampler2D `sigIndirect`
-- L10 binding 6: sampler2D `sigSpecular`
-- L11 binding 7: sampler2D `sigDirect`
-- L12 binding 8: sampler2D `sigExtra`
-- L13 binding 9: sampler2D `modDiffuse`
-- L14 binding 10: sampler2D `modSpecular`
-- L15 binding 11: usampler2D `oldGuide`
-- L16 binding 12: sampler2D `oldIndirect`
-- L17 binding 13: sampler2D `oldDirect`
-- L18 binding 14: sampler2D `oldSpecular`
-- L19 binding 15: sampler2D `oldMoments`
-- L20 binding 16: sampler2D `oldTile`
-- L21 binding 17: sampler2D `oldTileVar`
-- L22 binding 18: sampler2D `oldChange`
-- L23 binding 19: uimage2D `outGuide`
-- L24 binding 20: image2D `outIndirect`
-- L25 binding 21: image2D `outDirect`
-- L26 binding 22: image2D `outSpecular`
-- L27 binding 23: image2D `outMoments`
-- L28 binding 24: image2D `outTile`
-- L29 binding 25: image2D `outTileVar`
-- L30 binding 26: image2D `outChange`
-- L32 include denoise_common.glsl
+- L6 binding 0: sampler2D `hitT`
+- L7 binding 1: sampler2D `normals`
+- L8 binding 2: usampler2D `ids`
+- L9 binding 3: sampler2D `material`
+- L10 binding 4: sampler2D `motionTex`
+- L11 binding 5: usampler2D `sigLight`
+- L12 binding 6: usampler2D `sigDirect`
+- L13 binding 7: usampler2D `oldGuide`
+- L14 binding 8: sampler2D `oldIndirect`
+- L15 binding 9: sampler2D `oldDirect`
+- L16 binding 10: sampler2D `oldSpecular`
+- L17 binding 11: sampler2D `oldMoments`
+- L18 binding 12: sampler2D `oldTile`
+- L19 binding 13: sampler2D `oldTileVar`
+- L20 binding 14: sampler2D `oldChange`
+- L21 binding 15: uimage2D `outGuide`
+- L22 binding 16: image2D `outIndirect`
+- L23 binding 17: image2D `outDirect`
+- L24 binding 18: image2D `outSpecular`
+- L25 binding 19: image2D `outMoments`
+- L26 binding 20: image2D `outTile`
+- L27 binding 21: image2D `outTileVar`
+- L28 binding 22: image2D `outChange`
+- L29 binding 23: uimage2D `outWorkA`
+- L30 binding 24: uimage2D `outWorkB`
+- L33 include packlight.glsl
+- L34 include denoise_common.glsl
 - L40 `same(g, q, cls, n, P, z)` — Is last frame's texel q the surface that stood at P (relative to last frame's camera)?
 - L48 — light that changed (docs/plans/M5/repairs.md, R4). One pixel of a cave tells nothing: most of its samples are black. So every tile compares what its
-- L55 `changeAt(at, factor, sure, recent)`
-- L67 `judge(now, was, var, samples, need, factor,...)` — How far the new samples (now) are from the history they met (was), given the variance of one sample and the...
-- L73 `tile()`
-- L115 `main()`
-- L122 — water and glass: what is seen through and what is reflected each lie at a place of their own behind the surface, are followed there, and count only
-- L125 `clearHistory(mirror, V, dist, code, n, size, h, mo...)` — ---- water and glass: what is seen through and what is reflected each lie at a place of their own behind th...
-- L153 `clearPixel(px, size, z, d, oct, n, rough, throug...)`
-- L190 `pixel()`
-- L210 — where this surface was
-- L248 — light that changed
-- L279 — reflections: on smooth surfaces the picture moves with the reflected object, behind the surface
+- L56 `changeAt(at, factor, sure, recent)`
+- L65 `judge(now, was, var, samples, need, factor,...)` — How far the new samples (now) are from the history they met (was), given the variance of one sample and the...
+- L71 `tile()`
+- L113 `main()`
+- L121 — water and glass: what is seen through and what is reflected each lie at a place of their own behind the surface, are followed there, and count only
+- L124 `clearHistory(mirror, V, dist, code, n, size, h, mo...)` — ---- water and glass: what is seen through and what is reflected each lie at a place of their own behind th...
+- L152 `clearPixel(px, size, z, d, oct, n, rough, throug...)`
+- L191 `pixel()`
+- L213 — where this surface was
+- L260 — light that changed
+- L291 — reflections: on smooth surfaces the picture moves with the reflected object, behind the surface
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/exposure.comp`
@@ -3810,6 +3813,14 @@ Log2 luminance histogram and the smoothed exposure, written for the tone mapper 
 - L16 binding 3: image2D `outFsr`
 - L18 push constants
 - L35 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/packlight.glsl`
+TODO: summary.
+<!-- auto -->
+- L3 `packLight(c)` — Light in 32 bits: 9 bits a channel and a shared 5 bit exponent (steps of 0.2 to 0.4% of the brightest chann...
+- L10 `packNoise(v)`
+- L16 `packColour(c)` — A lobe's colour (0 to 2): square root, 11 + 11 + 10 bits.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/primary.comp`
@@ -3872,40 +3883,39 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L38 binding 11: image2D `accum`
 - L40 binding 12: image2D `gDebug`
 - L42 binding 12: image2D `gDebug`
-- L47 binding 17: image2D `sigD`
-- L48 binding 18: image2D `sigS`
-- L49 binding 19: image2D `sigB`
-- L50 binding 20: image2D `sigX`
-- L51 binding 21: image2D `sigFD`
-- L52 binding 22: image2D `sigFS`
-- L54 binding 13: uniform `SkyParams`
-- L55 binding 14: sampler2D `skyViewLut`
-- L56 binding 15: sampler2D `transLut`
-- L59 binding 16: buffer `Lights`
-- L65 push constants
-- L66 binding 23: buffer `Ground`
-- L75 include tonemap.glsl
-- L77 include rtcommon.glsl
-- L78 include skycommon.glsl
-- L79 include skylookup.glsl
-- L81 `octDecode(e)`
-- L87 `pcg(v)`
-- L95 `basis(n, t, b)`
-- L129 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L196 `openSky(o, d, len)` — Does a ray that found nothing end in the open?
-- L212 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
-- L277 `surfOf(row, albedo)`
-- L296 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L304 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L317 — water and glass (docs/plans/M4/water.md)
-- L322 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L351 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L378 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L450 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L532 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
-- L604 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L613 `splitWalk(o, d, inM, tFirst)`
-- L714 `main()`
+- L47 binding 17: uimage2D `sigLight`
+- L48 binding 18: uimage2D `sigDirect`
+- L49 binding 19: uimage2D `sigExtra`
+- L50 binding 20: uimage2D `sigColours`
+- L52 binding 13: uniform `SkyParams`
+- L53 binding 14: sampler2D `skyViewLut`
+- L54 binding 15: sampler2D `transLut`
+- L57 binding 16: buffer `Lights`
+- L63 push constants
+- L64 binding 23: buffer `Ground`
+- L72 include packlight.glsl
+- L73 include tonemap.glsl
+- L75 include rtcommon.glsl
+- L76 include skycommon.glsl
+- L77 include skylookup.glsl
+- L79 `octDecode(e)`
+- L85 `pcg(v)`
+- L93 `basis(n, t, b)`
+- L133 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L200 `openSky(o, d, len)` — Does a ray that found nothing end in the open?
+- L216 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
+- L281 `surfOf(row, albedo)`
+- L300 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L308 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L321 — water and glass (docs/plans/M4/water.md)
+- L326 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L355 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L382 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L454 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L537 `transparentWalk(o, d, inM)`
+- L614 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L623 `splitWalk(o, d, inM, tFirst)`
+- L728 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
