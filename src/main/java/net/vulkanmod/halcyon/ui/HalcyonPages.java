@@ -47,10 +47,10 @@ public final class HalcyonPages {
     static final double BOUNCE_COST_MS = 0.6, LEAVES_COST_MS = 0.5, LEAF_LIGHT_COST_MS = 0.3;
 
     /** Lamps that reach 34 blocks over 16 (docs/plans/M5/lights.md, debug/light-reach/profile.md). */
-    static final double REACH_COST_MS = 0.2;
+    static final double REACH_COST_MS = 0.1;
 
     /** The radiance cache on against off (docs/plans/M5/radiance-cache.md): a gain. */
-    static final double CACHE_COST_MS = -0.2;
+    static final double CACHE_COST_MS = -0.1;
 
     private HalcyonPages() {}
 

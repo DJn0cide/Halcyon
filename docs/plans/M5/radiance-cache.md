@@ -12,7 +12,7 @@ Status: **built** (branch `radiance-cache`, 2026-12-22). Before: `debug/radiance
 |---|---|
 | Table | `radcache.glsl`, `rt/RadianceCache.java`: 262,144 cells, about 20 MB, binding 26. Key: block (1, 2 or 4 blocks from 32 and 80 blocks away) and one of 6 directions |
 | Reading | `rcRead` in `shadePath` where a bounce lands; the path ends there. Nothing known yet: today's rays, so a new place is never black |
-| Update | `CACHE_UPDATE` of `shade.comp`: cells asked for last frame, at most 16,384 a frame, 4 rounds when young, else 1. A round: lamp ray, sun ray, one bounce ray, 3 rays to far lamps |
+| Update | `CACHE_UPDATE` of `shade.comp`: cells asked for last frame, at most 16,384 a frame: lamp ray, sun ray, one bounce ray, 3 rays to far lamps (1 while new). Read from 4 samples on |
 | Far lamps | `farLamp` walks the light tree from the root, weighted by what `beyond()` the ray reach; `rcFar` reads it at the surface seen, blended up to half a cell sideways |
 | Changes | `LightList.blockChanged`. A lamp: a cell forgets the more, the more of its light can have been that lamp's. Another block: within 8 blocks, 12 samples are kept. No event (sun, doors): short mean against long mean |
 | Not from the cache | the surface seen (except far lamps), smooth reflections, mobs, the reference view |
@@ -27,21 +27,23 @@ Core Vulkan compute only: nothing vendor specific.
 Numbers in `debug/radiance-cache/profile.md`. 1440p, FSR Quality, bounces Full:
 | | Before | Goal | Now |
 |---|---|---|---|
-| `cave-berry` frame | 8.7-9.0 ms | 8.3 or less | 6.8 |
+| `cave-berry` frame | 8.7-9.0 ms | 8.3 or less | 6.6-6.9 |
 | `cave-dark` shading | 5.2-5.6 ms | 4.0 or less | 4.1-4.2 (3.8 without the far lamps) |
-| Forest shading | 3.0 ms | no more than +0.1 | 2.9-3.0 |
+| Forest shading | 3.0 ms | no more than +0.1 | 2.9 (off 3.0) |
 | Light of the caves against 6 bounces, same reach | 80-88 % | 98 % | 94-96 % (cache alone) |
-| Light against 6 bounces and no lamp limit | 32-40 % (48-block bounces) | - | 89-92 % (78 % in `cave-dark` with 48-block bounces) |
-| Flicker `cave-berry`, plants / rest | 1.09 / 0.33 % | not worse | 0.17 / 0.13 % |
+| Light against 6 bounces and no lamp limit | 32-40 % (48-block bounces) | - | 90 % (77 % in `cave-dark` with 48-block bounces) |
+| Flicker `cave-berry`, plants / rest | 1.09 / 0.33 % | not worse | 0.21 / 0.30 % (the second varies 0.13-0.70 between runs) |
 | Memory | - | 32 MB | about 20 MB |
 
-- **Missed:** the last 8 to 11 % of light in the two big caves, and `cave-dark` by 0.1 to 0.2 ms. The simple halls are within 3 %, so the estimate itself is right;
+- **Missed:** the last 10 % of light in the two big caves, and `cave-dark` by 0.1 to 0.2 ms. The simple halls are within 3 %, so the estimate itself is right;
   where the rest goes in the big caves is not known.
 - Lamp off (frames 4 / 8 / 20 / 40): 1.76 / 1.37 / 1.05 / 1.01; without the cache 1.74 / 1.34 / 1.05 / 1.01.
-- Just come into view while turning: light 0.99, error 11.2 % (14.2 without the cache, against its own reference).
+- Just come into view while turning: light 0.99, error 11.0 % (14.2 without the cache, against its own reference).
+- Light scenes cost no more than without the cache (`lights-rig`, `m4-up-night`).
 
 ## Gotchas
 - **The reference view has no lamp limit while the setting is on** (`TraceQuality.reach()`), or live would look too bright. Old references of lamp scenes do not compare.
+- **The frame waits for the update's longest chain of rays**, not for the number of cells. Four rounds in a row for new cells cost 0.45 ms where shading is short.
 - The update runs beside the shading pass without a barrier: one-word races are harmless, and most of the pass's time was waiting.
 - A plant's diagonal normal falls on either of two axes: `rcPlace` has a margin, and plants read their own cell only. Without it plants flickered 3.2 %.
 - Reading the same cells for far lamps from a point off the surface shows steps: `vo - (vn + V) * gPad`.
@@ -53,6 +55,6 @@ Numbers in `debug/radiance-cache/profile.md`. 1440p, FSR Quality, bounces Full:
 - 32,768 cells a frame: halved to cut the pass's cost.
 
 ## Left
-- `cave-dark` with 48-block bounces has 78 % of the light: that is the setting, not the cache.
-- Lamp reach of 16 blocks with the cache: 1.2 ms less in `cave-berry` at 89 % instead of 87 to 92 % of the light. Which one is the default is the user's decision.
+- `cave-dark` with 48-block bounces has 77 % of the light: that is the setting, not the cache.
+- Lamp reach of 16 blocks with the cache: 1.2 ms less in `cave-berry`, light 0.89 instead of 0.90; shadows of lamps 16 to 34 blocks away turn soft. Which one is the default is the user's decision.
 - 5.6 (ReSTIR DI) on these numbers: only if near lamps, now the larger part of cave cost, ask for it.
