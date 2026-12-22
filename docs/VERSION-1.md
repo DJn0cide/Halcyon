@@ -2,7 +2,7 @@
 Agreed 2026-12-17. Changing it is the user's call (`../CLAUDE.md`, Scope control). Order of work: `ROADMAP.md`.
 
 ## In
-- **Path tracer:** fast, denoised, stable. Torch and lava light, glass, leaves, entities.
+- **Path tracer:** fast, denoised, stable. Torch and lava light, glass, leaves, entities. Radiance cache; light and path reuse (ReSTIR) as an optional setting (user, 2026-12-22).
 - **Roughness-shaped bounce light:** smooth surfaces send bounced light tightly around the reflected direction,
   rough ones spread it.
 - **Moving foliage:** leaves, grass and plants sway; their shadows and reflections move with them.
@@ -16,7 +16,7 @@ Agreed 2026-12-17. Changing it is the user's call (`../CLAUDE.md`, Scope control
 - Upscaler, exposure and tonemapping, settings screen.
 
 ## Out
-Full subsurface scattering (snow, ice, thick materials; only its material fields are reserved). Multiplayer far terrain and client-side upload (Farfield F5, F6), clouds, volumetrics, weather, particle lights/shadows/reflections, ReSTIR, ray-traced Nether and End (drawn by
+Full subsurface scattering (snow, ice, thick materials; only its material fields are reserved). Multiplayer far terrain and client-side upload (Farfield F5, F6), clouds, volumetrics, weather, particle lights/shadows/reflections, ray-traced Nether and End (drawn by
 the plain rasteriser).
 
 ## Planet curve and Geoforge

@@ -65,3 +65,5 @@
 | 2026-12-21 | M4 closed; 4.1b (meniscus) moved to the backlog | user |
 | 2026-12-22 | The denoiser sits behind `rt/Denoiser.java` (setting Denoiser: Off, Halcyon, FSR Ray Regeneration when it can run); its inputs cover AMD's list; ours is plain compute with no vendor code | user: must be easy to switch to Ray Regeneration once AMD ships it for Vulkan; it is DirectX 12 only today |
 | 2026-12-22 | Water and glass are denoised as one colour with a short, sharp history instead of per lobe | the light's way through them is picked at random per frame, so lobe colours do not hold still |
+- 2026-12-22: repairs from the user's cave pictures (5.7) go before the light tree; radiance cache (5.8), path reuse as an optional setting (5.9), ray feedback (5.10) and GPU efficiency (5.11) join M5 (user).
+- 2026-12-22: a technique too heavy for the weaker supported cards is considered as an optional setting before it is dropped (user; rule in `CLAUDE.md`).
