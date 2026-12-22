@@ -40,7 +40,7 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 public final class PrimaryPass {
     public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz", "sunvis", "shaded", "reference", "flags", "jitter",
-            "sigdiff", "sigdiffuse", "sigspec", "sigblock", "sigvis", "dnage", "dnnoise"};
+            "sigdiff", "sigdiffuse", "sigspec", "sigblock", "sigvis", "dnage", "dnnoise", "cells"};
     /** The views from here on show the denoiser's state in the shaded view's place: frames averaged, noise left (denoise_filter.comp, VIEW). */
     private static final int DENOISE_VIEWS = 21;
     public static volatile int debugView = parseView(System.getProperty("halcyon.rt.debugView", "off"));
@@ -123,9 +123,9 @@ public final class PrimaryPass {
     /** Frames in the reference average so far. */
     public static int referenceFrames() { return ShadePass.accumulatedFrames(); }
     /** The view the passes draw: the denoiser's own views are the shaded view with another last filter pass. */
-    static int drawnView() { return debugView >= DENOISE_VIEWS ? ShadePass.SHADED : debugView; }
+    static int drawnView() { return debugView == DENOISE_VIEWS || debugView == DENOISE_VIEWS + 1 ? ShadePass.SHADED : debugView; }
     /** 0: the picture, 1: frames averaged, 2: noise left. */
-    static int denoiseView() { return Math.max(0, debugView - DENOISE_VIEWS + 1); }
+    static int denoiseView() { return drawnView() == debugView ? 0 : debugView - DENOISE_VIEWS + 1; }
 
     public static boolean referenceView() { return debugView == ShadePass.REFERENCE; }
     public static GBuffer gbuffer() { return gbuffer; }
@@ -634,6 +634,7 @@ public final class PrimaryPass {
                 m.put("renderSize", gbuffer == null ? "" : gbuffer.width + "x" + gbuffer.height + " -> " + gbuffer.displayWidth + "x" + gbuffer.displayHeight);
             }
             m.put("skyGpuMsMax", Math.round(SkyPass.gpuMsMax() * 1000) / 1000.0);
+            if (RadianceCache.STATS) m.put("cacheStats", RadianceCache.stats());
             m.put("lightsUsed", LightList.used());
             m.put("lightTreeKB", LightList.entries() * 16 / 1024);
             m.put("lightCellRuns", LightCells.runs());

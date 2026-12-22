@@ -89,6 +89,7 @@ final class ShadePass {
     }
 
     static void resetStats() {
+        RadianceCache.resetStats();
         gpuSamples = 0;
         gpuMsSum = gpuMsMax = 0;
     }
@@ -100,6 +101,7 @@ final class ShadePass {
 
     /** The defines of a shading build: LEAN (no test switches) unless the furnace test or a dev ablation asks for them. */
     private static String[] variant(String... defines) {
+        if (RadianceCache.STATS) { defines = java.util.Arrays.copyOf(defines, defines.length + 1); defines[defines.length - 1] = "RC_STATS"; }
         if (FURNACE || ABLATE != 0) return defines;
         String[] all = java.util.Arrays.copyOf(defines, defines.length + 1);
         all[defines.length] = "LEAN";
@@ -120,7 +122,7 @@ final class ShadePass {
                     VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
             var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
             for (int i = 0; i < types.length; i++)
                 bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(i == ENTITY_TEXTURES ? EntityCapture.TEXTURES : 1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
@@ -145,7 +147,7 @@ final class ShadePass {
             var sizes = VkDescriptorPoolSize.calloc(5, stack);   // 2 uniform buffers, 3 samplers (atlas, sky view, transmittance)
             sizes.get(0).type(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).descriptorCount(frames);
             sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(2 * frames);
-            sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(6 * frames);
+            sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(7 * frames);
             sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount((3 + EntityCapture.TEXTURES) * frames);
             sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(13 * frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
@@ -260,7 +262,7 @@ final class ShadePass {
             accumulated = same ? accumulated : 0;
             frame++;
 
-            var writes = VkWriteDescriptorSet.calloc(20 + (sig ? SignalTargets.COUNT : 0), stack);
+            var writes = VkWriteDescriptorSet.calloc(21 + (sig ? SignalTargets.COUNT : 0), stack);
             long set = sets[slot];
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));
@@ -286,7 +288,8 @@ final class ShadePass {
             PrimaryPass.buffer(writes.get(17), set, 23, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, GroundMap.buffer(), GroundMap.BYTES, stack);
             EntityCapture.get().writeTextures(writes.get(18), set, ENTITY_TEXTURES, stack);
             PrimaryPass.buffer(writes.get(19), set, 25, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, LightCells.buffer(), LightCells.BYTES, stack);
-            if (sig) for (int i = 0; i < SignalTargets.COUNT; i++) PrimaryPass.storageImage(writes.get(20 + i), set, 17 + i, signals.view[i], stack);
+            PrimaryPass.buffer(writes.get(20), set, 26, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, RadianceCache.buffer(), RadianceCache.BYTES, stack);
+            if (sig) for (int i = 0; i < SignalTargets.COUNT; i++) PrimaryPass.storageImage(writes.get(21 + i), set, 17 + i, signals.view[i], stack);
             vkUpdateDescriptorSets(dev, writes, null);
             if (sig) signals.recordInit(cb, stack);
 
@@ -305,18 +308,26 @@ final class ShadePass {
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, 5);
             LightCells.record(cb, slot, stack, cam[0], cam[1], cam[2]);
+            boolean cache = TraceQuality.radianceCache && !reference && !FURNACE;
             boolean split = (denoise || up) && !cameraInWater();   // two shaders that share the screen
-            long first = denoise ? split ? build("SIGNALS", "DENOISED", "OPAQUE") : build("SIGNALS", "DENOISED") : sig ? build("SIGNALS") : up ? split ? build("UPSCALE", "OPAQUE") : build("UPSCALE") : pipeline;
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, first);
+            String kind = (cache ? "RADCACHE " : "") + (denoise ? "SIGNALS DENOISED" : sig ? "SIGNALS" : up ? "UPSCALE" : "");
+            long first = kind.isEmpty() ? pipeline : build((split ? kind + " OPAQUE" : kind).trim().split(" "));
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
             pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : view >= SIGNAL_VIEW ? view - 14 : 0)
                     .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, (FURNACE ? 1 : 0) | (cameraInWater() ? 2 : 0) | (TraceQuality.shortBounce ? 4 : 0) | (TraceQuality.solidFarLeaves ? 8 : 0)).putInt(28, WATER_LAYERS).putFloat(32, TraceQuality.leafLight).putFloat(36, TraceQuality.leafScatter)
                     .putFloat(40, scene.rebaseY()).putFloat(44, GroundMap.reach(distance)).putInt(48, (int) scene.rebaseX() & GroundMap.SIZE - 1 | ((int) scene.rebaseZ() & GroundMap.SIZE - 1) << 16);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
+            if (cache) {
+                RadianceCache.begin(cb, stack, level);
+                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, build("RADCACHE", "OPAQUE", "CACHE_UPDATE"));
+                vkCmdDispatch(cb, (RadianceCache.BUDGET + RadianceCache.GROUP - 1) / RadianceCache.GROUP, 1, 1);
+                // no barrier: the update runs beside the shading, which may read a cell's light from before or after it (one word, both right)
+            }
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, first);
             vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
             if (split) {   // each writes its own pixels: no barrier
-                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, denoise ? build("SIGNALS", "DENOISED", "CLEAR") : build("UPSCALE", "CLEAR"));
+                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, build((kind + " CLEAR").split(" ")));
                 vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
             }
             AccelFrame.stamp(cb, slot, 6);
@@ -338,6 +349,7 @@ final class ShadePass {
         if (signals != null) { signals.close(); signals = null; }
         LightList.clear();
         LightCells.close();
+        RadianceCache.close();
         GroundMap.close();
         if (sets != null) {
             vkDestroyDescriptorPool(dev, pool, null);

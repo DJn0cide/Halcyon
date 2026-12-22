@@ -10,7 +10,11 @@
 // is judged against. The sun and sky below are placeholders for 3.2 (Hillaire sky); block light and bounces come in 3.3/3.4.
 // 8x4 = one wave of 32: the same pixels per wave as the 8x8 group had (rows 0-3, rows 4-7), but a group no longer waits for its second
 // wave (shade 2-4% faster; ShadePass.GROUP_X/Y must match)
+#ifdef CACHE_UPDATE
+layout(local_size_x = 64) in;   // cells of the radiance cache, not pixels
+#else
 layout(local_size_x = 8, local_size_y = 4) in;
+#endif
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
 layout(set = 0, binding = 1, std140) uniform Frame {
@@ -93,6 +97,10 @@ void basis(vec3 n, out vec3 t, out vec3 b) {
 }
 
 
+#ifdef RADCACHE
+#include "radcache.glsl"
+#endif
+
 // pc.flags bit 0: white furnace (docs/plans/M3/furnace.md): uniform sky of radiance 1, no sun, moon or block light, every albedo 1;
 // the picture then shows radiance x 0.5 without tone mapping, and every pixel of an energy conserving estimator is 127.5 out of 255
 // LEAN (the build the game runs) compiles the test switches out.
@@ -105,6 +113,7 @@ uint devAblate() { return pc.ablate; }
 #endif
 // Quality trades (settings), for the bounce ray only: pc.flags bit 2 stops it at 48 blocks, bit 3 skips the leaf test beyond 10 blocks.
 bool gBounceRay = false;
+const float RC_NEAR = 0.0;   // hits closer than this get their own rays: corners stay dark
 uint gMaxB = 0u;   // path vertices after the first surface that shadePath may take (pc.bounces, less deep in a refraction stack)
 // A walk that has entered this many refracting surfaces shades its end point without a bounce (docs/plans/M4/water.md, refraction cost):
 // what it sees is bent and tinted twice over, and the bounce ray with its second light pass was the larger half of the cost there.
@@ -230,7 +239,11 @@ bool openSky(vec3 o, vec3 d, float len) {
     int top = bitfieldExtract(int(ground.h[i >> 1u]), int(i & 1u) * 16, 16);
     return e.y + pc.groundY > float(top) + 1.0;
 }
+#ifdef CACHE_UPDATE
+float bounceLength() { return F.atlas.w; }   // the cells' own bounce rays are few: always full length
+#else
 float bounceLength() { return (pc.flags & 4u) != 0u || (devAblate() & 4u) != 0u ? 48.0 : F.atlas.w; }
+#endif
 
 // What a ray found: its point, the facing normal, the surface colour, the material row, the distance, and for water and glass the
 // instance mask, the side it hit (front = from outside), the texture alpha and the vertex colour.
@@ -471,6 +484,14 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     return sun + blk;
 }
 
+// What a rough surface sends on of the light that arrives, both lobes together: for light known without its direction (the radiance cache).
+vec3 wholeAlbedo(Surf s, float nv) {
+    vec3 f0 = mix(vec3(0.04), s.albedo, s.metal);
+    vec2 ab = envAB(s.rough, max(nv, 1e-3));
+    vec3 fv = f0 * ab.x + ab.y;
+    return s.albedo * (1.0 - s.metal) * (vec3(1.0) - fv) + fv * (vec3(1.0) + f0 * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0));
+}
+
 // Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection (chosen by the
 // Fresnel share of the surface's response) or a cosine ray, which leaves the world (sky) or hits a surface that becomes the
 // next vertex. throughput is the product of the weights met so far. Block light is next-event only, so a glowing surface is
@@ -543,7 +564,22 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
         }
         throughput *= weight;
         gPad = 0.01 + 0.002 * h.t;
-        cur = surfOf(h.row, h.albedo); vn = h.n; vo = h.p + (h.n - S) * gPad; V = -S;
+#ifdef RADCACHE
+        // rough light from a block's face further off than the cell is large: the cache knows what arrives there. Mirrors show blocks: they get rays
+        bool cached = !furnace() && h.mask == MASK_SOLID && h.t > RC_NEAR && !(specPrev && cur.rough < 0.35);
+#endif
+        cur = surfOf(h.row, h.albedo);
+#ifdef RADCACHE
+        vec3 known;
+        if (!cached) rcStat(1u);
+        else if (!rcRead(h.p, h.n, known)) rcStat(2u);
+        else {
+            rcStat(0u);
+            sum += throughput * (wholeAlbedo(cur, -dot(h.n, S)) * known + (specPrev ? cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis) : vec3(0.0)));
+            break;
+        }
+#endif
+        vn = h.n; vo = h.p + (h.n - S) * gPad; V = -S;
     }
 #ifdef SIGNALS
     vec3 later = sum - gFirst;   // everything reached through the first bounce goes to the lobe that was sampled
@@ -750,6 +786,80 @@ vec3 finite(vec3 v) { return all(lessThan(v, vec3(60000.0))) ? v : vec3(0.0); } 
 vec3 seen(vec3 v) { return all(lessThan(v, vec3(1e30))) ? min(v, vec3(60000.0)) : vec3(0.0); }   // what is looked at: the sun's disc is above 60000 and must not turn black
 #endif
 
+#ifdef CACHE_UPDATE
+// New samples for the cells asked for last frame: one lamp, the sun, and one ray whose hit is read from the cache too (that gives every further bounce).
+const float RC_MOST = 128.0;    // samples the mean remembers
+const float RC_SHORT = 12.0;    // and the short one, which notices a change
+const uint RC_READY = 4u;       // samples a cell needs before it is read
+void main() {
+    uint now = rc.now & 0xFFFFu, was = (now - 1u) & 1u, asked = min(rc.count[was], RC_LIST), i = gl_GlobalInvocationID.x;
+    if (i >= min(asked, rc.budget)) return;
+    rngState = pcg(i + pcg(pc.frame + pcg(pc.seed)));
+    uint c = rc.list[was * RC_LIST + (asked <= rc.budget ? i : min(uint((float(i) + rnd()) * float(asked) / float(rc.budget)), asked - 1u))];
+    gVisLod = 1.0; gNoCull = true; gFlatLeaf = true; gMedium = false; gPad = 0.03;
+    RcCold k = rc.cold[c];
+    uint p0 = rc.hot[c].at, nb = rc.hot[c].asked >> 16u;
+    vec3 w = (vec3(p0 & 0x1FFFFFu, k.at & 0x1FFFFFu, p0 >> 21u | (k.at >> 21u) << 11u) + 0.5) / 512.0;
+    vec3 n = octDecode(vec2(float(int(nb << 24u) >> 24), float(int(nb << 16u) >> 24)) / 127.0);
+    vec3 o = wrapped(w - lights.origin.xyz) + n * gPad;
+    vec3 mean = vec3(k.r, k.g, k.b), fast = vec3(k.fr, k.fg, k.fb);
+    float have = float(k.n & 0xFFFFu), m2 = k.m2;
+    uint last = k.n >> 16u;
+    if (have > 0.0) {
+        if (((now - last) & 0xFFFFu) > 200u) have = min(have, 8.0);   // nobody looked for a while: what it knows may be old
+        for (uint e = 0u; e < RC_EVENTS; e++) {
+            float r = rc.event[e].w;
+            if (r <= 0.0 || ((rc.eventInfo[e].x - last) & 0xFFFFu) > 0x7FFFu) continue;
+            vec3 v = wrapped(w - rc.event[e].xyz);
+            if (dot(v, v) < r * r) have = min(have, float(rc.eventInfo[e].y));
+        }
+    }
+    vec3 sl = sunLight(), ml = moonLight();
+    bool useSun = lum(sl) >= lum(ml);
+    vec3 disc = useSun ? sky.sunDir.xyz : sky.moonDir.xyz, dt, db, nt, nn;
+    basis(disc, dt, db);
+    basis(n, nt, nn);
+    float leafShare = distance(o, F.camPos.xyz) > 48.0 ? 0.0 : pc.leafLight;
+    uint rounds = have < 8.0 ? 4u : 1u;
+    for (uint q = 0u; q < rounds; q++) {
+        gBounceRay = false;
+        vec3 s = blockLight(o, n);
+        float cz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w)), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
+        vec3 L = normalize(dt * (sz * cos(ph)) + db * (sz * sin(ph)) + disc * cz);
+        float nl = dot(n, L);
+        if (nl > 0.0 && lum(useSun ? sl : ml) > 1e-5) {
+            bool wet; vec3 used;
+            vec3 T = sunVisibility(o, L, L, F.atlas.w, leafShare, false, wet, used);
+            if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, false, vec3(0.0));
+            s += (useSun ? sl : ml) * T * nl;
+        }
+        float r = sqrt(rnd()), a = 6.2831853 * rnd();
+        vec3 S = normalize(nt * (r * cos(a)) + nn * (r * sin(a)) + n * sqrt(max(0.0, 1.0 - r * r)));
+        Hit h;
+        gBounceRay = true;
+        if (!traceHit(o, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, h)) {
+            if (openSky(o, S, F.atlas.w)) s += skyRadiance(S);
+        } else {
+            vec3 there = mean;   // a mob: as if lit like this place
+            if (h.mask == MASK_SOLID) rcRead(h.p, h.n, there);
+            s += wholeAlbedo(surfOf(h.row, h.albedo), -dot(h.n, S)) * there;
+        }
+        if (!all(lessThan(s, vec3(60000.0)))) continue;
+        have = min(have + 1.0, RC_MOST);
+        float quick = 1.0 / min(have, RC_SHORT), l = lum(s);
+        mean += (s - mean) / have;
+        fast += (s - fast) * quick;
+        m2 += (l * l - m2) / have;
+    }
+    float ml1 = lum(mean), spread = sqrt(max(m2 - ml1 * ml1, 0.0) / RC_SHORT);
+    if (have > 2.0 * RC_SHORT && abs(lum(fast) - ml1) > 3.0 * spread + 0.1 * ml1) { have = RC_SHORT; mean = fast; m2 = max(m2, lum(fast) * lum(fast)); }
+    rc.cold[c].r = mean.r; rc.cold[c].g = mean.g; rc.cold[c].b = mean.b;
+    rc.cold[c].fr = fast.r; rc.cold[c].fg = fast.g; rc.cold[c].fb = fast.b;
+    rc.cold[c].m2 = m2;
+    rc.cold[c].n = uint(have) | now << 16u;
+    if (have >= float(RC_READY)) rc.hot[c].show = max(packLight(mean), 1u);
+}
+#else
 void main() {
     uvec2 id = gl_GlobalInvocationID.xy;
     uint W = F.dims.x, H = F.dims.y;
@@ -843,6 +953,13 @@ void main() {
         vec3 c = pc.mode == 2u ? abs(aces(rad) - aces(recomb)) * 32.0 : pc.mode == 3u ? linearToSrgb(aces(gSigD))
                : pc.mode == 4u ? linearToSrgb(aces(gSigS)) : pc.mode == 5u ? linearToSrgb(aces(gSigB)) : vec3(gSigVis);
         outc = vec4(c, 1.0);
+#ifdef RADCACHE
+        if (pc.mode == 9u) {   // the radiance cache on the surfaces seen: its light, a tint per cell; red: not known yet
+            vec3 light = vec3(0.0), n = octDecode(imageLoad(gNormal, px).rg);
+            bool known = t >= 0.0 && rcRead(F.camPos.xyz + dir * t, n, light);
+            outc = vec4(t < 0.0 ? vec3(0.0, 0.0, 0.2) : known ? linearToSrgb(aces(light * 0.5)) : vec3(1.0, 0.0, 0.0), 1.0);
+        }
+#endif
     }
 #endif
 #if defined(DENOISED)
@@ -853,3 +970,4 @@ void main() {
     imageStore(gDebug, px, outc);
 #endif
 }
+#endif

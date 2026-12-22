@@ -15,6 +15,7 @@ import java.util.Map;
 final class SceneSettings {
     private static boolean shortBounce, solidFarLeaves;
     private static float lightReach;
+    private static boolean radianceCache;
     private static int sway;
     private static float leafLight, leafScatter;
     private static UpscalePass.Kind upscaler;
@@ -37,6 +38,7 @@ final class SceneSettings {
             saved = true;
             shortBounce = TraceQuality.shortBounce;
             lightReach = TraceQuality.lightReach;
+            radianceCache = TraceQuality.radianceCache;
             solidFarLeaves = TraceQuality.solidFarLeaves;
             leafLight = TraceQuality.leafLight;
             leafScatter = TraceQuality.leafScatter;
@@ -53,6 +55,7 @@ final class SceneSettings {
         SwayClock.windFrame = Float.NaN;
         TraceQuality.shortBounce = shortBounce;
         TraceQuality.lightReach = lightReach;
+        TraceQuality.radianceCache = radianceCache;
         TraceQuality.solidFarLeaves = solidFarLeaves;
         TraceQuality.leafLight = leafLight;
         TraceQuality.leafScatter = leafScatter;
@@ -62,6 +65,7 @@ final class SceneSettings {
         settings.forEach((key, value) -> {
             switch (key) {
                 case "shortBounce" -> TraceQuality.shortBounce = Boolean.parseBoolean(value);
+                case "cache" -> TraceQuality.radianceCache = Boolean.parseBoolean(value);
                 case "reach" -> TraceQuality.lightReach = Float.parseFloat(value);
                 case "solidFarLeaves" -> TraceQuality.solidFarLeaves = Boolean.parseBoolean(value);
                 case "leafScatter" -> TraceQuality.leafScatter = Float.parseFloat(value);

@@ -20,5 +20,8 @@ public final class TraceQuality {
     /** How many times wider the sun's disc is for light that has come through a leaf or plant (the second sun ray). */
     public static volatile float leafScatter = Float.parseFloat(System.getProperty("halcyon.rt.leafScatter", "8"));
 
+    /** Light where bounced rays land is kept in the world between frames (RadianceCache). */
+    public static volatile boolean radianceCache = !"false".equals(System.getProperty("halcyon.rt.radianceCache"));
+
     private TraceQuality() {}
 }
