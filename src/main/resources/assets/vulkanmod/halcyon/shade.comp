@@ -506,6 +506,15 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
         if (b > 0u && specPrev) sum += throughput * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
         gSeen = b == 0u;
         vec3 dl = directLight(vo, vn, V, cur, b == 0u ? 0u : devAblate());
+        vec3 farLight = vec3(0.0);
+#if defined(RADCACHE) && !defined(CACHE_UPDATE)
+        if (b == 0u && !furnace()) {   // lamps beyond the reach of the rays: known per block, soft
+            farLight = rcFar(vo - (vn + V) * gPad, vn, vec2(rnd(), rnd()));
+            vec3 f0f = mix(vec3(0.04), cur.albedo, cur.metal);
+            vec2 abf = envAB(cur.rough, max(dot(vn, V), 1e-3));
+            dl += cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - f0f * abf.x - abf.y) * farLight;
+        }
+#endif
         sum += throughput * dl;
 #ifdef SIGNALS
         if (b == 0u) {
@@ -515,7 +524,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
             vec3 fv0 = f00 * ab0.x + ab0.y;
             gDC = max(cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - fv0), vec3(1e-4));
             gSC = max(fv0 * (vec3(1.0) + f00 * (1.0 / max(ab0.x + ab0.y, 1e-3) - 1.0)), vec3(1e-4));
-            gSigD = vec3(0.0); gSigS = gPartSpec / gSC; gSigB = (gPartDiff + gPartBlk) / gDC; gSigVis = gPartVis;   // the parts, now: nothing of them stays live
+            gSigD = farLight; gSigS = gPartSpec / gSC; gSigB = (gPartDiff + gPartBlk) / gDC; gSigVis = gPartVis;   // the parts, now: nothing of them stays live
         }
 #endif
         gMedium = false;   // the sun ray's start medium is only known for the first vertex
@@ -787,6 +796,40 @@ vec3 seen(vec3 v) { return all(lessThan(v, vec3(1e30))) ? min(v, vec3(60000.0)) 
 #endif
 
 #ifdef CACHE_UPDATE
+// Lamps beyond their reach: what blockLight's window takes away, 1 - (1 - (d / reach)^4)^2, so near and far together are the plain 1 / d^2.
+float beyond(float d, float level) { float q = d / (level * lights.reach), q4 = q * q * q * q; return q >= 1.0 ? 1.0 : q4 * (2.0 - q4); }
+float farWeight(LightEntry e, vec3 o, vec3 n) {
+    vec3 v = wrapped(e.centre - lights.origin.xyz - o);
+    float up = dot(n, v) + dot(abs(n), e.h) + EMITTER_R;
+    if (up <= 0.0) return 0.0;
+    float d2 = max(dot(v, v), max(dot(e.h, e.h), 1.0));
+    return beyond(length(abs(v) + e.h), e.level) * e.power * min(up * inversesqrt(d2), 1.0) / d2;
+}
+vec3 farLamp(vec3 o, vec3 n) {
+    if (lights.root.y == 0u) return vec3(0.0);
+    uint list = lights.root.x | lights.root.y << 23u, from = list, best = 0u;
+    float share = 1.0;
+    while ((list & LIGHT_COUNT) != 0u) {
+        float wsum = 0.0, wsel = 0.0;
+        for (uint k = 0u; k < (list & LIGHT_COUNT) >> 23u; k++) {
+            float w = farWeight(listEntry(list, k), o, n);
+            wsum += w;
+            if (rnd() * wsum < w) { best = k; wsel = w; }
+        }
+        if (wsum <= 0.0) return vec3(0.0);
+        share *= wsel / wsum;
+        from = list;
+        list = listEntry(list, best).list;
+    }
+    LightEntry e = listEntry(from, best);
+    vec3 v = wrapped(e.centre - lights.origin.xyz - o);
+    float d = length(v), nl = dot(n, v) / d;
+    if (nl <= 0.0 || d <= 1.0) return vec3(0.0);
+    vec3 light = unpackUnorm4x8(lights.colour[e.list & 0xFFFFu]).bgr * (lights.origin.w * e.level * e.level * beyond(d, e.level) * nl / (share * 3.1415927 * d * d));
+    vec3 L = normalize(v + EMITTER_R * (vec3(rnd(), rnd(), rnd()) - 0.5));
+    return light * visibility(o, L, d - EMITTER_R - LIGHT_PAD);
+}
+
 // New samples for the cells asked for last frame: one lamp, the sun, and one ray whose hit is read from the cache too (that gives every further bounce).
 const float RC_MOST = 128.0;    // samples the mean remembers
 const float RC_SHORT = 12.0;    // and the short one, which notices a change
@@ -803,6 +846,7 @@ void main() {
     vec3 n = octDecode(vec2(float(int(nb << 24u) >> 24), float(int(nb << 16u) >> 24)) / 127.0);
     vec3 o = wrapped(w - lights.origin.xyz) + n * gPad;
     vec3 mean = vec3(k.r, k.g, k.b), fast = vec3(k.fr, k.fg, k.fb);
+    vec3 farMean = vec3(k.lr, k.lg, k.lb);
     float have = float(k.n & 0xFFFFu), m2 = k.m2;
     uint last = k.n >> 16u;
     if (have > 0.0) {
@@ -823,7 +867,7 @@ void main() {
     uint rounds = have < 8.0 ? 4u : 1u;
     for (uint q = 0u; q < rounds; q++) {
         gBounceRay = false;
-        vec3 s = blockLight(o, n);
+        vec3 fl = farLamp(o, n), s = blockLight(o, n);
         float cz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w)), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
         vec3 L = normalize(dt * (sz * cos(ph)) + db * (sz * sin(ph)) + disc * cz);
         float nl = dot(n, L);
@@ -840,7 +884,7 @@ void main() {
         if (!traceHit(o, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, h)) {
             if (openSky(o, S, F.atlas.w)) s += skyRadiance(S);
         } else {
-            vec3 there = mean;   // a mob: as if lit like this place
+            vec3 there = mean + farMean;   // a mob: as if lit like this place
             if (h.mask == MASK_SOLID) rcRead(h.p, h.n, there);
             s += wholeAlbedo(surfOf(h.row, h.albedo), -dot(h.n, S)) * there;
         }
@@ -850,14 +894,16 @@ void main() {
         mean += (s - mean) / have;
         fast += (s - fast) * quick;
         m2 += (l * l - m2) / have;
+        farMean += (fl - farMean) / have;
     }
     float ml1 = lum(mean), spread = sqrt(max(m2 - ml1 * ml1, 0.0) / RC_SHORT);
     if (have > 2.0 * RC_SHORT && abs(lum(fast) - ml1) > 3.0 * spread + 0.1 * ml1) { have = RC_SHORT; mean = fast; m2 = max(m2, lum(fast) * lum(fast)); }
     rc.cold[c].r = mean.r; rc.cold[c].g = mean.g; rc.cold[c].b = mean.b;
     rc.cold[c].fr = fast.r; rc.cold[c].fg = fast.g; rc.cold[c].fb = fast.b;
     rc.cold[c].m2 = m2;
+    rc.cold[c].lr = farMean.r; rc.cold[c].lg = farMean.g; rc.cold[c].lb = farMean.b;
     rc.cold[c].n = uint(have) | now << 16u;
-    if (have >= float(RC_READY)) rc.hot[c].show = max(packLight(mean), 1u);
+    if (have >= float(RC_READY)) { rc.far[c] = packLight(farMean); rc.hot[c].show = max(packLight(mean + farMean), 1u); }
 }
 #else
 void main() {

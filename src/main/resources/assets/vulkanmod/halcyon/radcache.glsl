@@ -3,11 +3,11 @@
 // lamp's and the sun's ray, and by that asks for it: cells asked for get new samples before the next frame is shaded (CACHE_UPDATE in shade.comp).
 // Kept: radiance a white matte surface there would send out, so what is seen of it is albedo x light. Never 0 once known (0: not known yet).
 struct RcHot { uint key; uint show; uint asked; uint at; };   // check of the full key, light (packLight), last frame asked (16 bits) + normal (8 + 8), place
-struct RcCold { float r, g, b; uint n; float fr, fg, fb; float m2; uint at; uint spare; };   // mean, samples (16 bits) + frame of the last (16), short mean, mean of squared luminance, place
+struct RcCold { float r, g, b; uint n; float fr, fg, fb; float m2; uint at; float lr, lg, lb; };   // mean, samples (16 bits) + frame of the last (16), short mean, mean of squared luminance, place, light of far lamps
 const uint RC_CELLS = 1u << 18u, RC_LIST = 1u << 17u, RC_EVENTS = 16u, RC_NONE = 0xFFFFFFFFu;
 layout(set = 0, binding = 26, std430) buffer Cache {
     uint count[2]; uint now; uint budget; vec4 event[RC_EVENTS]; uvec4 eventInfo[RC_EVENTS]; uvec4 stats;   // xyz (wrapped), radius; frame, samples left after it
-    RcHot hot[RC_CELLS]; RcCold cold[RC_CELLS]; uint list[2u * RC_LIST];
+    RcHot hot[RC_CELLS]; RcCold cold[RC_CELLS]; uint list[2u * RC_LIST]; uint far[RC_CELLS];   // far: light of lamps beyond their reach (packLight; also part of show)
 } rc;
 
 #ifdef RC_STATS
@@ -23,15 +23,24 @@ uint rcAsk(uint now, vec3 n) {
     return now | uint(o.x & 255) << 16u | uint(o.y & 255) << 24u;
 }
 
-// The light known for the surface point p (TLAS space) with normal n, and asks for its cell. False: nothing known yet.
-bool rcRead(vec3 p, vec3 n, out vec3 light) {
-    light = vec3(0.0);
-    vec3 w = p + lights.origin.xyz, a = abs(n);
-    uint level = uint(rcSize(distance(p, F.camPos.xyz)));
+// Where the cell of the point w (wrapped) with normal n is kept: first of its four places, check of its full key
+uint rcPlace(vec3 w, vec3 n, uint level, out uint key) {
+    vec3 a = abs(n);
     uvec3 b = (uvec3(ivec3(floor(w - n * 0.02))) & 4095u) >> level;
     uint axis = a.y >= max(a.x, a.z) ? 1u : a.x >= a.z ? 0u : 2u;
     uint k1 = b.x | b.y << 12u | b.z << 24u, k2 = b.z >> 8u | axis << 4u | (n[axis] < 0.0 ? 64u : 0u) | level << 7u;
-    uint first = pcg(k1 + pcg(k2)) & (RC_CELLS - 4u), key = pcg(k2 + pcg(k1 ^ 0x9E3779B9u)) | 1u;
+    key = pcg(k2 + pcg(k1 ^ 0x9E3779B9u)) | 1u;
+    return pcg(k1 + pcg(k2)) & (RC_CELLS - 4u);
+}
+uint gCell = RC_NONE;   // the cell the last rcRead found or made
+
+// The light known for the surface point p (TLAS space) with normal n, and asks for its cell. False: nothing known yet.
+bool rcRead(vec3 p, vec3 n, out vec3 light) {
+    light = vec3(0.0);
+    vec3 w = p + lights.origin.xyz;
+    gCell = RC_NONE;
+    uint level = uint(rcSize(distance(p, F.camPos.xyz)));
+    uint key, first = rcPlace(w, n, level, key);
     uint now = rc.now & 0xFFFFu, c = RC_NONE, old = RC_NONE, age = 0u;
     for (uint i = first; i < first + 4u; i++) {
         uint k = rc.hot[i].key;
@@ -43,11 +52,13 @@ bool rcRead(vec3 p, vec3 n, out vec3 light) {
         if (age < 20u) return false;
         uint had = rc.hot[old].key;
         rc.hot[old].show = 0u;
+        rc.far[old] = 0u;
         rc.cold[old].n = 0u;
         if (atomicCompSwap(rc.hot[old].key, had, key) != had) return false;
         rc.hot[old].asked = rcAsk(now, n);
-        c = old;
+        c = gCell = old;
     } else {
+        gCell = c;
         uint s = rc.hot[c].show;
         light = unpackLight(s);
         if ((rc.hot[c].asked & 0xFFFFu) == now) return s != 0u;
@@ -61,4 +72,17 @@ bool rcRead(vec3 p, vec3 n, out vec3 light) {
         rc.list[(now & 1u) * RC_LIST + at] = c;
     }
     return rc.hot[c].show != 0u;
+}
+
+// Light of far lamps on a surface seen: its own cell is asked for, one a random step of up to half a cell away along the surface is read (it blends the cells)
+vec3 rcFar(vec3 p, vec3 n, vec2 u) {
+    vec3 known;
+    rcRead(p, n, known);
+    uint c = gCell, level = uint(rcSize(distance(p, F.camPos.xyz))), key;
+    vec3 t, b;
+    basis(n, t, b);
+    vec3 w = p + lights.origin.xyz + (t * (u.x - 0.5) + b * (u.y - 0.5)) * float(1u << level);
+    uint first = rcPlace(w, n, level, key);
+    for (uint i = first; i < first + 4u; i++) if (rc.hot[i].key == key) { if (rc.hot[i].show != 0u) c = i; break; }
+    return c == RC_NONE ? vec3(0.0) : unpackLight(rc.far[c]);
 }

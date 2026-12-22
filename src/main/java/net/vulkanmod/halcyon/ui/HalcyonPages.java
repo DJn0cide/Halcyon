@@ -49,6 +49,9 @@ public final class HalcyonPages {
     /** Lamps that reach 34 blocks over 16 (docs/plans/M5/lights.md, debug/light-reach/profile.md). */
     static final double REACH_COST_MS = 0.2;
 
+    /** The radiance cache on against off (docs/plans/M5/radiance-cache.md): a gain. */
+    static final double CACHE_COST_MS = -0.2;
+
     private HalcyonPages() {}
 
     /** Why the ray tracing options cannot be used, or null when they can. */
@@ -162,6 +165,12 @@ public final class HalcyonPages {
         through.setTooltip(tooltip("A quarter of the sunlight passes through each layer of leaves and plants, lightly tinted by them and softened, up to "
                 + "three layers, within 48 blocks of you. Off casts solid shadows. The saving from Off is the frame time named below.", LEAF_LIGHT_COST_MS, "on against off, forest, FSR Quality"));
         grey(through, unavailable());
+        CyclingOption<String> cache = new CyclingOption<>(Component.literal("Radiance cache"), new String[]{"On", "Off"},
+                v -> { TraceQuality.radianceCache = "On".equals(v); HalcyonSettings.save(); }, () -> TraceQuality.radianceCache ? "On" : "Off");
+        cache.setTranslator(Component::literal);
+        cache.setTooltip(tooltip("Keeps the light of block faces in the world and reuses it where bounced light lands. On is faster, less noisy and lights caves "
+                + "better: light bounces on without end, and lamps have no limit to how far they shine.", CACHE_COST_MS, "on against off, forest, FSR Quality"));
+        grey(cache, unavailable());
         CyclingOption<String> reach = new CyclingOption<>(Component.literal("Lamp reach"), new String[]{"34 blocks", "16 blocks"},
                 v -> { TraceQuality.lightReach = "16 blocks".equals(v) ? TraceQuality.REACH_NEAR : TraceQuality.REACH_FAR; HalcyonSettings.save(); },
                 () -> TraceQuality.lightReach == TraceQuality.REACH_NEAR ? "16 blocks" : "34 blocks");
@@ -170,7 +179,7 @@ public final class HalcyonPages {
                 + "less of a cave and their light ends in a visible edge. The saving is the frame time named below; in caves full of glow berries it is 1.3 ms.",
                 REACH_COST_MS, "34 blocks against 16, forest, FSR Quality"));
         grey(reach, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{through, reach, distance, leaves})};
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{cache, through, reach, distance, leaves})};
     }
 
     private static OptionBlock[] debug() {

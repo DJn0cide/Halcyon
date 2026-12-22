@@ -18,7 +18,7 @@ import static org.lwjgl.vulkan.VK10.*;
 final class RadianceCache {
     /** As in radcache.glsl. */
     private static final int CELLS = 1 << 18, LIST = 1 << 17, EVENTS = 16, HEADER = 32 + EVENTS * 32;
-    static final long BYTES = HEADER + CELLS * (16L + 40L) + 2L * LIST * 4;
+    static final long BYTES = HEADER + CELLS * (16L + 52L + 4L) + 2L * LIST * 4;
     /** Cells given new samples per frame at most; -Dhalcyon.rt.cacheBudget. */
     static final int BUDGET = Integer.getInteger("halcyon.rt.cacheBudget", 1 << 14);
     static final int GROUP = 64;

@@ -40,6 +40,18 @@ class HalcyonSettingsTest {
     }
 
     @Test
+    void radianceCacheComesBack() {
+        TraceQuality.radianceCache = false;
+        String json = HalcyonSettings.current().toString();
+        TraceQuality.radianceCache = true;
+        HalcyonSettings.apply(HalcyonSettings.read("{\"radianceCache\": \"no\"}"));
+        assertTrue(TraceQuality.radianceCache);
+        HalcyonSettings.apply(HalcyonSettings.read(json));
+        assertFalse(TraceQuality.radianceCache);
+        TraceQuality.radianceCache = true;
+    }
+
+    @Test
     void brokenOrWrongValuesKeepTheCurrentOnes() {
         UpscalePass.kind = UpscalePass.Kind.BILINEAR;
         ExposurePass.compensation = 0.5f;
