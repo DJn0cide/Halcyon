@@ -310,7 +310,9 @@ final class ShadePass {
                     .srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, 5);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, denoise ? build("SIGNALS", "DENOISED") : sig ? build("SIGNALS") : up ? build("UPSCALE") : pipeline);
+            boolean split = (denoise || up) && !cameraInWater();   // two shaders that share the screen
+            long first = denoise ? split ? build("SIGNALS", "DENOISED", "OPAQUE") : build("SIGNALS", "DENOISED") : sig ? build("SIGNALS") : up ? split ? build("UPSCALE", "OPAQUE") : build("UPSCALE") : pipeline;
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, first);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
             pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : view >= SIGNAL_VIEW ? view - 14 : 0)
@@ -318,6 +320,10 @@ final class ShadePass {
                     .putFloat(40, scene.rebaseY()).putFloat(44, GroundMap.reach(distance)).putInt(48, (int) scene.rebaseX() & GroundMap.SIZE - 1 | ((int) scene.rebaseZ() & GroundMap.SIZE - 1) << 16);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
             vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
+            if (split) {   // each writes its own pixels: no barrier
+                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, denoise ? build("SIGNALS", "DENOISED", "CLEAR") : build("UPSCALE", "CLEAR"));
+                vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
+            }
             AccelFrame.stamp(cb, slot, 6);
             if (reference) accumulated++;
             dispatched = true;

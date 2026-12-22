@@ -116,7 +116,13 @@ uint gMaxB = 0u;   // path vertices after the first surface that shadePath may t
 const uint DEEP_WALK = 2u;
 // pc.flags bit 1: the camera is in water (set from the game's camera). pc.layers: water/glass crossings one ray may bend or reflect at
 // (docs/plans/M4/water.md); a deeper stack is passed straight through.
+// With the camera in the air the pass runs as two shaders (ShadePass): OPAQUE for all but water and glass, CLEAR for those. In one, every pixel pays for the
+// registers of the walk through water: 206 vector registers and some spilled to memory.
+#ifdef OPAQUE
+bool camWater() { return false; }
+#else
 bool camWater() { return (pc.flags & 2u) != 0u; }
+#endif
 const float EMIT_RADIANCE = 4.0;   // what a level-15 block shows to a camera looking straight at it (before its texture colour)
 const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of an emitter's sphere, so its own block does not shadow it
 const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
@@ -527,6 +533,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 // loses light to absorption, glass and ice also tint it by their texture when it enters, an opaque surface ends the walk with the
 // full path shading. Up to pc.layers entries bend the ray; later ones are skipped, but a ray already inside a medium always gets its
 // exit surface. Radiance is not scaled by the index of refraction squared: entering and leaving cancel.
+#ifndef OPAQUE
 vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
     vec3 sum = vec3(0.0), thr = vec3(1.0), sig = WATER_SIGMA;
     uint crossings = 0u;
@@ -589,9 +596,13 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
     }
     return sum;
 }
+#endif
 
-#ifdef DENOISED
+#if defined(DENOISED) && !defined(OPAQUE)
+#define SPLIT_WALK
+#endif
 bool gSplit = false;
+#ifdef SPLIT_WALK
 // The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are followed to what they show, so each
 // side has its distance, normal and texture every frame; one of the two is lit, and the denoiser averages each side over the frames it was lit in.
 // Which way a frame took is then no noise at all. A pane of glass counts as one surface (what its back reflects is added to its front).
@@ -728,6 +739,14 @@ void main() {
 
     float t = imageLoad(gHitT, px).r;
     uint kind = imageLoad(gIds, px).r & 255u;
+#if defined(OPAQUE) || defined(CLEAR)
+    bool clear = t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS);
+#ifdef OPAQUE
+    if (clear) return;
+#else
+    if (!clear) return;
+#endif
+#endif
     vec2 ndc = (vec2(id) + 0.5 + F.jitter.xy) / vec2(W, H) * 2.0 - 1.0;   // the G-buffer's sample (jitter: PrimaryPass)
     ndc.y = -ndc.y;
     vec4 far = F.invViewProj * vec4(ndc, 0.5, 1.0);
@@ -741,14 +760,16 @@ void main() {
 #ifdef SIGNALS
         gSigX = rad;
 #endif
-#ifdef DENOISED
+#ifdef SPLIT_WALK
     } else if (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS)) {
         splitWalk(F.camPos.xyz, dir, camWater(), t);
         gSplit = true;
         rad = vec3(0.0);   // the denoiser writes the picture
 #endif
+#ifndef OPAQUE
     } else if (camWater() || (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS))) {
         rad = transparentWalk(F.camPos.xyz, dir, camWater());   // the G-buffer's first hit is not used: the walk traces its own
+#endif
     } else if (t < 0.0) {
         vec3 s = furnace() ? vec3(1.0) : skyRadiance(dir);
         rad = furnace() ? s : s + celestial(dir, s);
