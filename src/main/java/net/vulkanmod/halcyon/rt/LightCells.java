@@ -27,6 +27,8 @@ final class LightCells {
     private static long layout, pipelineLayout, module, pipeline, pool, buffer, allocation;
     private static long[] sets;
     private static int version = -1;
+    /** The reach the lists were made for. */
+    private static float reach = Float.NaN;
     private static final float[] built = new float[4 * LEVELS];
     private static int runs;
 
@@ -52,7 +54,8 @@ final class LightCells {
             }
             corner[4 * l + 3] = size;
         }
-        if (version == LightList.version() && Arrays.equals(corner, built)) return;
+        if (version == LightList.version() && Arrays.equals(corner, built) && reach == TraceQuality.lightReach) return;
+        reach = TraceQuality.lightReach;
         version = LightList.version();
         System.arraycopy(corner, 0, built, 0, corner.length);
         runs++;

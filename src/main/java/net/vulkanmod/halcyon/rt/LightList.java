@@ -34,8 +34,6 @@ public final class LightList {
     private static final boolean ON = Integer.getInteger("halcyon.rt.blockLights", 1) != 0;
     /** -Dhalcyon.rt.blockLightPower: intensity of one level-15 block of white light; 14 lights a white wall 2 blocks from a torch to radiance 1. */
     static final float POWER = Float.parseFloat(System.getProperty("halcyon.rt.blockLightPower", "14"));
-    /** -Dhalcyon.rt.lightReach: blocks per light level at which a light has faded to nothing, so all stop at the same brightness (2.4: a torch 34 blocks); 0: never. */
-    private static final float REACH = Float.parseFloat(System.getProperty("halcyon.rt.lightReach", "2.4"));
     /** Buffer layout, in vec4 (shade.comp): root (address, length, reach, unused), origin of the scene wrapped as the tree is + power of a level 1 block, colours, their strength, the tree. */
     private static final int COLOURS = 1024, POOL_BYTES = (2 + COLOURS / 2) * 16;
     /** Chunks looked at per frame while some may be new, and when a whole round found none; time for searching new ones. */
@@ -138,7 +136,8 @@ public final class LightList {
         long p = s.pointer;
         MemoryUtil.memPutInt(p, TREE.rootAt);
         MemoryUtil.memPutInt(p + 4, TREE.rootCount);
-        MemoryUtil.memPutFloat(p + 8, REACH > 0 ? REACH : 1e6f);
+        float reach = TraceQuality.lightReach;
+        MemoryUtil.memPutFloat(p + 8, reach > 0 ? reach : 1e6f);
         MemoryUtil.memPutInt(p + 12, 0);
         MemoryUtil.memPutFloat(p + 16, wrap(originX));
         MemoryUtil.memPutFloat(p + 20, wrap(originY));

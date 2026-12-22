@@ -22,7 +22,7 @@ import java.nio.file.Path;
  * captures do not depend on what was last clicked. The Debug page is not saved.
  */
 public final class HalcyonSettings {
-    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", DENOISER = "denoiser";
+    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", DENOISER = "denoiser";
 
     private HalcyonSettings() {}
 
@@ -38,6 +38,7 @@ public final class HalcyonSettings {
             case SHORT_BOUNCE -> System.getProperty("halcyon.rt.shortBounce") != null;
             case FAR_LEAVES -> System.getProperty("halcyon.rt.solidFarLeaves") != null;
             case LEAF_LIGHT -> System.getProperty("halcyon.rt.leafLight") != null;
+            case LAMP_REACH -> System.getProperty("halcyon.rt.lightReach") != null;
             default -> System.getProperty("halcyon.exposure") != null || System.getProperty("halcyon.exposureBias") != null;
         };
     }
@@ -96,6 +97,7 @@ public final class HalcyonSettings {
         o.addProperty(SHORT_BOUNCE, TraceQuality.shortBounce);
         o.addProperty(FAR_LEAVES, TraceQuality.solidFarLeaves);
         o.addProperty(LEAF_LIGHT, TraceQuality.leafLight > 0);
+        o.addProperty(LAMP_REACH, TraceQuality.lightReach == TraceQuality.REACH_NEAR ? "NEAR" : "FAR");
         return o;
     }
 
@@ -114,6 +116,11 @@ public final class HalcyonSettings {
             TraceQuality.solidFarLeaves = o.get(FAR_LEAVES).getAsBoolean();
         if (!overridden(LEAF_LIGHT) && o.has(LEAF_LIGHT) && o.get(LEAF_LIGHT).isJsonPrimitive() && o.getAsJsonPrimitive(LEAF_LIGHT).isBoolean())
             TraceQuality.leafLight = o.get(LEAF_LIGHT).getAsBoolean() ? TraceQuality.LEAF_SHARE : 0f;
+        if (!overridden(LAMP_REACH) && isString(o, LAMP_REACH)) switch (o.get(LAMP_REACH).getAsString()) {
+            case "NEAR" -> TraceQuality.lightReach = TraceQuality.REACH_NEAR;
+            case "FAR" -> TraceQuality.lightReach = TraceQuality.REACH_FAR;
+            default -> {}
+        }
         if (overridden(MANUAL)) return;
         if (o.has(MANUAL) && o.get(MANUAL).isJsonPrimitive() && o.getAsJsonPrimitive(MANUAL).isBoolean()) ExposurePass.manual = o.get(MANUAL).getAsBoolean();
         if (o.has(COMPENSATION) && o.get(COMPENSATION).isJsonPrimitive() && o.getAsJsonPrimitive(COMPENSATION).isNumber()) {

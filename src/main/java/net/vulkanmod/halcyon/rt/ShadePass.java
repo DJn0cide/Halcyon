@@ -241,7 +241,7 @@ final class ShadePass {
             ensureAccum(reference ? g.width : 1, reference ? g.height : 1);   // shaded mode binds a 1x1 stand-in: the binding needs a float image
 
             // the reference restarts whenever what it averages could have changed
-            float[] now = new float[23];
+            float[] now = new float[24];
             invViewProj.get(now);
             var level = net.minecraft.client.Minecraft.getInstance().level;
             long dayTime = level == null ? 0 : level.getDayTime();
@@ -250,6 +250,7 @@ final class ShadePass {
             now[20] = (cameraInWater() ? 1 : 0) | (TraceQuality.shortBounce ? 2 : 0) | (TraceQuality.solidFarLeaves ? 4 : 0) | SwayClock.distance << 3;
             now[21] = TraceQuality.leafLight;
             now[22] = TraceQuality.leafScatter;
+            now[23] = TraceQuality.lightReach;
             now[16] = (float) cam[0];
             now[17] = (float) cam[1];
             now[18] = (float) cam[2];

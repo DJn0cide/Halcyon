@@ -16,7 +16,8 @@ switching lights off by distance.
   divided by the odds; one shadow ray. Outside the grids it starts at the root. A group is rated from its middle and as if one lamp stood at its nearest
   corner, the larger counts (R8: from the middle alone a lamp touching the surface was picked far too seldom, bright dots). A pick against the odds counts at
   most `MOST_LIT` (25), 8 x what a lamp gives a surface it touches.
-- **Reach:** a lamp of level L fades out at 2.4 x L blocks (`-PhalcyonLightReach=<blocks per level>`, 0 = never). There is no other distance limit.
+- **Reach:** a lamp of level L fades out at 2.4 x L blocks. Setting: Halcyon settings, Performance, **Lamp reach** (34 blocks, or 16 = 1.14 x L; `halcyon.json` key `lampReach`;
+  `TraceQuality.lightReach`; dev `-PhalcyonLightReach=<blocks per level>`, 0 = never; bench scene key `@reach=`). There is no other distance limit.
 - Flags (debug): `-PhalcyonBlockLights=0` (none), `-PhalcyonBlockLightPower`, `-PhalcyonLightReach`.
 
 ## Numbers of 5.1 (1440p, FSR 4.1 Quality = 1707x960)
@@ -50,6 +51,7 @@ CPU 0.005 ms a frame standing still, 0.09 while flying with edits (worst frame 2
   flicker, rest 0.53 %); far lamps shining through plants (0.3 ms, wrong shadows).
 - **The black middle of a very large cave is not the reach:** it is "Bounced light distance" at 48 blocks. `cave-dark`: 94.6 % of the floor black, 2.4 % with Full (+2.1 ms there).
 - Milestone `light-reach` (586 s, against `flat-water`): validation 0 of ours, furnace unchanged; pictures with lamps up to 1 % brighter. Forest 6.00 ms, native 10.12, lamp cave 5.75.
+- **Setting at 16 blocks** (one session, switched live): berry cave 6.15 -> 4.58 ms, `cave-dark` with 48-block bounces 3.50 -> 2.65, forest 3.07 -> 2.88: cheaper than before `light-reach`.
 - No limit at all: ask again after 5.8 and 5.6.
 
 ## Go/no-go of 5.1

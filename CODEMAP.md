@@ -310,8 +310,8 @@ Scene file fields and loading.
 Per-scene runtime settings, so variants compare inside one game instance.
 <!-- auto -->
 - L15 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
-- L32 `SceneSettings()`
-- L34 `apply(Map<String, settings)`
+- L33 `SceneSettings()`
+- L35 `apply(Map<String, settings)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
@@ -831,48 +831,48 @@ A compute pass with sampled inputs, storage outputs, optional UBO and push const
 Short light lists per cell of three grids around the camera: buffer, pipeline, when they are made again.
 <!-- auto -->
 - L22 class `LightCells` — Short light lists for the cells of three nested grids around the camera (32 x 32 x 32 cells of 8, 16 and 32...
-- L33 `LightCells()`
-- L35 `buffer()`
-- L39 `runs()`
-- L40 `resetStats()`
-- L43 `record(cb, slot, stack, camX, camY, camZ)` — After LightList#update: makes the lists again if anything changed.
-- L82 `init()`
-- L116 `close()`
+- L35 `LightCells()`
+- L37 `buffer()`
+- L41 `runs()`
+- L42 `resetStats()`
+- L45 `record(cb, slot, stack, camX, camY, camZ)` — After LightList#update: makes the lists again if anything changed.
+- L85 `init()`
+- L119 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightList.java`
 Finds the glowing blocks of all loaded chunks, keeps them in the light tree, uploads changed pages.
 <!-- auto -->
 - L32 class `LightList` — The glowing blocks of every loaded chunk, kept in a LightTree for the shading pass (docs/plans/M5/lights.md...
-- L51 class `Column` — A chunk in the tree.
-- L54 `Column(chunk)`
-- L65 class `Slot`
-- L73 `LightList()`
-- L76 `blockChanged(x, y, z, before, after)` — A block changed: its section, and those it touches, are searched again before the next frame if light can c...
-- L89 `chunkLoaded(x, z)` — A chunk's blocks arrived, perhaps into a chunk object that was there before.
-- L95 `used()` — Glowing blocks in the tree.
-- L97 `entries()` — Entries the tree takes (16 bytes each).
-- L98 `rescans()`
-- L99 `scanMsPerFrame()`
-- L100 `scanMsMax()`
-- L101 `resetStats()`
-- L104 `update(slot, level, distance, camX, camZ, or...)` — Brings the tree and this frame slot's copy of it up to date.
-- L119 `version()`
-- L120 `buffer(slot)`
-- L121 `bytes(slot)`
-- L123 `upload(slot, originX, originY, originZ)`
-- L161 `wrap(v)`
-- L163 — finding the glowing blocks
-- L165 `search(level, distance, cx, cz, end)`
-- L220 `distance(key, cx, cz)`
-- L226 `column(level, key, r, cx, cz)` — Searches a chunk from top to bottom, or drops it when it is gone.
-- L242 `offsets(r)`
-- L251 `drop(key, c)`
-- L255 `section(level, c, sy)`
-- L282 `buried(level, c, section, idx, x, y, z)` — 1: a glowing or solid block on all six sides, so it can not be seen.
-- L303 `colour(s)`
-- L317 `forget()`
-- L325 `clear()`
+- L49 class `Column` — A chunk in the tree.
+- L52 `Column(chunk)`
+- L63 class `Slot`
+- L71 `LightList()`
+- L74 `blockChanged(x, y, z, before, after)` — A block changed: its section, and those it touches, are searched again before the next frame if light can c...
+- L87 `chunkLoaded(x, z)` — A chunk's blocks arrived, perhaps into a chunk object that was there before.
+- L93 `used()` — Glowing blocks in the tree.
+- L95 `entries()` — Entries the tree takes (16 bytes each).
+- L96 `rescans()`
+- L97 `scanMsPerFrame()`
+- L98 `scanMsMax()`
+- L99 `resetStats()`
+- L102 `update(slot, level, distance, camX, camZ, or...)` — Brings the tree and this frame slot's copy of it up to date.
+- L117 `version()`
+- L118 `buffer(slot)`
+- L119 `bytes(slot)`
+- L121 `upload(slot, originX, originY, originZ)`
+- L160 `wrap(v)`
+- L162 — finding the glowing blocks
+- L164 `search(level, distance, cx, cz, end)`
+- L219 `distance(key, cx, cz)`
+- L225 `column(level, key, r, cx, cz)` — Searches a chunk from top to bottom, or drops it when it is gone.
+- L241 `offsets(r)`
+- L250 `drop(key, c)`
+- L254 `section(level, c, sy)`
+- L281 `buried(level, c, section, idx, x, y, z)` — 1: a glowing or solid block on all six sides, so it can not be seen.
+- L302 `colour(s)`
+- L316 `forget()`
+- L324 `clear()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightTree.java`
@@ -1075,7 +1075,7 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L185 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
 - L212 `freeAccum()`
 - L222 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L332 `shutdown()`
+- L333 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -1192,7 +1192,7 @@ Debug ray query compute pass: vertical grid rays per mask checked against the ga
 The two quality-for-speed settings of the Performance page.
 <!-- auto -->
 - L4 class `TraceQuality` — Settings that trade picture quality for trace time (Performance page; off is the full picture).
-- L18 `TraceQuality()`
+- L23 `TraceQuality()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/UpscalePass.java`
@@ -1310,17 +1310,17 @@ Cost levels (Negligible..Extreme) from measured ms, with colour and the written-
 The pages of the Halcyon settings screen (Debug only at the end of M2), measured-cost tooltips, greying from the driver.
 <!-- auto -->
 - L33 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
-- L49 `HalcyonPages()`
-- L52 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
-- L56 `pages()`
-- L66 `available()`
-- L70 `upscaling()`
-- L115 `post()`
-- L132 `world()`
-- L143 `performance()`
-- L165 `debug()`
-- L184 `grey(option, reason)`
-- L189 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L52 `HalcyonPages()`
+- L55 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
+- L59 `pages()`
+- L69 `available()`
+- L73 `upscaling()`
+- L118 `post()`
+- L135 `world()`
+- L146 `performance()`
+- L176 `debug()`
+- L195 `grey(option, reason)`
+- L200 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -1343,13 +1343,13 @@ Loads and saves the player's Halcyon settings in config/halcyon.json; dev proper
 - L29 `bench()`
 - L30 `file()`
 - L31 `overridden(key)`
-- L46 `load()` — At client start.
-- L56 `save()` — After a setting changed.
-- L68 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L78 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L87 `current()`
-- L103 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L125 `isString(o, key)`
+- L47 `load()` — At client start.
+- L57 `save()` — After a setting changed.
+- L69 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L79 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L88 `current()`
+- L105 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L132 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -5347,9 +5347,10 @@ Tests of the vertex pin counts, with an area number used again.
 ### `src/test/java/net/vulkanmod/halcyon/ui/HalcyonSettingsTest.java`
 Settings round trip and broken-file handling.
 <!-- auto -->
-- L10 class `HalcyonSettingsTest`
-- L12 `savedValuesComeBack()`
-- L30 `brokenOrWrongValuesKeepTheCurrentOnes()`
+- L11 class `HalcyonSettingsTest`
+- L13 `savedValuesComeBack()`
+- L31 `lampReachIsKeptByName()`
+- L43 `brokenOrWrongValuesKeepTheCurrentOnes()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/ui/SettingsModelTest.java`
