@@ -841,6 +841,7 @@ vec3 farLamp(vec3 o, vec3 n) {
 const float RC_MOST = 128.0;    // samples the mean remembers
 const float RC_FAR_MOST = 512.0;   // far lamps are many, most of them hidden: a longer memory
 const float RC_SHORT = 12.0;    // and the short one, which notices a change
+const uint FAR_RAYS = 3u;       // rays to far lamps per sample
 const uint RC_READY = 4u;       // samples a cell needs before it is read
 void main() {
     uint now = rc.now & 0xFFFFu, was = (now - 1u) & 1u, asked = min(rc.count[was], RC_LIST), i = gl_GlobalInvocationID.x;
@@ -865,8 +866,8 @@ void main() {
             vec3 v = wrapped(w - rc.event[e].xyz);
             float v2 = dot(v, v);
             if (level > 0.0) {   // a lamp: the more of the light here can have been (or be) its, the more is forgotten
-                keep = 4.0 * lum(mean + farMean) * 3.1415927 * max(v2, 1.0) / (lights.origin.w * level * level);
-                if (keep < 4.0) keep = v2 < 64.0 ? 0.0 : 4.0;
+                keep = 2.0 * lum(mean + farMean) * 3.1415927 * max(v2, 1.0) / (lights.origin.w * level * level);
+                if (keep < 8.0) keep = 0.0;
             } else if (v2 >= r * r) continue;
             have = min(have, keep); farHave = min(farHave, keep);
         }
@@ -880,7 +881,9 @@ void main() {
     uint rounds = have < 8.0 ? 4u : 1u;
     for (uint q = 0u; q < rounds; q++) {
         gBounceRay = false;
-        vec3 fl = farLamp(o, n), s = blockLight(o, n);
+        vec3 fl = vec3(0.0), s = blockLight(o, n);
+        for (uint f = 0u; f < FAR_RAYS; f++) fl += farLamp(o, n);
+        fl /= float(FAR_RAYS);
         float cz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w)), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
         vec3 L = normalize(dt * (sz * cos(ph)) + db * (sz * sin(ph)) + disc * cz);
         float nl = dot(n, L);

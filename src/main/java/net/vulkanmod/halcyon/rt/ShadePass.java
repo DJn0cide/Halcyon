@@ -252,7 +252,7 @@ final class ShadePass {
             now[20] = (cameraInWater() ? 1 : 0) | (TraceQuality.shortBounce ? 2 : 0) | (TraceQuality.solidFarLeaves ? 4 : 0) | SwayClock.distance << 3;
             now[21] = TraceQuality.leafLight;
             now[22] = TraceQuality.leafScatter;
-            now[23] = TraceQuality.lightReach;
+            now[23] = TraceQuality.reach();
             now[16] = (float) cam[0];
             now[17] = (float) cam[1];
             now[18] = (float) cam[2];

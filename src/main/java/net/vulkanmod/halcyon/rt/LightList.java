@@ -138,7 +138,7 @@ public final class LightList {
         long p = s.pointer;
         MemoryUtil.memPutInt(p, TREE.rootAt);
         MemoryUtil.memPutInt(p + 4, TREE.rootCount);
-        float reach = TraceQuality.lightReach;
+        float reach = TraceQuality.reach();
         MemoryUtil.memPutFloat(p + 8, reach > 0 ? reach : 1e6f);
         MemoryUtil.memPutInt(p + 12, 0);
         MemoryUtil.memPutFloat(p + 16, wrap(originX));
