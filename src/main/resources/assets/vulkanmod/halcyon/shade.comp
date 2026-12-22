@@ -107,6 +107,10 @@ uint devAblate() { return pc.ablate; }
 #endif
 // Quality trades (settings), for the bounce ray only: pc.flags bit 2 stops it at 48 blocks, bit 3 skips the leaf test beyond 10 blocks.
 bool gBounceRay = false;
+uint gMaxB = 0u;   // path vertices after the first surface that shadePath may take (pc.bounces, less deep in a refraction stack)
+// A walk that has entered this many refracting surfaces shades its end point without a bounce (docs/plans/M4/water.md, refraction cost):
+// what it sees is bent and tinted twice over, and the bounce ray with its second light pass was the larger half of the cost there.
+const uint DEEP_WALK = 2u;
 // pc.flags bit 1: the camera is in water (set from the game's camera). pc.layers: water/glass crossings one ray may bend or reflect at
 // (docs/plans/M4/water.md); a deeper stack is passed straight through.
 bool camWater() { return (pc.flags & 2u) != 0u; }
@@ -421,7 +425,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
         }
 #endif
         gMedium = false;   // the sun ray's start medium is only known for the first vertex
-        if (b >= pc.bounces) break;
+        if (b >= gMaxB) break;
         vec3 f0 = mix(vec3(0.04), cur.albedo, cur.metal);
         vec2 ab = envAB(cur.rough, max(dot(vn, V), 1e-3));
         vec3 fv = f0 * ab.x + ab.y;   // what the specular lobe reflects in total
@@ -510,7 +514,9 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
             Surf cur = surfOf(h.row, h.albedo);
             gMedium = inM; gSigma = sig; gNoCull = gNoCull || inM;
             gPad = 0.01 + 0.002 * dist;
+            gMaxB = crossings >= DEEP_WALK && pc.mode != 1u && !furnace() ? 0u : pc.bounces;   // never in the reference or the furnace test
             sum += thr * shadePath(h.p + h.n * gPad, h.n, -d, cur, vec3(1.0));
+            gMaxB = pc.bounces;
             if (!furnace()) sum += thr * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
 #ifdef SIGNALS
             gModD = thr * gDC; gModS = thr * gSC;
@@ -549,6 +555,7 @@ void main() {
     gVisLod = reference ? 0.0 : 1.0;
     rngState = pcg(id.x + pcg(id.y + pcg(pc.frame + pcg(pc.seed))));
     gNoCull = camWater();
+    gMaxB = pc.bounces;
 
     float t = imageLoad(gHitT, px).r;
     uint kind = imageLoad(gIds, px).r & 255u;

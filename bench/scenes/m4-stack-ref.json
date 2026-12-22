@@ -1,0 +1,23 @@
+{
+ "name": "m4-stack-ref",
+ "position": [
+  431.5,
+  108,
+  338.5,
+  0,
+  90
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "reference",
+ "shotFrames": 120,
+ "views": [
+  {
+   "name": "down",
+   "yaw": 0,
+   "pitch": 90
+  }
+ ]
+}

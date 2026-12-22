@@ -74,3 +74,17 @@ Images: `debug/lighting/reference/m4-after41/` (compare with `m4-before`).
   "pure water" flag from the CPU side (no loads in the shader) is the next step if wanted.
 - Gotcha: shade.comp is sensitive to code shape. One cave scene moved 5.3 -> 3.2 ms with an unrelated edit; compare variants in one
   session, with the committed shader in the same run, never against numbers from another day.
+
+### Stacked refractions, the user's spot (431 108 338 looking down, scene `m4-cost-stack`, 2026-12-22)
+Water, glass and ice sheets cover nearly every pixel there, so almost every pixel walks through two or more refracting entries, and the
+frame took 12.1 ms (shade 9.6 to 11 ms) against 6.6 ms of shade with the layer cap at 0. Ablations (shade ms): layer cap 0 6.6, 1 8.4, 2 9.8,
+4 about 11, 8 11.2; walk end points not shaded 5.0; reflections off 9.6; walk of 8 iterations instead of 24 10.6; water transmittance
+at the first vertex off 8.6. The end point's full path (sun, 256 lights, then a bounce ray with a second light pass) is what costs.
+- `DEEP_WALK = 2` (shade.comp): an end point reached after two or more refracting entries is shaded without its bounce. Not in the
+  reference render or the furnace test. Same-session A/B, shade ms (head -> now): stack 9.6-9.8 -> 6.7 (frame 12.1 -> 9.1), glass 1.37 -> 1.30,
+  ice 2.19 -> 2.04, others and the dry scenes unchanged (forest 8.93, cave 3.04, pool 2.71, underwater 3.13).
+- Look: the sky light that the bounce brought to shadowed texels seen through a stack goes (leaf shadows on the ground under it turn from
+  brown-dark to navy-dark); sun and lights are unchanged. A cap of 1 entry reached 5.7 ms but also changes every pond and window.
+- Not kept: starting the walk from the G-buffer hit (no gain inside the noise); folding water into the sun ray (branch `water-sunray`).
+- Gotcha: a `SortTransparencyTask` for a section with no sort state threw in a builder thread (NullPointerException), which killed the thread;
+  after a few the world stopped meshing and the bench hung with no output (it shows after rig scenes with glass). Now the task is cancelled.
