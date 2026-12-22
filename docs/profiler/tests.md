@@ -6,7 +6,7 @@
 | `tests.py milestone <label> [--against <label>]` | ~9.5-10 min | 29 picture scenes with validation; 9 cost scenes once (underwater added) + 20 s flight; white furnace (+ geometry probe); comparison |
 
 `--samples N` sets the samples per pixel of reference pictures (default 256, was 400). 2048 for a ground truth worth keeping; it
-breaks the time limit. Only compare pictures taken with the same count. Current baseline: `m5-opt`.
+breaks the time limit. Only compare pictures taken with the same count. Current baseline: `light-tree`.
 
 **Denoiser quality:** `python tools/denoise.py <label> [--refs <label>] [scene ...]` (raw, denoised and reference pictures; PSNR, SSIM, light kept). A scene with
 `@still=true` is photographed at the last pose of its movement without moving. `@denoiser=off`, `@view=reference` and `@upscaler=fsr4` combine.

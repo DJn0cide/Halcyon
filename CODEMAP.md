@@ -820,48 +820,84 @@ A compute pass with sampled inputs, storage outputs, optional UBO and push const
 - L102 `close()`
 <!-- /auto -->
 
-### `src/main/java/net/vulkanmod/halcyon/rt/LightClusters.java`
-Turns the glowing blocks of a section into few sphere lights (4x4x4 cell and colour), pure arithmetic.
+### `src/main/java/net/vulkanmod/halcyon/rt/LightCells.java`
+Short light lists per cell of three grids around the camera: buffer, pipeline, when they are made again.
 <!-- auto -->
-- L15 class `LightClusters` — Turns the glowing blocks of one section into few cluster lights (docs/plans/M3/lights.md, 3.3).
-- L17 record `Emitter` — One glowing block: position, block light level 1..15, colour packed 0xRRGGBB.
-- L24 record `Light` — One cluster.
-- L26 `memberCount()`
-- L30 `weight(level)` — Light level to relative power: the level squared, so a level 14 torch is 0.87 of a level 15 lamp and a leve...
-- L36 `cluster(emitters, power)` — power is the intensity of one level-15 block of white light.
-- L37 record `Key`
-- L38 class `Acc`
-<!-- /auto -->
-
-### `src/main/java/net/vulkanmod/halcyon/rt/LightGrid.java`
-Grid of which cluster lights reach which cell, read by blockLight.
-<!-- auto -->
-- L8 class `LightGrid` — Which cluster lights can reach each cell of a grid around them, so a shaded point looks at the few near it ...
-- L20 `build(spheres, n)` — spheres: x, y, z, reach of n clusters.
-- L56 `visit(spheres, n, fill)`
-- L75 `out(v, c)` — How far v is outside cell index c on one axis.
+- L22 class `LightCells` — Short light lists for the cells of three nested grids around the camera (32 x 32 x 32 cells of 8, 16 and 32...
+- L33 `LightCells()`
+- L35 `buffer()`
+- L39 `runs()`
+- L40 `resetStats()`
+- L43 `record(cb, slot, stack, camX, camY, camZ)` — After LightList#update: makes the lists again if anything changed.
+- L82 `init()`
+- L116 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightList.java`
-Block lights for the shading pass (3.3): lazy section scan, cache, nearest lights uploaded each frame.
+Finds the glowing blocks of all loaded chunks, keeps them in the light tree, uploads changed pages.
 <!-- auto -->
-- L30 class `LightList` — Block lights for the shading pass (docs/plans/M3/lights.md, 3.3): the glowing blocks near the camera as a s...
-- L66 `LightList()`
-- L69 `blockChanged(x, y, z)` — A block changed: its section is scanned again when it is next in range.
-- L75 `used()`
-- L76 `clusterCount()`
-- L77 `sectionsWithLights()`
-- L78 `rescans()`
-- L79 `scanMsPerFrame()`
-- L80 `resetStats()`
-- L86 `upload(dst, cap, camX, camY, camZ, originX, ...)` — Scans what is due, picks the nearest cap lights to the camera and writes them to dst (HEADER_BYTES, then EN...
-- L169 `writeGrid(bb, n)`
-- L184 `dist2(l, x, y, z)`
-- L190 `scan(level, camX, camY, camZ)` — Scans sections in range that have no entry yet, for at most #SCAN_NANOS; drops entries far outside the range.
-- L234 `scanSection(section, bx, by, bz)`
-- L250 `buried(section, x, y, z)` — A glowing block with a glowing or solid block on all six sides inside the section can not be seen from outs...
-- L257 `hides(s)`
-- L261 `clear()`
+- L32 class `LightList` — The glowing blocks of every loaded chunk, kept in a LightTree for the shading pass (docs/plans/M5/lights.md...
+- L51 class `Column` — A chunk in the tree.
+- L54 `Column(chunk)`
+- L65 class `Slot`
+- L73 `LightList()`
+- L76 `blockChanged(x, y, z, before, after)` — A block changed: its section, and those it touches, are searched again before the next frame if light can c...
+- L89 `chunkLoaded(x, z)` — A chunk's blocks arrived, perhaps into a chunk object that was there before.
+- L95 `used()` — Glowing blocks in the tree.
+- L97 `entries()` — Entries the tree takes (16 bytes each).
+- L98 `rescans()`
+- L99 `scanMsPerFrame()`
+- L100 `scanMsMax()`
+- L101 `resetStats()`
+- L104 `update(slot, level, distance, camX, camZ, or...)` — Brings the tree and this frame slot's copy of it up to date.
+- L119 `version()`
+- L120 `buffer(slot)`
+- L121 `bytes(slot)`
+- L123 `upload(slot, originX, originY, originZ)`
+- L161 `wrap(v)`
+- L163 — finding the glowing blocks
+- L165 `search(level, distance, cx, cz, end)`
+- L220 `distance(key, cx, cz)`
+- L226 `column(level, key, r, cx, cz)` — Searches a chunk from top to bottom, or drops it when it is gone.
+- L242 `offsets(r)`
+- L251 `drop(key, c)`
+- L255 `section(level, c, sy)`
+- L282 `buried(level, c, section, idx, x, y, z)` — 1: a glowing or solid block on all six sides, so it can not be seen.
+- L303 `colour(s)`
+- L317 `forget()`
+- L325 `clear()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/LightTree.java`
+Tree over all glowing blocks of the loaded chunks, packed for the GPU; pure, sections set and committed.
+<!-- auto -->
+- L23 class `LightTree` — Every glowing block of the loaded world in a tree, so the shading pass finds a light for a point in a few s...
+- L28 class `Node`
+- L56 `LightTree(unit)` — unit: power of one level-15 block of colour (1, 0, 0).
+- L62 `colour(index, rgb)`
+- L65 `weight(level)` — Light level to relative power: the level squared, so a level 14 torch is 0.87 of a level 15 lamp and a leve...
+- L70 `pack(x, y, z, level, colour)`
+- L72 `has(sx, sy, sz)`
+- L75 `set(sx, sy, sz, blocks)` — The glowing blocks of section (sx, sy, sz), packed; none = the section leaves the tree.
+- L96 `clear()`
+- L105 `commit()` — Brings the levels above changed sections up to date.
+- L133 — the octree
+- L136 `topKey(n)`
+- L138 `key(x, y, z)`
+- L140 `octant(x, y, z, bit)`
+- L142 `path(sx, sy, sz)`
+- L166 `remove(n)`
+- L183 `mark(n)`
+- L189 `freeAll(n)`
+- L195 `build(blocks, count, size, ox, oy, oz)` — The tree below a section: leaves of at most LEAF blocks.
+- L231 `add(n, w, x0, y0, z0, x1, y1, z1, level)`
+- L242 `refresh(n)`
+- L255 `collect(n)` — The list of a node: its children, the strongest of them replaced by their own lists as long as all fit.
+- L280 `encode(n, kind)` — kind: length of the list, with the leaf bit, as they sit above the 22 bits of the address.
+- L289 — the pool: blocks of 1 to WIDTH entries
+- L291 `store(n, data, units)`
+- L314 `freeBlock(n)`
+- L323 `size()` — Words in use, whole pages.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
@@ -924,29 +960,29 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L132 `stats()`
 - L133 `failed()`
 - L135 `resetStats()`
-- L148 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
-- L154 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
-- L181 `init()`
-- L253 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
-- L273 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L331 — descriptors
-- L353 — commands
-- L419 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L422 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
-- L430 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
-- L446 `captureDepth()`
-- L502 `atlas()`
-- L511 `buffer(w, set, binding, type, buf, range, stack)`
-- L516 `sampled(w, set, binding, view, samp, stack)`
-- L524 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L530 `storageImage(w, set, binding, view, stack)`
-- L535 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L546 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L559 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
-- L563 `readCounters(slot)`
-- L572 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L635 `byKind(c, base, frames)`
-- L641 `shutdown()`
+- L150 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
+- L156 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
+- L183 `init()`
+- L255 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L275 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L333 — descriptors
+- L355 — commands
+- L421 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L424 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
+- L432 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
+- L448 `captureDepth()`
+- L504 `atlas()`
+- L513 `buffer(w, set, binding, type, buf, range, stack)`
+- L518 `sampled(w, set, binding, view, samp, stack)`
+- L526 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L532 `storageImage(w, set, binding, view, stack)`
+- L537 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L548 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L561 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
+- L565 `readCounters(slot)`
+- L574 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L638 `byKind(c, base, frames)`
+- L644 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -1028,11 +1064,11 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L99 `signalBytes()` — Video memory of the signal targets (0 when the signal build never ran).
 - L102 `variant(defines)` — The defines of a shading build: LEAN (no test switches) unless the furnace test or a dev ablation asks for ...
 - L109 `init()`
-- L169 `build(defines)` — Another build of the shade shader, compiled the first time it is needed: SIGNALS (per-lobe targets), + DENO...
-- L190 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
-- L217 `freeAccum()`
-- L227 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L338 `shutdown()`
+- L164 `build(defines)` — Another build of the shade shader, compiled the first time it is needed: SIGNALS (per-lobe targets), + DENO...
+- L185 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L212 `freeAccum()`
+- L222 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L332 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -1562,6 +1598,13 @@ Copies entity draws for ray tracing where the draw is issued (priority 1100 to i
 <!-- auto -->
 - L16 class `BufferUploaderAccelM` — The ray tracing copy of entity draws, taken where the draw is issued.
 - L19 `halcyon$capture(meshData, ci)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/accel/ChunkLoadedM.java`
+Tells the light tree that a chunk's blocks arrived, also when sent twice.
+<!-- auto -->
+- L13 class `ChunkLoadedM` — A chunk's blocks arrived, maybe into a chunk that was there already (the server sends some twice): its ligh...
+- L15 `halcyon$chunkLoaded(pos, ci)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/mixin/halcyon/accel/DrawBuffersM.java`
@@ -3815,6 +3858,21 @@ Log2 luminance histogram and the smoothed exposure, written for the tone mapper 
 - L35 `main()`
 <!-- /auto -->
 
+### `src/main/resources/assets/vulkanmod/halcyon/lightcells.comp`
+Fills the light list of every cell from the tree (at most 24 entries).
+<!-- auto -->
+- L5 include lighttree.glsl
+- L7 binding 1: buffer `Cells`
+- L15 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/lighttree.glsl`
+Reads the light tree and the cells: entries, blocks, wrapped positions (include).
+<!-- auto -->
+- L13 `lightEntry(c)`
+- L23 `lightBlock(at, k, corner)` — Glowing block k (from 0) of a leaf: its word (place in the section, level, colour) and its lowest corner
+<!-- /auto -->
+
 ### `src/main/resources/assets/vulkanmod/halcyon/packlight.glsl`
 Light packed in 32 bits, noise in 30, lobe colours in 32: shared by the shading pass and the denoiser.
 <!-- auto -->
@@ -3890,32 +3948,36 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L52 binding 13: uniform `SkyParams`
 - L53 binding 14: sampler2D `skyViewLut`
 - L54 binding 15: sampler2D `transLut`
-- L57 binding 16: buffer `Lights`
-- L63 push constants
-- L64 binding 23: buffer `Ground`
-- L72 include packlight.glsl
-- L73 include tonemap.glsl
-- L75 include rtcommon.glsl
-- L76 include skycommon.glsl
-- L77 include skylookup.glsl
-- L79 `octDecode(e)`
-- L85 `pcg(v)`
-- L93 `basis(n, t, b)`
-- L133 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L200 `openSky(o, d, len)` — Does a ray that found nothing end in the open?
-- L216 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
-- L281 `surfOf(row, albedo)`
-- L300 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L308 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L321 — water and glass (docs/plans/M4/water.md)
-- L326 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L355 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L382 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L454 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L537 `transparentWalk(o, d, inM)`
-- L614 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L623 `splitWalk(o, d, inM, tFirst)`
-- L728 `main()`
+- L56 include lighttree.glsl
+- L57 binding 25: buffer `Cells`
+- L58 push constants
+- L59 binding 23: buffer `Ground`
+- L67 include packlight.glsl
+- L68 include tonemap.glsl
+- L70 include rtcommon.glsl
+- L71 include skycommon.glsl
+- L72 include skylookup.glsl
+- L74 `octDecode(e)`
+- L80 `pcg(v)`
+- L88 `basis(n, t, b)`
+- L126 `lightWeight(v, h, n, level, power)` — What a light, or the lights in a box, can bring to a point: v leads to its centre, h is half its size, n th...
+- L135 `lightCell(p)` — The light list of the cell p (wrapped) lies in: place + length << 24; CELL_NONE outside the grids
+- L151 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L159 `blockLight(o, n)`
+- L209 `openSky(o, d, len)` — Does a ray that found nothing end in the open?
+- L225 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
+- L290 `surfOf(row, albedo)`
+- L309 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L317 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L330 — water and glass (docs/plans/M4/water.md)
+- L335 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L364 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L391 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L464 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L547 `transparentWalk(o, d, inM)`
+- L624 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L633 `splitWalk(o, d, inM, tFirst)`
+- L738 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -5206,24 +5268,21 @@ Tests the jitter sequence (stays in the pixel, repeats after the phase count) an
 - L28 `motionIsJitterFreeAndPreciseFarFromTheOrigin()` — A static point seen from two camera positions far from the origin: the motion vector (previous ndc minus cu...
 <!-- /auto -->
 
-### `src/test/java/net/vulkanmod/halcyon/rt/LightClustersTest.java`
-Clusters keep the total power and the place of the emitters they replace, and never mix colours.
+### `src/test/java/net/vulkanmod/halcyon/rt/LightTreeTest.java`
+Tree: every glowing block once, inside its boxes, power kept, changes local.
 <!-- auto -->
-- L11 class `LightClustersTest` — Block lights (docs/plans/M3/lights.md): clusters keep the power and the place of what they replace.
-- L15 `aSingleTorchIsOneLightAtItsCentre()`
-- L24 `assertEquals(LightClusters.weight(14)`
-- L29 `aLavaLakeBecomesFewLightsAndKeepsItsTotalPower()`
-- L40 `coloursAreNotMixed()`
-- L47 `dimmerBlocksPullTheCentreLess()`
-- L53 `assertEquals(1.8f, lights.get(0)`
-- L57 `membersAreTheRealBlocksNotTheCentre()`
-<!-- /auto -->
-
-### `src/test/java/net/vulkanmod/halcyon/rt/LightGridTest.java`
-Test: every light that reaches a point is in its grid cell, in list order.
-<!-- auto -->
-- L9 class `LightGridTest`
-- L12 `cellsHoldEveryClusterThatReachesThem()` — Every cluster that reaches a point is in that point's cell, and the cell lists them in ascending order.
+- L10 class `LightTreeTest` — The light tree (docs/plans/M5/lights.md, 5.1): what the shader walks holds every glowing block once, inside...
+- L13 `tree()`
+- L21 `walk(t)` — World blocks of the tree as "x y z level colour" (wrapped), reached from the root; checks each entry's boun...
+- L27 `entry(t, at, Map<String, out, depth)`
+- L58 `above(v, corner)`
+- L60 `name(x, y, z, l, c)`
+- L63 `fill(t, blocks)` — Puts blocks (x, y, z, level, colour) into their sections.
+- L75 `random(r, n, ox, oy, oz, spread)`
+- L85 `aFewLampsSitAtTheRoot()`
+- L94 `everyBlockIsFoundOnce()`
+- L104 `changesLeaveNothingBehind()`
+- L131 `onlyChangedPagesAreNew()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/OffViewMeshingTest.java`
