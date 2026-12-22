@@ -44,12 +44,10 @@ layout(set = 0, binding = 12, rgba8) uniform writeonly image2D gDebug;
 #ifdef SIGNALS
 // 4.4 signals (docs/plans/M4/signals.md), compiled in only when asked for: radiance per lobe divided by that lobe's colour at the first
 // vertex, so a denoiser can filter it and the modulation colours put it back: pixel = modD * (diffuse + block) + modS * specular + extra
-layout(set = 0, binding = 17, rgba16f) uniform writeonly image2D sigD;    // rgb bounced diffuse light, a distance of the bounced ray (0: none, 10000: sky)
-layout(set = 0, binding = 18, rgba16f) uniform writeonly image2D sigS;    // rgb specular, a distance of the first specular ray (0: none)
-layout(set = 0, binding = 19, rgba16f) uniform writeonly image2D sigB;    // rgb direct diffuse light of the first vertex (sun, block light), a its sun visibility
-layout(set = 0, binding = 20, rgba16f) uniform writeonly image2D sigX;    // rgb radiance that is not path shaded: sky, glow, hand, glass tint of the end
-layout(set = 0, binding = 21, rgba16f) uniform writeonly image2D sigFD;   // rgb diffuse modulation colour (walk transmittance included)
-layout(set = 0, binding = 22, rgba16f) uniform writeonly image2D sigFS;   // rgb specular modulation colour
+layout(set = 0, binding = 17, rg32ui) uniform writeonly uimage2D sigLight;     // bounced diffuse light, specular light (packlight.glsl)
+layout(set = 0, binding = 18, rg32ui) uniform writeonly uimage2D sigDirect;    // direct diffuse light of the first vertex (sun, block light), distances of the bounced and the first specular ray (half floats; 0: none, 10000: sky)
+layout(set = 0, binding = 19, r32ui) uniform writeonly uimage2D sigExtra;      // radiance that is not path shaded: sky, glow, hand, glass tint of the end
+layout(set = 0, binding = 20, rg32ui) uniform writeonly uimage2D sigColours;   // diffuse and specular modulation colour (walk transmittance included)
 #endif
 layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 layout(set = 0, binding = 14) uniform sampler2D skyViewLut;
@@ -70,8 +68,8 @@ vec3 gPartDiff, gPartSpec, gPartBlk; float gPartVis;      // the parts of the la
 vec3 gFirst, gDC = vec3(1.0), gSC = vec3(1.0);   // the first vertex's direct light, its lobe colours
 bool gLobeSpec; float gSpecDist, gDiffDist;
 vec3 gSigD, gSigS, gSigB, gSigX, gModD = vec3(1.0), gModS = vec3(1.0); float gSigVis;
-vec3 h16(vec3 v) { return vec3(unpackHalf2x16(packHalf2x16(v.xy)), unpackHalf2x16(packHalf2x16(v.zz)).x); }
 #endif
+#include "packlight.glsl"
 #include "tonemap.glsl"
 #define ENTITY_TEXTURES 24
 #include "rtcommon.glsl"
@@ -593,6 +591,7 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
 }
 
 #ifdef DENOISED
+bool gSplit = false;
 // The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are followed to what they show, so each
 // side has its distance, normal and texture every frame; one of the two is lit, and the denoiser averages each side over the frames it was lit in.
 // Which way a frame took is then no noise at all. A pane of glass counts as one surface (what its back reflects is added to its front).
@@ -711,6 +710,10 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
 }
 #endif
 
+#ifdef SIGNALS
+vec3 finite(vec3 v) { return all(lessThan(v, vec3(60000.0))) ? v : vec3(0.0); }   // a ray that went wrong (not a number, no end) never enters the history
+#endif
+
 void main() {
     uvec2 id = gl_GlobalInvocationID.xy;
     uint W = F.dims.x, H = F.dims.y;
@@ -741,6 +744,7 @@ void main() {
 #ifdef DENOISED
     } else if (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS)) {
         splitWalk(F.camPos.xyz, dir, camWater(), t);
+        gSplit = true;
         rad = vec3(0.0);   // the denoiser writes the picture
 #endif
     } else if (camWater() || (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS))) {
@@ -776,15 +780,20 @@ void main() {
     vec4 outc = furnace() ? vec4(rad * 0.5, 1.0) : vec4(linearToSrgb(aces(rad)), 1.0);
 #ifdef SIGNALS
 #ifndef SIG_NOSTORE
-    imageStore(sigD, px, vec4(gSigD, gDiffDist));
-    imageStore(sigS, px, vec4(gSigS, gSpecDist));
-    imageStore(sigB, px, vec4(gSigB, gSigVis));
-    imageStore(sigX, px, vec4(gSigX, 0.0));
-    imageStore(sigFD, px, vec4(gModD, 1.0));
-    imageStore(sigFS, px, vec4(gModS, 1.0));
+    gSigD = finite(gSigD); gSigS = finite(gSigS); gSigB = finite(gSigB); gSigX = finite(gSigX);
+    uint direct = packLight(gSigB);
+#ifdef DENOISED
+    if (gSplit) direct = uint(gSigB.x) | uint(gSigB.z) << 11u | uint(gSigVis) << 22u;   // splitWalk: normal codes, which side was lit
+#endif
+    imageStore(sigLight, px, uvec4(packLight(gSigD), packLight(gSigS), 0u, 0u));
+    imageStore(sigDirect, px, uvec4(direct, packHalf2x16(vec2(gDiffDist, gSpecDist)), 0u, 0u));
+    imageStore(sigExtra, px, uvec4(packLight(gSigX)));
+    imageStore(sigColours, px, uvec4(packColour(gModD), packColour(gModS), 0u, 0u));
 #endif
     if (pc.mode >= 2u) {   // signal views: 2 recombination error (x32), 3 diffuse, 4 specular, 5 block light, 6 sun visibility
-        vec3 recomb = h16(gModD) * (h16(gSigD) + h16(gSigB)) + h16(gModS) * h16(gSigS) + h16(gSigX);
+#define R32(v) unpackLight(packLight(v))
+#define C32(v) unpackColour(packColour(v))
+        vec3 recomb = C32(gModD) * (R32(gSigD) + R32(gSigB)) + C32(gModS) * R32(gSigS) + R32(gSigX);
         vec3 c = pc.mode == 2u ? abs(aces(rad) - aces(recomb)) * 32.0 : pc.mode == 3u ? linearToSrgb(aces(gSigD))
                : pc.mode == 4u ? linearToSrgb(aces(gSigS)) : pc.mode == 5u ? linearToSrgb(aces(gSigB)) : vec3(gSigVis);
         outc = vec4(c, 1.0);

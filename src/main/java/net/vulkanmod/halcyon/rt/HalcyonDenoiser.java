@@ -23,14 +23,14 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class HalcyonDenoiser implements Denoiser {
     /** Filter steps in pixels, one pass each. */
-    private static final int[] STEPS = {1, 2, 4, 8, 16};
+    private static final int[] STEPS = {1, 2, 5, 10};
     private static final int UBO_BYTES = 224;
     private static final int GUIDE = 0, INDIRECT = 1, DIRECT = 2, SPECULAR = 3, MOMENTS = 4;
 
-    private final ImageStage temporal = new ImageStage("denoise_temporal.comp", "denoise temporal", 19, 8, true, 0, 1);
-    private final ImageStage first = new ImageStage("denoise_filter.comp", "denoise first", 5, 3, true, 16, 1, "FIRST");
-    private final ImageStage middle = new ImageStage("denoise_filter.comp", "denoise middle", 4, 3, true, 16, STEPS.length, "MIDDLE");
-    private final ImageStage last = new ImageStage("denoise_filter.comp", "denoise last", 7, 1, true, 16, 1, "LAST");
+    private final ImageStage temporal = new ImageStage("denoise_temporal.comp", "denoise temporal", 15, 10, true, 0, 1).linear(8, 9, 10, 11, 14);
+    private final ImageStage first = new ImageStage("denoise_filter.comp", "denoise first", 6, 2, true, 16, 1, "FIRST");
+    private final ImageStage middle = new ImageStage("denoise_filter.comp", "denoise middle", 4, 2, true, 16, STEPS.length, "MIDDLE");
+    private final ImageStage last = new ImageStage("denoise_filter.comp", "denoise last", 6, 1, true, 16, 1, "LAST");
     /** The last pass with the denoiser's debug views; built the first time one is looked at. */
     private ImageStage lastView;
     private final long[] ubo, uboAlloc, uboPtr;
@@ -66,7 +66,7 @@ final class HalcyonDenoiser implements Denoiser {
         int f = VK_FORMAT_R16G16B16A16_SFLOAT;
         for (int i = 0; i < 2; i++) {
             history[i] = new StorageImages("denoise history", w, h, VK_FORMAT_R32G32_UINT, f, f, f, f);
-            temp[i] = new StorageImages("denoise temp", w, h, f, f, f);
+            temp[i] = new StorageImages("denoise temp", w, h, VK_FORMAT_R32G32_UINT, VK_FORMAT_R32G32_UINT);
             tiles[i] = new StorageImages("denoise tiles", (w + 7) / 8, (h + 7) / 8, f, f, f);
         }
         valid = false;
@@ -116,25 +116,27 @@ final class HalcyonDenoiser implements Denoiser {
         long[] cur = history[current].view, newTiles = tiles[current].view;
         barrier(cb, stack);
         temporal.record(cb, slot, 0, stack, new long[]{g[GBuffer.HIT_T], g[GBuffer.NORMAL], g[GBuffer.IDS], g[GBuffer.MATERIAL], g[GBuffer.MOTION],
-                s[0], s[1], s[2], s[3], s[4], s[5], old[0], old[1], old[2], old[3], old[4], oldTiles[0], oldTiles[1], oldTiles[2]},
-                new long[]{cur[0], cur[1], cur[2], cur[3], cur[4], newTiles[0], newTiles[1], newTiles[2]}, ubo[slot], UBO_BYTES, w, h, null);
+                s[SignalTargets.LIGHT], s[SignalTargets.DIRECT], old[0], old[1], old[2], old[3], old[4], oldTiles[0], oldTiles[1], oldTiles[2]},
+                new long[]{cur[0], cur[1], cur[2], cur[3], cur[4], newTiles[0], newTiles[1], newTiles[2], temp[0].view[0], temp[0].view[1]}, ubo[slot], UBO_BYTES, w, h, null);
+        AccelFrame.stamp(cb, slot, 14);
         long[] a = temp[0].view, b = temp[1].view;
         for (int i = 0; i < STEPS.length; i++) {
             barrier(cb, stack);
-            ByteBuffer push = stack.calloc(16).putInt(0, STEPS[i]);
-            if (i == 0) first.record(cb, slot, 0, stack, new long[]{cur[GUIDE], cur[INDIRECT], cur[DIRECT], cur[SPECULAR], cur[MOMENTS]}, a, ubo[slot], UBO_BYTES, w, h, push);
-            else if (i < STEPS.length - 1) {
-                middle.record(cb, slot, i, stack, new long[]{cur[GUIDE], a[0], a[1], a[2]}, b, ubo[slot], UBO_BYTES, w, h, push);
-                long[] t = a; a = b; b = t;
-            } else (PrimaryPass.denoiseView() == 0 ? last : view(push)).record(cb, slot, 0, stack, new long[]{cur[GUIDE], a[0], a[1], a[2], PrimaryPass.denoiseView() == 0 ? s[SignalTargets.EXTRA] : cur[INDIRECT], s[SignalTargets.MOD_DIFFUSE], s[SignalTargets.MOD_SPECULAR]},
+            ByteBuffer push = stack.calloc(16).putInt(0, STEPS[i]).putInt(8, i & 1);
+            if (i == 0) first.record(cb, slot, 0, stack, new long[]{cur[GUIDE], a[0], a[1], cur[DIRECT], cur[INDIRECT], cur[MOMENTS]}, b, ubo[slot], UBO_BYTES, w, h, push);
+            else if (i < STEPS.length - 1)
+                middle.record(cb, slot, i, stack, new long[]{cur[GUIDE], a[0], a[1], cur[DIRECT]}, b, ubo[slot], UBO_BYTES, w, h, push);
+            else (PrimaryPass.denoiseView() == 0 ? last : view(push)).record(cb, slot, 0, stack, new long[]{cur[GUIDE], a[0], a[1], cur[DIRECT], PrimaryPass.denoiseView() == 0 ? s[SignalTargets.EXTRA] : cur[INDIRECT], s[SignalTargets.COLOURS]},
                     new long[]{in.outView()}, ubo[slot], UBO_BYTES, w, h, push);
+            if (i < STEPS.length - 1) AccelFrame.stamp(cb, slot, 15 + i);
+            long[] t = a; a = b; b = t;
         }
         valid = true;
     }
 
     private ImageStage view(ByteBuffer push) {
         push.putInt(4, PrimaryPass.denoiseView());
-        if (lastView == null) lastView = new ImageStage("denoise_filter.comp", "denoise view", 7, 1, true, 16, 1, "LAST", "VIEW");
+        if (lastView == null) lastView = new ImageStage("denoise_filter.comp", "denoise view", 6, 1, true, 16, 1, "LAST", "VIEW");
         return lastView;
     }
 

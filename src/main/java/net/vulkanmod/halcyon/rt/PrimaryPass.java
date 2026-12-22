@@ -606,6 +606,7 @@ public final class PrimaryPass {
             m.put("shadeGpuMsPerFrame", Math.round(ShadePass.gpuMsPerFrame() * 1000) / 1000.0);
             m.put("shadeGpuMsMax", Math.round(ShadePass.gpuMsMax() * 1000) / 1000.0);
             m.put("denoiser", DenoisePass.wanted(debugView) ? DenoisePass.kind.label : "Off");
+            m.put("denoisePassesMs", DenoisePass.passMsPerFrame());
             m.put("denoiseGpuMsPerFrame", Math.round(DenoisePass.gpuMsPerFrame() * 1000) / 1000.0);
             m.put("denoiseMegabytes", (DenoisePass.bytes() + ShadePass.signalBytes()) >> 20);
             m.put("referenceFrames", ShadePass.accumulatedFrames());

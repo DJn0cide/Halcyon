@@ -21,6 +21,8 @@ final class ImageStage {
     private final boolean uniform;
     private final long layout, pipelineLayout, module, pipeline, pool, sampler;
     private final long[] sets;
+    /** Bindings read with a filtering sampler (float images only); 0 = none. */
+    private long linearSampler, linearBindings;
 
     ImageStage(String shader, String what, int sampled, int stored, boolean uniform, int pushBytes, int runs, String... defines) {
         this.sampled = sampled;
@@ -67,13 +69,26 @@ final class ImageStage {
         }
     }
 
+    /** These sampled bindings are filtered between texels. */
+    ImageStage linear(int... bindings) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            LongBuffer p = stack.mallocLong(1);
+            check(vkCreateSampler(Vulkan.getVkDevice(), VkSamplerCreateInfo.calloc(stack).sType$Default().magFilter(VK_FILTER_LINEAR).minFilter(VK_FILTER_LINEAR)
+                    .addressModeU(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE).addressModeV(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
+                    .addressModeW(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE), null, p), "linear sampler");
+            linearSampler = p.get(0);
+        }
+        for (int b : bindings) linearBindings |= 1L << b;
+        return this;
+    }
+
     /** Records run {@code run} of this frame: {@code in} are the sampled views, {@code out} the stored ones, in binding order. */
     void record(VkCommandBuffer cb, int slot, int run, MemoryStack outer, long[] in, long[] out, long ubo, long uboBytes, int w, int h, ByteBuffer push) {
         if (in.length != sampled || out.length != stored) throw new IllegalArgumentException("wrong number of images");
         long set = sets[slot * runs + run];
         try (MemoryStack stack = outer.push()) {
             var writes = VkWriteDescriptorSet.calloc(sampled + stored + (uniform ? 1 : 0), stack);
-            for (int i = 0; i < sampled; i++) PrimaryPass.sampledGeneral(writes.get(i), set, i, in[i], sampler, stack);
+            for (int i = 0; i < sampled; i++) PrimaryPass.sampledGeneral(writes.get(i), set, i, in[i], (linearBindings >> i & 1) != 0 ? linearSampler : sampler, stack);
             for (int i = 0; i < stored; i++) PrimaryPass.storageImage(writes.get(sampled + i), set, sampled + i, out[i], stack);
             if (uniform) PrimaryPass.buffer(writes.get(sampled + stored), set, sampled + stored, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, ubo, uboBytes, stack);
             vkUpdateDescriptorSets(Vulkan.getVkDevice(), writes, null);
@@ -87,6 +102,7 @@ final class ImageStage {
     void close() {
         VkDevice dev = Vulkan.getVkDevice();
         vkDestroySampler(dev, sampler, null);
+        if (linearSampler != 0) vkDestroySampler(dev, linearSampler, null);
         vkDestroyDescriptorPool(dev, pool, null);
         vkDestroyPipeline(dev, pipeline, null);
         vkDestroyShaderModule(dev, module, null);

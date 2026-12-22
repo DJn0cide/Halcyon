@@ -101,7 +101,7 @@ def main():
     for f in sorted((ROOT / "debug/lighting" / f"cap_{label}").glob("*denoiser=halcyon*.json")):
         d = json.loads(f.read_text(encoding="utf-8"))
         p = d.get("accelLive", {}).get("primary", {})
-        if "late=" not in f.stem: print(f"{f.stem.split('@')[0]:18} frame {d['frame']['avg']:6} low1 {d['frame'].get('low1')} shade {p.get('shadeGpuMsPerFrame')} denoise {p.get('denoiseGpuMsPerFrame')} MB {p.get('denoiseMegabytes')}")
+        if "late=" not in f.stem: print(f"{f.stem.split('@')[0]:18} frame {d['frame']['avg']:6} low1 {d['frame'].get('low1')} shade {p.get('shadeGpuMsPerFrame')} denoise {p.get('denoiseGpuMsPerFrame')} MB {p.get('denoiseMegabytes')} passes {p.get('denoisePassesMs')}")
 
 
 if __name__ == "__main__":

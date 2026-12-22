@@ -6,35 +6,33 @@ layout(set = 0, binding = 1) uniform sampler2D normals;
 layout(set = 0, binding = 2) uniform usampler2D ids;
 layout(set = 0, binding = 3) uniform sampler2D material;
 layout(set = 0, binding = 4) uniform sampler2D motionTex;
-layout(set = 0, binding = 5) uniform sampler2D sigIndirect;
-layout(set = 0, binding = 6) uniform sampler2D sigSpecular;
-layout(set = 0, binding = 7) uniform sampler2D sigDirect;
-layout(set = 0, binding = 8) uniform sampler2D sigExtra;
-layout(set = 0, binding = 9) uniform sampler2D modDiffuse;
-layout(set = 0, binding = 10) uniform sampler2D modSpecular;
-layout(set = 0, binding = 11) uniform usampler2D oldGuide;
-layout(set = 0, binding = 12) uniform sampler2D oldIndirect;
-layout(set = 0, binding = 13) uniform sampler2D oldDirect;
-layout(set = 0, binding = 14) uniform sampler2D oldSpecular;
-layout(set = 0, binding = 15) uniform sampler2D oldMoments;
-layout(set = 0, binding = 16) uniform sampler2D oldTile;     // per 8 x 8 tile, short averages: new samples and the history they met, indirect (xy) and direct (zw)
-layout(set = 0, binding = 17) uniform sampler2D oldTileVar;  // variance of one sample, indirect and direct; z: pixels counted
-layout(set = 0, binding = 18) uniform sampler2D oldChange;   // brightness change still to be applied to the history: factor (xy) and certainty (zw)
-layout(set = 0, binding = 19, rg32ui) uniform writeonly uimage2D outGuide;
-layout(set = 0, binding = 20, rgba16f) uniform writeonly image2D outIndirect;   // a: frames averaged
-layout(set = 0, binding = 21, rgba16f) uniform writeonly image2D outDirect;     // a: distance of the reflected ray
-layout(set = 0, binding = 22, rgba16f) uniform writeonly image2D outSpecular;   // a: root of the second moment
-layout(set = 0, binding = 23, rgba16f) uniform writeonly image2D outMoments;    // short averages of indirect and direct brightness, roots of their second moments
-layout(set = 0, binding = 24, rgba16f) uniform writeonly image2D outTile;
-layout(set = 0, binding = 25, rgba16f) uniform writeonly image2D outTileVar;
-layout(set = 0, binding = 26, rgba16f) uniform writeonly image2D outChange;
-#define UBO_BINDING 27
+layout(set = 0, binding = 5) uniform usampler2D sigLight;    // bounced, specular light (packlight.glsl)
+layout(set = 0, binding = 6) uniform usampler2D sigDirect;   // direct light, or for CLEAR what shade.comp splitWalk says; distances of the bounced and the specular ray
+layout(set = 0, binding = 7) uniform usampler2D oldGuide;
+layout(set = 0, binding = 8) uniform sampler2D oldIndirect;
+layout(set = 0, binding = 9) uniform sampler2D oldDirect;
+layout(set = 0, binding = 10) uniform sampler2D oldSpecular;
+layout(set = 0, binding = 11) uniform sampler2D oldMoments;
+layout(set = 0, binding = 12) uniform sampler2D oldTile;     // per 8 x 8 tile, short averages: new samples and the history they met, indirect (xy) and direct (zw)
+layout(set = 0, binding = 13) uniform sampler2D oldTileVar;  // variance of one sample, indirect and direct; z: pixels counted
+layout(set = 0, binding = 14) uniform sampler2D oldChange;   // brightness change still to be applied to the history: factor (xy) and certainty (zw)
+layout(set = 0, binding = 15, rg32ui) uniform writeonly uimage2D outGuide;
+layout(set = 0, binding = 16, rgba16f) uniform writeonly image2D outIndirect;   // a: frames averaged
+layout(set = 0, binding = 17, rgba16f) uniform writeonly image2D outDirect;     // a: distance of the reflected ray
+layout(set = 0, binding = 18, rgba16f) uniform writeonly image2D outSpecular;   // a: root of the second moment
+layout(set = 0, binding = 19, rgba16f) uniform writeonly image2D outMoments;    // short averages of indirect and direct brightness, roots of their second moments
+layout(set = 0, binding = 20, rgba16f) uniform writeonly image2D outTile;
+layout(set = 0, binding = 21, rgba16f) uniform writeonly image2D outTileVar;
+layout(set = 0, binding = 22, rgba16f) uniform writeonly image2D outChange;
+layout(set = 0, binding = 23, rg32ui) uniform writeonly uimage2D outWorkA;      // what the filter starts from
+layout(set = 0, binding = 24, rg32ui) uniform writeonly uimage2D outWorkB;
+#define UBO_BINDING 25
+void storeWork(ivec2 px, uvec4 v) { imageStore(outWorkA, px, uvec4(v.x, v.w, 0u, 0u)); imageStore(outWorkB, px, uvec4(v.y, v.z, 0u, 0u)); }
+#include "packlight.glsl"
 #include "denoise_common.glsl"
 
 const float MAX_INDIRECT = 64.0, MAX_DIRECT = 32.0, MAX_SPECULAR = 48.0, MAX_CLEAR = 48.0;   // frames averaged
 const float FAST = 5.0;                                                                      // frames of the short average
-
-vec3 safe(vec3 v) { return any(isnan(v)) || any(isinf(v)) ? vec3(0.0) : clamp(v, 0.0, 4096.0); }
 
 // Is last frame's texel q the surface that stood at P (relative to last frame's camera)?
 bool same(uvec2 g, ivec2 q, uint cls, vec3 n, vec3 P, float z) {
@@ -53,11 +51,8 @@ shared vec4 tilePair[64];
 shared vec3 tileVar[64];
 
 void changeAt(vec2 at, out vec2 factor, out vec2 sure, out float recent) {
-    vec2 p = (at + 0.5) / 8.0 - 0.5;
-    ivec2 b = ivec2(floor(p)), top = (D.size.xy + 7) / 8 - 1;
-    vec2 f = p - vec2(b);
-    vec4 c = mix(mix(texelFetch(oldChange, clamp(b, ivec2(0), top), 0), texelFetch(oldChange, clamp(b + ivec2(1, 0), ivec2(0), top), 0), f.x),
-                 mix(texelFetch(oldChange, clamp(b + ivec2(0, 1), ivec2(0), top), 0), texelFetch(oldChange, clamp(b + 1, ivec2(0), top), 0), f.x), f.y);
+    ivec2 top = (D.size.xy + 7) / 8 - 1;
+    vec4 c = textureLod(oldChange, (at + 0.5) / 8.0 / vec2(top + 1), 0.0);   // linear
     factor = c.xy; sure = c.zw;
     recent = texelFetch(oldTileVar, clamp(ivec2(at) / 8, ivec2(0), top), 0).w;
 }
@@ -150,9 +145,9 @@ float clearHistory(bool mirror, vec3 V, float dist, float code, vec3 n, ivec2 si
     return 1.0;
 }
 
-void clearPixel(ivec2 px, ivec2 size, float z, vec3 d, vec2 oct, vec3 n, float rough, vec3 through, vec3 mirror, float distMirror) {
-    vec4 b = texelFetch(sigDirect, px, 0);
-    vec2 dist = vec2(texelFetch(sigIndirect, px, 0).a, distMirror);
+void clearPixel(ivec2 px, ivec2 size, float z, vec3 d, vec2 oct, vec3 n, float rough, vec3 through, vec3 mirror, uvec2 sig) {
+    vec4 b = vec4(sig.x & 2047u, 0.0, (sig.x >> 11u) & 2047u, sig.x >> 22u);   // normal codes of the two, which one was lit (1 through, 2 reflected)
+    vec2 dist = unpackHalf2x16(sig.y);
     vec3 P = D.eye.xyz + d * z + D.moved.xyz, way = normalize(d);
     vec4 kept[2]; float frames[2], quick = 0.0;
     for (int side = 0; side < 2; side++) {
@@ -185,6 +180,8 @@ void clearPixel(ivec2 px, ivec2 size, float z, vec3 d, vec2 oct, vec3 n, float r
     imageStore(outDirect, px, vec4(b.r, dist.y, b.b, dist.x));
     imageStore(outSpecular, px, kept[1]);
     imageStore(outMoments, px, vec4(quick, frames[1], kept[0].a, 0.0));
+    vec2 l = vec2(lum(kept[0].rgb), lum(kept[1].rgb)), v = max(vec2(kept[0].a * kept[0].a, kept[1].a * kept[1].a) - l * l, vec2(0.0)) / clamp(vec2(frames[0], frames[1]), vec2(1.0), vec2(16.0));
+    storeWork(px, uvec4(packLight(kept[0].rgb), 0u, packLight(kept[1].rgb), packNoise(vec3(v.x, 0.0, v.y)) | (frames[0] >= 1.0 ? 1u << 30u : 0u) | (frames[1] >= 1.0 ? 1u << 31u : 0u)));
 }
 
 void pixel() {
@@ -196,6 +193,7 @@ void pixel() {
     if (cls == NONE) {
         imageStore(outGuide, px, uvec4(0u));
         imageStore(outIndirect, px, vec4(0.0)); imageStore(outDirect, px, vec4(0.0)); imageStore(outSpecular, px, vec4(0.0)); imageStore(outMoments, px, vec4(0.0));
+        storeWork(px, uvec4(0u));
         return;
     }
     vec3 d = ray(px);
@@ -203,9 +201,10 @@ void pixel() {
     vec2 oct = texelFetch(normals, px, 0).rg;
     vec3 n = octDecode(oct);
     float rough = texelFetch(material, px, 0).r;
-    vec4 s4 = texelFetch(sigSpecular, px, 0);
-    vec3 ind = safe(texelFetch(sigIndirect, px, 0).rgb), dir = safe(texelFetch(sigDirect, px, 0).rgb), spec = safe(s4.rgb);
-    if (cls == CLEAR) { clearPixel(px, size, z, d, oct, n, rough, ind, spec, s4.a); return; }
+    uvec2 light = texelFetch(sigLight, px, 0).rg, sig = texelFetch(sigDirect, px, 0).rg;
+    vec3 ind = min(unpackLight(light.x), vec3(4096.0)), spec = min(unpackLight(light.y), vec3(4096.0));
+    if (cls == CLEAR) { clearPixel(px, size, z, d, oct, n, rough, ind, spec, sig); return; }
+    vec3 dir = min(unpackLight(sig.x), vec3(4096.0));
 
     // ---- where this surface was
     vec3 P = D.eye.xyz + d * z + D.moved.xyz;                     // relative to last frame's camera
@@ -216,14 +215,23 @@ void pixel() {
     if (D.moved.w > 0.5 && all(greaterThan(at, vec2(-1.0))) && all(lessThan(at, vec2(size)))) {
         ivec2 q0 = ivec2(floor(at));
         vec2 f = at - vec2(q0);
-        for (int i = 0; i < 4; i++) {
-            ivec2 o = ivec2(i & 1, i >> 1), q = q0 + o;
-            float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
-            if (w < 1e-3 || any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
-            if (!same(texelFetch(oldGuide, q, 0).rg, q, cls, n, P, z)) continue;
-            hInd += w * texelFetch(oldIndirect, q, 0); hDir += w * texelFetch(oldDirect, q, 0);
-            hSpec += w * texelFetch(oldSpecular, q, 0); hMom += w * texelFetch(oldMoments, q, 0);
-            sum += w;
+        vec4 w4 = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+        int found = 0, wanted = f == vec2(0.0) ? 1 : 4;
+        for (int i = 0; i < wanted; i++) {
+            ivec2 q = q0 + ivec2(i & 1, i >> 1);
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size)) || !same(texelFetch(oldGuide, q, 0).rg, q, cls, n, P, z)) w4[i] = 0.0;
+            else found++;
+        }
+        sum = dot(w4, vec4(1.0));
+        if (found == 4) {   // the usual case when moving: one filtered read an image. Never with a stranger among the four: water keeps codes, not light, in these images
+            vec2 uv = (at + 0.5) / vec2(size);
+            hInd = textureLod(oldIndirect, uv, 0.0); hDir = textureLod(oldDirect, uv, 0.0); hSpec = textureLod(oldSpecular, uv, 0.0); hMom = textureLod(oldMoments, uv, 0.0);
+            sum = 1.0;
+        } else if (sum >= 0.05) for (int i = 0; i < 4; i++) {
+            if (w4[i] < 1e-3) continue;
+            ivec2 q = q0 + ivec2(i & 1, i >> 1);
+            hInd += w4[i] * texelFetch(oldIndirect, q, 0); hDir += w4[i] * texelFetch(oldDirect, q, 0);
+            hSpec += w4[i] * texelFetch(oldSpecular, q, 0); hMom += w4[i] * texelFetch(oldMoments, q, 0);
         }
         if (sum < 0.05) {   // an edge or a leaf the jitter stepped over: any neighbour of the same surface
             hInd = hDir = hSpec = hMom = vec4(0.0); sum = 0.0;
@@ -239,7 +247,7 @@ void pixel() {
         }
     }
     float frames = 1.0;
-    float li = lum(ind), ld = lum(dir), hit = s4.a > 0.0 ? s4.a : 0.0;
+    float li = lum(ind), ld = lum(dir), hit = max(unpackHalf2x16(sig.y).y, 0.0);
     vec4 mom = vec4(li, ld, li * li, ld * ld);
     float specM2 = lum(spec) * lum(spec);
     if (sum > 0.0) {
@@ -307,4 +315,8 @@ void pixel() {
     imageStore(outDirect, px, vec4(dir, hit));
     imageStore(outSpecular, px, vec4(spec, min(sqrt(specM2), 60000.0)));
     imageStore(outMoments, px, vec4(mom.xy, min(sqrt(mom.zw), vec2(60000.0))));
+    // variance of the averaged signals: that of one sample divided by the number averaged; hardly known for a young pixel, so assumed large there
+    vec3 l = vec3(lum(ind), lum(dir), lum(spec)), v = max(vec3(mom.zw, specM2) - l * l, vec3(0.0));
+    if (frames < 6.0) v = max(v, l * l * (6.0 - frames));
+    storeWork(px, uvec4(packLight(ind), packLight(dir), packLight(spec), packNoise(v / min(vec3(frames), vec3(16.0, 12.0, 16.0)))));
 }

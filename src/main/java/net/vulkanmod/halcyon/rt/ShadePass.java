@@ -264,7 +264,7 @@ final class ShadePass {
             accumulated = same ? accumulated : 0;
             frame++;
 
-            var writes = VkWriteDescriptorSet.calloc(sig ? 25 : 19, stack);
+            var writes = VkWriteDescriptorSet.calloc(19 + (sig ? SignalTargets.COUNT : 0), stack);
             long set = sets[slot];
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));

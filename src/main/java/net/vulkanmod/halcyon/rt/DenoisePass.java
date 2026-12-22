@@ -36,6 +36,9 @@ public final class DenoisePass {
 
     private static Denoiser denoiser;
     private static Kind denoiserKind;
+    /** Our denoiser's passes, timed one by one: temporal, then the filter steps (bench report "denoisePassesMs"). */
+    static final int PASSES = 5;
+    static final double[] passMs = new double[PASSES];
     private static boolean failed, ran;
     private static double gpuMsSum, gpuMsMax;
     private static long gpuSamples;
@@ -48,8 +51,11 @@ public final class DenoisePass {
     static boolean ranLastRecord() { return ran; }
     static void newRecord() { ran = false; }
     static void addGpuMs(double ms) { gpuSamples++; gpuMsSum += ms; gpuMsMax = Math.max(gpuMsMax, ms); }
-    static void resetStats() { gpuSamples = 0; gpuMsSum = gpuMsMax = 0; }
+    static void resetStats() { java.util.Arrays.fill(passMs, 0); gpuSamples = 0; gpuMsSum = gpuMsMax = 0; }
     static double gpuMsPerFrame() { return gpuSamples == 0 ? 0 : gpuMsSum / gpuSamples; }
+    /** Whether the denoiser in use wrote a timestamp after each of its passes. */
+    static boolean passStamps() { return !failed && denoiser instanceof HalcyonDenoiser; }
+    static double[] passMsPerFrame() { return java.util.Arrays.stream(passMs).map(v -> gpuSamples == 0 ? 0 : Math.round(v / gpuSamples * 1000) / 1000.0).toArray(); }
     static long bytes() { return denoiser == null ? 0 : denoiser.bytes(); }
 
     static void record(VkCommandBuffer cb, int slot, MemoryStack stack, Denoiser.Inputs in) {
