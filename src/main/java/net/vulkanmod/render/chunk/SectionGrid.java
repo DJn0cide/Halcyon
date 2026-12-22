@@ -62,6 +62,7 @@ public class SectionGrid {
     }
 
     public void freeAllBuffers() {
+        net.vulkanmod.halcyon.rt.AccelFrame.sectionsDiscarded();   // docs/base
         this.chunkAreaManager.freeAllBuffers();
     }
 

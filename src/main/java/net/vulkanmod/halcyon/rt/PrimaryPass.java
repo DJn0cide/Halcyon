@@ -134,6 +134,7 @@ public final class PrimaryPass {
 
     public static void resetStats() {
         stats.frames = 0;
+        worstLost[0] = worstLost[1] = 0;
         java.util.Arrays.fill(stats.counters, 0);
         stats.cpuMsSum = stats.cpuMsMax = 0;
         stats.gpuSamples = 0;
@@ -415,6 +416,8 @@ public final class PrimaryPass {
      */
     /** Chunk areas the table can hold (8 bytes each); the pass fails loudly beyond it. */
     private static final int AREA_TABLE = 16384;
+    /** Hits without vertices (drawn grey) and with another chunk's vertices (scrambled), percent of the picture in the worst frame. Both must be 0. */
+    private static final double[] worstLost = new double[2];
     private static boolean depthFrameDone;
 
     /** A new world render starts: the next captureDepth() may copy again. */
@@ -565,6 +568,10 @@ public final class PrimaryPass {
     private static void readCounters(int slot) {
         if (!cntUsed[slot]) return;
         Vma.vmaInvalidateAllocation(Vulkan.getAllocator(), cntAlloc[slot], 0, COUNTERS * 4L);
+        long seen = 0;
+        for (int i = 1; i < 6; i++) seen += MemoryUtil.memGetInt(cntPtr[slot] + i * 4L) & 0xFFFFFFFFL;
+        for (int i = 0; i < 2 && seen > 0; i++)
+            worstLost[i] = Math.max(worstLost[i], 100.0 * (MemoryUtil.memGetInt(cntPtr[slot] + (6 + i) * 4L) & 0xFFFFFFFFL) / seen);
         for (int i = 0; i < COUNTERS; i++) stats.counters[i] += MemoryUtil.memGetInt(cntPtr[slot] + i * 4L) & 0xFFFFFFFFL;
         stats.frames++;
         cntUsed[slot] = false;
@@ -591,6 +598,8 @@ public final class PrimaryPass {
         Map<String, Long> hist = new LinkedHashMap<>();
         for (int i = 0; i < 7; i++) hist.put(buckets[i], c[8 + i] / frames);
         m.put("differenceBuckets", hist);
+        m.put("noVerticesWorstPercent", Math.round(1000 * worstLost[0]) / 1000.0);
+        m.put("wrongVerticesWorstPercent", Math.round(1000 * worstLost[1]) / 1000.0);
         m.put("mismatchByKind", byKind(c, 16, frames));
         m.put("rayOnlyByKind", byKind(c, 24, frames));
         Map<String, Long> rasterDist = new LinkedHashMap<>();

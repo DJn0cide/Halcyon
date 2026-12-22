@@ -32,6 +32,6 @@ public class AreaBufferM implements StableArea {
 
     @Inject(method = "freeBuffer", at = @At("HEAD"))
     private void halcyon$freed(CallbackInfo ci) {
-        AreaAddresses.set(this.halcyon$stableId, 0);   // the ray tracing pass must not read it any more
+        AreaAddresses.free(this.halcyon$stableId);   // the ray tracing pass must not read it any more
     }
 }

@@ -24,7 +24,7 @@ Which run to use, and how long it takes: `tests.md` (`tools/tests.py`).
 ## Scene fields
 `name`, `position` [x, y, z, yaw, pitch] (required); `pathTo` [x, y, z] flies there while recording;
 `world`, `preset`, `seed` (20261217), `time` (6000), `renderDistance` (12, as in the far terrain design), `commands`,
-`warmupSeconds` (10), `recordSeconds` (20); `rig` (chat commands run once the world has settled, e.g. a built test
+`warmupSeconds` (10), `recordSeconds` (20); `thenRenderDistance` (changed after loading), `remeshPerFrame` (sections rebuilt every frame, with a 60 ms hitch every 40); `rig` (chat commands run once the world has settled, e.g. a built test
 rig) and `cleanup` (run after recording, puts the world back); `views` [{name, yaw, pitch}] for screenshots.
 
 ## Fixed conditions

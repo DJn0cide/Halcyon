@@ -146,6 +146,9 @@ void shade(uvec2 id) {
     float behind = -1.0;
     float rough = 1.0, metal = 0.0, emis = 0.0;
     uvec2 m2 = uvec2(0u);   // the hit's material row words (flags for the ids target)
+#ifdef DEPTH_CHECK
+    uint lost = 0u;   // 1: the hit has no vertices any more (drawn grey), 2: they are not where the ray hit (the structure is out of date)
+#endif
     if (t >= 0.0) {
         uvec2 addr; uint stride, mask;
         bool have = geometryBase(inst, geom, addr, stride, mask);
@@ -153,6 +156,9 @@ void shade(uvec2 id) {
         kind = mask == MASK_WATER ? KIND_WATER : mask == MASK_FAR ? KIND_FAR : mask == MASK_ENTITY ? KIND_ENTITY
              : mask == MASK_HAND ? KIND_HAND : KIND_TERRAIN;
         albedo = vec3(0.5);
+#ifdef DEPTH_CHECK
+        if (!have) lost = 1u;
+#endif
         if (have) {
             Words wd = Words(addr);
             uint v0, v1, v2;
@@ -164,6 +170,11 @@ void shade(uvec2 id) {
                 vec3 cr = cross(unpackPos(wd.w[v1], wd.w[v1 + 1u]) - p0, unpackPos(wd.w[v2], wd.w[v2 + 1u]) - p0);
                 nrm = normalize(cr);
                 float w0 = 1.0 - bary.x - bary.y;
+#ifdef DEPTH_CHECK
+                // a section sits at a multiple of 16 blocks, so the vertices must give the hit's place in its section (foliage sways a little)
+                vec3 at = p0 * w0 + unpackPos(wd.w[v1], wd.w[v1 + 1u]) * bary.x + unpackPos(wd.w[v2], wd.w[v2 + 1u]) * bary.y;
+                if (any(greaterThan(abs(mod(origin + dir * t - at + 8.0, 16.0) - 8.0), vec3(0.4)))) lost = 2u;
+#endif
                 vec2 uv0 = unpackUv(wd.w[v0 + 2u]), uv1 = unpackUv(wd.w[v1 + 2u]), uv2 = unpackUv(wd.w[v2 + 2u]);
                 vec2 e1 = (uv1 - uv0) * F.atlas.xy, e2 = (uv2 - uv0) * F.atlas.xy;
                 // mip level from the pixel footprint against the texel density of this triangle
@@ -254,6 +265,7 @@ void shade(uvec2 id) {
         cls = abs(diff) <= 0.15 + 0.005 * rasterDist ? 2u : 3u;
     }
     atomicAdd(sc[cls], 1u);
+    if (lost != 0u) atomicAdd(sc[5u + lost], 1u);   // 6: no vertices, 7: wrong vertices
     if (cls == 2u || cls == 3u) {
         float a = abs(diff);
         uint bucket = a < 0.02 ? 0u : a < 0.05 ? 1u : a < 0.15 ? 2u : a < 0.5 ? 3u : a < 1.0 ? 4u : a < 4.0 ? 5u : 6u;

@@ -199,6 +199,12 @@ public final class AccelScheduler implements AccelSource {
         return d;
     }
 
+    /** The vertices the structures were built from: they stay in place while a structure is traced or in flight. */
+    private final VertexPins pins = new VertexPins();
+
+    /** May this freed vertex segment go to another section? Not while a structure is still built from it (MemoryManager). */
+    boolean needsVertices(int area, long byteOffset) { return pins.held(area, byteOffset); }
+
     @Override
     public void collect(List<AccelInstance> out, long rx, long ry, long rz) {
         for (Blas b : blases.values()) {
@@ -247,10 +253,33 @@ public final class AccelScheduler implements AccelSource {
             tris[2] = 0;
         }
         long ns = keyFor(section, tris[0], false, false), nw = keyFor(section, tris[1], true, false);
+        long[] old = {info.solidKey, info.waterKey, info.foliageKey};
         info.solidKey = refile(section, info.solidKey, ns, false);
         info.waterKey = refile(section, info.waterKey, nw, true);
         info.foliageKey = refile(section, info.foliageKey, keyFor(section, tris[2], false, true), false);
-        if (info.solidKey == NONE && info.waterKey == NONE && info.foliageKey == NONE) infos.remove(section);
+        if (info.solidKey == NONE && info.waterKey == NONE && info.foliageKey == NONE) {
+            infos.remove(section);
+            // its chunk left or it is air now: a structure nothing is left in goes at once. In the queue it would wait behind nearer
+            // builds, and be traced without its vertices (grey) until then.
+            for (long k : old) {
+                Blas b = blases.get(k);
+                if (b == null || !b.members.isEmpty()) continue;
+                dirty.remove(b);
+                removeBlas(b);
+            }
+        }
+    }
+
+    /** The game throws all its sections away (render distance, settings, another dimension): so do we. The new ones report their meshes. */
+    void discardAll() {
+        for (Blas b : blases.values()) {
+            retire(b.current);
+            b.current = null;   // a compaction still under way must not retire it a second time
+        }
+        blases.clear();
+        dirty.clear();
+        infos.clear();
+        tlasDirty = true;
     }
 
     private long refile(RenderSection s, long oldKey, long newKey, boolean water) {
@@ -400,6 +429,7 @@ public final class AccelScheduler implements AccelSource {
                 if (cs >= p.version.bytes) continue;       // nothing to gain
                 Version v2 = createVersion(cs, true);
                 v2.geom = p.version.geom;
+                pins.hold(v2.geom);
                 v2.source = p.version.source;
                 copies.add(new Copy(p.blas, p.version, v2));
             }
@@ -432,9 +462,11 @@ public final class AccelScheduler implements AccelSource {
 
     private void retireDue() {
         while (!retiring.isEmpty() && retiring.peek().retireAt <= frameIndex) destroy(retiring.poll());
+        AreaAddresses.recycle(pins::areaHeld);
     }
 
     private void destroy(Version v) {
+        if (v.geom != null) pins.release(v.geom);
         vkDestroyAccelerationStructureKHR(dev, v.as, null);
         Vma.vmaDestroyBuffer(allocator, v.buffer, v.allocation);
         if (v.compacted) compactedBytes -= v.bytes;
@@ -545,6 +577,7 @@ public final class AccelScheduler implements AccelSource {
                 }
                 Version v = createVersion(size, false);
                 v.geom = firstVertex;
+                pins.hold(v.geom);
                 if (b.foliage) v.source = source(b, recs, firstVertex);
                 geometries.add(geoms);
                 var rinfo = VkAccelerationStructureBuildRangeInfoKHR.calloc(recs.size());

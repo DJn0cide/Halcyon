@@ -13,10 +13,13 @@ import java.util.Arrays;
 public final class AreaAddresses {
     private static long[] handles = new long[256];     // current VkBuffer of each area, 0 when freed
     private static int count;
+    private static int[] idle = new int[64], gone = new int[64];   // numbers to hand out again; freed ones a structure may still use
+    private static int idleCount, goneCount;
 
     private AreaAddresses() {}
 
     public static synchronized int register() {
+        if (idleCount > 0) return idle[--idleCount];
         if (count == handles.length) handles = Arrays.copyOf(handles, count * 2);
         return count++;
     }
@@ -24,6 +27,27 @@ public final class AreaAddresses {
     /** The area's vertex buffer is now this one (called on creation and on every reallocation). */
     public static synchronized void set(int area, long vkBuffer) {
         handles[area] = vkBuffer;
+    }
+
+    /** The area's buffer is gone for good; its number is handed out again after recycle(). */
+    public static synchronized void free(int area) {
+        handles[area] = 0;
+        if (goneCount == gone.length) gone = Arrays.copyOf(gone, goneCount * 2);
+        gone[goneCount++] = area;
+    }
+
+    /** Hands out again the freed numbers no structure uses any more, so a long flight does not fill the shader's table. */
+    static synchronized void recycle(java.util.function.IntPredicate held) {
+        int kept = 0;
+        for (int i = 0; i < goneCount; i++) {
+            if (held.test(gone[i])) {
+                gone[kept++] = gone[i];
+                continue;
+            }
+            if (idleCount == idle.length) idle = Arrays.copyOf(idle, idleCount * 2);
+            idle[idleCount++] = gone[i];
+        }
+        goneCount = kept;
     }
 
     /** Copies the current device address of every area into dst (two ints each: low, high); returns the count. */
@@ -36,7 +60,7 @@ public final class AreaAddresses {
     /** The area's current vertex buffer, 0 when freed. */
     static synchronized long handle(int area) { return area < count ? handles[area] : 0; }
 
-    /** Number of areas ever registered (the table size the shader may index). */
+    /** The highest number of areas there were at once, about (the table size the shader may index). */
     public static synchronized int count() { return count; }
 
     /** Shading-table encoding of "byte offset in an area's vertex buffer": high word has bit 31 set. */

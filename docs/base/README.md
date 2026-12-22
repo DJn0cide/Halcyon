@@ -13,6 +13,8 @@ Mod id stays `vulkanmod`.
 | `vulkan/Synchronization.java`, `Vulkan.java`, `Renderer.java`, `queue/GraphicsQueue.java`, `render/texture/ImageUploadHelper.java`, `texture/VulkanImage.java`, `memory/MemoryManager.java` | graphics queue uploads are retired per epoch instead of waited for at the end of the frame; image barriers include compute shaders; `VulkanImage.doFree` frees its mip views (`uploads.md`) |
 | `vulkan/device/DeviceManager.java` | no device layers; `RtSupport.check`, ray tracing extensions and features |
 | `vulkan/memory/MemoryManager.java` | `freeLeftovers` |
+| `vulkan/memory/MemoryManager.java`, `render/chunk/buffer/AreaBuffer.java` | a freed vertex segment stays reserved while a ray structure reads it (`AreaBuffer.stillTraced`, `rt/VertexPins`) |
+| `render/chunk/SectionGrid.java` | `freeAllBuffers` tells ray tracing that all sections are gone (`AccelFrame.sectionsDiscarded`) |
 | `gl/VkGlFramebuffer.java` | `destroyAll` |
 | `vulkan/memory/buffer/VertexBuffer.java`, `IndexBuffer.java` | `RtSupport.geometryUsage()` added to the usage |
 | `render/chunk/WorldRenderer.java` | `isSectionCompiled` requires `seen` (the `OffViewMeshing.update` call is `WorldRendererM`) |
@@ -49,7 +51,7 @@ A feature that is switched off is not compiled in (CLAUDE.md). The frame work of
 game only through mixins in `halcyon.accel.*`, which `MixinPlugin` applies only when `-Dhalcyon.rt.accel=true` is set at
 launch: `RendererM` (structures before the main pass, depth capture, shutdown), `MainPassM` (late work after the pass),
 `BufferUploaderAccelM` (entity draw copy), `DrawBuffersM`, `RenderSectionM`, `WorldRendererM`, `LevelBlockChangedM`
-(section events, out of view meshing), `AreaBufferM` (stable area number), `EntityHandM`, `EntityLevelM` (capture phases).
+(section events, out of view meshing), `AreaBufferM` (stable area number, given back when the area is freed), `EntityHandM`, `EntityLevelM` (capture phases).
 Injections are `require = 1`: a wrong target stops the game at start, not silently.
 What stays in upstream files on purpose: the device layer (`RtSupport`, `DeviceManager`, `Vulkan`, geometry usage on
 `VertexBuffer`/`IndexBuffer`, the 20 byte vertex), because ray tracing support is a product requirement and is decided

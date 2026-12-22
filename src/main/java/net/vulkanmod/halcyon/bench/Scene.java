@@ -28,6 +28,10 @@ public final class Scene {
     /** Block offsets from the camera, toggled in turn while recording (EditProbe). */
     public List<int[]> edits = List.of();
     public double editSeconds = 1;
+    /** Render distance set once the world has settled (0: not changed): the game throws all its sections away and starts again. */
+    public int thenRenderDistance;
+    /** Sections meshed again per frame while recording, picked evenly over the grid: as when a new world streams in and light keeps changing (with a 60 ms hitch every 40 frames). */
+    public int remeshPerFrame;
     /** Extra camera views to photograph before recording (only with -Dhalcyon.bench.shots=<file prefix>). */
     public List<View> views = List.of();
     /** Frames to wait after turning to a view before photographing it (at least 30); the reference view needs hundreds. */
