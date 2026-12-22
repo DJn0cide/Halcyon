@@ -35,10 +35,12 @@ public final class LightList {
     static final float POWER = Float.parseFloat(System.getProperty("halcyon.rt.blockLightPower", "14"));
     /** -Dhalcyon.rt.lightReach: a light of level L fades to nothing at (L + 2) x this many blocks; 0: never, it only falls with the square of the distance. */
     private static final float REACH = Float.parseFloat(System.getProperty("halcyon.rt.lightReach", "1"));
-    /** Buffer layout, in vec4 (shade.comp): root (address, length, reach, 0), origin of the scene wrapped as the tree is + power of a level 1 block, colours, their strength, the tree. */
+    /** Buffer layout, in vec4 (shade.comp): root (address, length, reach, dim), origin of the scene wrapped as the tree is + power of a level 1 block, colours, their strength, the tree. */
     private static final int COLOURS = 1024, POOL_BYTES = (2 + COLOURS / 2) * 16;
-    /** Chunks looked at per frame, and time for searching new ones. */
-    private static final int LOOKS = 128;
+    /** -Dhalcyon.rt.lightDim: lamp light weaker than this (times the exposure) is traced less often and counts more when it is; 0: always traced. */
+    private static final float DIM = Float.parseFloat(System.getProperty("halcyon.rt.lightDim", "0.3"));
+    /** Chunks looked at per frame while some may be new, and when a whole round found none; time for searching new ones. */
+    private static final int LOOKS = 128, IDLE_LOOKS = 12;
     private static final long NANOS = 1_000_000;
 
     private static final LightTree TREE = new LightTree(POWER);
@@ -55,7 +57,7 @@ public final class LightList {
     private static final Map<Long, Column> COLUMNS = new HashMap<>();
     private static final Set<Long> CHANGED = new HashSet<>();
     private static int[] around = {};   // chunk offsets, nearest first
-    private static int cursor, lastX, lastZ, lastR = -1;
+    private static int cursor, quiet, lastX, lastZ, lastR = -1;
     private static ClientLevel lastLevel;
 
     private static final class Slot { long buffer, allocation, pointer, bytes; int version; }
@@ -91,7 +93,7 @@ public final class LightList {
     static void resetStats() { frames = 0; scanMsTotal = scanMsMax = 0; rescans = 0; }
 
     /** Brings the tree and this frame slot's copy of it up to date. */
-    static void update(int slot, ClientLevel level, int distance, double camX, double camZ, double originX, double originY, double originZ) {
+    static void update(int slot, boolean reference, ClientLevel level, int distance, double camX, double camZ, double originX, double originY, double originZ) {
         long t0 = System.nanoTime();
         if (level != lastLevel) {
             forget();
@@ -99,7 +101,7 @@ public final class LightList {
         }
         if (level != null && ON) search(level, distance, (int) Math.floor(camX) >> 4, (int) Math.floor(camZ) >> 4, t0 + NANOS);
         TREE.commit();
-        upload(slot, originX, originY, originZ);
+        upload(slot, reference ? 0 : DIM / Math.max(UpscalePass.exposure(), 1e-6f), originX, originY, originZ);
         frames++;
         double ms = (System.nanoTime() - t0) / 1e6;
         scanMsTotal += ms;
@@ -110,7 +112,7 @@ public final class LightList {
     static long buffer(int slot) { return slots[slot].buffer; }
     static long bytes(int slot) { return slots[slot].bytes; }
 
-    private static void upload(int slot, double originX, double originY, double originZ) {
+    private static void upload(int slot, float dim, double originX, double originY, double originZ) {
         if (slot >= slots.length) {
             int had = slots.length;
             slots = Arrays.copyOf(slots, slot + 1);
@@ -129,7 +131,7 @@ public final class LightList {
         MemoryUtil.memPutInt(p, TREE.rootAt);
         MemoryUtil.memPutInt(p + 4, TREE.rootCount);
         MemoryUtil.memPutFloat(p + 8, REACH > 0 ? REACH : 1e6f);
-        MemoryUtil.memPutInt(p + 12, 0);
+        MemoryUtil.memPutFloat(p + 12, dim);
         MemoryUtil.memPutFloat(p + 16, wrap(originX));
         MemoryUtil.memPutFloat(p + 20, wrap(originY));
         MemoryUtil.memPutFloat(p + 24, wrap(originZ));
@@ -157,7 +159,7 @@ public final class LightList {
         if (cx != lastX || cz != lastZ || r != lastR) {
             if (r != lastR) around = offsets(r);
             lastX = cx; lastZ = cz; lastR = r;
-            cursor = 0;
+            cursor = quiet = 0;
             COLUMNS.entrySet().removeIf(e -> {
                 if (Math.abs(ChunkPos.getX(e.getKey()) - cx) <= r && Math.abs(ChunkPos.getZ(e.getKey()) - cz) <= r) return false;
                 drop(e.getKey(), e.getValue());
@@ -176,14 +178,15 @@ public final class LightList {
             if (c != null) section(level, c, SectionPos.y(key));
         }
         int side = around.length / 2;
-        for (int i = 0; i < Math.min(LOOKS, side); i++) {
+        for (int i = 0; i < Math.min(quiet > side ? IDLE_LOOKS : LOOKS, side); i++) {
             if (cursor >= side) cursor = 0;
             int x = cx + around[2 * cursor], z = cz + around[2 * cursor + 1];
             cursor++;
             LevelChunk chunk = (LevelChunk) level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
             long key = ChunkPos.asLong(x, z);
             Column c = COLUMNS.get(key);
-            if (c == null ? chunk == null : c.chunk == chunk) continue;
+            if (c == null ? chunk == null : c.chunk == chunk) { quiet++; continue; }
+            quiet = 0;
             if (c != null) {
                 drop(key, c);
                 COLUMNS.remove(key);

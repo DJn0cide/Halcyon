@@ -6,7 +6,7 @@
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 layout(set = 0, binding = 1, std430) buffer Cells { vec4 corner[3]; uint used; uint capacity; uint pad[2]; uint cell[98304]; uvec4 list[]; } cells;
 
-const uint MOST = 32u, ROOM = 128u;
+const uint MOST = 24u, ROOM = 128u;
 const float OPEN = 1.0;      // a group is opened while the cell can be closer to it than this many of its half diagonals
 const uint GONE = 0xFFFFFFFFu, BLOCK = 1u << 22u;
 

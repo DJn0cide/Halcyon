@@ -279,7 +279,7 @@ final class ShadePass {
             PrimaryPass.sampledGeneral(writes.get(15), set, 15, SkyPass.transView(), SkyPass.sampler(), stack);
             var mc = net.minecraft.client.Minecraft.getInstance();
             int distance = mc.options.getEffectiveRenderDistance();
-            LightList.update(slot, mc.level, distance, cam[0], cam[2], scene.rebaseX(), scene.rebaseY(), scene.rebaseZ());
+            LightList.update(slot, reference, mc.level, distance, cam[0], cam[2], scene.rebaseX(), scene.rebaseY(), scene.rebaseZ());
             PrimaryPass.buffer(writes.get(16), set, 16, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, LightList.buffer(slot), LightList.bytes(slot), stack);
             if (level != null) GroundMap.update(level, distance, cam[0], cam[2]);
             PrimaryPass.buffer(writes.get(17), set, 23, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, GroundMap.buffer(), GroundMap.BYTES, stack);

@@ -95,6 +95,8 @@ public final class UpscalePass {
     static double gpuMsPerFrame() { return gpuSamples == 0 ? 0 : gpuMsSum / gpuSamples; }
     static double gpuMsMax() { return gpuMsMax; }
     /** {exposure, mean scene luminance} as last measured, or null before the first frame. */
+    /** The exposure as last measured; infinite before that. */
+    static float exposure() { return exposure == null ? Float.POSITIVE_INFINITY : exposure.stats()[0]; }
     static float[] exposureStats() { return exposure == null ? null : exposure.stats(); }
 
     private static Upscaler current() {

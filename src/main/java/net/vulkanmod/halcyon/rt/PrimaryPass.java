@@ -139,6 +139,8 @@ public final class PrimaryPass {
         stats.gpuSamples = 0;
         stats.gpuMsSum = stats.gpuMsMax = 0;
         ShadePass.resetStats();
+        LightList.resetStats();
+        LightCells.resetStats();
         SkyPass.resetStats();
         UpscalePass.resetStats();
         DenoisePass.resetStats();
