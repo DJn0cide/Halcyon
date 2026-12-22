@@ -185,7 +185,7 @@ vec3 blockLight(vec3 o, vec3 n) {
         from = list;
         list = listEntry(list, best).list;
     }
-    LightEntry e = from == 0u ? lightEntry(cells.list[best]) : listEntry(cell, best);
+    LightEntry e = from == 0u ? lightEntry(cells.list[best]) : listEntry(from, best);
     vec3 v = wrapped(e.centre - lights.origin.xyz - o);
     float d = length(v), level = e.level, reachM = (level + 2.0) * lights.reach;
     if (d <= EMITTER_R || d >= reachM) return vec3(0.0);   // inside the lamp's own volume, or out of its reach
@@ -400,6 +400,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     vec2 ab = envAB(s.rough, max(dot(n, v), 1e-3));
     vec3 specAlbedo = f0s * ab.x + ab.y, comp = vec3(1.0) + f0s * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0);
     vec3 diffuse = s.albedo * (1.0 - s.metal) * (vec3(1.0) - specAlbedo);
+    gFlatLeaf = !gSeen;
     // block light first: its one result waits for the sun's ray, not the sun's many for the lamp's (registers, see blockLight)
     vec3 blk = (skip & 1u) == 0u ? diffuse * blockLight(o, n) : vec3(0.0);
 #ifdef SIGNALS
@@ -425,7 +426,6 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
         if (nl > 0.0) {
             bool wet;
             vec3 used;
-            gFlatLeaf = !gSeen;
             vec3 T = sunVisibility(o, L, Lw, F.atlas.w, leafShare, false, wet, used);
             if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, gMedium, gSigma);
 #ifdef SIGNALS

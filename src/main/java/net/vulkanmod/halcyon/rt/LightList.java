@@ -26,7 +26,8 @@ import static org.lwjgl.vulkan.VK10.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 /**
  * The glowing blocks of every loaded chunk, kept in a {@link LightTree} for the shading pass (docs/plans/M5/lights.md, 5.1). A chunk is searched once
  * when it arrives (one palette test says whether a section holds a glowing block at all), a section again when a block in it changes, in time for the
- * next frame. Each frame slot has its own copy of the tree and gets only the pages that changed. Render thread only, except {@link #blockChanged}.
+ * next frame. Each frame slot has its own copy of the tree and gets only the pages that changed. Render thread only, except
+ * {@link #blockChanged} and {@link #chunkLoaded}.
  */
 public final class LightList {
     /** -Dhalcyon.rt.blockLights=0: no block light at all. */
@@ -56,6 +57,9 @@ public final class LightList {
     }
     private static final Map<Long, Column> COLUMNS = new HashMap<>();
     private static final Set<Long> CHANGED = new HashSet<>();
+    private static final Set<Long> ARRIVED = new HashSet<>();
+    private static final ArrayList<Long> waiting = new ArrayList<>();   // farthest first: taken from the end
+    private static boolean sort;
     private static int[] around = {};   // chunk offsets, nearest first
     private static int cursor, quiet, lastX, lastZ, lastR = -1;
     private static ClientLevel lastLevel;
@@ -81,6 +85,12 @@ public final class LightList {
                 if (d < 0 && glow || TREE.has(nx >> 4, ny >> 4, nz >> 4)) CHANGED.add(SectionPos.asLong(nx >> 4, ny >> 4, nz >> 4));
             }
         }
+    }
+
+    /** A chunk's blocks arrived, perhaps into a chunk object that was there before. */
+    public static void chunkLoaded(int x, int z) {
+        synchronized (ARRIVED) { ARRIVED.add(ChunkPos.asLong(x, z)); }
+        GroundMap.forget(x, z);
     }
 
     /** Glowing blocks in the tree. */
@@ -160,6 +170,7 @@ public final class LightList {
             if (r != lastR) around = offsets(r);
             lastX = cx; lastZ = cz; lastR = r;
             cursor = quiet = 0;
+            sort = true;
             COLUMNS.entrySet().removeIf(e -> {
                 if (Math.abs(ChunkPos.getX(e.getKey()) - cx) <= r && Math.abs(ChunkPos.getZ(e.getKey()) - cz) <= r) return false;
                 drop(e.getKey(), e.getValue());
@@ -177,30 +188,56 @@ public final class LightList {
             Column c = COLUMNS.get(ChunkPos.asLong(SectionPos.x(key), SectionPos.z(key)));
             if (c != null) section(level, c, SectionPos.y(key));
         }
+        // chunks that arrived, nearest first
+        synchronized (ARRIVED) {
+            if (!ARRIVED.isEmpty()) {
+                for (long key : ARRIVED) if (!waiting.contains(key)) waiting.add(key);
+                ARRIVED.clear();
+                sort = true;
+            }
+        }
+        if (sort) {
+            waiting.sort((a, b) -> Long.compare(distance(b, cx, cz), distance(a, cx, cz)));
+            sort = false;
+        }
+        while (!waiting.isEmpty()) {
+            column(level, waiting.removeLast(), r, cx, cz);
+            if (System.nanoTime() > end) return;
+        }
+        // and a slow look around for chunks that left, or were there before anyone listened
         int side = around.length / 2;
         for (int i = 0; i < Math.min(quiet > side ? IDLE_LOOKS : LOOKS, side); i++) {
             if (cursor >= side) cursor = 0;
             int x = cx + around[2 * cursor], z = cz + around[2 * cursor + 1];
             cursor++;
+            Column c = COLUMNS.get(ChunkPos.asLong(x, z));
             LevelChunk chunk = (LevelChunk) level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
-            long key = ChunkPos.asLong(x, z);
-            Column c = COLUMNS.get(key);
             if (c == null ? chunk == null : c.chunk == chunk) { quiet++; continue; }
             quiet = 0;
-            if (c != null) {
-                drop(key, c);
-                COLUMNS.remove(key);
-            }
-            if (chunk != null) {
-                c = new Column(chunk);
-                COLUMNS.put(key, c);
-                for (int s = 0; s < chunk.getSectionsCount(); s++) section(level, c, level.getSectionYFromSectionIndex(s));
-                for (int n = 0; n < 4; n++) {   // neighbours that had to guess what is on this side of their border
-                    Column o = COLUMNS.get(ChunkPos.asLong(x + (n == 0 ? 1 : n == 1 ? -1 : 0), z + (n == 2 ? 1 : n == 3 ? -1 : 0)));
-                    if (o != null && !o.open.isEmpty()) for (int sy : new ArrayList<>(o.open)) section(level, o, sy);
-                }
-            }
+            column(level, ChunkPos.asLong(x, z), r, cx, cz);
             if (System.nanoTime() > end) return;
+        }
+    }
+
+    private static long distance(long key, int cx, int cz) {
+        long x = ChunkPos.getX(key) - cx, z = ChunkPos.getZ(key) - cz;
+        return x * x + z * z;
+    }
+
+    /** Searches a chunk from top to bottom, or drops it when it is gone. */
+    private static void column(ClientLevel level, long key, int r, int cx, int cz) {
+        int x = ChunkPos.getX(key), z = ChunkPos.getZ(key);
+        Column c = COLUMNS.remove(key);
+        if (c != null) drop(key, c);
+        if (Math.abs(x - cx) > r || Math.abs(z - cz) > r) return;
+        LevelChunk chunk = (LevelChunk) level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
+        if (chunk == null) return;
+        c = new Column(chunk);
+        COLUMNS.put(key, c);
+        for (int s = 0; s < chunk.getSectionsCount(); s++) section(level, c, level.getSectionYFromSectionIndex(s));
+        for (int n = 0; n < 4; n++) {   // neighbours that had to guess what is on this side of their border
+            Column o = COLUMNS.get(ChunkPos.asLong(x + (n == 0 ? 1 : n == 1 ? -1 : 0), z + (n == 2 ? 1 : n == 3 ? -1 : 0)));
+            if (o != null && !o.open.isEmpty()) for (int sy : new ArrayList<>(o.open)) section(level, o, sy);
         }
     }
 
@@ -283,6 +320,7 @@ public final class LightList {
         TREE.clear();
         COLUMNS.clear();
         synchronized (CHANGED) { CHANGED.clear(); }
+        waiting.clear();
         lastR = -1;
     }
 
