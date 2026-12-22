@@ -150,7 +150,9 @@ void main() {
             ivec2 q = px + ivec2(round(vec2(cos(a), sin(a)) * r));
             if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
             uvec2 gq = texelFetch(guide, q, 0).rg;
-            if (guideClass(gq) != cls || dot(guideNormal(gq), n) < 0.9 || abs((plane.x + dot(plane.yz, vec2(q))) * guideDepth(gq) - here) > 0.05 + 0.01 * z) continue;
+            if (guideClass(gq) != cls) continue;
+            if (cls == FOLIAGE ? abs(guideDepth(gq) - z) > 0.5 + 0.02 * z
+                    : dot(guideNormal(gq), n) < 0.9 || abs((plane.x + dot(plane.yz, vec2(q))) * guideDepth(gq) - here) > 0.05 + 0.01 * z) continue;
             uvec4 p = work(q);
             mean += vec3(lum(unpackLight(p.x)), lum(unpackLight(p.y)), lum(unpackLight(p.z)));
             noise += unpackNoise(p.w);
@@ -173,12 +175,15 @@ void main() {
         uvec2 gq = texelFetch(guide, q, 0).rg;
         if (guideClass(gq) != cls) continue;
         float w = TAP_WEIGHT, off = abs((plane.x + dot(plane.yz, vec2(q))) * guideDepth(gq) - here) * tol;
-        if (off > 6.0) continue;
+        // A blade or a leaf is a pixel or two wide and its neighbours face any way: with its own plane alone it shares with nobody, and one ray that
+        // found a lamp stays a bright dot. Bounced light and sheen are shared with every plant about as far away; brightness still keeps edges.
+        float near = cls == FOLIAGE ? TAP_WEIGHT * exp(-abs(guideDepth(gq) - z) / (0.25 + 0.015 * z)) : 0.0;
+        if (off > 6.0) { if (near < 0.01) continue; w = 0.0; }
         if (((gq.x ^ g.x) & 0x3FFFFFu) != 0u) {   // most neighbours in a world of blocks have the very same normal
             float c = max(dot(guideNormal(gq), n), 0.0);
             c *= c; c *= c; c *= c; c *= c; c *= c;   // ^32
             w *= c;
-            if (w < 1e-3) continue;
+            if (max(w, near) < 1e-3) continue;
         }
 #ifdef FIRST
         uvec4 p = tap[k];
@@ -186,7 +191,8 @@ void main() {
         uvec4 p = work(q);
 #endif
         vec3 i = unpackLight(p.x), d = unpackLight(p.y), s = unpackLight(p.z);
-        vec3 ww = w * exp(-off - abs(vec3(lum(i), lum(d), lum(s)) - l0) * sharp);
+        w *= exp(-off);
+        vec3 ww = vec3(max(w, near), w, max(w, near)) * exp(-abs(vec3(lum(i), lum(d), lum(s)) - l0) * sharp);
         if (!filterSpec) ww.z = 0.0;
         si += ww.x * i; sd += ww.y * d; ss += ww.z * s; sw += ww; sv += ww * ww * unpackNoise(p.w);
     }

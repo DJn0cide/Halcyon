@@ -34,6 +34,8 @@ void storeWork(ivec2 px, uvec4 v) { imageStore(outWorkA, px, uvec4(v.x, v.w, 0u,
 #include "denoise_common.glsl"
 
 const float MAX_INDIRECT = 64.0, MAX_DIRECT = 32.0, MAX_SPECULAR = 48.0, MAX_CLEAR = 48.0;   // frames averaged
+const float RARE = 2.0;                                                                      // standard deviations of its tile one sample may move a pixel's average
+const float SHEEN = 4.0;                                                                     // the same for the sheen of rough surfaces, which is traced more rarely: each ray counts for more
 const float FAST = 5.0;                                                                      // frames of the short average
 
 // Is last frame's texel q the surface that stood at P (relative to last frame's camera)?
@@ -250,6 +252,24 @@ void pixel() {
             }
         }
     }
+    // One ray in thousands finds a lamp's glow from a dark corner: far above anything its surroundings see, and on a pixel just come into view nothing
+    // averages it away. A sample may move a pixel's average by as much as the noise around it explains: that of the four nearest tiles last frame, so
+    // without the sample itself, and the most generous of them. Settled pixels are as good as never capped (capping them too cost 5 % of a cave's
+    // light), and the change test below still gets the true values. docs/plans/M5/repairs.md, R7
+    float rawI = lum(ind), rawD = lum(dir);
+    if (D.moved.w > 0.5) {
+        vec2 tuv = (at + 0.5) / 8.0 / vec2((size + 7) / 8);
+        vec4 has = vec4(greaterThan(textureGather(oldTileVar, tuv, 2), vec4(4.0)));
+        if (dot(has, has) > 0.0 && textureLod(oldTileVar, tuv, 0.0).w < 0.1) {   // not next to a lamp that just changed
+            float most = RARE * (1.0 + (sum > 0.0 ? hInd.a / sum : 0.0));
+            vec4 i4 = has * (textureGather(oldTile, tuv, 0) + most * sqrt(textureGather(oldTileVar, tuv, 0)));
+            vec4 d4 = has * (textureGather(oldTile, tuv, 2) + most * sqrt(textureGather(oldTileVar, tuv, 1)));
+            float capI = max(max(i4.x, i4.y), max(i4.z, i4.w)), capD = max(max(d4.x, d4.y), max(d4.z, d4.w));
+            ind *= min(1.0, capI / max(rawI, 1e-6));
+            dir *= min(1.0, capD / max(rawD, 1e-6));
+            if (rough > 0.4) spec *= min(1.0, SHEEN * (capI + capD) / max(lum(spec), 1e-6));
+        }
+    }
     float frames = 1.0;
     float li = lum(ind), ld = lum(dir), hit = max(unpackHalf2x16(sig.y).y, 0.0);
     vec4 mom = vec4(li, ld, li * li, ld * ld);
@@ -264,8 +284,8 @@ void pixel() {
         if (rough > 0.4) hSpec *= factor.y;   // the sheen of rough surfaces comes from the same lamps
         vec2 l = vec2(lum(hInd.rgb), lum(hDir.rgb)), var = max(hMom.zw * hMom.zw - l * l, vec2(0.0));
         if (hInd.a >= 4.0) {
-            myPair = vec4(li, l.x, ld, l.y);
-            myVar = vec3(max(var, (vec2(li, ld) - l) * (vec2(li, ld) - l)), 1.0);   // a few rare bright hits also raise the noise they are held against
+            myPair = vec4(rawI, l.x, rawD, l.y);
+            myVar = vec3(max(var, (vec2(rawI, rawD) - l) * (vec2(rawI, rawD) - l)), 1.0);   // a few rare bright hits also raise the noise they are held against
         }
         // A shadow's edge that moves: where the samples are clean enough to tell, the long average may not leave what the short ones around it say.
         vec2 m1 = vec2(0.0), m2 = vec2(0.0);

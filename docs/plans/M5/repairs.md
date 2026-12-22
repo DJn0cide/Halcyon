@@ -11,6 +11,7 @@ no water in a cave, no swimming mobs, no flicker number. Each step: numbers befo
 | R4 light changes | the short average is itself noisy in caves, so the clamp hardly ever acts (up to 64 frames of lag) | a removed or added lamp shortens the history where it shone; other changes by a general change check that does not flash when mining | 3% off within 8 frames; mining a block: flicker unchanged |
 | R5 water and glass | reflection and see-through are one signal: 6 frames, 1 pixel filter | two signals with their own guides (normal, depth, motion, texture colour) at what they show | cave pool as clean as the dry floor next to it; mirror edges as sharp as the direct view |
 | R6 mobs | one vertex count for all mobs: any change drops every mob's motion; loose history test; plain grey (their textures never reach the rays) | motion per mob; tighter test; textures | swimming mobs: no trail over 2 frames; textured |
+| R7 rare bright hits (after 5.1) | a dark cave far below glow berries: one ray in thousands finds a berry's glow. A blade of grass shares light with no neighbour (its plane is its own), and a pixel just come into view has nothing to average with: bright dots, blobs once filtered | plants share bounced light and sheen with plants as far away (`denoise_filter.comp near`); a sample may move a pixel's average by at most `RARE` (2) standard deviations of the tiles around it (`denoise_temporal.comp`) | berry hall: dots halved, light kept |
 
 ## Results (2026-12-22, RX 9070 XT, 1440p, FSR 4.1 Quality; `tools/denoise.py`, scenes `m5-hall-*`)
 | | Before | After |
@@ -30,7 +31,12 @@ unchanged (1.0126 / 1.0084 / 1.0081), references equal to `m5-dn` except where m
 forest 6.02 -> 6.44 ms (1% low 6.42 -> 7.27), cave 5.96 -> 6.25, underwater 4.24 -> 4.49, forest native 10.43 -> 10.90 (over the 8.3 ms goal, as before).
 
 **Tried and dropped:** evenly spread random numbers (Owen scrambled Sobol over 256 frames, per pixel and choice): 34.3 dB against 35.0 for plain random in the lava hall, 37.1 against
-37.9 in the swimming scene. **Firefly guard:** not built, bright specks measure 0 to 0.5 per 10,000 pixels in every hall.
+37.9 in the swimming scene. **Firefly guard:** not built then, nothing to catch in those halls; built as R7.
+**R7** (scenes `m5-hall-berry`, `m5-berry-move`, four moving views; dots = brighter than 1.5 x the brightest reference pixel within 2 pixels): weight of the dots 1.76 -> 0.70
+(plants alone 1.24, caps alone 1.03, both without a cap on direct light and sheen 0.82 and 1.21: runs of one variant differ that much, so only big steps count); about 0.5 of
+it is plant edges that lie differently in the reference, not dots. Light 0.943 -> 0.939, denoiser +0.02 to 0.03 ms. **Tried:** the cap on settled pixels too: fewer dots, but 5 % of the light gone.
+**Milestone `chunk-faults`** (574 s, against `light-tree`): validation 0 of ours, furnace and references unchanged, forest 5.85 -> 5.79 ms, cave 5.60 -> 5.54. Lamp out 1.60 / 1.30 / 1.05
+after 4 / 8 / 20 frames as before; lamp on 0.84 / 0.91 / 0.96, old and new alike; lava hall 35.0 dB, light 0.99.
 **Not done:** a cave lit only from round the corner stays noisy at its darkest end: rare samples (5.1, 5.8). Mobs off screen are still missing in mirrors and shadows (backlog).
 
 **How:** R2 `rt/GroundMap.java` (ground height per column, 2 MB, binding 23; `shade.comp openSky`). R3 `denoise_filter.comp` (SPARSE). R4 `denoise_temporal.comp tile()`. R5 `shade.comp
@@ -45,7 +51,7 @@ splitWalk`, `clearPixel`, `clearFilter`. R6 `rt/EntityCapture.java` (`follow`, `
 | 3 | separate signals | direct, bounced, specular, glow; reflection and see-through of water and glass (R5) | done |
 | 4 | motion and confidence per signal | surface, reflection, see-through, each mob; confidence per side and tile | done |
 | 5 | anti-lag, checked history | change found per tile, short average | done. Rays to verify history: not worth it, geometry already tells what was hidden |
-| 6 | firefly guard | not needed: nothing to catch in any hall | again with 5.1, when far lamps count |
+| 6 | firefly guard | samples capped by the noise of the tiles around them, while a pixel is young (R7) | done; the cause, rare hits, goes with 5.8 |
 | 7 | several filters | temporal + 5 widening passes + wider look for new pixels | done |
 | 8 | rays where the noise is | no | 5.10 |
 | 9 | GPU efficiency | packed guide, half floats | 5.11, each only if the numbers say so; even sampling: tried, worse |
