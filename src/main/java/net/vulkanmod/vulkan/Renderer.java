@@ -311,7 +311,10 @@ public class Renderer {
         net.vulkanmod.halcyon.prof.GpuTimers.frameEnd(currentCmdBuffer);   // docs/base
         mainPass.end(currentCmdBuffer);
 
-        waitFences();
+        // No CPU wait for the frame's own uploads (docs/base/uploads.md): they sit behind the previous frame on the GPU
+        ImageUploadHelper.INSTANCE.submitCommands();
+        Synchronization.INSTANCE.endFrame();
+        Vulkan.getStagingBuffer().reset();
 
         submitFrame();
         recordingCmds = false;

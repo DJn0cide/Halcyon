@@ -39,6 +39,13 @@ public final class FrameStats {
         return sum / n;
     }
 
+    /** All samples in order, space separated, two decimals. */
+    public String series() {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < count; i++) b.append(i == 0 ? "" : " ").append(Math.round(samples[i] * 100) / 100.0);
+        return b.toString();
+    }
+
     private double[] sorted() {
         double[] s = Arrays.copyOf(samples, count);
         Arrays.sort(s);

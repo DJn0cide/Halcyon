@@ -22,7 +22,7 @@ public class ImageUploadHelper {
         }
 
         long fence = queue.submitCommands(this.currentCmdBuffer);
-        Synchronization.INSTANCE.addCommandBuffer(this.currentCmdBuffer);
+        Synchronization.INSTANCE.addOrdered(this.currentCmdBuffer);
 
         this.currentCmdBuffer = null;
     }

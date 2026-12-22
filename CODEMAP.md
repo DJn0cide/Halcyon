@@ -231,8 +231,8 @@ Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L67 `stats(s)`
-- L75 `round(v)`
+- L68 `stats(s)`
+- L76 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
@@ -379,7 +379,8 @@ Average, 1% low and worst of millisecond samples.
 - L23 `average()`
 - L29 `max()`
 - L33 `low1()`
-- L42 `sorted()`
+- L43 `series()` — All samples in order, space separated, two decimals.
+- L49 `sorted()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/prof/GpuTimers.java`
@@ -760,22 +761,22 @@ Grid of which cluster lights reach which cell, read by blockLight.
 Block lights for the shading pass (3.3): lazy section scan, cache, nearest lights uploaded each frame.
 <!-- auto -->
 - L30 class `LightList` — Block lights for the shading pass (docs/plans/M3/lights.md, 3.3): the glowing blocks near the camera as a s...
-- L57 `LightList()`
-- L60 `blockChanged(x, y, z)` — A block changed: its section is scanned again when it is next in range.
-- L66 `used()`
-- L67 `clusterCount()`
-- L68 `sectionsWithLights()`
-- L69 `rescans()`
-- L70 `scanMsPerFrame()`
-- L71 `resetStats()`
-- L77 `upload(dst, cap, camX, camY, camZ, originX, ...)` — Scans what is due, picks the nearest cap lights to the camera and writes them to dst (HEADER_BYTES, then EN...
-- L137 `writeGrid(bb, n)`
-- L152 `dist2(l, x, y, z)`
-- L158 `scan(level, camX, camY, camZ)` — Scans sections in range that have no entry yet, for at most #SCAN_NANOS; drops entries far outside the range.
-- L195 `scanSection(section, bx, by, bz)`
-- L211 `buried(section, x, y, z)` — A glowing block with a glowing or solid block on all six sides inside the section can not be seen from outs...
-- L218 `hides(s)`
-- L222 `clear()`
+- L66 `LightList()`
+- L69 `blockChanged(x, y, z)` — A block changed: its section is scanned again when it is next in range.
+- L75 `used()`
+- L76 `clusterCount()`
+- L77 `sectionsWithLights()`
+- L78 `rescans()`
+- L79 `scanMsPerFrame()`
+- L80 `resetStats()`
+- L86 `upload(dst, cap, camX, camY, camZ, originX, ...)` — Scans what is due, picks the nearest cap lights to the camera and writes them to dst (HEADER_BYTES, then EN...
+- L169 `writeGrid(bb, n)`
+- L184 `dist2(l, x, y, z)`
+- L190 `scan(level, camX, camY, camZ)` — Scans sections in range that have no entry yet, for at most #SCAN_NANOS; drops entries far outside the range.
+- L234 `scanSection(section, bx, by, bz)`
+- L250 `buried(section, x, y, z)` — A glowing block with a glowing or solid block on all six sides inside the section can not be seen from outs...
+- L257 `hides(s)`
+- L261 `clear()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
@@ -843,22 +844,22 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L265 — per frame data: camera, materials, where each chunk area's vertex buffer is now
 - L323 — descriptors
 - L344 — commands
-- L398 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L401 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
-- L407 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
-- L423 `captureDepth()`
-- L479 `atlas()`
-- L485 `buffer(w, set, binding, type, buf, range, stack)`
-- L490 `sampled(w, set, binding, view, samp, stack)`
-- L498 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L504 `storageImage(w, set, binding, view, stack)`
-- L509 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L520 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L533 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
-- L537 `readCounters(slot)`
-- L546 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L604 `byKind(c, base, frames)`
-- L610 `shutdown()`
+- L399 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L402 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
+- L410 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
+- L426 `captureDepth()`
+- L482 `atlas()`
+- L488 `buffer(w, set, binding, type, buf, range, stack)`
+- L493 `sampled(w, set, binding, view, samp, stack)`
+- L501 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L507 `storageImage(w, set, binding, view, stack)`
+- L512 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L523 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L536 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
+- L540 `readCounters(slot)`
+- L549 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L607 `byKind(c, base, frames)`
+- L613 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -2615,61 +2616,69 @@ Upstream VulkanMod.
 - L225 `beginFrame()`
 - L285 `beginRenderPass(stack)`
 - L304 `endFrame()`
-- L323 `submitFrame()`
-- L372 `flushCmds()` — Called in case draw results are needed before the end of the frame
-- L404 `endRenderPass()`
-- L408 `endRenderPass(commandBuffer)`
-- L423 `beginRendering(renderPass, framebuffer)`
-- L439 `addUsedPipeline(pipeline)`
-- L443 `removeUsedPipeline(pipeline)`
-- L447 `waitFences()`
-- L454 `resetDescriptors()`
-- L464 `waitForSwapChain()`
-- L481 `recreateSwapChain()`
-- L518 `cleanUpResources()`
-- L531 `destroySyncObjects()`
-- L539 `addOnResizeCallback(runnable)`
-- L543 `bindGraphicsPipeline(pipeline)`
-- L559 `uploadAndBindUBOs(pipeline)`
-- L564 `pushConstants(pipeline)`
-- L579 `getBoundPipeline()`
-- L583 `setBoundFramebuffer(framebuffer)`
-- L587 `getBoundFramebuffer()`
-- L591 `setBoundRenderPass(boundRenderPass)`
-- L595 `getBoundRenderPass()`
-- L599 `setMainPass(mainPass)`
-- L603 `getMainPass()`
-- L607 `getSwapChain()`
-- L611 `resetDynamicState(commandBuffer)`
-- L617 `setDepthBias(constant, slope)`
-- L623 `clearAttachments(v)`
-- L631 `clearAttachments(v, width, height)`
-- L690 `setInvertedViewport(x, y, width, height)`
-- L694 `resetViewport()`
-- L701 `setViewportState(x, y, width, height)`
-- L705 `setViewport(x, y, width, height)`
-- L711 `setViewport(x, y, width, height, stack)`
-- L726 `setScissor(x, y, width, height)`
-- L743 `resetScissor()`
-- L753 `pushDebugSection(s)`
-- L767 `popDebugSection()`
-- L775 `popPushDebugSection(s)`
-- L780 `getFramesNum()`
-- L784 `getCommandBuffer()`
-- L788 `isRecording()`
-- L792 `scheduleSwapChainUpdate()`
+- L326 `submitFrame()`
+- L375 `flushCmds()` — Called in case draw results are needed before the end of the frame
+- L407 `endRenderPass()`
+- L411 `endRenderPass(commandBuffer)`
+- L426 `beginRendering(renderPass, framebuffer)`
+- L442 `addUsedPipeline(pipeline)`
+- L446 `removeUsedPipeline(pipeline)`
+- L450 `waitFences()`
+- L457 `resetDescriptors()`
+- L467 `waitForSwapChain()`
+- L484 `recreateSwapChain()`
+- L521 `cleanUpResources()`
+- L534 `destroySyncObjects()`
+- L542 `addOnResizeCallback(runnable)`
+- L546 `bindGraphicsPipeline(pipeline)`
+- L562 `uploadAndBindUBOs(pipeline)`
+- L567 `pushConstants(pipeline)`
+- L582 `getBoundPipeline()`
+- L586 `setBoundFramebuffer(framebuffer)`
+- L590 `getBoundFramebuffer()`
+- L594 `setBoundRenderPass(boundRenderPass)`
+- L598 `getBoundRenderPass()`
+- L602 `setMainPass(mainPass)`
+- L606 `getMainPass()`
+- L610 `getSwapChain()`
+- L614 `resetDynamicState(commandBuffer)`
+- L620 `setDepthBias(constant, slope)`
+- L626 `clearAttachments(v)`
+- L634 `clearAttachments(v, width, height)`
+- L693 `setInvertedViewport(x, y, width, height)`
+- L697 `resetViewport()`
+- L704 `setViewportState(x, y, width, height)`
+- L708 `setViewport(x, y, width, height)`
+- L714 `setViewport(x, y, width, height, stack)`
+- L729 `setScissor(x, y, width, height)`
+- L746 `resetScissor()`
+- L756 `pushDebugSection(s)`
+- L770 `popDebugSection()`
+- L778 `popPushDebugSection(s)`
+- L783 `getFramesNum()`
+- L787 `getCommandBuffer()`
+- L791 `isRecording()`
+- L795 `scheduleSwapChainUpdate()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/Synchronization.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L13 class `Synchronization`
-- L23 `Synchronization(allocSize)`
-- L27 `addCommandBuffer(commandBuffer)`
-- L32 `addFence(fence)`
-- L40 `waitFences()`
-- L57 `waitFence(fence)`
-- L63 `checkFenceStatus(fence)`
+- L18 class `Synchronization` — Upload command buffers and when they may be reused.
+- L32 class `Epoch`
+- L36 `waitAndRecycle()`
+- L49 `setEpochs(count)` — At start and when the number of frames in flight changes (device idle).
+- L56 `epoch()`
+- L61 `addOrdered(commandBuffer)` — An upload submitted to the graphics queue: ordered before the frame by the queue itself.
+- L66 `whenUploadsDone(r)` — Runs once the uploads recorded so far have finished on the GPU (a temporary staging buffer's free).
+- L71 `endFrame()` — Before the frame is submitted.
+- L77 `Synchronization(allocSize)`
+- L81 `addCommandBuffer(commandBuffer)`
+- L86 `addFence(fence)`
+- L95 `waitFences()` — Waits for every upload submitted so far.
+- L100 `waitTransfers()`
+- L117 `waitFence(fence)`
+- L123 `checkFenceStatus(fence)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/SystemInfo.java`
@@ -2741,26 +2750,26 @@ Upstream VulkanMod.
 - L117 `getAllocator()`
 - L138 `initVulkan(window)`
 - L154 `createStagingBuffers()`
-- L166 `setupDepthFormat()`
-- L170 `waitIdle()`
-- L174 `cleanUp()`
-- L202 `freeStagingBuffers()`
-- L206 `createInstance()`
-- L256 `checkValidationLayerSupport()`
-- L276 `populateDebugMessengerCreateInfo(debugCreateInfo)`
-- L285 `setupDebugMessenger()`
-- L306 `setDebugLabel(stack, objectType, handle, label)`
-- L317 `createSurface(handle)`
-- L331 `createVma()`
-- L355 `createCommandPool()`
-- L375 `getRequiredInstanceExtensions()`
-- L395 `checkResult(result, errorMessage)`
-- L401 `setVsync(b)`
-- L409 `getDefaultDepthFormat()`
-- L413 `getSurface()`
-- L417 `getCommandPool()`
-- L421 `getStagingBuffer()`
-- L425 `getDevice()`
+- L168 `setupDepthFormat()`
+- L172 `waitIdle()`
+- L176 `cleanUp()`
+- L204 `freeStagingBuffers()`
+- L208 `createInstance()`
+- L258 `checkValidationLayerSupport()`
+- L278 `populateDebugMessengerCreateInfo(debugCreateInfo)`
+- L287 `setupDebugMessenger()`
+- L308 `setDebugLabel(stack, objectType, handle, label)`
+- L319 `createSurface(handle)`
+- L333 `createVma()`
+- L357 `createCommandPool()`
+- L377 `getRequiredInstanceExtensions()`
+- L397 `checkResult(result, errorMessage)`
+- L403 `setVsync(b)`
+- L411 `getDefaultDepthFormat()`
+- L415 `getSurface()`
+- L419 `getCommandPool()`
+- L423 `getStagingBuffer()`
+- L427 `getDevice()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/device/`
@@ -2928,14 +2937,14 @@ Upstream VulkanMod.
 - L261 `doFrameOps(frame)`
 - L269 `freeBuffers(frame)`
 - L282 `freeImages(frame)`
-- L292 `checkBuffer(bufferInfo)`
-- L298 `freeSegments(frame)`
-- L307 `addToFreeSegment(areaBuffer, offset)`
-- L311 `getNativeMemoryMB()`
-- L315 `getAllocatedDeviceMemoryMB()`
-- L319 `getDeviceMemoryMB()`
-- L323 `bytesInMb(bytes)`
-- L327 `getHeapStats()`
+- L296 `checkBuffer(bufferInfo)`
+- L302 `freeSegments(frame)`
+- L311 `addToFreeSegment(areaBuffer, offset)`
+- L315 `getNativeMemoryMB()`
+- L319 `getAllocatedDeviceMemoryMB()`
+- L323 `getDeviceMemoryMB()`
+- L327 `bytesInMb(bytes)`
+- L331 `getHeapStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/memory/MemoryType.java`
@@ -3529,57 +3538,57 @@ Upstream VulkanMod.
 ### `src/main/java/net/vulkanmod/vulkan/texture/VulkanImage.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L26 class `VulkanImage`
-- L52 `VulkanImage(name, id, format, mipLevels, width, h...)` — Used for already allocated images e.g. swap chain images
-- L70 `VulkanImage(builder)`
-- L83 `createTextureImage(builder)`
-- L102 `createDepthImage(format, width, height, usage, blur, c...)`
-- L113 `createWhiteTexture()`
-- L131 `createImage()`
-- L154 `getAspect(format)`
-- L166 `isDepthFormat(format)`
-- L175 `createImageView(image, format, aspectFlags, mipLevels)`
-- L179 `createImageView(image, format, aspectFlags, baseMipLe...)`
-- L204 `uploadSubTextureAsync(mipLevel, width, height, xOffset, yOf...)`
-- L210 `uploadSubTextureAsync(mipLevel, width, height, xOffset, yOf...)`
-- L240 `transferDstLayout(stack, commandBuffer)`
-- L244 `readOnlyLayout()`
-- L261 `readOnlyLayout(stack, commandBuffer)`
-- L265 `updateTextureSampler(blur, clamp, mipmaps)`
-- L273 `updateTextureSampler(flags)`
-- L277 `updateTextureSampler(maxLod, flags)`
-- L281 `transitionImageLayout(stack, commandBuffer, newLayout)`
-- L285 `transitionImageLayout(stack, commandBuffer, image, newLayout)`
-- L348 `transitionLayout(stack, commandBuffer, image, image.cu...)`
-- L352 `transitionLayout(stack, commandBuffer, image, oldLayou...)`
-- L354 `transitionLayout(stack, commandBuffer, image, 0, oldLa...)`
-- L358 `transitionLayout(stack, commandBuffer, image, baseLeve...)`
-- L379 `vkCmdPipelineBarrier(commandBuffer)`
-- L389 `hasStencilComponent(format)`
-- L393 `free()`
-- L397 `doFree()`
-- L412 `getCurrentLayout()`
-- L416 `setCurrentLayout(currentLayout)`
-- L420 `getId()`
-- L424 `getAllocation()`
-- L428 `getImageView()`
-- L432 `getLevelImageView(i)`
-- L436 `getLevelImageViews()`
-- L440 `getSampler()`
-- L444 `builder(width, height)`
-- L448 class `Builder`
-- L462 `Builder(width, height)`
-- L467 `setName(name)`
-- L472 `setFormat(format)`
-- L477 `setMipLevels(n)`
-- L486 `setUsage(usage)`
-- L491 `addUsage(usage)`
-- L496 `setLinearFiltering(b)`
-- L501 `setClamp(b)`
-- L506 `setSamplerReductionModeMin()`
-- L511 `setLevelViews(b)`
-- L516 `createVulkanImage()`
-- L522 `formatSize(format)`
+- L27 class `VulkanImage`
+- L53 `VulkanImage(name, id, format, mipLevels, width, h...)` — Used for already allocated images e.g. swap chain images
+- L71 `VulkanImage(builder)`
+- L84 `createTextureImage(builder)`
+- L103 `createDepthImage(format, width, height, usage, blur, c...)`
+- L114 `createWhiteTexture()`
+- L132 `createImage()`
+- L155 `getAspect(format)`
+- L167 `isDepthFormat(format)`
+- L176 `createImageView(image, format, aspectFlags, mipLevels)`
+- L180 `createImageView(image, format, aspectFlags, baseMipLe...)`
+- L205 `uploadSubTextureAsync(mipLevel, width, height, xOffset, yOf...)`
+- L211 `uploadSubTextureAsync(mipLevel, width, height, xOffset, yOf...)`
+- L241 `transferDstLayout(stack, commandBuffer)`
+- L245 `readOnlyLayout()`
+- L262 `readOnlyLayout(stack, commandBuffer)`
+- L266 `updateTextureSampler(blur, clamp, mipmaps)`
+- L274 `updateTextureSampler(flags)`
+- L278 `updateTextureSampler(maxLod, flags)`
+- L282 `transitionImageLayout(stack, commandBuffer, newLayout)`
+- L286 `transitionImageLayout(stack, commandBuffer, image, newLayout)`
+- L349 `transitionLayout(stack, commandBuffer, image, image.cu...)`
+- L353 `transitionLayout(stack, commandBuffer, image, oldLayou...)`
+- L355 `transitionLayout(stack, commandBuffer, image, 0, oldLa...)`
+- L359 `transitionLayout(stack, commandBuffer, image, baseLeve...)`
+- L380 `vkCmdPipelineBarrier(commandBuffer)`
+- L390 `hasStencilComponent(format)`
+- L394 `free()`
+- L398 `doFree()`
+- L413 `getCurrentLayout()`
+- L417 `setCurrentLayout(currentLayout)`
+- L421 `getId()`
+- L425 `getAllocation()`
+- L429 `getImageView()`
+- L433 `getLevelImageView(i)`
+- L437 `getLevelImageViews()`
+- L441 `getSampler()`
+- L445 `builder(width, height)`
+- L449 class `Builder`
+- L463 `Builder(width, height)`
+- L468 `setName(name)`
+- L473 `setFormat(format)`
+- L478 `setMipLevels(n)`
+- L487 `setUsage(usage)`
+- L492 `addUsage(usage)`
+- L497 `setLinearFiltering(b)`
+- L502 `setClamp(b)`
+- L507 `setSamplerReductionModeMin()`
+- L512 `setLevelViews(b)`
+- L517 `createVulkanImage()`
+- L523 `formatSize(format)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/util/`
@@ -3641,45 +3650,43 @@ Log2 luminance histogram and the smoothed exposure, written for the tone mapper 
 ### `src/main/resources/assets/vulkanmod/halcyon/primary.comp`
 Primary pass compute shader: ray query per pixel, alpha test, vertex fetch through the shading table and area addresses, G-buffer writes, depth comparison counters, debug views (2.6).
 <!-- auto -->
-- L12 binding 0: accelerationStructureEXT `tlas`
-- L13 binding 1: uniform `Frame`
-- L28 binding 2: buffer `Table`
-- L29 binding 3: sampler2D `atlasTex`
-- L30 binding 4: sampler2D `rasterDepth`
-- L31 binding 5: image2D `gHitT`
-- L32 binding 6: image2D `gBehind`
-- L33 binding 7: image2D `gAlbedo`
-- L34 binding 8: image2D `gNormal`
-- L35 binding 9: image2D `gMaterial`
-- L36 binding 10: uimage2D `gIds`
-- L37 binding 11: image2D `gMotion`
-- L38 binding 12: buffer `Cnt`
-- L39 binding 13: buffer `Mats`
-- L40 binding 14: image2D `gDebug`
-- L41 binding 15: buffer `Areas`
-- L43 include rtcommon.glsl
-- L44 include sway.glsl
-- L47 `swayWeight(instId, geom, prim, b)` — How much of the sway the hit point has: the sway bits of its vertices, interpolated (0 for anything that do...
-- L59 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
-- L75 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
-- L94 `octEncode(n)`
-- L101 `hash3(x)`
-- L106 `ramp(v)`
-- L115 `shade(id)`
-- L271 `main()`
+- L16 binding 0: accelerationStructureEXT `tlas`
+- L17 binding 1: uniform `Frame`
+- L32 binding 2: buffer `Table`
+- L33 binding 3: sampler2D `atlasTex`
+- L34 binding 4: sampler2D `rasterDepth`
+- L35 binding 5: image2D `gHitT`
+- L36 binding 6: image2D `gBehind`
+- L37 binding 7: image2D `gAlbedo`
+- L38 binding 8: image2D `gNormal`
+- L39 binding 9: image2D `gMaterial`
+- L40 binding 10: uimage2D `gIds`
+- L41 binding 11: image2D `gMotion`
+- L42 binding 12: buffer `Cnt`
+- L43 binding 13: buffer `Mats`
+- L44 binding 14: image2D `gDebug`
+- L45 binding 15: buffer `Areas`
+- L47 include rtcommon.glsl
+- L48 include sway.glsl
+- L51 `swayWeight(instId, geom, prim, b)` — How much of the sway the hit point has: the sway bits of its vertices, interpolated (0 for anything that do...
+- L64 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
+- L87 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
+- L106 `octEncode(n)`
+- L113 `hash3(x)`
+- L118 `ramp(v)`
+- L127 `shade(id)`
+- L296 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`
 Shared ray code of primary.comp and shade.comp: kinds, masks, triangle fetch from the shading table, slim alpha test, visibility().
 <!-- auto -->
-- L21 `quadCorners(prim, v0, v1, v2)` — Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.
-- L29 `geometryBase(instId, geom, addr, stride, mask)` — Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
-- L51 `fetchTri(instId, geom, prim, t)`
-- L83 `coneLodOf(worldArea, texArea, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
-- L88 `coneLod(tri, t)`
-- L113 `alphaPassSlim(rq)`
-- L151 `sunVisibility(o, d, wide, tmax, leafLight, scattere...)` — The sun's visibility ray: how much of the sun gets from o, as a colour.
-- L207 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
+- L12 `quadCorners(prim, v0, v1, v2)` — Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.
+- L20 `geometryBase(instId, geom, addr, stride, mask)` — Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
+- L46 `coneLodOf(worldArea, texArea, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
+- L71 `alphaPassSlim(rq)`
+- L109 `sunVisibility(o, d, wide, tmax, leafLight, scattere...)` — The sun's visibility ray: how much of the sun gets from o, as a colour.
+- L165 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/shade.comp`

@@ -281,6 +281,10 @@ public class MemoryManager {
 
     private void freeImages(int frame) {
         List<VulkanImage> bufferList = freeableImages[frame];
+        if (!bufferList.isEmpty()) {
+            net.vulkanmod.render.texture.ImageUploadHelper.INSTANCE.submitCommands();
+            net.vulkanmod.vulkan.Synchronization.INSTANCE.waitFences();
+        }   // an upload may still write one (docs/base/uploads.md)
         for (VulkanImage image : bufferList) {
 
             image.doFree();

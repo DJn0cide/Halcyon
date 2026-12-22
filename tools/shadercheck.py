@@ -5,7 +5,7 @@ import os, subprocess, sys, tempfile
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'main', 'resources', 'assets', 'vulkanmod', 'halcyon')
 
 def read(n):
-    return open(os.path.join(D, n), encoding='utf-8').read().replace('\r\n', '\n')
+    return open(os.path.join(D, n) if n != 'sway.glsl' else os.path.join(D, '..', 'shaders', 'include', n), encoding='utf-8').read().replace('\r\n', '\n')
 
 ok = True
 defs = []

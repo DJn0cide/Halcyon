@@ -24,7 +24,7 @@ public class GraphicsQueue extends Queue {
 
     public void endRecordingAndSubmit() {
         long fence = submitCommands(currentCmdBuffer);
-        Synchronization.INSTANCE.addCommandBuffer(currentCmdBuffer);
+        Synchronization.INSTANCE.addOrdered(currentCmdBuffer);
 
         currentCmdBuffer = null;
     }

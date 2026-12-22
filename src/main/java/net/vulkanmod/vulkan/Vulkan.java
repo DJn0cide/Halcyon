@@ -156,7 +156,9 @@ public class Vulkan {
             freeStagingBuffers();
         }
 
-        stagingBuffers = new StagingBuffer[Renderer.getFramesNum()];
+        // one per upload epoch, not per frame slot (docs/base/uploads.md)
+        Synchronization.INSTANCE.setEpochs(Renderer.getFramesNum() + 1);
+        stagingBuffers = new StagingBuffer[Renderer.getFramesNum() + 1];
 
         for (int i = 0; i < stagingBuffers.length; ++i) {
             stagingBuffers[i] = new StagingBuffer();
@@ -419,7 +421,7 @@ public class Vulkan {
     }
 
     public static StagingBuffer getStagingBuffer() {
-        return stagingBuffers[Renderer.getCurrentFrame()];
+        return stagingBuffers[Synchronization.INSTANCE.epoch()];
     }
 
     public static Device getDevice() {

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FSR = ROOT / "FidelityFX-SDK-2.4.0/Kits/FidelityFX/signedbin"
 SAMPLES = 256
 FOREST = "m4-cost-f@upscaler=fsr4"
-PICTURES = ["reference-open", "reference-forest", "reference-village", "reference-cave", "reference-water", "sky-noon", "sky-sunset",
+PICTURES = ["plaza-reset", "reference-open", "reference-forest", "reference-village", "reference-cave", "reference-water", "sky-noon", "sky-sunset",
             "sky-night", "lights-ref", "lights-many-ref", "pbr-rig", "cornell", "m4-pond", "m4-window-day", "m4-window-night",
             "m4-glass-stack", "m4-refract", "m4-ice", "m4-underwater", "m4-mirror", "canopy-light", "foliage-light", "m4-motion",
             "m4-motent-m", "m4-motent-k", "m47-motion", "m4-sig-f", "m4-sig-w", "settings-performance"]

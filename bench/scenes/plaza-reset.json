@@ -1,0 +1,14 @@
+{
+ "name": "plaza-reset",
+ "position": [3914, 208, -1730, 0, 22],
+ "commands": [
+  "fill 3896 196 -1740 3932 205 -1690 air",
+  "fill 3896 206 -1740 3932 215 -1690 air",
+  "tick sprint 3000"
+ ],
+ "warmupSeconds": 5,
+ "recordSeconds": 1,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "views": [ { "name": "a", "yaw": 0, "pitch": 60 } ]
+}

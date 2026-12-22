@@ -582,7 +582,8 @@ void main() {
     ivec2 px = ivec2(id);
     bool reference = pc.mode == 1u;
     gVisLod = reference ? 0.0 : 1.0;
-    rngState = pcg(id.x + pcg(id.y + pcg(pc.frame + pcg(pc.seed))));
+    // the reference counts its own samples: the same view gives the same picture whatever ran before it
+    rngState = pcg(id.x + pcg(id.y + pcg((reference ? pc.accumulated : pc.frame) + pcg(pc.seed))));
     gNoCull = camWater();
     gMaxB = pc.bounces;
 

@@ -352,7 +352,8 @@ public final class PrimaryPass {
                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, depthWanted() ? checkPipeline() : pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
-            vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
+            int gy = depthWanted() ? 8 : GROUP_Y;
+            vkCmdDispatch(cb, (w + 7) / 8, (h + gy - 1) / gy, 1);
             AccelFrame.stamp(cb, slot, 11);
             dispatched = true;
             depthCaptured = false;
@@ -400,6 +401,8 @@ public final class PrimaryPass {
     /** -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth and compare. */
     private static boolean depthWanted() { return DEPTH_CHECK || debugView == 7 || debugView == 10; }
 
+    /** Rows of a workgroup in primary.comp without DEPTH_CHECK. */
+    private static final int GROUP_Y = 4;
     private static final boolean DEPTH_CHECK = Boolean.getBoolean("halcyon.rt.depthCheck");
     private static long pipelineCheck, moduleCheck;
 

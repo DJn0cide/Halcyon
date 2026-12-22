@@ -10,6 +10,7 @@ Mod id stays `vulkanmod`.
 | `vulkan/Renderer.java` | `GpuTimers.frameBegin` before `mainPass.begin`, `frameEnd` before `mainPass.end`, `destroy` in `cleanUpResources` (the profiler is always on). The ray tracing calls are no longer here: `RendererM` (below) |
 | `vulkan/Vulkan.java` | validation layers follow `-Dhalcyon.validation`; frees leftovers at exit; allocator gives device addresses |
 | `vulkan/Renderer.java` | one render-finished semaphore per swapchain image (not per frame slot) |
+| `vulkan/Synchronization.java`, `Vulkan.java`, `Renderer.java`, `queue/GraphicsQueue.java`, `render/texture/ImageUploadHelper.java`, `texture/VulkanImage.java`, `memory/MemoryManager.java` | graphics queue uploads are retired per epoch instead of waited for at the end of the frame; image barriers include compute shaders; `VulkanImage.doFree` frees its mip views (`uploads.md`) |
 | `vulkan/device/DeviceManager.java` | no device layers; `RtSupport.check`, ray tracing extensions and features |
 | `vulkan/memory/MemoryManager.java` | `freeLeftovers` |
 | `gl/VkGlFramebuffer.java` | `destroyAll` |
