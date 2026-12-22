@@ -209,7 +209,8 @@ public final class EntityCapture implements AccelSource {
             MemoryUtil.memPutFloat(v + 4, tmp.y);
             MemoryUtil.memPutFloat(v + 8, tmp.z);
             MemoryUtil.memPutInt(v + 12, src.getInt(o + colour));
-            MemoryUtil.memPutInt(v + 16, unorm16(src.getFloat(o + uv)) | unorm16(src.getFloat(o + uv + 4)) << 16);
+            int far = o + ((i & 3) < 2 ? 2 : -2) * format.getVertexSize() + uv;   // the opposite corner of the quad
+            MemoryUtil.memPutInt(v + 16, inward(src.getFloat(o + uv), src.getFloat(far)) | inward(src.getFloat(o + uv + 4), src.getFloat(far + 4)) << 16);
             // the overlay texture's rows 0-7 are the red of a hurt mob
             MemoryUtil.memPutInt(v + 20, texture | (overlay >= 0 && src.getShort(o + overlay + 2) < 8 ? 256 : 0));
             MemoryUtil.memPutInt(v + 24, -1);
@@ -237,7 +238,11 @@ public final class EntityCapture implements AccelSource {
         stats.cpuCaptureMsSum += (System.nanoTime() - t0) * 1e-6;
     }
 
-    private static int unorm16(float v) { return Math.round(Math.max(0f, Math.min(1f, v)) * 65535f); }
+    /** 16 bits, rounded towards the opposite corner and one step further: rounded outwards, an edge shows texels of the next picture in the atlas. */
+    private static int inward(float v, float opposite) {
+        float x = Math.max(0f, Math.min(1f, v)) * 65535f;
+        return v == opposite ? Math.round(x) : v < opposite ? Math.min(65535, (int) Math.ceil(x) + 1) : Math.max(0, (int) x - 1);
+    }
 
     /** The number of a texture in this frame's list (from 1); 0 when there is none or the list is full. */
     private int textureNumber(net.vulkanmod.vulkan.texture.VulkanImage image) {

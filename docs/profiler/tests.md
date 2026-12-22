@@ -6,10 +6,12 @@
 | `tests.py milestone <label> [--against <label>]` | ~9.5-10 min | 29 picture scenes with validation; 9 cost scenes once (underwater added) + 20 s flight; white furnace (+ geometry probe); comparison |
 
 `--samples N` sets the samples per pixel of reference pictures (default 256, was 400). 2048 for a ground truth worth keeping; it
-breaks the time limit. Only compare pictures taken with the same count. Current baseline: `m4-base`.
+breaks the time limit. Only compare pictures taken with the same count. Current baseline: `m5-rep`.
 
 **Denoiser quality:** `python tools/denoise.py <label> [--refs <label>] [scene ...]` (raw, denoised and reference pictures; PSNR, SSIM, light kept). A scene with
 `@still=true` is photographed at the last pose of its movement without moving. `@denoiser=off`, `@view=reference` and `@upscaler=fsr4` combine.
+Scene group `hall` = the dark hall scenes `m5-hall-*` (plans/M5/repairs.md); `--fsr`, `--samples N`, `--heat` (error picture), `--validate`. It also prints specks, flicker (`@burst=6`) and
+lag (`@late=N`, counted from the frame the client sees the block change). `m5-mobs`: many mobs, a chest and a sign.
 
 ## What makes it fast (bench only; play is unchanged)
 - Waits end on readiness: 2 s without chunk changes (`halcyon.bench.settleMs`), then 1.5 s, everything meshed and the structures idle

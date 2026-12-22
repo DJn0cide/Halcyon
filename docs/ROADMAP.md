@@ -39,7 +39,7 @@ with its "done" test and what it won't do.
 - Our own denoiser, vendor agnostic. Start from the findings in the old `docs/DENOISER_OVERHAUL.md` and `TRACER_AUDIT.md`. Lights: `plans/M5/lights.md`.
 - 5.1 Light tree (no limit on light distance or count, flat cost). 5.2 Temporal. 5.3 Spatial. 5.4 Specular. 5.5 Sun shadows.
 - Done 2026-12-22: 5.2 to 5.4 (`plans/M5/denoiser.md`). Open: 5.1, 5.5 (penumbra width of the sun).
-- **Now: 5.7 repairs** from the user's cave pictures (`plans/M5/repairs.md`), before 5.1.
+- Done 2026-12-22: 5.7 repairs from the user's cave pictures (`plans/M5/repairs.md`). **Next: 5.1.**
 - 5.8 Radiance cache in the world (hash grid): bounced light of caves and interiors kept between frames; start from the old `Halcyon/docs/RADIANCE_CACHE_PLAN.md`. After 5.1. Own plan first.
 - 5.6 Light reuse (ReSTIR DI, only if the numbers after 5.8 ask for it).
 - 5.9 Reuse of bounced light (ReSTIR GI) and of whole paths (ReSTIR PT): **an optional setting**, off on the presets weaker cards use (user, 2026-12-22). After 5.6, whose buffers it shares.
