@@ -1,5 +1,8 @@
 # M3 step 3.3: block light and emission
 
+> **The light list, clusters and grid below were replaced on 2026-12-22 by the light tree: `../M5/lights.md`.** Still true: the light itself (sphere, window,
+> power), `emissionColour`, what a camera sees of a lamp, and the notes about pads.
+
 ## What exists
 - `rt/LightList.java`: the glowing blocks near the camera as a short list of sphere lights. Sections within 64 blocks of the camera
   (`-Dhalcyon.rt.blockLightRadius`) are scanned lazily on the render thread, at most 1 ms a frame: one palette test

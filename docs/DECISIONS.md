@@ -69,3 +69,5 @@
 - 2026-12-22: a technique too heavy for the weaker supported cards is considered as an optional setting before it is dropped (user; rule in `CLAUDE.md`).
 - 2026-12-22: water and glass are two denoised pictures (through, reflected), both ways traced and one lit per frame; replaces "one colour with a short history" (cave pool SSIM 0.929 -> 0.979 for 0.5 ms).
 - 2026-12-22: evenly spread random numbers at the first surface were measured and dropped: worse than plain random with our denoiser.
+- 2026-12-22: 5.1 is a tree over every glowing block of the loaded chunks plus short lists per cell made on the GPU; a walk from the root alone picked hidden lava. Reach stays at level + 2 blocks until 5.8/5.6 (awaits the user).
+- 2026-12-22: lamps reach 2.4 blocks per light level (torch 34, before 16), all stopping at the same brightness (user asked for 2-3 x); savings only where a bounce lands, on the surface seen they flicker.

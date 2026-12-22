@@ -218,7 +218,7 @@ public final class ProfilerOverlay {
             text(l, "Swaying structures", String.valueOf(sway.get("structures")));
             text(l, "Swaying triangles", String.valueOf(sway.get("triangles")));
         }
-        text(l, "Light clusters sampled", LightList.used() + " of " + LightList.clusterCount());
+        text(l, "Lights in the tree", LightList.used() + " (" + LightList.entries() * 16 / 1024 + " KB)");
     }
 
     private static void memory(List<Line> l) {

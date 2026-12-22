@@ -1,6 +1,7 @@
 package net.vulkanmod.halcyon.ui;
 
 import net.vulkanmod.halcyon.rt.ExposurePass;
+import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,18 @@ class HalcyonSettingsTest {
         assertEquals(UpscaleQuality.PERFORMANCE, UpscalePass.quality);
         assertTrue(ExposurePass.manual);
         assertEquals(-1.25f, ExposurePass.compensation);
+    }
+
+    @Test
+    void lampReachIsKeptByName() {
+        TraceQuality.lightReach = TraceQuality.REACH_NEAR;
+        String json = HalcyonSettings.current().toString();
+        TraceQuality.lightReach = TraceQuality.REACH_FAR;
+        HalcyonSettings.apply(HalcyonSettings.read("{\"lampReach\": \"endless\"}"));
+        assertEquals(TraceQuality.REACH_FAR, TraceQuality.lightReach);
+        HalcyonSettings.apply(HalcyonSettings.read(json));
+        assertEquals(TraceQuality.REACH_NEAR, TraceQuality.lightReach);
+        TraceQuality.lightReach = TraceQuality.REACH_FAR;
     }
 
     @Test

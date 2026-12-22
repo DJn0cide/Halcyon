@@ -34,6 +34,10 @@ void storeWork(ivec2 px, uvec4 v) { imageStore(outWorkA, px, uvec4(v.x, v.w, 0u,
 #include "denoise_common.glsl"
 
 const float MAX_INDIRECT = 64.0, MAX_DIRECT = 32.0, MAX_SPECULAR = 48.0, MAX_CLEAR = 48.0;   // frames averaged
+const float RARE = 2.0;                                                                      // standard deviations of its tile one sample may move a pixel's average
+const int LENDERS = 12;
+const float LENT = 3.0;
+const float SHEEN = 4.0;                                                                     // the same for the sheen of rough surfaces, which is traced more rarely: each ray counts for more
 const float FAST = 5.0;                                                                      // frames of the short average
 
 // Is last frame's texel q the surface that stood at P (relative to last frame's camera)?
@@ -64,7 +68,10 @@ void changeAt(vec2 at, out vec2 factor, out vec2 sure, out float recent) {
 // Brighter is left to a short history: scaling up a few leftover pixels would make them stars.
 void judge(vec2 now, vec2 was, vec2 var, float samples, vec2 need, out vec2 factor, out vec2 sure) {
     vec2 diff = abs(now - was);
-    sure = smoothstep(need.xx, need.yy, diff / max(sqrt(var / samples), vec2(1e-7))) * smoothstep(vec2(0.1), vec2(0.25), diff / max(max(now, was), vec2(1e-6)));
+    // A few percent of all the light here is no lamp going out: in a cave lit by bounces, direct light is rare hits and next to nothing, and its
+    // average drifts from its history by more than its noise says (10 % of a still picture kept starting again, docs/plans/M5/repairs.md R8)
+    vec2 share = diff / max(max(now.x + now.y, was.x + was.y), 1e-6);
+    sure = smoothstep(need.xx, need.yy, diff / max(sqrt(var / samples), vec2(1e-7))) * smoothstep(vec2(0.1), vec2(0.25), diff / max(max(now, was), vec2(1e-6))) * smoothstep(vec2(0.03), vec2(0.08), share);
     factor = mix(vec2(1.0), clamp(now / max(was, vec2(1e-6)), vec2(0.0), vec2(2.0)), sure);
 }
 
@@ -144,7 +151,23 @@ float clearHistory(bool mirror, vec3 V, float dist, float code, vec3 n, ivec2 si
         if (n0 < 0.5) continue;   // that side was not lit yet
         h += w * (mirror ? s : vec4(i4.rgb, m.z)); mom.x += w * m.x; frames += w * n0; sum += w;
     }
-    if (sum < 0.01) return 0.0;
+    if (sum < 0.01) {   // a strip of water a row high that the jitter stepped over: any neighbour that shows the same
+        ivec2 c = ivec2(round(at));
+        for (int i = 0; i < 9; i++) {
+            ivec2 q = c + ivec2(i % 3 - 1, i / 3 - 1);
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+            uvec2 g = texelFetch(oldGuide, q, 0).rg;
+            if (guideClass(g) != CLEAR || dot(guideNormal(g), n) < 0.9) continue;
+            vec4 b = texelFetch(oldDirect, q, 0);
+            float was = mirror ? b.g : b.a, codeWas = mirror ? b.b : b.r;
+            if (abs(was - dist) > 0.2 + 0.08 * dist || codeWas != code) continue;
+            vec4 i4 = texelFetch(oldIndirect, q, 0), s = texelFetch(oldSpecular, q, 0), m = texelFetch(oldMoments, q, 0);
+            float n0 = mirror ? m.y : i4.a;
+            if (n0 < 0.5) continue;
+            h += mirror ? s : vec4(i4.rgb, m.z); mom.x += m.x; frames += n0; sum += 1.0;
+        }
+        if (sum < 0.5) return 0.0;
+    }
     h /= sum; mom /= sum; frames /= sum;
     return 1.0;
 }
@@ -171,6 +194,18 @@ void clearPixel(ivec2 px, ivec2 size, float z, vec3 d, vec2 oct, vec3 n, float r
             }
         }
         if (lit) {
+            if (D.moved.w > 0.5 && recent < 0.1) {   // no rare hit may outshine what the noise explains (as for solid surfaces, R7)
+                float most = 1.5 * RARE * (1.0 + count), top = 0.0;   // half as much again: each side is lit in some frames only
+                if (count >= 4.0) { float was = lum(h.rgb); top = was + most * sqrt(max(h.a * h.a - was * was, 0.01 * was * was)); }
+                if (count < 16.0) {   // its own noise is hardly known yet: what the tiles around it know counts too
+                    vec2 tuv = (vec2(px) + 0.5) / 8.0 / vec2((size + 7) / 8);
+                    vec4 t4 = textureGather(oldTile, tuv, 0) + textureGather(oldTile, tuv, 2) + most * sqrt(textureGather(oldTileVar, tuv, 0) + textureGather(oldTileVar, tuv, 1));
+                    top = max(top, max(max(t4.x, t4.y), max(t4.z, t4.w)));
+                    if (top <= 0.0) top = 1e9;
+                }
+                float keep = min(1.0, top / max(l, 1e-6));
+                now *= keep; l *= keep;
+            }
             count = min(count + 1.0, MAX_CLEAR);
             float a = 1.0 / count, am = max(a, 1.0 / 24.0);
             h = vec4(mix(h.rgb, now, a), min(sqrt(mix(h.a * h.a, l * l, am)), 60000.0));
@@ -250,6 +285,41 @@ void pixel() {
             }
         }
     }
+    // Nothing kept at all: new at the screen's edge, behind a blade that moved on, or thinner than a pixel. The same surface a little further off knows what
+    // light to expect; starting from this one ray instead left such places dark and speckled for a dozen frames (R12). It counts for a few frames only.
+    bool lent = false;
+    if (sum <= 0.0 && D.moved.w > 0.5) {
+        ivec2 c = clamp(ivec2(round(at)), ivec2(0), size - 1);
+        for (int i = 0; i < LENDERS; i++) {
+            float a = 2.3999632 * float(i) + float((px.x * 7 + px.y * 13) & 15) * 0.3926991, r = 2.5 + 2.0 * float(i);
+            ivec2 q = clamp(c + ivec2(round(vec2(cos(a), sin(a)) * r)), ivec2(0), size - 1);
+            if (!same(texelFetch(oldGuide, q, 0).rg, q, cls, n, P, z)) continue;
+            vec4 i4 = texelFetch(oldIndirect, q, 0);
+            float w = i4.a / (r * r);   // the longer averaged and the nearer, the more it counts: far ones wash out the edges of shadows
+            hInd += w * i4; hDir += w * texelFetch(oldDirect, q, 0); hSpec += w * texelFetch(oldSpecular, q, 0); hMom += w * texelFetch(oldMoments, q, 0);
+            sum += w;
+        }
+        lent = sum > 0.0;
+        if (lent) hInd.a = min(hInd.a, LENT * sum);
+    }
+    // One ray in thousands finds a lamp's glow from a dark corner: far above anything its surroundings see, and on a pixel just come into view nothing
+    // averages it away. A sample may move a pixel's average by as much as the noise around it explains: that of the four nearest tiles last frame, so
+    // without the sample itself, and the most generous of them. Settled pixels are as good as never capped (capping them too cost 5 % of a cave's
+    // light), and the change test below still gets the true values. docs/plans/M5/repairs.md, R7
+    float rawI = lum(ind), rawD = lum(dir);
+    if (D.moved.w > 0.5) {
+        vec2 tuv = (at + 0.5) / 8.0 / vec2((size + 7) / 8);
+        vec4 has = vec4(greaterThan(textureGather(oldTileVar, tuv, 2), vec4(4.0)));
+        if (dot(has, has) > 0.0 && textureLod(oldTileVar, tuv, 0.0).w < 0.1) {   // not next to a lamp that just changed
+            float most = RARE * (1.0 + (sum > 0.0 ? hInd.a / sum : 0.0));
+            vec4 i4 = has * (textureGather(oldTile, tuv, 0) + most * sqrt(textureGather(oldTileVar, tuv, 0)));
+            vec4 d4 = has * (textureGather(oldTile, tuv, 2) + most * sqrt(textureGather(oldTileVar, tuv, 1)));
+            float capI = max(max(i4.x, i4.y), max(i4.z, i4.w)), capD = max(max(d4.x, d4.y), max(d4.z, d4.w));
+            ind *= min(1.0, capI / max(rawI, 1e-6));
+            dir *= min(1.0, capD / max(rawD, 1e-6));
+            if (rough > 0.4) spec *= min(1.0, SHEEN * (capI + capD) / max(lum(spec), 1e-6));
+        }
+    }
     float frames = 1.0;
     float li = lum(ind), ld = lum(dir), hit = max(unpackHalf2x16(sig.y).y, 0.0);
     vec4 mom = vec4(li, ld, li * li, ld * ld);
@@ -264,8 +334,8 @@ void pixel() {
         if (rough > 0.4) hSpec *= factor.y;   // the sheen of rough surfaces comes from the same lamps
         vec2 l = vec2(lum(hInd.rgb), lum(hDir.rgb)), var = max(hMom.zw * hMom.zw - l * l, vec2(0.0));
         if (hInd.a >= 4.0) {
-            myPair = vec4(li, l.x, ld, l.y);
-            myVar = vec3(max(var, (vec2(li, ld) - l) * (vec2(li, ld) - l)), 1.0);   // a few rare bright hits also raise the noise they are held against
+            myPair = vec4(rawI, l.x, rawD, l.y);
+            myVar = vec3(max(var, (vec2(rawI, rawD) - l) * (vec2(rawI, rawD) - l)), 1.0);   // a few rare bright hits also raise the noise they are held against
         }
         // A shadow's edge that moves: where the samples are clean enough to tell, the long average may not leave what the short ones around it say.
         vec2 m1 = vec2(0.0), m2 = vec2(0.0);
@@ -281,7 +351,7 @@ void pixel() {
         hInd.a = mix(hInd.a, min(hInd.a, any(greaterThan(factor, vec2(1.05))) ? 3.0 : CHANGED_FRAMES), max(max(sure.x, sure.y), smoothstep(0.2, 0.5, recent)));
 
         frames = min(hInd.a + 1.0, MAX_INDIRECT);
-        float a = 1.0 / frames, ad = max(a, 1.0 / MAX_DIRECT), as = max(a, 1.0 / MAX_SPECULAR);
+        float a = 1.0 / frames, ad = lent ? 0.8 : max(a, 1.0 / MAX_DIRECT), as = lent && rough < 0.4 ? 1.0 : max(a, 1.0 / MAX_SPECULAR);
         ind = mix(hInd.rgb, ind, a);
         dir = mix(hDir.rgb, dir, ad);
         float af = max(a, 1.0 / FAST), am = max(a, 1.0 / 24.0);

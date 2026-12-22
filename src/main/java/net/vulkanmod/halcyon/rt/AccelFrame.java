@@ -217,6 +217,18 @@ public final class AccelFrame {
         if (s != null) s.meshChanged(section);
     }
 
+    /** The game discards every section at once (SectionGrid.freeAllBuffers): their structures go with them. */
+    public static void sectionsDiscarded() {
+        AccelScheduler s = scheduler;
+        if (s != null) s.discardAll();
+    }
+
+    /** A freed vertex segment that a structure still reads must not be handed out yet (MemoryManager.freeSegments). */
+    public static boolean needsVertices(int area, long byteOffset) {
+        AccelScheduler s = scheduler;
+        return s != null && !failed && s.needsVertices(area, byteOffset);
+    }
+
     public static AccelScheduler scheduler() { return scheduler; }
     public static SceneAccel scene() { return scene; }
     public static boolean failed() { return failed; }

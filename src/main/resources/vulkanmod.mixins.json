@@ -113,6 +113,7 @@
     "halcyon.accel.RenderSectionM",
     "halcyon.accel.WorldRendererM",
     "halcyon.accel.LevelBlockChangedM",
+    "halcyon.accel.ChunkLoadedM",
     "halcyon.accel.AreaBufferM"
   ],
   "injectors": {

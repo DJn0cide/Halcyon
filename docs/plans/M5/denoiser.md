@@ -14,7 +14,9 @@ Code: `Denoiser` (interface, inputs), `DenoisePass` (choice, fallback, timing), 
    - *Reflections* on smooth surfaces (roughness < 0.4) are followed at the reflected object's distance, not the surface's.
 2. **Filter** (`denoise_filter.comp`), four passes of four taps 1, 2, 5, 10 pixels apart, straight and diagonal in turn: same class, same plane, same normal, and a brightness within a few
    deviations of the noise that is left (measured per pixel). Specular stops at the width of its lobe. The last pass multiplies the lobe colours back in.
-   - *New pixels* (R3): one that found no light yet looks certain to be black, so its noise is taken from 12 places further out on the same surface.
+   - *New pixels* (R3, R12): one that found no light yet looks certain to be black, so its noise is taken from 12 places further out on the same surface, and below 8 frames their light too
+     (not direct light for plants: it blurs them by day). The temporal pass starts a pixel without any history from the same surface nearby.
+   - *Flat angles* (R10): below n.v 0.5 the taps lie along the surface instead of in a square.
 - **Water and glass** (class CLEAR, R5) are two pictures, what is seen through (INDIRECT) and what is reflected (SPECULAR). `shade.comp splitWalk` follows both to what
   they show every frame and lights one; each has its own history (counting only frames it was lit in), virtual distance (depth / index of refraction, or the mirrored path),
   normal and texture colour, so textures stay sharp and only light is filtered. Guides of the two travel in the direct image. Behind a second water surface the way is

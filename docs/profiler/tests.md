@@ -3,15 +3,20 @@
 | Run | Takes | Holds |
 |---|---|---|
 | `tests.py step [scene ...]` | ~50 s (one scene) | one launch: `m4-cost-f` at FSR Quality, or the scenes given |
-| `tests.py milestone <label> [--against <label>]` | ~9.5-10 min | 29 picture scenes with validation; 9 cost scenes once (underwater added) + 20 s flight; white furnace (+ geometry probe); comparison |
+| `tests.py milestone <label> [--against <label>]` | ~9.5-10 min | 32 picture scenes with validation, 3 of them denoised and upscaled as played (`SEEN`); a check that the sun is white and nothing under water black; 9 cost scenes once (underwater added) + 20 s flight; white furnace (+ geometry probe); comparison |
 
 `--samples N` sets the samples per pixel of reference pictures (default 256, was 400). 2048 for a ground truth worth keeping; it
-breaks the time limit. Only compare pictures taken with the same count. Current baseline: `m5-opt`.
+breaks the time limit. Only compare pictures taken with the same count. Current baseline: `light-reach`.
 
 **Denoiser quality:** `python tools/denoise.py <label> [--refs <label>] [scene ...]` (raw, denoised and reference pictures; PSNR, SSIM, light kept). A scene with
 `@still=true` is photographed at the last pose of its movement without moving. `@denoiser=off`, `@view=reference` and `@upscaler=fsr4` combine.
 Scene group `hall` = the dark hall scenes `m5-hall-*` (plans/M5/repairs.md); `--fsr`, `--samples N`, `--heat` (error picture), `--validate`. It also prints specks, flicker (`@burst=6`) and
 lag (`@late=N`, counted from the frame the client sees the block change). `m5-mobs`: many mobs, a chest and a sign.
+
+**Noise per surface:** `python -W ignore tools/surfaces.py <label> [--refs p0] cave-berry` (a minute with `--refs`): flicker, dots and error on water, plants, flat angles and the rest,
+standing still and with plants waving. `--native`: without FSR. **What just came into view:** `python tools/reveal.py <label> [--refs <label>] [scene]`: light and error by frames in view while
+turning (`cave-berry-turn` fast and dark, `cave-berry-move` slow and bright); `--again` only scores the pictures. Look at both: what helps the dark one can wash out the bright one.
+Scene setting `wind=1`: plants wave by frame number, the same way every run, and end in the pose of the reference.
 
 ## What makes it fast (bench only; play is unchanged)
 - Waits end on readiness: 2 s without chunk changes (`halcyon.bench.settleMs`), then 1.5 s, everything meshed and the structures idle
@@ -25,6 +30,10 @@ MAE under 2 and PSNR over 37 dB for most pictures; cornell 4.1 / 32 dB, underwat
 Differences above that are changes.
 
 ## Gotcha
+Another program on the PC can make the denoiser 40 % slower while shading times stay the same (2026-12-22): time old and new in turn, never against an older run.
+A still scene now holds its camera every frame (the mouse had turned it in two runs); moving scenes still want hands off the mouse. A picture under 20 dB: look at it before blaming the code.
+Use a fresh label: pictures of an earlier run stay in its folder and scripts that take the first file read those.
+
 The test world is persistent: a scene whose `cleanup` misses a block its `rig` placed changes every later picture (`pbr-rig`'s quartz
 sat one column outside and showed up in three scenes). Check the cleanup box covers every `fill`/`setblock`.
 - **Water:** `m4-cost-ocean` once spilled over the plaza (a run killed before its cleanup) and flooded every picture from 2026-12-22 00:16

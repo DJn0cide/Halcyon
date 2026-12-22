@@ -1,0 +1,80 @@
+#version 460
+// For every cell of the grids around the camera: the lights that can reach it, as at most MOST entries of the light tree (docs/plans/M5/lights.md). A pixel
+// then compares those instead of walking down from the root, which costs the same however many lights the world has. Runs when lights or the grids changed.
+#define LIGHT_BINDING 0
+#include "lighttree.glsl"
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+layout(set = 0, binding = 1, std430) buffer Cells { vec4 corner[3]; uint used; uint capacity; uint pad[2]; uint cell[98304]; uvec4 list[]; } cells;
+
+const uint MOST = 40u, FAR_MOST = 24u, ROOM = 192u;
+const float OPEN = 1.0;      // a group is opened while the cell can be closer to it than this many of its half diagonals
+const uint GONE = 0xFFFFFFFFu, BLOCK = 1u << 22u;
+
+uint items[ROOM];            // places of entries, or BLOCK + place of a leaf + number of the block in it (bits 23-25)
+
+void main() {
+    uint level = gl_GlobalInvocationID.z / CELLS;
+    uvec3 c = uvec3(gl_GlobalInvocationID.xy, gl_GlobalInvocationID.z % CELLS);
+    uint index = c.x + CELLS * (c.y + CELLS * (c.z + CELLS * level));
+    float size = cells.corner[level].w, halfSize = 0.5 * size, across = halfSize * 1.7320508;
+    vec3 centre = cells.corner[level].xyz + (vec3(c) + 0.5) * size;
+
+    if (level > 0u) {   // inside the finer grid nobody asks this cell
+        float finer = cells.corner[level - 1u].w;
+        vec3 low = wrapped(centre - halfSize - cells.corner[level - 1u].xyz), high = low + size;
+        if (all(greaterThanEqual(low, vec3(0.0))) && all(lessThanEqual(high, vec3(finer * CELLS)))) { cells.cell[index] = 0u; return; }
+    }
+    uint n = 0u, live = 0u;
+    uint at = lights.root.x, count = lights.root.y;
+    for (uint k = 0u; k < count; k++) items[n++] = at + k;
+    // what can not reach the cell goes; what is large for its distance is replaced by what it holds, the largest first (they come first)
+    // Near ones first (LIGHT_NEAR): they are what lights the cell, far ones take the places left and stay in groups
+    live = n;
+    float nearReach = min(LIGHT_NEAR, lights.reach);
+    for (uint pass = 0u; pass < 2u; pass++) for (uint i = 0u; i < n; i++) {
+        uint it = items[i];
+        if (it == GONE) continue;
+        if ((it & BLOCK) != 0u) {
+            uvec3 low;
+            uint b = lightBlock(it & LIGHT_PLACE, it >> 23u, low);
+            vec3 gap = max(abs(wrapped(vec3(low) + 0.5 - centre)) - halfSize, vec3(0.0));
+            float reach = float((b >> 12u) & 15u) * lights.reach;
+            if (dot(gap, gap) >= reach * reach) { items[i] = GONE; live--; }
+            continue;
+        }
+        LightEntry e = lightEntry(lights.d[it]);
+        vec3 v = wrapped(e.centre - centre), gap = max(abs(v) - halfSize - e.h, vec3(0.0));
+        float g2 = dot(gap, gap), reach = e.level * lights.reach, near = e.level * nearReach;
+        if (g2 >= reach * reach) { items[i] = GONE; live--; continue; }
+        bool far = g2 >= near * near;
+        if (far && pass == 0u) continue;
+        uint inside = (e.list & LIGHT_COUNT) >> 23u;
+        bool leaf = (e.list & LIGHT_LEAF) != 0u;
+        if (!(leaf && inside == 1u) && max(length(v) - across, 0.0) > OPEN * length(e.h)) continue;
+        if (live + inside - 1u > (far ? FAR_MOST : MOST) || n + inside > ROOM) continue;
+        items[i] = GONE;
+        live += inside - 1u;
+        for (uint k = 0u; k < inside; k++) items[n++] = leaf ? (e.list & LIGHT_PLACE) | BLOCK | k << 23u : (e.list & LIGHT_PLACE) + k;
+    }
+    if (live == 0u) { cells.cell[index] = 0u; return; }
+    uint to = atomicAdd(cells.used, live);
+    if (to + live > cells.capacity || to + live >= 1u << 20u) { cells.cell[index] = CELL_NONE; return; }   // no room: pixels there walk the tree
+    uint near = 0u, last = to + live;   // near ones from the front, the others from the back
+    for (uint i = 0u; i < n; i++) {
+        uint it = items[i];
+        if (it == GONE) continue;
+        uvec4 e;
+        if ((it & BLOCK) != 0u) {
+            uvec3 p;
+            uint b = lightBlock(it & LIGHT_PLACE, it >> 23u, p);
+            p &= 4095u;
+            e = uvec4(p.x | p.y << 12u | p.z << 24u, p.z >> 8u, LIGHT_LEAF | b >> 16u, floatBitsToUint(blockPower(b)) & ~15u | ((b >> 12u) & 15u));
+        } else e = lights.d[it];
+        LightEntry s = lightEntry(e);
+        vec3 gap = max(abs(wrapped(s.centre - centre)) - halfSize - s.h, vec3(0.0));
+        float reach = s.level * min(LIGHT_NEAR, lights.reach);
+        if (dot(gap, gap) < reach * reach) cells.list[to + near++] = e;
+        else cells.list[--last] = e;
+    }
+    cells.cell[index] = to | near << 20u | live << 26u;
+}

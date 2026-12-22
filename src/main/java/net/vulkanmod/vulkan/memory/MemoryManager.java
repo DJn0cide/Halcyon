@@ -301,11 +301,12 @@ public class MemoryManager {
 
     private void freeSegments(int frame) {
         var list = this.segmentsToFree[frame];
-        for (var pair : list) {
+        // what ray tracing still reads stays in the list and is asked for again when this frame slot comes round (docs/base)
+        list.removeIf(pair -> {
+            if (pair.first.stillTraced(pair.second)) return false;
             pair.first.setSegmentFree(pair.second);
-        }
-
-        list.clear();
+            return true;
+        });
     }
 
     public void addToFreeSegment(AreaBuffer areaBuffer, int offset) {

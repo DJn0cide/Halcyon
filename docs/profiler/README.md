@@ -24,7 +24,7 @@ Which run to use, and how long it takes: `tests.md` (`tools/tests.py`).
 ## Scene fields
 `name`, `position` [x, y, z, yaw, pitch] (required); `pathTo` [x, y, z] flies there while recording;
 `world`, `preset`, `seed` (20261217), `time` (6000), `renderDistance` (12, as in the far terrain design), `commands`,
-`warmupSeconds` (10), `recordSeconds` (20); `rig` (chat commands run once the world has settled, e.g. a built test
+`warmupSeconds` (10), `recordSeconds` (20); `thenRenderDistance` (changed after loading), `remeshPerFrame` (sections rebuilt every frame, with a 60 ms hitch every 40); `rig` (chat commands run once the world has settled, e.g. a built test
 rig) and `cleanup` (run after recording, puts the world back); `views` [{name, yaw, pitch}] for screenshots.
 
 ## Fixed conditions
@@ -74,5 +74,5 @@ Entities (2.5): scene `entities` builds a stone platform at 3896..3925 / -1730..
 uses 1024); `python tools/imgdiff.py a.png b.png` prints mean abs diff, RMSE and PSNR. Report: `accelLive.primary.shadeGpuMsPerFrame`, `referenceFrames`.
 Cost and numbers: docs/plans/M3/shading.md.
 Sky scenes (3.2): `sky-noon`, `sky-sunset`, `sky-night` (scene field `time`, reference view); report fields `skyGpuMsPerFrame`, `skyGpuMsMax`. Details: docs/plans/M3/sky.md.
-Light scenes (3.3): `lights-rig`, `lights-many` (shaded) and `lights-ref` (reference), time 18000, rig built by commands; report fields `lightsUsed`, `lightClusters`, `lightSections`, `lightScanMsPerFrame`. Flags `-PhalcyonBlockLights=<n>`, `-PhalcyonBlockLightPower=<f>`. docs/plans/M3/lights.md.
+Light scenes (3.3): `lights-rig`, `lights-many` (shaded) and `lights-ref` (reference), time 18000, rig built by commands; `lights-f64`, `f256`, `f1024`, `f4096`: the same view of a floor with that many lanterns (made by `tools/lightfields.py`). Report fields `lightsUsed` (glowing blocks in the tree), `lightTreeKB`, `lightCellRuns`, `lightScanMsPerFrame`, `lightScanMsMax`. Flags `-PhalcyonBlockLights=0` (none), `-PhalcyonBlockLightPower=<f>`, `-PhalcyonLightReach=<f>`. docs/plans/M5/lights.md.
 Bounce scenes (3.4): `pbr-rig` (reference, time 2500); flags `-PhalcyonBounces`, `-PhalcyonRefBounces`, `-PhalcyonBounceAblate` (dev), `-PhalcyonRes=<w>x<h>` (window size; 1707x960 = FSR Quality internal). docs/plans/M3/bounces.md.

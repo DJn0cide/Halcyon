@@ -1,0 +1,22 @@
+{
+ "name": "sun-disc",
+ "position": [
+  -96,
+  105,
+  32,
+  90,
+  0
+ ],
+ "time": 6000,
+ "recordSeconds": 1,
+ "debugView": "shaded",
+ "shotFrames": 60,
+ "views": [
+  {
+   "name": "up",
+   "yaw": 90,
+   "pitch": -86
+  }
+ ],
+ "warmupSeconds": 8
+}

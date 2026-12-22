@@ -46,6 +46,9 @@ public final class HalcyonPages {
     /** What the full setting costs over the cheaper one (docs/plans/M4/optimise.md). */
     static final double BOUNCE_COST_MS = 0.6, LEAVES_COST_MS = 0.5, LEAF_LIGHT_COST_MS = 0.3;
 
+    /** Lamps that reach 34 blocks over 16 (docs/plans/M5/lights.md, debug/light-reach/profile.md). */
+    static final double REACH_COST_MS = 0.2;
+
     private HalcyonPages() {}
 
     /** Why the ray tracing options cannot be used, or null when they can. */
@@ -144,8 +147,8 @@ public final class HalcyonPages {
         CyclingOption<String> distance = new CyclingOption<>(Component.literal("Bounced light distance"), new String[]{"Full", "48 blocks"},
                 v -> { TraceQuality.shortBounce = !"Full".equals(v); HalcyonSettings.save(); }, () -> TraceQuality.shortBounce ? "48 blocks" : "Full");
         distance.setTranslator(Component::literal);
-        distance.setTooltip(tooltip("How far a bounced ray looks for a surface. At 48 blocks anything farther counts as open sky, so large "
-                + "halls and caves can turn a little brighter and bluer. The saving is the frame time named below.", BOUNCE_COST_MS, "full against 48, forest, 1440p without upscaling"));
+        distance.setTooltip(tooltip("How far a bounced ray looks for a surface. At 48 blocks light from walls and ceilings farther away is lost, "
+                + "so the middle of very large caves turns black. The saving is the frame time named below; in such caves it can be 2 ms.", BOUNCE_COST_MS, "full against 48, forest, 1440p without upscaling"));
         grey(distance, unavailable());
         CyclingOption<String> leaves = new CyclingOption<>(Component.literal("Leaves in bounced light"), new String[]{"Full detail", "Simple"},
                 v -> { TraceQuality.solidFarLeaves = "Simple".equals(v); HalcyonSettings.save(); }, () -> TraceQuality.solidFarLeaves ? "Simple" : "Full detail");
@@ -159,7 +162,15 @@ public final class HalcyonPages {
         through.setTooltip(tooltip("A quarter of the sunlight passes through each layer of leaves and plants, lightly tinted by them and softened, up to "
                 + "three layers, within 48 blocks of you. Off casts solid shadows. The saving from Off is the frame time named below.", LEAF_LIGHT_COST_MS, "on against off, forest, FSR Quality"));
         grey(through, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{through, distance, leaves})};
+        CyclingOption<String> reach = new CyclingOption<>(Component.literal("Lamp reach"), new String[]{"34 blocks", "16 blocks"},
+                v -> { TraceQuality.lightReach = "16 blocks".equals(v) ? TraceQuality.REACH_NEAR : TraceQuality.REACH_FAR; HalcyonSettings.save(); },
+                () -> TraceQuality.lightReach == TraceQuality.REACH_NEAR ? "16 blocks" : "34 blocks");
+        reach.setTranslator(Component::literal);
+        reach.setTooltip(tooltip("How far the light of a torch travels; brighter blocks reach a little farther, dimmer ones less. At 16 blocks lamps light "
+                + "less of a cave and their light ends in a visible edge. The saving is the frame time named below; in caves full of glow berries it is 1.3 ms.",
+                REACH_COST_MS, "34 blocks against 16, forest, FSR Quality"));
+        grey(reach, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{through, reach, distance, leaves})};
     }
 
     private static OptionBlock[] debug() {

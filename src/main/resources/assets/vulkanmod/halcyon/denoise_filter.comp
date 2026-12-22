@@ -33,13 +33,35 @@ layout(push_constant) uniform Push { int stride; int view; int diagonal; } P;   
 
 uvec4 work(ivec2 q) { uvec2 a = texelFetch(workA, q, 0).rg, b = texelFetch(workB, q, 0).rg; return uvec4(a.x, b.x, b.y, a.y); }   // bounced, direct, specular, variances
 
+const float FRESH = 8.0;      // frames averaged below which a pixel also takes the light around it
 const float SPARSE = 24.0;   // frames averaged below which a pixel's own noise estimate is not trusted
 const float SHARP_INDIRECT = 3.0, SHARP_DIRECT = 2.0, SHARP_SPECULAR = 3.0;   // standard deviations a neighbour may differ
 
 // Four neighbours a pass, straight and diagonal in turn: as clean as all eight, for half the reads.
 const int TAPS = 4;
 const float TAP_WEIGHT = 0.6;
+const float STRETCH = 4.0;
 ivec2 tapAt(int k) { ivec2 o = ivec2((k & 1) * 2 - 1, (k & 2) - 1); return P.diagonal != 0 ? o : ivec2(o.x + o.y, o.y - o.x) / 2; }
+
+// The same taps on a surface seen at a flat angle: squeezed across its tilt (tilt: which way its depth changes on the screen) as the surface itself is, and
+// stretched along it. A step's top is a row or two of pixels high: a square pattern misses it with most of its taps (docs/plans/M5/repairs.md, R10).
+bool gFlat = false;
+vec2 gAlong = vec2(0.0), gAcross = vec2(0.0);
+void lieDown(vec2 tilt, float nv) {
+    gFlat = nv < 0.5 && dot(tilt, tilt) > 0.0;
+    if (!gFlat) return;
+    vec2 m = normalize(tilt);
+    gAlong = vec2(-m.y, m.x) * min(inversesqrt(2.0 * nv), STRETCH);
+    gAcross = m * 2.0 * nv;
+}
+ivec2 lie(vec2 o) { return ivec2(round(gFlat ? gAlong * o.x + gAcross * o.y : o)); }
+// A tap squeezed onto the pixel itself goes further along instead.
+ivec2 tapOn(int k) {
+    ivec2 o = tapAt(k) * P.stride;
+    if (!gFlat) return o;
+    ivec2 q = lie(vec2(o));
+    return q == ivec2(0) ? ivec2(round(gAlong * 2.0 * float(o.x + o.y))) : q;
+}
 
 void store(ivec2 px, uint cls, vec3 i, vec3 d, vec3 s, vec3 v, uint flags) {
 #ifdef VIEW
@@ -66,6 +88,7 @@ void clearFilter(ivec2 px, ivec2 size, uvec2 g, uvec4 w0) {
     float z = guideDepth(g), k0 = 1.0 / length(r0);
     vec2 code = d0.rb, vz = z + d0.ag * k0;                       // through, mirrored
     vec3 nT = codeNormal(code.x), nR = codeNormal(code.y), n = guideNormal(g);
+    lieDown(vec2(dot(D.b.xyz, n), dot(D.c.xyz, n)), abs(dot(r0, n)) * k0);
     bvec2 bare = equal(code, vec2(NO_SURFACE));                   // a mix of ways, texture and all: only its nearest neighbours
     vec2 l0 = vec2(lum(i0), lum(s0)), v0 = unpackNoise(w0.w).xz, own = vec2(1.0), vm = v0;
 #ifdef FIRST
@@ -78,6 +101,28 @@ void clearFilter(ivec2 px, ivec2 size, uvec2 g, uvec4 w0) {
         vm += unpackNoise(texelFetch(workA, q, 0).g).xz; vw += 1.0;
     }
     vm /= vw;
+    // young: what light and noise the same picture has further out, as for solid surfaces (R3)
+    vec2 young = vec2(lessThan(count, vec2(12.0))) * own * vec2(not(bare));   // not a side that is never lit, nor a mix of ways
+    if (young.x + young.y > 0.0) {
+        vec2 mean = vec2(0.0), noise = vec2(0.0), seen = vec2(0.0); vec3 ci = vec3(0.0), cs = vec3(0.0);
+        for (int k = 0; k < 12; k++) {
+            float a = 2.3999632 * float(k) + float((px.x * 7 + px.y * 13) & 15) * 0.3926991, r = 3.0 + 1.6 * float(k);
+            ivec2 q = px + lie(vec2(cos(a), sin(a)) * r);
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size)) || guideClass(texelFetch(guide, q, 0).rg) != CLEAR) continue;
+            vec4 d = texelFetch(codes, q, 0);
+            uvec4 p = work(q);
+            vec2 ok = vec2(d.r == code.x, d.b == code.y) * vec2((p.w >> 30u) & 1u, p.w >> 31u);
+            vec3 i = unpackLight(p.x), s = unpackLight(p.z);
+            ci += ok.x * i; cs += ok.y * s;
+            mean += ok * vec2(lum(i), lum(s)); noise += ok * unpackNoise(p.w).xz; seen += ok;
+        }
+        seen = max(seen, vec2(1e-3)); mean /= seen; noise /= seen;
+        vec2 wide = max(noise * min(16.0 / max(count, vec2(1.0)), vec2(4.0)), mean * mean * max(6.0 - count, vec2(0.0)));
+        vm = max(vm, young * wide);
+        vec2 fresh = young * clamp((FRESH - count) / (FRESH - 1.0), vec2(0.0), vec2(1.0)), few = vec2(1.0) / (count + 4.0 * seen);   // their ages are not kept: 4 each
+        i0 = mix(i0, (i0 * count.x + 4.0 * ci) * few.x, fresh.x); s0 = mix(s0, (s0 * count.y + 4.0 * cs) * few.y, fresh.y);
+        l0 = vec2(lum(i0), lum(s0));
+    }
 #endif
     vec2 sharp = 1.0 / (3.0 * sqrt(vm) + 1e-4 + 0.01 * l0);
 #ifdef FIRST
@@ -86,7 +131,7 @@ void clearFilter(ivec2 px, ivec2 size, uvec2 g, uvec4 w0) {
     vec2 tol = 1.0 / (0.03 + 0.003 * vz), sw = own, sv = own * v0;
     vec3 si = own.x * i0, ss = own.y * s0;
     for (int k = 0; k < TAPS; k++) {
-        ivec2 q = px + tapAt(k) * P.stride;
+        ivec2 q = px + tapOn(k);
         if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
         uvec2 gq = texelFetch(guide, q, 0).rg;
         if (guideClass(gq) != CLEAR || dot(guideNormal(gq), n) < 0.9) continue;
@@ -129,6 +174,7 @@ void main() {
     // distance of pixel q at depth zq from this surface's plane: (plane.x + plane.y q.x + plane.z q.y) zq - here
     vec3 plane = vec3(dot(D.a.xyz, n), dot(D.b.xyz, n), dot(D.c.xyz, n));
     float here = (plane.x + dot(plane.yz, vec2(px))) * z;
+    if (cls != FOLIAGE) lieDown(plane.yz, abs(here) / (z * length(ray(px))));
     uint blur = guideBlur(g);
     bool filterSpec = P.stride <= (blur == 0u ? 0 : blur == 1u ? 1 : blur == 2u ? 4 : 16);
 #ifdef FIRST
@@ -136,7 +182,7 @@ void main() {
     uvec4 tap[TAPS];
     vm *= 2.0;
     for (int k = 0; k < TAPS; k++) {
-        tap[k] = work(clamp(px + tapAt(k), ivec2(0), size - 1));
+        tap[k] = work(clamp(px + tapOn(k), ivec2(0), size - 1));
         vm += unpackNoise(tap[k].w);
     }
     vm /= 6.0;
@@ -144,15 +190,20 @@ void main() {
     // frames are averaged, look further out: what light and what noise the same surface has there (docs/plans/M5/repairs.md, R3).
     float count = guideAge(g);
     if (count < SPARSE) {
-        vec3 mean = vec3(0.0), noise = vec3(0.0); float seen = 0.0;
+        vec3 mean = vec3(0.0), noise = vec3(0.0), ci = vec3(0.0), cd = vec3(0.0), cs = vec3(0.0); float seen = 0.0, old = 0.0;
         for (int k = 0; k < 12; k++) {
             float a = 2.3999632 * float(k) + float((px.x * 7 + px.y * 13) & 15) * 0.3926991, r = 3.0 + 1.6 * float(k);
-            ivec2 q = px + ivec2(round(vec2(cos(a), sin(a)) * r));
+            ivec2 q = px + lie(vec2(cos(a), sin(a)) * r);
             if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
             uvec2 gq = texelFetch(guide, q, 0).rg;
-            if (guideClass(gq) != cls || dot(guideNormal(gq), n) < 0.9 || abs((plane.x + dot(plane.yz, vec2(q))) * guideDepth(gq) - here) > 0.05 + 0.01 * z) continue;
+            if (guideClass(gq) != cls) continue;
+            if (cls == FOLIAGE ? abs(guideDepth(gq) - z) > 0.5 + 0.02 * z
+                    : dot(guideNormal(gq), n) < 0.9 || abs((plane.x + dot(plane.yz, vec2(q))) * guideDepth(gq) - here) > 0.05 + 0.01 * z) continue;
             uvec4 p = work(q);
-            mean += vec3(lum(unpackLight(p.x)), lum(unpackLight(p.y)), lum(unpackLight(p.z)));
+            vec3 i = unpackLight(p.x), d = unpackLight(p.y), s = unpackLight(p.z);
+            float age = guideAge(gq);
+            ci += age * i; cd += age * d; cs += age * s; old += age;
+            mean += vec3(lum(i), lum(d), lum(s));
             noise += unpackNoise(p.w);
             seen += 1.0;
         }
@@ -160,6 +211,12 @@ void main() {
             mean /= seen; noise /= seen;
             vm = max(vm, noise * min(16.0 / max(count, 1.0), 4.0));
             if (count < 6.0) { vm = max(vm, mean * mean * (6.0 - count)); v0 = max(v0, vm); }
+            // Just come into view, or thinner than a pixel and missed by last frame's jitter: one ray or two of its own say little, so it starts from
+            // what the same surface shows around it, by the frames averaged there (R12)
+            float fresh = clamp((FRESH - count) / (FRESH - 1.0), 0.0, 1.0);
+            i0 = mix(i0, (i0 * count + ci) / (count + old), fresh);
+            if (cls != FOLIAGE) d0 = mix(d0, (d0 * count + cd) / (count + old), fresh);   // blades face every way: the sun on one says nothing about the next
+            if (filterSpec) s0 = mix(s0, (s0 * count + cs) / (count + old), fresh);
         }
     }
 #endif
@@ -168,17 +225,20 @@ void main() {
     float tol = cls == SOLID ? 1.0 / (0.01 + 0.002 * z) : 1.0 / (0.15 + 0.01 * z);
     vec3 si = i0, sd = d0, ss = s0, sw = vec3(1.0), sv = v0;
     for (int k = 0; k < TAPS; k++) {
-        ivec2 q = px + tapAt(k) * P.stride;
+        ivec2 q = px + tapOn(k);
         if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
         uvec2 gq = texelFetch(guide, q, 0).rg;
         if (guideClass(gq) != cls) continue;
         float w = TAP_WEIGHT, off = abs((plane.x + dot(plane.yz, vec2(q))) * guideDepth(gq) - here) * tol;
-        if (off > 6.0) continue;
+        // A blade or a leaf is a pixel or two wide and its neighbours face any way: with its own plane alone it shares with nobody, and one ray that
+        // found a lamp stays a bright dot. Bounced light and sheen are shared with every plant about as far away; brightness still keeps edges.
+        float near = cls == FOLIAGE ? TAP_WEIGHT * exp(-abs(guideDepth(gq) - z) / (0.25 + 0.015 * z)) : 0.0;
+        if (off > 6.0) { if (near < 0.01) continue; w = 0.0; }
         if (((gq.x ^ g.x) & 0x3FFFFFu) != 0u) {   // most neighbours in a world of blocks have the very same normal
             float c = max(dot(guideNormal(gq), n), 0.0);
             c *= c; c *= c; c *= c; c *= c; c *= c;   // ^32
             w *= c;
-            if (w < 1e-3) continue;
+            if (max(w, near) < 1e-3) continue;
         }
 #ifdef FIRST
         uvec4 p = tap[k];
@@ -186,7 +246,8 @@ void main() {
         uvec4 p = work(q);
 #endif
         vec3 i = unpackLight(p.x), d = unpackLight(p.y), s = unpackLight(p.z);
-        vec3 ww = w * exp(-off - abs(vec3(lum(i), lum(d), lum(s)) - l0) * sharp);
+        w *= exp(-off);
+        vec3 ww = vec3(max(w, near), w, max(w, near)) * exp(-abs(vec3(lum(i), lum(d), lum(s)) - l0) * sharp);
         if (!filterSpec) ww.z = 0.0;
         si += ww.x * i; sd += ww.y * d; ss += ww.z * s; sw += ww; sv += ww * ww * unpackNoise(p.w);
     }

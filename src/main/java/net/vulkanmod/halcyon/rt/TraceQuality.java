@@ -2,10 +2,15 @@ package net.vulkanmod.halcyon.rt;
 
 /** Settings that trade picture quality for trace time (Performance page; off is the full picture). */
 public final class TraceQuality {
-    /** The bounce ray stops at 48 blocks; what lies beyond counts as sky. */
+    /** The bounce ray stops at 48 blocks; what lies beyond is sky above ground and nothing below it (GroundMap). */
     public static volatile boolean shortBounce = Boolean.getBoolean("halcyon.rt.shortBounce");
     /** The bounce ray treats leaves and other cutouts beyond 10 blocks as solid. */
     public static volatile boolean solidFarLeaves = Boolean.getBoolean("halcyon.rt.solidFarLeaves");
+
+    /** Blocks per light level at which a lamp's light ends, so all end at the same brightness: a torch 34 blocks away, or 16 (setting "Lamp reach"). */
+    public static final float REACH_FAR = 2.4f, REACH_NEAR = 1.14f;
+    /** The reach in use; -Dhalcyon.rt.lightReach: any other, 0 = never ends. */
+    public static volatile float lightReach = Float.parseFloat(System.getProperty("halcyon.rt.lightReach", Float.toString(REACH_FAR)));
 
     /** The share of sunlight that gets through a layer of leaves or a plant when the setting is on. */
     public static final float LEAF_SHARE = 1f / 4f;

@@ -134,11 +134,14 @@ public final class PrimaryPass {
 
     public static void resetStats() {
         stats.frames = 0;
+        worstLost[0] = worstLost[1] = 0;
         java.util.Arrays.fill(stats.counters, 0);
         stats.cpuMsSum = stats.cpuMsMax = 0;
         stats.gpuSamples = 0;
         stats.gpuMsSum = stats.gpuMsMax = 0;
         ShadePass.resetStats();
+        LightList.resetStats();
+        LightCells.resetStats();
         SkyPass.resetStats();
         UpscalePass.resetStats();
         DenoisePass.resetStats();
@@ -315,7 +318,7 @@ public final class PrimaryPass {
             int histMask = camera == null && hasPrev[0] ? ents.historyMatches() : 0;
             long ha = ents.historyAddress(EntityCapture.ENTITY), hh = ents.historyAddress(EntityCapture.HAND);
             bb.putInt(288, (int) ha).putInt(292, (int) (ha >>> 32)).putInt(296, (int) hh).putInt(300, (int) (hh >>> 32));
-            bb.putInt(304, histMask).putInt(308, 0).putInt(312, 0).putInt(316, 0);
+            bb.putInt(304, histMask).putInt(308, ShadePass.cameraInWater() ? 1 : 0).putInt(312, 0).putInt(316, 0);
             bb.putFloat(320, SwayClock.wrap[0]).putFloat(324, SwayClock.wrap[1]).putFloat(328, SwayClock.wrap[2]).putFloat(332, SwayClock.now);
             bb.putFloat(336, SwayClock.previous).putFloat(340, SwayClock.radius).putFloat(344, 0f).putFloat(348, 0f);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO_BYTES);
@@ -413,6 +416,8 @@ public final class PrimaryPass {
      */
     /** Chunk areas the table can hold (8 bytes each); the pass fails loudly beyond it. */
     private static final int AREA_TABLE = 16384;
+    /** Hits without vertices (drawn grey) and with another chunk's vertices (scrambled), percent of the picture in the worst frame. Both must be 0. */
+    private static final double[] worstLost = new double[2];
     private static boolean depthFrameDone;
 
     /** A new world render starts: the next captureDepth() may copy again. */
@@ -563,6 +568,10 @@ public final class PrimaryPass {
     private static void readCounters(int slot) {
         if (!cntUsed[slot]) return;
         Vma.vmaInvalidateAllocation(Vulkan.getAllocator(), cntAlloc[slot], 0, COUNTERS * 4L);
+        long seen = 0;
+        for (int i = 1; i < 6; i++) seen += MemoryUtil.memGetInt(cntPtr[slot] + i * 4L) & 0xFFFFFFFFL;
+        for (int i = 0; i < 2 && seen > 0; i++)
+            worstLost[i] = Math.max(worstLost[i], 100.0 * (MemoryUtil.memGetInt(cntPtr[slot] + (6 + i) * 4L) & 0xFFFFFFFFL) / seen);
         for (int i = 0; i < COUNTERS; i++) stats.counters[i] += MemoryUtil.memGetInt(cntPtr[slot] + i * 4L) & 0xFFFFFFFFL;
         stats.frames++;
         cntUsed[slot] = false;
@@ -589,6 +598,8 @@ public final class PrimaryPass {
         Map<String, Long> hist = new LinkedHashMap<>();
         for (int i = 0; i < 7; i++) hist.put(buckets[i], c[8 + i] / frames);
         m.put("differenceBuckets", hist);
+        m.put("noVerticesWorstPercent", Math.round(1000 * worstLost[0]) / 1000.0);
+        m.put("wrongVerticesWorstPercent", Math.round(1000 * worstLost[1]) / 1000.0);
         m.put("mismatchByKind", byKind(c, 16, frames));
         m.put("rayOnlyByKind", byKind(c, 24, frames));
         Map<String, Long> rasterDist = new LinkedHashMap<>();
@@ -624,8 +635,9 @@ public final class PrimaryPass {
             }
             m.put("skyGpuMsMax", Math.round(SkyPass.gpuMsMax() * 1000) / 1000.0);
             m.put("lightsUsed", LightList.used());
-            m.put("lightClusters", LightList.clusterCount());
-            m.put("lightSections", LightList.sectionsWithLights());
+            m.put("lightTreeKB", LightList.entries() * 16 / 1024);
+            m.put("lightCellRuns", LightCells.runs());
+            m.put("lightScanMsMax", Math.round(LightList.scanMsMax() * 1000) / 1000.0);
             m.put("lightScanMsPerFrame", Math.round(LightList.scanMsPerFrame() * 1000) / 1000.0);
         }
         m.put("cpuMsPerFrame", stats.frames == 0 ? 0 : Math.round(stats.cpuMsSum / frames * 1000) / 1000.0);

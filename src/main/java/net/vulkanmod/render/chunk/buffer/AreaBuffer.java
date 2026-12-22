@@ -221,6 +221,12 @@ public class AreaBuffer {
         }
     }
 
+    /** Ray tracing still reads this segment, so it cannot be given to another section yet. docs/base */
+    public boolean stillTraced(int offset) {
+        return (Object) this instanceof net.vulkanmod.halcyon.rt.StableArea area
+                && net.vulkanmod.halcyon.rt.AccelFrame.needsVertices(area.halcyon$stableId(), (long) offset * elementSize);
+    }
+
     public void setSegmentFree(int offset) {
         Segment segment = usedSegments.remove(offset * elementSize);
 

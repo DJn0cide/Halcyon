@@ -145,6 +145,7 @@ public final class BenchRunner {
             if (frames.count() % 200 == 0) sampleCpu();
             double t = (now - stateStart) / (recordSeconds * 1e9);
             if (scene.pathTo != null) fly(mc, Math.min(t, 1));
+            remesh();
             EditProbe.frame(mc, scene, now);
             MemoryProbe.frame(scene, now);
             if (t >= 1) finish(mc);
@@ -228,6 +229,7 @@ public final class BenchRunner {
         if (now - stableSince >= SETTLE_NS || settleTimedOut) {
             settleSeconds = (now - stateStart) * 1e-9;
             scene.rig.forEach(c -> run(mc, c));
+            if (scene.thenRenderDistance > 0) mc.options.renderDistance().set(scene.thenRenderDistance);
             run(mc, "tick freeze");
             GpuTimers.enable();
             Profiler.setActive(true);
@@ -264,6 +266,19 @@ public final class BenchRunner {
         net.vulkanmod.halcyon.rt.AccelFrame.resetStats();
         GpuTimers.startRecording();
         enter(State.RECORD);
+    }
+
+    private static int remeshCursor;
+    private static void remesh() {
+        if (scene.remeshPerFrame > 0 && frames.count() % 40 == 0) try { Thread.sleep(60); } catch (InterruptedException ignored) { }   // a hitch: finished meshes pile up and all arrive in one frame
+        var sections = WorldRenderer.getInstance().getSectionGrid().sections;
+        for (int done = 0, looked = 0; done < scene.remeshPerFrame && looked < sections.length; looked++) {
+            remeshCursor = (remeshCursor + 7919) % sections.length;   // a prime step: neighbours in time are far apart in space
+            var s = sections[remeshCursor];
+            if (!s.isCompiled() || s.isCompletelyEmpty()) continue;
+            s.setDirty(false);
+            done++;
+        }
     }
 
     private static void fly(Minecraft mc, double t) {

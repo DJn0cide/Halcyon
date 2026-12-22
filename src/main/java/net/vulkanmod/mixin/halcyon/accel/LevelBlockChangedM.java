@@ -18,6 +18,6 @@ public class LevelBlockChangedM {
     private void halcyon$blockChanged(BlockGetter level, BlockPos pos, BlockState oldState, BlockState newState,
                                       int flags, CallbackInfo ci) {
         OffViewMeshing.blockChanged(pos.getX(), pos.getY(), pos.getZ());
-        LightList.blockChanged(pos.getX(), pos.getY(), pos.getZ());
+        LightList.blockChanged(pos.getX(), pos.getY(), pos.getZ(), oldState, newState);
     }
 }

@@ -52,14 +52,9 @@ layout(set = 0, binding = 20, rg32ui) uniform writeonly uimage2D sigColours;   /
 layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 layout(set = 0, binding = 14) uniform sampler2D skyViewLut;
 layout(set = 0, binding = 15) uniform sampler2D transLut;
-// the block lights (LightList): the cluster count, then 3 vec4 per cluster (centre + radius, colour x power + reach, first member +
-// member count + total weight), then from MEMBER_BASE the members (position + weight)
-layout(set = 0, binding = 16, std430) readonly buffer Lights { uvec4 head; vec4 d[]; } lights;
-const uint MEMBER_BASE = 3072u;   // LightList.MEMBER_BASE
-// after the members: the grid of which clusters reach which cell (LightGrid): origin + cell size, cells per axis + valid, one word per
-// cell (first index << 10 | count), then the cluster indices, ascending within a cell
-const uint GRID = MEMBER_BASE + 8192u, GRID_CELLS = GRID + 2u, GRID_INDICES = GRID_CELLS + 8192u;
-uint gridWord(uint base, uint i) { return floatBitsToUint(lights.d[base + (i >> 2u)][i & 3u]); }
+#define LIGHT_BINDING 16
+#include "lighttree.glsl"
+layout(set = 0, binding = 25, std430) readonly buffer Cells { vec4 corner[3]; uint used; uint capacity; uint pad[2]; uint cell[98304]; uvec4 list[]; } cells;
 layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; float leafLight; float leafScatter; float groundY; float groundReach; uint groundOrigin; } pc;
 layout(set = 0, binding = 23, std430) readonly buffer Ground { uint h[]; } ground;   // height of the highest solid block per column, 16 bits, wrapped every 1,024 blocks (GroundMap)
 
@@ -125,74 +120,103 @@ bool camWater() { return (pc.flags & 2u) != 0u; }
 #endif
 const float EMIT_RADIANCE = 4.0;   // what a level-15 block shows to a camera looking straight at it (before its texture colour)
 const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of an emitter's sphere, so its own block does not shadow it
+const float MOST_LIT = 25.0;       // a lamp picked against the odds counts for at most 8 times what it gives a surface it touches (solid angle / odds)
+const float FAR_TRACED = 0.3333333;   // share of the rays to far lamps that are traced where a bounce lands
+const uint BOUNCE_PICKS = 10u;     // near lamps and groups compared where a bounce lands, evenly spread like the far ones (the surface seen compares all: it would flicker)
+const uint FAR_PICKS = 6u;         // far lamps and groups compared per point
 const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
 
-// Block light at the point o with normal n, divided by pi (the same factor the sun's light carries). A cluster is picked by its
-// estimated contribution (a one-pass weighted pick, no reuse between pixels), then one of its real emitter blocks by power, and
-// one visibility ray goes to a point inside the cone that block's sphere fills. The caller multiplies by the albedo.
+// What a light, or the lights in a box, can bring to a point: v leads to its centre, h is half its size, n the surface's normal. Never 0 where some arrives.
+bool gSeen = true;   // the shading point is the surface seen (the path's first), not one a bounce found
+float lightWeight(vec3 v, vec3 h, vec3 n, float level, float power) {
+    float up = dot(n, v) + dot(abs(n), h) + EMITTER_R;   // the highest corner over the surface
+    vec3 gap = max(abs(v) - h, vec3(0.0));
+    float reach = level * lights.reach, near2 = dot(gap, gap);
+    if (up <= 0.0 || near2 >= reach * reach) return 0.0;
+    float q2 = near2 / (reach * reach), win = 1.0 - q2 * q2, d2 = dot(v, v), r2 = dot(h, h) + EMITTER_R * EMITTER_R;
+    // a group: its middle may be far while one of its lamps is right here; judged by the middle alone that lamp was picked once in thousands of times and
+    // counted for thousands (bright dots in caves full of glow berries), so also as if one lamp stood at the nearest corner, a block off
+    float near = min(power, lights.origin.w * level * level) * min(up * inversesqrt(near2 + 1.0), 1.0) / (near2 + 1.0);
+    return win * win * max(power * min(up * inversesqrt(max(d2, r2)), 1.0) / max(d2, r2), near);
+}
+// The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
+uint lightCell(vec3 p) {
+    for (uint l = 0u; l < CELL_LEVELS; l++) {
+        vec3 q = wrapped(p - cells.corner[l].xyz) / cells.corner[l].w;
+        if (all(greaterThanEqual(q, vec3(0.0))) && all(lessThan(q, vec3(CELLS)))) {
+            uvec3 c = uvec3(q);
+            return cells.cell[c.x + CELLS * (c.y + CELLS * (c.z + CELLS * l))];
+        }
+    }
+    return CELL_NONE;
+}
+
+// Block light at the point o with normal n, divided by pi (the same factor the sun's light carries). First what the point's cell lists is compared: near
+// lamps one by one, far ones as groups. One is picked by what it can bring here; a picked group is looked into the same way, down to one glowing block.
+// One visibility ray goes to a point inside the cone that block's sphere fills. The caller multiplies by the albedo.
+// The loops keep only the number of the entry picked and read it again: this runs where the shader holds the most, and one register too many (more than
+// 192) makes the graphics card run fewer pixels at once.
+LightEntry listEntry(uint list, uint k) {
+    if ((list & LIGHT_LEAF) == 0u) return lightEntry(lights.d[(list & LIGHT_PLACE) + k]);
+    uvec3 low;
+    uint b = lightBlock(list & LIGHT_PLACE, k, low);
+    return LightEntry(vec3(low) + 0.5, vec3(0.0), float((b >> 12u) & 15u), blockPower(b), LIGHT_LEAF | b >> 16u);
+}
+float entryWeight(LightEntry e, vec3 o, vec3 n) { return lightWeight(wrapped(e.centre - lights.origin.xyz - o), e.h, n, e.level, e.power); }
+
 vec3 blockLight(vec3 o, vec3 n) {
-    uint count = lights.head.x;
-    float wsum = 0.0, wsel = 0.0;
-    uint sel = 0u;
-    uint start = 0u;
-    bool grid = floatBitsToUint(lights.d[GRID + 1u].w) != 0u;
-    if (grid) {   // only the clusters whose reach touches this point's cell; the same order, so the same pick as looping over all
-        vec4 g = lights.d[GRID];
-        uvec3 dims = floatBitsToUint(lights.d[GRID + 1u].xyz);
-        ivec3 c = ivec3(floor((o - g.xyz) / g.w));
-        if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, ivec3(dims)))) return vec3(0.0);
-        uint e = gridWord(GRID_CELLS, uint(c.x) + dims.x * (uint(c.y) + dims.y * uint(c.z)));
-        start = e >> 10u;
-        count = e & 1023u;
+    if (lights.root.y == 0u) return vec3(0.0);
+    uint list = lights.root.x | lights.root.y << 23u, best = 0u;   // the list to pick from, the number picked
+    float share = 1.0, wsum = 0.0, wsel = 0.0;                     // share: the probability of the picks so far
+    uint from = 0u, cell = lightCell(o + lights.origin.xyz);      // from: the list the pick was made in, 0: the cell's
+    if (cell != CELL_NONE) {
+        // all near ones; of the far ones about FAR_PICKS, evenly spread from a random start, each standing for the ones passed over
+        uint place = cell & 0xFFFFFu, near = (cell >> 20u) & 63u, live = cell >> 26u;
+        bool all = gSeen || pc.mode == 1u;
+        uint step1 = all ? 1u : (near + BOUNCE_PICKS - 1u) / BOUNCE_PICKS, step2 = (live - near + FAR_PICKS - 1u) / FAR_PICKS;
+        uint first = near + uint(rnd() * float(step2)), k = all ? 0u : uint(rnd() * float(step1));
+        if (k >= near) k = first;
+        for (; k < live; k = k >= near ? k + step2 : k + step1 < near ? k + step1 : first) {
+            float w = entryWeight(lightEntry(cells.list[place + k]), o, n), counts = w * float(k < near ? step1 : step2);
+            wsum += counts;
+            if (rnd() * wsum < counts) { best = place + k; wsel = w; }
+        }
+        if (wsum <= 0.0) return vec3(0.0);
+        share = wsel / wsum;
+        list = cells.list[best].z & LIGHT_LIST;
     }
-    for (uint k = 0u; k < count; k++) {
-        uint i = grid ? gridWord(GRID_INDICES, start + k) : k;
-        vec4 a = lights.d[3u * i], b = lights.d[3u * i + 1u];
-        vec3 v = a.xyz - o;
-        float d2 = dot(v, v), d = sqrt(d2);
-        if (d >= b.w) continue;
-        float q = d / b.w;
-        float win = 1.0 - q * q * q * q;
-        float de = max(d - 0.5 * a.w, 0.5);
-        float cs = d <= a.w ? 1.0 : max(dot(n, v) / d + a.w / d, 0.0);
-        float w = max(b.r + b.g + b.b, 0.0) * win * win * cs / (de * de);
-        if (w <= 0.0) continue;
-        wsum += w;
-        if (rnd() * wsum < w) { sel = i; wsel = w; }
+    while ((list & LIGHT_COUNT) != 0u) {   // a group: pick from what it holds
+        wsum = 0.0;
+        for (uint k = 0u; k < (list & LIGHT_COUNT) >> 23u; k++) {
+            float w = entryWeight(listEntry(list, k), o, n);
+            wsum += w;
+            if (rnd() * wsum < w) { best = k; wsel = w; }
+        }
+        if (wsum <= 0.0) return vec3(0.0);
+        share *= wsel / wsum;
+        from = list;
+        list = listEntry(list, best).list;
     }
-    if (wsum <= 0.0) return vec3(0.0);
-    vec4 b = lights.d[3u * sel + 1u], c = lights.d[3u * sel + 2u];
-    float reachM = b.w - lights.d[3u * sel].w;   // a member's own reach: the cluster's without its bounding radius
-    // one member of the cluster, by weight
-    uint first = floatBitsToUint(c.x), cnt = floatBitsToUint(c.y);
-    float u = rnd() * c.w, acc = 0.0;
-    vec4 m = lights.d[MEMBER_BASE + first];
-    for (uint k = 0u; k < cnt; k++) {
-        vec4 mk = lights.d[MEMBER_BASE + first + k];
-        m = mk;
-        acc += mk.w;
-        if (acc >= u) break;
-    }
-    vec3 v = m.xyz - o;
-    float d = length(v);
+    LightEntry e = from == 0u ? lightEntry(cells.list[best]) : listEntry(from, best);
+    vec3 v = wrapped(e.centre - lights.origin.xyz - o);
+    float d = length(v), level = e.level, reachM = level * lights.reach;
     if (d <= EMITTER_R || d >= reachM) return vec3(0.0);   // inside the lamp's own volume, or out of its reach
+    if (!gSeen && pc.mode != 1u && d > level * LIGHT_NEAR) { if (rnd() > FAR_TRACED) return vec3(0.0); share *= FAR_TRACED; }   // where a bounce lands: every third one, counted three times
     vec3 L0 = v / d;
     float sinMax = EMITTER_R / d, cosMax = sqrt(max(0.0, 1.0 - sinMax * sinMax));
     vec3 lt, lb;
     basis(L0, lt, lb);
+    float omega = 6.2831853 * sinMax * sinMax / (1.0 + cosMax);   // 2 pi (1 - cosMax), exact far away as well
     float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
     vec3 L = normalize(lt * (sz * cos(ph)) + lb * (sz * sin(ph)) + L0 * cz);
     float nl = dot(n, L);
     if (nl <= 0.0) return vec3(0.0);
-    // distance along L to the sphere's near surface, less the pad; a point closer than that to the lamp is not shadowed
-    float tc = d * cz, tEnd = tc - sqrt(max(0.0, EMITTER_R * EMITTER_R - d * d * (1.0 - cz * cz))) - LIGHT_PAD;
-    float vis = tEnd <= 0.0 ? 1.0 : visibility(o, L, tEnd);
-    if (vis <= 0.0) return vec3(0.0);
     float q = d / reachM, win = 1.0 - q * q * q * q;
-    float omega = 6.2831853 * (1.0 - cosMax);
-    // the member's radiance is rgb / total weight x its weight; picking it with probability weight / total weight cancels both
-    vec3 le = b.rgb / (3.1415927 * EMITTER_R * EMITTER_R);
-    return le * (omega * nl * win * win * vis / 3.1415927) * (wsum / wsel);
+    // what arrives if nothing is in the way, before the ray: only this has to be kept while it is traced
+    vec3 light = unpackUnorm4x8(lights.colour[e.list & 0xFFFFu]).bgr * (lights.origin.w * level * level * min(omega * nl / share, MOST_LIT) * win * win / (3.1415927 * 3.1415927 * EMITTER_R * EMITTER_R));
+    // distance along L to the sphere's near surface, less the pad; a point closer than that to the lamp is not shadowed
+    float tEnd = d * cz - sqrt(max(0.0, EMITTER_R * EMITTER_R - d * d * (1.0 - cz * cz))) - LIGHT_PAD;
+    return tEnd <= 0.0 ? light : light * visibility(o, L, tEnd);
 }
 
 // Does a ray that found nothing end in the open? It stopped after len blocks or left the loaded chunks: below ground there that is a cave whose
@@ -341,7 +365,6 @@ bool hasMedium(uint row) { return ((mats.rows[row].x >> 24) & 255u) != 0u; }
 
 // Where the shading point sits for the sun ray: in water (and with which absorption) or not; set by the walk, cleared after the first vertex.
 bool gMedium = false;
-bool gSeen = true;   // the shading point is the surface seen (the path's first), not one a bounce found
 // standOff: a shading point stands gPad off its surface along the normal AND gPad back toward where the ray came from. A point at a crease
 // (floor and wall of a cave) is within a float's rounding of the other surface, and off along the floor's normal alone it can land inside the
 // wall's block, where its rays find no face and leave the world: bright blue (sky) or sun dots along the seams of a dark cave. Back toward
@@ -384,6 +407,17 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     gPartDiff = gPartSpec = gPartBlk = vec3(0.0); gPartVis = 0.0;
 #endif
     if (furnace()) return vec3(0.0);
+    // the diffuse layer sits under the specular one: what Fresnel reflects does not reach it (energy stays <= 1; the furnace test)
+    vec3 f0s = mix(vec3(0.04), s.albedo, s.metal);
+    vec2 ab = envAB(s.rough, max(dot(n, v), 1e-3));
+    vec3 specAlbedo = f0s * ab.x + ab.y, comp = vec3(1.0) + f0s * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0);
+    vec3 diffuse = s.albedo * (1.0 - s.metal) * (vec3(1.0) - specAlbedo);
+    gFlatLeaf = !gSeen;
+    // block light first: its one result waits for the sun's ray, not the sun's many for the lamp's (registers, see blockLight)
+    vec3 blk = (skip & 1u) == 0u ? diffuse * blockLight(o, n) : vec3(0.0);
+#ifdef SIGNALS
+    gPartBlk = blk;
+#endif
     vec3 sl = sunLight(), ml = moonLight();
     bool useSun = lum(sl) >= lum(ml);
     vec3 lightRad = useSun ? sl : ml;
@@ -397,11 +431,6 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     // where the second ray of light through leaves goes: a disc pc.leafScatter times as wide
     float wz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w * pc.leafScatter)), ws = sqrt(max(0.0, 1.0 - wz * wz)), wph = 6.2831853 * rnd();
     vec3 Lw = normalize(st * (ws * cos(wph)) + sb * (ws * sin(wph)) + lightDir * wz);
-    // the diffuse layer sits under the specular one: what Fresnel reflects does not reach it (energy stays <= 1; the furnace test)
-    vec3 f0s = mix(vec3(0.04), s.albedo, s.metal);
-    vec2 ab = envAB(s.rough, max(dot(n, v), 1e-3));
-    vec3 specAlbedo = f0s * ab.x + ab.y, comp = vec3(1.0) + f0s * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0);
-    vec3 diffuse = s.albedo * (1.0 - s.metal) * (vec3(1.0) - specAlbedo);
     vec3 sun = vec3(0.0);
     if ((skip & 2u) == 0u && lum(lightRad) > 1e-5) {
         bool far = distance(o, F.camPos.xyz) > 48.0;
@@ -409,7 +438,6 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
         if (nl > 0.0) {
             bool wet;
             vec3 used;
-            gFlatLeaf = !gSeen;
             vec3 T = sunVisibility(o, L, Lw, F.atlas.w, leafShare, false, wet, used);
             if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, gMedium, gSigma);
 #ifdef SIGNALS
@@ -440,10 +468,6 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
 #endif
         }
     }
-    vec3 blk = (skip & 1u) == 0u ? diffuse * blockLight(o, n) : vec3(0.0);
-#ifdef SIGNALS
-    gPartBlk = blk;
-#endif
     return sun + blk;
 }
 
@@ -723,6 +747,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
 
 #ifdef SIGNALS
 vec3 finite(vec3 v) { return all(lessThan(v, vec3(60000.0))) ? v : vec3(0.0); }   // a ray that went wrong (not a number, no end) never enters the history
+vec3 seen(vec3 v) { return all(lessThan(v, vec3(1e30))) ? min(v, vec3(60000.0)) : vec3(0.0); }   // what is looked at: the sun's disc is above 60000 and must not turn black
 #endif
 
 void main() {
@@ -801,7 +826,7 @@ void main() {
     vec4 outc = furnace() ? vec4(rad * 0.5, 1.0) : vec4(linearToSrgb(aces(rad)), 1.0);
 #ifdef SIGNALS
 #ifndef SIG_NOSTORE
-    gSigD = finite(gSigD); gSigS = finite(gSigS); gSigB = finite(gSigB); gSigX = finite(gSigX);
+    gSigD = gSplit ? seen(gSigD) : finite(gSigD); gSigS = gSplit ? seen(gSigS) : finite(gSigS); gSigB = finite(gSigB); gSigX = seen(gSigX);
     uint direct = packLight(gSigB);
 #ifdef DENOISED
     if (gSplit) direct = uint(gSigB.x) | uint(gSigB.z) << 11u | uint(gSigVis) << 22u;   // splitWalk: normal codes, which side was lit

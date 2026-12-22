@@ -14,6 +14,7 @@ import java.util.Map;
  */
 final class SceneSettings {
     private static boolean shortBounce, solidFarLeaves;
+    private static float lightReach;
     private static int sway;
     private static float leafLight, leafScatter;
     private static UpscalePass.Kind upscaler;
@@ -25,6 +26,8 @@ final class SceneSettings {
     static int late;
     /** Photographs on consecutive frames per view (<view>, <view>~1, ...): how much a still picture flickers. */
     static int burst;
+    /** Plants wave on a clock that counts frames and stands at -Dhalcyon.swayTime in the photograph: the pose the reference is taken in. */
+    static boolean wind;
     private static boolean saved;
 
     private SceneSettings() {}
@@ -33,6 +36,7 @@ final class SceneSettings {
         if (!saved) {
             saved = true;
             shortBounce = TraceQuality.shortBounce;
+            lightReach = TraceQuality.lightReach;
             solidFarLeaves = TraceQuality.solidFarLeaves;
             leafLight = TraceQuality.leafLight;
             leafScatter = TraceQuality.leafScatter;
@@ -45,7 +49,10 @@ final class SceneSettings {
         still = false;
         late = 0;
         burst = 1;
+        wind = false;
+        SwayClock.windFrame = Float.NaN;
         TraceQuality.shortBounce = shortBounce;
+        TraceQuality.lightReach = lightReach;
         TraceQuality.solidFarLeaves = solidFarLeaves;
         TraceQuality.leafLight = leafLight;
         TraceQuality.leafScatter = leafScatter;
@@ -55,6 +62,7 @@ final class SceneSettings {
         settings.forEach((key, value) -> {
             switch (key) {
                 case "shortBounce" -> TraceQuality.shortBounce = Boolean.parseBoolean(value);
+                case "reach" -> TraceQuality.lightReach = Float.parseFloat(value);
                 case "solidFarLeaves" -> TraceQuality.solidFarLeaves = Boolean.parseBoolean(value);
                 case "leafScatter" -> TraceQuality.leafScatter = Float.parseFloat(value);
                 case "leafLight" -> TraceQuality.leafLight = Float.parseFloat(value);
@@ -66,6 +74,7 @@ final class SceneSettings {
                 case "still" -> still = Boolean.parseBoolean(value);
                 case "late" -> late = Integer.parseInt(value);
                 case "burst" -> burst = Integer.parseInt(value);
+                case "wind" -> wind = value.equals("1");
                 case "rep" -> {}   // a second run of the same scene under its own name (tools/tests.py)
                 default -> throw new IllegalArgumentException("unknown scene setting " + key);
             }

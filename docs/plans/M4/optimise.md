@@ -27,7 +27,7 @@ Same forest scene, one or two runs each.
 | + both | 8.30 / 8.29 | 6.01 / 5.99 |
 
 - **Sun ray looks for water itself** (`sunVisibility`); the water walk only runs when the ray met water or glass.
-- **Light grid** (`rt/LightGrid`, after the members in the light buffer; `-Dhalcyon.rt.noLightGrid`). Cells list clusters in list
+- (replaced by the light tree, `../M5/lights.md`) **Light grid** (`rt/LightGrid`, after the members in the light buffer; `-Dhalcyon.rt.noLightGrid`). Cells list clusters in list
   order, so the pick equals the full loop. Cap raised 64 -> 256: with the grid it costs the same as 64 (7.26 ms); without it
   10.3 ms (forest), 13.2 ms (cave `m46-cave2`, against 8.3 at 64 without a grid). The cap now changes the picture where more
   than 64 clusters were in range: they are lit instead of dropped.

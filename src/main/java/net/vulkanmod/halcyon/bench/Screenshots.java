@@ -3,6 +3,7 @@ package net.vulkanmod.halcyon.bench;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.vulkanmod.halcyon.rt.SwayClock;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,9 +41,13 @@ final class Screenshots {
                     () -> net.vulkanmod.halcyon.ui.HalcyonPages.pages().subList(only, only + 1)));
         if ("video".equals(scene.screen) && mc.screen == null)
             mc.setScreen(new net.vulkanmod.config.gui.VOptionScreen(net.minecraft.network.chat.Component.literal("Video Setting"), null));
-        if (wait == 0) {
+        if (wait == 0 || scene.shotYawPerFrame == 0 && scene.shotMovePerFrame == null) {   // every frame: a nudge of the mouse turned the camera in two runs
             mc.player.setYRot(v.yaw());
             mc.player.setXRot(v.pitch());
+            mc.player.yRotO = v.yaw();
+            mc.player.xRotO = v.pitch();
+        }
+        if (wait == 0) {
             net.vulkanmod.halcyon.rt.PrimaryPass.resetAccumulation();
         }
         if ((SceneSettings.still ? wait == 0 : wait > 0) && (scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null)) {   // moving-camera shot (4.5b): pose = start + frame * rate, no interpolation
@@ -56,6 +61,7 @@ final class Screenshots {
         net.vulkanmod.halcyon.rt.ExposurePass.snapFrames = 2;
         int frames = Math.max(SETTLE_FRAMES, SAMPLES == 0 ? scene.shotFrames : net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() ? SAMPLES
                 : scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null || scene.shotMobMovePerFrame != null ? scene.shotFrames : Math.min(scene.shotFrames, 120));
+        if (SceneSettings.wind) SwayClock.windFrame = wait - (frames - 2);   // as the poses above: the photograph shows the frame before
         if (changesBefore >= 0) {   // "late" counts from the frame the client sees the change
             if (net.vulkanmod.halcyon.rt.OffViewMeshing.changes == changesBefore && ++held < 600) return false;
             changesBefore = -1;

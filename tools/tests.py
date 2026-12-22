@@ -21,6 +21,8 @@ PICTURES = ["plaza-reset", "reference-open", "reference-forest", "reference-vill
             "m4-motent-m", "m4-motent-k", "m47-motion", "m4-sig-f", "m4-sig-w", "settings-performance"]
 COST = [FOREST, "m4-up-water@upscaler=fsr4", "m4-cost-under@upscaler=fsr4", "m4-up-night@upscaler=fsr4", 
         "m46-cave2@upscaler=fsr4", "lights-many@upscaler=fsr4", "lights-rig@upscaler=fsr4", "m4-cost-f"]
+# what the player sees, denoised and upscaled: the sun, the water's surface from below, a cave lit by glow berries
+SEEN = [s + "@upscaler=fsr4@denoiser=halcyon@view=shaded" for s in ("sun-disc", "under-up", "cave-berry")]
 FURNACE = ["furnace-box", "pbr-rig", "reference-forest"]
 
 
@@ -33,6 +35,17 @@ def capture(label, scenes, props, samples, validate=False):
     cmd = [sys.executable, str(ROOT / "tools/captures.py"), "run", label, *(["--validate"] if validate else []), *scenes]
     subprocess.run(cmd, cwd=ROOT, env=env)
     print(f"-- {label}: {time.time() - start:.0f} s", flush=True)
+
+
+def black(label):
+    """The sun's disc must be white and nothing seen from under water at noon may be black (both were, 2026-12-22)."""
+    from PIL import Image
+    folder = ROOT / "debug/lighting/reference" / label
+    for scene in ("sun-disc", "under-up"):
+        for f in sorted(folder.glob(f"{scene}@*.png")):
+            hist = Image.open(f).convert("L").histogram()
+            dark, white = sum(hist[:3]) / sum(hist), sum(hist[250:])
+            print(f"{'ok  ' if dark < 0.001 and white > 40 else 'FAIL'} {scene:10} black {100 * dark:.2f} %  white {white} px (the sun)")
 
 
 def costs(label):
@@ -58,13 +71,14 @@ def main():
         costs("step")
     elif args[:1] == ["milestone"] and len(args) >= 2:
         label = args[1]
-        capture(label, PICTURES, {"halcyonBenchRecord": "1"}, samples, validate=True)
+        capture(label, PICTURES + SEEN, {"halcyonBenchRecord": "1"}, samples, validate=True)
         capture(label + "-cost", COST + ["walk-away"], {}, samples)
         compare = None   # alongside the furnace launch, which is not timed
         if "--against" in args:
             compare = subprocess.Popen([sys.executable, str(ROOT / "tools/captures.py"), "compare", args[args.index("--against") + 1], label],
                                        cwd=ROOT, stdout=subprocess.PIPE, text=True)
         capture(label + "-furnace", FURNACE, {"halcyonFurnace": "true", "halcyonRefBounces": "32", "halcyonBenchProbe": "true"}, min(samples, 128))   # only averages are read
+        black(label)
         costs(label + "-cost")
         for png in sorted((ROOT / "debug/lighting/reference" / f"{label}-furnace").glob("*.png")):
             subprocess.run([sys.executable, "-W", "ignore", str(ROOT / "tools/furnace.py"), str(png)], cwd=ROOT)

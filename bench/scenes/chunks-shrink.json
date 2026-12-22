@@ -1,0 +1,20 @@
+{
+  "name": "chunks-shrink",
+  "position": [
+    0,
+    180,
+    0,
+    -90,
+    20
+  ],
+  "renderDistance": 12,
+  "thenRenderDistance": 6,
+  "recordSeconds": 3,
+  "views": [
+    {
+      "name": "a",
+      "yaw": -90,
+      "pitch": 20
+    }
+  ]
+}
