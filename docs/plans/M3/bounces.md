@@ -73,3 +73,16 @@ Materials rig (iron, gold, copper, polished andesite, obsidian, packed ice, ston
   the nearest), so a leaf above a cave's stone roof counted as the hit: the second ray cost every cave surface under a forest 1.5 ms and
   its gap case let a blue-tinted 25% of the sun into the cave. Now the first ray only notes a leaf and stops at stone (opaque hit = 0).
   Cost: forest +0.2 ms shade; cave under forest +0.9 ms (was +1.5) with the setting on, pictures equal to off (`m46-cave2`).
+
+## Stand-off at creases (dark cave seams, 2026-12-22)
+A shading point stands `gPad` (0.01 + 0.002 t) off its surface along the normal **and `gPad` back toward the viewer** (`(n - dir) * gPad`,
+for bounce vertices `(n - S)`, for walk end points `(n - d)`). Along the normal alone, a point at a crease (floor and wall) is within a
+float's rounding of the wall's plane and can start inside the wall's block, where its rays meet no face (interior faces are culled) and
+leave the world: dots of sky (bounce) or sun along the seams of a sealed dark cave, about 4 times as many at x = 96000 as at 3872.
+- Test: scene `m4-cave-dark` (sealed room, random blocks, no light; pictures are black). Count bright pixels outside the crosshair: 70 per view before,
+  0 after (sun-lit or bounce-escaped pixels marked white in a debug build of shade.comp: 110 per view before, 0 after).
+- Not the cause (each tried): pad 4x, no back-face culling on the bounce ray, ray start distance. A larger tmin makes it worse.
+- The back-lit leaf ray starts at `o - n * gPad * (2 + n.v)` so it still begins gPad behind the leaf.
+- Look: leaf self-shadows move by up to a centimetre, so forest and village pictures differ by 30.8 dB PSNR from before (mean brightness within 0.3 of 255,
+  no bias; two identical runs differ by 55 dB); the other pictures 39 to 46 dB.
+- Gotcha: debug colours (8, 0, 0) come out near white (255, 249, 249) after the tone map: count them by `min(channel) > 235`, not by hue.
