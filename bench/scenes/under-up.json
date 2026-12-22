@@ -1,0 +1,42 @@
+{
+ "name": "under-up",
+ "position": [
+  3910,
+  204,
+  -1713,
+  0,
+  0
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 8,
+ "recordSeconds": 1,
+ "debugView": "shaded",
+ "shotFrames": 60,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "fill 3902 200 -1716 3918 208 -1702 stone",
+  "fill 3903 201 -1715 3917 207 -1703 air",
+  "fill 3903 200 -1715 3917 200 -1703 sand",
+  "fill 3903 201 -1715 3917 206 -1703 water",
+  "setblock 3910 201 -1708 sea_lantern",
+  "fill 3906 201 -1710 3907 203 -1709 stone",
+  "fill 3913 201 -1706 3914 202 -1705 gravel",
+  "gamemode creative @p",
+  "fill 3902 208 -1716 3918 208 -1702 air",
+  "tp @p 3910 204 -1713 0 0",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "up",
+   "yaw": 90,
+   "pitch": -70
+  }
+ ]
+}

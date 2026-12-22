@@ -10,10 +10,12 @@ switching lights off by distance.
 - **Filling** (`rt/LightList.java`, render thread, 1 ms a frame at most between chunks): chunks that arrive (`ChunkLoadedM`) or change (`LevelBlockChangedM`),
   nearest first, plus a slow look around for chunks that left. Blocks buried between opaque or glowing ones are left out, across section borders too.
   Each frame slot gets only the pages that changed.
-- **Cells** (`rt/LightCells.java`, `lightcells.comp`): three nested 32^3 grids around the camera (8, 16, 32-block cells). Per cell at most 24 entries that can
+- **Cells** (`rt/LightCells.java`, `lightcells.comp`): three nested 32^3 grids around the camera (8, 16, 32-block cells). Per cell at most 40 entries (24 until R8) that can
   reach it: near lamps one by one, far ones as groups. Made on the GPU, only when a light changed or the camera moved 4 cells. 8.8 MB.
 - **Pick** (`shade.comp` `blockLight`): one entry of the point's cell by estimated brightness, then down the groups by chance to one block; the light is
-  divided by the odds; one shadow ray. Outside the grids it starts at the root.
+  divided by the odds; one shadow ray. Outside the grids it starts at the root. A group is rated from its middle and as if one lamp stood at its nearest
+  corner, the larger counts (R8: from the middle alone a lamp touching the surface was picked far too seldom, bright dots). A pick against the odds counts at
+  most `MOST_LIT` (25), 8 x what a lamp gives a surface it touches.
 - **Reach:** a lamp of level L still fades out at L + 2 blocks (`-PhalcyonLightReach=<f>` multiplies it, 0 = never). There is no other distance limit.
 - Flags (debug): `-PhalcyonBlockLights=0` (none), `-PhalcyonBlockLightPower`, `-PhalcyonLightReach`.
 
@@ -49,7 +51,10 @@ Why: thousands of far lava blocks behind rock join in, and nearly every pick is 
 
 ## Tried
 - No cells, down from the root for every point: picks hidden lava next to a lit room (21 dB against 40). Round bounds instead of boxes: 96 steps against 27.
-- 12 entries per cell: 0.08 ms less in `lights-f4096`, but the match drops from 28.4 to 26.1 dB. 48: 0.12 ms more for 0.5 dB. Kept 24.
+- 12 entries per cell: 0.08 ms less in `lights-f4096`, but the match drops from 28.4 to 26.1 dB. 48: 0.12 ms more for 0.5 dB. Kept 24 then.
+- After the berry cave (R8): 40 entries with the corner rating. `cave-berry` dots 460 -> 377 ppm against 24; shading forest 2.85 -> 2.88 ms, cave 3.06 -> 3.09,
+  `lights-many` 1.04 -> 1.20, `lights-f4096` 1.11 -> 1.22, `cave-berry` 4.93 -> 4.85. Registers 190.
+- Weighing the lamp ray against the bounce ray (MIS, both may find the lamp): 190 -> 203 registers, +0.28 ms, no gain once the pick was right. Dropped.
 - Tracing light too dim to see only now and then: no gain in any scene, removed.
 - **Registers decide:** the opaque shading build must stay at 192 or fewer. The lamp's ray before the sun's, the light worked out before its ray and only the
   picked number kept in the loops: 195 -> 190 registers, forest shading 3.05 -> 2.8 ms.

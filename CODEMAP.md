@@ -3856,15 +3856,15 @@ Finds each surface in the last frame and averages its light over time.
 - L50 — light that changed (docs/plans/M5/repairs.md, R4). One pixel of a cave tells nothing: most of its samples are black. So every tile compares what its
 - L58 `changeAt(at, factor, sure, recent)`
 - L67 `judge(now, was, var, samples, need, factor,...)` — How far the new samples (now) are from the history they met (was), given the variance of one sample and the...
-- L73 `tile()`
-- L115 `main()`
-- L123 — water and glass: what is seen through and what is reflected each lie at a place of their own behind the surface, are followed there, and count only
-- L126 `clearHistory(mirror, V, dist, code, n, size, h, mo...)` — ---- water and glass: what is seen through and what is reflected each lie at a place of their own behind th...
-- L154 `clearPixel(px, size, z, d, oct, n, rough, throug...)`
-- L193 `pixel()`
-- L215 — where this surface was
-- L280 — light that changed
-- L311 — reflections: on smooth surfaces the picture moves with the reflected object, behind the surface
+- L76 `tile()`
+- L118 `main()`
+- L126 — water and glass: what is seen through and what is reflected each lie at a place of their own behind the surface, are followed there, and count only
+- L129 `clearHistory(mirror, V, dist, code, n, size, h, mo...)` — ---- water and glass: what is seen through and what is reflected each lie at a place of their own behind th...
+- L157 `clearPixel(px, size, z, d, oct, n, rough, throug...)`
+- L196 `pixel()`
+- L218 — where this surface was
+- L283 — light that changed
+- L314 — reflections: on smooth surfaces the picture moves with the reflected object, behind the surface
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/exposure.comp`
@@ -3925,11 +3925,11 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 - L53 `swayWeight(instId, geom, prim, b)` — How much of the sway the hit point has: the sway bits of its vertices, interpolated (0 for anything that do...
 - L66 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
 - L90 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
-- L109 `octEncode(n)`
-- L116 `hash3(x)`
-- L121 `ramp(v)`
-- L130 `shade(id)`
-- L320 `main()`
+- L110 `octEncode(n)`
+- L117 `hash3(x)`
+- L122 `ramp(v)`
+- L131 `shade(id)`
+- L321 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`
@@ -3980,24 +3980,24 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L74 `octDecode(e)`
 - L80 `pcg(v)`
 - L88 `basis(n, t, b)`
-- L126 `lightWeight(v, h, n, level, power)` — What a light, or the lights in a box, can bring to a point: v leads to its centre, h is half its size, n th...
-- L135 `lightCell(p)` — The light list of the cell p (wrapped) lies in: place + length << 24; CELL_NONE outside the grids
-- L151 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L159 `blockLight(o, n)`
-- L209 `openSky(o, d, len)` — Does a ray that found nothing end in the open?
-- L225 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
-- L290 `surfOf(row, albedo)`
-- L309 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L317 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L330 — water and glass (docs/plans/M4/water.md)
-- L335 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L364 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L391 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L464 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L547 `transparentWalk(o, d, inM)`
-- L624 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L633 `splitWalk(o, d, inM, tFirst)`
-- L738 `main()`
+- L127 `lightWeight(v, h, n, level, power)` — What a light, or the lights in a box, can bring to a point: v leads to its centre, h is half its size, n th...
+- L139 `lightCell(p)` — The light list of the cell p (wrapped) lies in: place + length << 24; CELL_NONE outside the grids
+- L155 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L163 `blockLight(o, n)`
+- L213 `openSky(o, d, len)` — Does a ray that found nothing end in the open?
+- L229 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
+- L294 `surfOf(row, albedo)`
+- L313 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L321 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L334 — water and glass (docs/plans/M4/water.md)
+- L339 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L368 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L395 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L468 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L551 `transparentWalk(o, d, inM)`
+- L628 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L637 `splitWalk(o, d, inM, tFirst)`
+- L743 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

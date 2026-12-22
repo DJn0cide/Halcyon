@@ -26,7 +26,7 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     vec4 eye;           // xyz eye offset from the camera position (view bobbing), already part of camPos
     vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
     uvec4 histAddr;     // device addresses of last frame's entity (xy) and hand (zw) vertices, camera relative to last frame's camera
-    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there (motion vectors from them)
+    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there (motion vectors from them); y: 1 with the camera under water
     vec4 swayNow;       // camera position mod 1024, foliage sway time
     vec4 swayPrev;      // x last frame's sway time, y sway distance
 } F;
@@ -89,8 +89,9 @@ bool lastFront = true;   // front face of the last committed hit (the ray tracin
 // Closest hit of the given instance masks; t < 0 when none. Returns the committed intersection's identifiers.
 float trace(vec3 o, vec3 d, uint mask, float tmin, out uint inst, out uint geom, out uint prim, out vec2 bary) {
     rayQueryEXT rq;
-    // primary visibility culls back faces like the raster pass does (chunk instances only; the others are two sided)
-    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsCullBackFacingTrianglesEXT, mask, o, tmin, d, F.atlas.w);
+    // primary visibility culls back faces like the raster pass does (chunk instances only; the others are two sided). Not from under water: the
+    // surface above is seen from its back, and a ray that missed it made its pixel sky, so the denoiser dropped all it mirrors (black, 2026-12-22)
+    rayQueryInitializeEXT(rq, tlas, F.histInfo.y != 0u ? 0u : gl_RayFlagsCullBackFacingTrianglesEXT, mask, o, tmin, d, F.atlas.w);
     while (rayQueryProceedEXT(rq)) {
         if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
             if (alphaPass(rq)) rayQueryConfirmIntersectionEXT(rq);

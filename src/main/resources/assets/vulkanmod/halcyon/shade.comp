@@ -120,6 +120,7 @@ bool camWater() { return (pc.flags & 2u) != 0u; }
 #endif
 const float EMIT_RADIANCE = 4.0;   // what a level-15 block shows to a camera looking straight at it (before its texture colour)
 const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of an emitter's sphere, so its own block does not shadow it
+const float MOST_LIT = 25.0;       // a lamp picked against the odds counts for at most 8 times what it gives a surface it touches (solid angle / odds)
 const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
 
 // What a light, or the lights in a box, can bring to a point: v leads to its centre, h is half its size, n the surface's normal. Never 0 where some arrives.
@@ -129,7 +130,10 @@ float lightWeight(vec3 v, vec3 h, vec3 n, float level, float power) {
     float reach = (level + 2.0) * lights.reach, near2 = dot(gap, gap);
     if (up <= 0.0 || near2 >= reach * reach) return 0.0;
     float q2 = near2 / (reach * reach), win = 1.0 - q2 * q2, d2 = dot(v, v), r2 = dot(h, h) + EMITTER_R * EMITTER_R;
-    return power * win * win * min(up * inversesqrt(max(d2, r2)), 1.0) / max(d2, r2);
+    // a group: its middle may be far while one of its lamps is right here; judged by the middle alone that lamp was picked once in thousands of times and
+    // counted for thousands (bright dots in caves full of glow berries), so also as if one lamp stood at the nearest corner, a block off
+    float near = min(power, lights.origin.w * level * level) * min(up * inversesqrt(near2 + 1.0), 1.0) / (near2 + 1.0);
+    return win * win * max(power * min(up * inversesqrt(max(d2, r2)), 1.0) / max(d2, r2), near);
 }
 // The light list of the cell p (wrapped) lies in: place + length << 24; CELL_NONE outside the grids
 uint lightCell(vec3 p) {
@@ -198,7 +202,7 @@ vec3 blockLight(vec3 o, vec3 n) {
     if (nl <= 0.0) return vec3(0.0);
     float q = d / reachM, win = 1.0 - q * q * q * q;
     // what arrives if nothing is in the way, before the ray: only this has to be kept while it is traced
-    vec3 light = unpackUnorm4x8(lights.colour[e.list & 0xFFFFu]).bgr * (lights.origin.w * level * level * omega * nl * win * win / (3.1415927 * 3.1415927 * EMITTER_R * EMITTER_R * share));
+    vec3 light = unpackUnorm4x8(lights.colour[e.list & 0xFFFFu]).bgr * (lights.origin.w * level * level * min(omega * nl / share, MOST_LIT) * win * win / (3.1415927 * 3.1415927 * EMITTER_R * EMITTER_R));
     // distance along L to the sphere's near surface, less the pad; a point closer than that to the lamp is not shadowed
     float tEnd = d * cz - sqrt(max(0.0, EMITTER_R * EMITTER_R - d * d * (1.0 - cz * cz))) - LIGHT_PAD;
     return tEnd <= 0.0 ? light : light * visibility(o, L, tEnd);
@@ -733,6 +737,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
 
 #ifdef SIGNALS
 vec3 finite(vec3 v) { return all(lessThan(v, vec3(60000.0))) ? v : vec3(0.0); }   // a ray that went wrong (not a number, no end) never enters the history
+vec3 seen(vec3 v) { return all(lessThan(v, vec3(1e30))) ? min(v, vec3(60000.0)) : vec3(0.0); }   // what is looked at: the sun's disc is above 60000 and must not turn black
 #endif
 
 void main() {
@@ -811,7 +816,7 @@ void main() {
     vec4 outc = furnace() ? vec4(rad * 0.5, 1.0) : vec4(linearToSrgb(aces(rad)), 1.0);
 #ifdef SIGNALS
 #ifndef SIG_NOSTORE
-    gSigD = finite(gSigD); gSigS = finite(gSigS); gSigB = finite(gSigB); gSigX = finite(gSigX);
+    gSigD = gSplit ? seen(gSigD) : finite(gSigD); gSigS = gSplit ? seen(gSigS) : finite(gSigS); gSigB = finite(gSigB); gSigX = seen(gSigX);
     uint direct = packLight(gSigB);
 #ifdef DENOISED
     if (gSplit) direct = uint(gSigB.x) | uint(gSigB.z) << 11u | uint(gSigVis) << 22u;   // splitWalk: normal codes, which side was lit

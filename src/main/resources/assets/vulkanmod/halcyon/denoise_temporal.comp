@@ -66,7 +66,10 @@ void changeAt(vec2 at, out vec2 factor, out vec2 sure, out float recent) {
 // Brighter is left to a short history: scaling up a few leftover pixels would make them stars.
 void judge(vec2 now, vec2 was, vec2 var, float samples, vec2 need, out vec2 factor, out vec2 sure) {
     vec2 diff = abs(now - was);
-    sure = smoothstep(need.xx, need.yy, diff / max(sqrt(var / samples), vec2(1e-7))) * smoothstep(vec2(0.1), vec2(0.25), diff / max(max(now, was), vec2(1e-6)));
+    // A few percent of all the light here is no lamp going out: in a cave lit by bounces, direct light is rare hits and next to nothing, and its
+    // average drifts from its history by more than its noise says (10 % of a still picture kept starting again, docs/plans/M5/repairs.md R8)
+    vec2 share = diff / max(max(now.x + now.y, was.x + was.y), 1e-6);
+    sure = smoothstep(need.xx, need.yy, diff / max(sqrt(var / samples), vec2(1e-7))) * smoothstep(vec2(0.1), vec2(0.25), diff / max(max(now, was), vec2(1e-6))) * smoothstep(vec2(0.03), vec2(0.08), share);
     factor = mix(vec2(1.0), clamp(now / max(was, vec2(1e-6)), vec2(0.0), vec2(2.0)), sure);
 }
 

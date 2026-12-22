@@ -30,7 +30,7 @@ back two frames later. Swapchain colour usage gets TRANSFER_DST, depth TRANSFER_
   chunk (scrambled chunks for a moment while flying), or freed the whole area (far terrain in flat grey, for ever, after lowering the render
   distance). `VertexPins` counts the segments and areas structures still use: `MemoryManager.freeSegments` and `AreaAddresses.recycle` wait for them,
   discarded sections drop their structures at once (`AccelScheduler.discardAll`, `meshChanged`). Area numbers are reused, or the table fills on long flights.
-- **Primary rays cull back faces like the raster does** (chunk instances only; entities, hand and far tiles are two sided).
+- **Primary rays cull back faces like the raster does** (chunk instances only; entities, hand and far tiles are two sided). With the camera under water they do not: the surface above is seen from its back (`F.histInfo.y`, M5 repairs R9).
   Without it the ray hit the underside of leaf blocks through holes: 7.1% -> 1.4% mismatch in the forest.
 - **Alpha test in the ray query** at the raster's mip level (ray cone, `LOD_BIAS = -1` found by sweeping; the sampler adds
   its own -0.5). Thresholds 0.1 to 0.5 give the same result (binary alpha), 0.5 for leaves, 0.1 for other cutouts.

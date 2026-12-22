@@ -3,10 +3,10 @@
 | Run | Takes | Holds |
 |---|---|---|
 | `tests.py step [scene ...]` | ~50 s (one scene) | one launch: `m4-cost-f` at FSR Quality, or the scenes given |
-| `tests.py milestone <label> [--against <label>]` | ~9.5-10 min | 29 picture scenes with validation; 9 cost scenes once (underwater added) + 20 s flight; white furnace (+ geometry probe); comparison |
+| `tests.py milestone <label> [--against <label>]` | ~9.5-10 min | 32 picture scenes with validation, 3 of them denoised and upscaled as played (`SEEN`); a check that the sun is white and nothing under water black; 9 cost scenes once (underwater added) + 20 s flight; white furnace (+ geometry probe); comparison |
 
 `--samples N` sets the samples per pixel of reference pictures (default 256, was 400). 2048 for a ground truth worth keeping; it
-breaks the time limit. Only compare pictures taken with the same count. Current baseline: `light-tree`.
+breaks the time limit. Only compare pictures taken with the same count. Current baseline: `berry-cave`.
 
 **Denoiser quality:** `python tools/denoise.py <label> [--refs <label>] [scene ...]` (raw, denoised and reference pictures; PSNR, SSIM, light kept). A scene with
 `@still=true` is photographed at the last pose of its movement without moving. `@denoiser=off`, `@view=reference` and `@upscaler=fsr4` combine.
@@ -25,6 +25,9 @@ MAE under 2 and PSNR over 37 dB for most pictures; cornell 4.1 / 32 dB, underwat
 Differences above that are changes.
 
 ## Gotcha
+Hands off the mouse during a run: it turned the camera of `reference-cave_b` once. A picture under 20 dB: look at it before blaming the code.
+Use a fresh label: pictures of an earlier run stay in its folder and scripts that take the first file read those.
+
 The test world is persistent: a scene whose `cleanup` misses a block its `rig` placed changes every later picture (`pbr-rig`'s quartz
 sat one column outside and showed up in three scenes). Check the cleanup box covers every `fill`/`setblock`.
 - **Water:** `m4-cost-ocean` once spilled over the plaza (a run killed before its cleanup) and flooded every picture from 2026-12-22 00:16
