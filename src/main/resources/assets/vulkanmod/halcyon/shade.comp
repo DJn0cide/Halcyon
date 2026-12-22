@@ -211,22 +211,45 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
     uint prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true));
     vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
     h.p = o + d * h.t;
-    Tri tri;
-    if (!fetchTri(inst, geom, prim, tri)) return true;
-    h.row = tri.mat;
-    h.mask = tri.mask;
-    h.n = normalize(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
-    if (dot(h.n, d) > 0.0) h.n = -h.n;
-    h.albedo = tri.mask == MASK_ENTITY ? vec3(0.6) : vec3(0.5);
-    if (tri.hasUv) {
+    // The triangle's data is read and used corner by corner (no Tri struct: its 27 floats were live together, about 60 registers of the
+    // shader's 256, which capped how many waves one SIMD could keep in flight; docs/plans/M4/optimise.md, round 3).
+    uvec2 addr; uint stride;
+    if (!geometryBase(inst, geom, addr, stride, h.mask)) { h.mask = MASK_SOLID; return true; }
+    Words wd = Words(addr);
+    uint c0, c1, c2;
+    quadCorners(prim, c0, c1, c2);
+    h.albedo = h.mask == MASK_ENTITY ? vec3(0.6) : vec3(0.5);
+    float worldArea;
+    if (stride == 20u) {
+        uint b0 = c0 * 5u, b1 = c1 * 5u, b2 = c2 * 5u;
+        uint a0 = wd.w[b0], z0 = wd.w[b0 + 1u], t0 = wd.w[b0 + 2u], k0 = wd.w[b0 + 3u];
+        h.row = wd.w[b0 + 4u] & 0xFFFFu;
+        uint a1 = wd.w[b1], z1 = wd.w[b1 + 1u], t1 = wd.w[b1 + 2u], k1 = wd.w[b1 + 3u];
+        uint a2 = wd.w[b2], z2 = wd.w[b2 + 1u], t2 = wd.w[b2 + 2u], k2 = wd.w[b2 + 3u];
+        vec3 p0 = unpackPos(a0, z0);
+        vec3 cr = cross(unpackPos(a1, z1) - p0, unpackPos(a2, z2) - p0);
+        worldArea = length(cr);
+        h.n = cr / worldArea;
+        if (dot(h.n, d) > 0.0) h.n = -h.n;
         float w0 = 1.0 - bary.x - bary.y;
-        vec2 uv = tri.uv[0] * w0 + tri.uv[1] * bary.x + tri.uv[2] * bary.y;
-        vec4 col = tri.col[0] * w0 + tri.col[1] * bary.x + tri.col[2] * bary.y;
+        vec2 uv0 = unpackUv(t0), uv1 = unpackUv(t1), uv2 = unpackUv(t2);
+        vec2 uv = uv0 * w0 + uv1 * bary.x + uv2 * bary.y;
+        vec2 e1 = (uv1 - uv0) * F.atlas.xy, e2 = (uv2 - uv0) * F.atlas.xy;
+        float texArea = abs(e1.x * e2.y - e1.y * e2.x);
+        vec4 col = unpackUnorm4x8(k0) * w0 + unpackUnorm4x8(k1) * bary.x + unpackUnorm4x8(k2) * bary.y;
         // a bounce ray's footprint grows with the distance it has travelled; a camera ray (the walk) gets the primary pass' ray cone
-        float lod = gConeDist >= 0.0 ? coneLod(tri, gConeDist + h.t) : max(gVisLod, min(4.0, log2(1.0 + h.t * 0.5)));
+        float lod = gConeDist >= 0.0 ? coneLodOf(worldArea, texArea, gConeDist + h.t) : max(gVisLod, min(4.0, log2(1.0 + h.t * 0.5)));
         vec4 tex = textureLod(atlasTex, uv, lod);
         h.albedo = srgbToLinear(tex.rgb * col.rgb);
         h.alpha = tex.a * col.a;
+    } else {
+        uint b0 = c0 * 3u, b1 = c1 * 3u, b2 = c2 * 3u;
+        h.row = 0u;
+        vec3 p0 = vec3(uintBitsToFloat(wd.w[b0]), uintBitsToFloat(wd.w[b0 + 1u]), uintBitsToFloat(wd.w[b0 + 2u]));
+        vec3 p1 = vec3(uintBitsToFloat(wd.w[b1]), uintBitsToFloat(wd.w[b1 + 1u]), uintBitsToFloat(wd.w[b1 + 2u]));
+        vec3 p2 = vec3(uintBitsToFloat(wd.w[b2]), uintBitsToFloat(wd.w[b2 + 1u]), uintBitsToFloat(wd.w[b2 + 2u]));
+        h.n = normalize(cross(p1 - p0, p2 - p0));
+        if (dot(h.n, d) > 0.0) h.n = -h.n;
     }
     return true;
 }

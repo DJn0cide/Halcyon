@@ -60,6 +60,11 @@ public final class RtSupport {
     /** FSR's shaders need shaderInt16 and VK_KHR_compute_shader_derivatives (computeDerivativeGroupLinear) on the device. */
     public static final String DERIVATIVES = "VK_KHR_compute_shader_derivatives";
 
+    /** -Dhalcyon.rt.pipelineStats: the compiler's register and spill numbers of every compute pipeline in the log ({@link PipelineStats}). */
+    public static final String EXEC = "VK_KHR_pipeline_executable_properties";
+    private static boolean stats;
+    public static boolean statsEnabled() { return stats; }
+
     private static boolean mlFeatures;
     private static String mlProblem = "ray tracing is off";
     public static final String COOP = "VK_KHR_cooperative_matrix", FLOAT8 = "VK_EXT_shader_float8", SUBGROUP = "VK_EXT_subgroup_size_control";
@@ -103,6 +108,7 @@ public final class RtSupport {
                 list.forEach(p -> extensions.add(p.extensionNameString()));
             }
 
+            stats = Boolean.getBoolean("halcyon.rt.pipelineStats") && extensions.contains(EXEC);
             // the KHR and NV compute derivative feature structs are identical in layout and sType (1000201000)
             var deriv = VkPhysicalDeviceComputeShaderDerivativesFeaturesNV.calloc(stack).sType$Default();
             // FSR 4.1 ML probes: chained only for extensions the card lists
@@ -170,6 +176,10 @@ public final class RtSupport {
             f8.putInt(0, FLOAT8_STYPE).putLong(8, sg.address()).putInt(16, 1).putInt(20, 1);
             var coop = VkPhysicalDeviceCooperativeMatrixFeaturesKHR.calloc(stack).sType$Default().cooperativeMatrix(true).pNext(org.lwjgl.system.MemoryUtil.memAddress(f8));
             tail = coop.address();
+        }
+        if (stats) {
+            var exec = VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR.calloc(stack).sType$Default().pipelineExecutableInfo(true).pNext(tail);
+            tail = exec.address();
         }
         core12.pNext(tail);
         createInfo.pNext(core12.address());

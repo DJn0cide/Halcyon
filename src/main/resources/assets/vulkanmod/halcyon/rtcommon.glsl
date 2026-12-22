@@ -44,6 +44,10 @@ bool geometryBase(uint instId, uint geom, out uvec2 addr, out uint stride, out u
     return true;
 }
 
+// A terrain vertex's position (words 0 and 1) and texture coordinate (word 2), unpacked; fetchTri and shade.comp's streamed hit fetch share them.
+vec3 unpackPos(uint a, uint z) { return vec3(float(int(a << 16) >> 16), float(int(a) >> 16), float(int(z << 16) >> 16)) / 2048.0 + 4.0; }
+vec2 unpackUv(uint w) { return vec2(float(w & 0xFFFFu), float(w >> 16)) / 32768.0; }
+
 bool fetchTri(uint instId, uint geom, uint prim, out Tri t) {
     t.mat = 0u;
     t.mask = MASK_SOLID;
@@ -57,8 +61,8 @@ bool fetchTri(uint instId, uint geom, uint prim, out Tri t) {
         if (stride == 20u) {
             uint b = vi[k] * 5u;
             uint a = wd.w[b], z = wd.w[b + 1u], uvw = wd.w[b + 2u];
-            t.p[k] = vec3(float(int(a << 16) >> 16), float(int(a) >> 16), float(int(z << 16) >> 16)) / 2048.0 + 4.0;
-            t.uv[k] = vec2(float(uvw & 0xFFFFu), float(uvw >> 16)) / 32768.0;
+            t.p[k] = unpackPos(a, z);
+            t.uv[k] = unpackUv(uvw);
             t.col[k] = unpackUnorm4x8(wd.w[b + 3u]);
             if (k == 0) t.mat = wd.w[b + 4u] & 0xFFFFu;
             t.hasUv = true;
@@ -76,13 +80,15 @@ bool fetchTri(uint instId, uint geom, uint prim, out Tri t) {
 const float LOD_BIAS = -1.0;
 
 // Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray cone).
-float coneLod(Tri tri, float t) {
-    float worldArea = length(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
-    vec2 e1 = (tri.uv[1] - tri.uv[0]) * F.atlas.xy, e2 = (tri.uv[2] - tri.uv[0]) * F.atlas.xy;
-    float texArea = abs(e1.x * e2.y - e1.y * e2.x);
+float coneLodOf(float worldArea, float texArea, float t) {
     float texelsPerBlock = sqrt(texArea / max(worldArea, 1e-6));
     float foot = F.camPos.w * t * texelsPerBlock;
     return max(0.0, log2(max(1e-4, foot)) + LOD_BIAS);
+}
+float coneLod(Tri tri, float t) {
+    float worldArea = length(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
+    vec2 e1 = (tri.uv[1] - tri.uv[0]) * F.atlas.xy, e2 = (tri.uv[2] - tri.uv[0]) * F.atlas.xy;
+    return coneLodOf(worldArea, abs(e1.x * e2.y - e1.y * e2.x), t);
 }
 
 // Set by the water/glass walk while it traces a camera ray: the distance that ray has already travelled (through glass, water, reflections).

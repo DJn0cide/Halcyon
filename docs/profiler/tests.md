@@ -22,3 +22,4 @@ Differences above that are changes.
 ## Gotcha
 The test world is persistent: a scene whose `cleanup` misses a block its `rig` placed changes every later picture (`pbr-rig`'s quartz
 sat one column outside and showed up in three scenes). Check the cleanup box covers every `fill`/`setblock`.
+- Register pressure of the shaders: `-PhalcyonPipelineStats` on a run (any `tests.capture` with props `{"halcyonPipelineStats": "true"}`) logs the compiler's `numUsedVgprs` and `scratchMemUsageInBytes` per pipeline.

@@ -53,3 +53,17 @@ captured again matches the new.
 - **Plants translucent** (`../M3/bounces.md`, scene `foliage-light`) costs forest shade +0.8 ms at 1440p native (7.07 -> 7.80/7.88)
   and +0.4 ms at FSR 4.1 Quality (3.39 -> 3.78; frame 5.75 -> 6.12). Also at bounce hits it was +1.85 / +0.9 ms.
 
+
+## Round 3: 2026-12-22 (all inside one session; FSR 4.1 Quality, shade ms / frame ms)
+Tools: `-PhalcyonPipelineStats` (dev; `PipelineStats.java`) logs the driver compiler's registers and scratch (spill) bytes of the primary and shade
+pipelines (`Halcyon pipeline shade [...]: numUsedVgprs = ...`), so a change can be judged on register pressure as well as time. The card must list
+`VK_KHR_pipeline_executable_properties`; nothing is requested without the flag.
+- **Baseline:** the shade shader used all 256 vector registers and spilled 48 bytes of scratch. Registers decide how many waves a core keeps in flight,
+  and a ray-query shader lives on that (every candidate waits on memory). Ablations (stubbing a part out and reading the register count): the
+  bounce half 256 -> 155, the sun ray's water/leaf work -> 228-232, the triangle fetch alone 256 -> 189.
+- **Streamed hit fetch (`traceHit`):** the 27-float `Tri` (three positions, uvs, colours) was live across the texture read, the ray cone and the
+  normal. Now each corner is read, used and dropped (`unpackPos`/`unpackUv`/`coneLodOf` in `rtcommon.glsl`; `fetchTri` still serves the primary
+  pass and the sun ray's alpha test). 256 -> 191 registers, scratch 48 -> 0. Forest 4.24 -> 2.83 shade (frame 6.53 -> 5.12), cave 2.99 -> 2.03,
+  `lights-many` 2.21 -> 1.51, `m4-cost-stack` 8.03 -> 5.55 (frame 10.54 -> 8.09). Same session, old shader repeated at the end: identical.
+  Pictures: reference mode, 13 views over forest, cave, water, glass, ice, window, lights: mean brightness differs by <= 0.01 of 255 (the old shader
+  against itself: <= 0.012), pixel differences are re-rounded path decisions (PSNR 38-47 dB against 40-57 dB between two runs of the old shader).

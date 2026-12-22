@@ -132,8 +132,10 @@ final class ShadePass {
             module = p.get(0);
             var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
             ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(module).pName(stack.UTF8("main"));
+            ci.get(0).flags(PipelineStats.flags());
             check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "shade pipeline");
             pipeline = p.get(0);
+            PipelineStats.report("shade", pipeline);
 
             var sizes = VkDescriptorPoolSize.calloc(5, stack);   // 2 uniform buffers, 3 samplers (atlas, sky view, transmittance)
             sizes.get(0).type(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).descriptorCount(frames);
@@ -169,8 +171,10 @@ final class ShadePass {
             moduleSig = p.get(0);
             var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
             ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(moduleSig).pName(stack.UTF8("main"));
+            ci.get(0).flags(PipelineStats.flags());
             check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "shade signals pipeline");
             pipelineSig = p.get(0);
+            PipelineStats.report("shade signals", pipelineSig);
         }
     }
 
@@ -185,8 +189,10 @@ final class ShadePass {
             moduleUp = p.get(0);
             var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
             ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(moduleUp).pName(stack.UTF8("main"));
+            ci.get(0).flags(PipelineStats.flags());
             check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "shade upscale pipeline");
             pipelineUp = p.get(0);
+            PipelineStats.report("shade upscale", pipelineUp);
         }
     }
 

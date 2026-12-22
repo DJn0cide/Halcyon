@@ -795,6 +795,16 @@ Meshes sections the camera cannot see, for ray tracing.
 - L188 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/PipelineStats.java`
+Dev tool: logs the driver compiler's registers, spills and LDS of the primary and shade pipelines (`-PhalcyonPipelineStats`).
+<!-- auto -->
+- L17 class `PipelineStats` — Dev tool (-Dhalcyon.rt.pipelineStats=true, the card must list VK_KHR_pipeline_executable_properties): asks ...
+- L18 `PipelineStats()`
+- L20 `on()`
+- L23 `flags()` — Pipeline create flags: ask the driver to keep its statistics.
+- L26 `report(what, pipeline)` — Logs the statistics of a pipeline made with #flags().
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/PlanetModel.java`
 Stand-in for Farfield's planet interface: radius (dev property), surface height, block to Earth-km scale, camera radius.
 <!-- auto -->
@@ -829,26 +839,26 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L140 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
 - L146 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
 - L173 `init()`
-- L243 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
-- L263 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L321 — descriptors
-- L342 — commands
-- L396 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L399 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
-- L405 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
-- L421 `captureDepth()`
-- L477 `atlas()`
-- L483 `buffer(w, set, binding, type, buf, range, stack)`
-- L488 `sampled(w, set, binding, view, samp, stack)`
-- L496 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L502 `storageImage(w, set, binding, view, stack)`
-- L507 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L518 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L531 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
-- L535 `readCounters(slot)`
-- L544 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L602 `byKind(c, base, frames)`
-- L608 `shutdown()`
+- L245 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L265 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L323 — descriptors
+- L344 — commands
+- L398 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L401 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
+- L407 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
+- L423 `captureDepth()`
+- L479 `atlas()`
+- L485 `buffer(w, set, binding, type, buf, range, stack)`
+- L490 `sampled(w, set, binding, view, samp, stack)`
+- L498 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L504 `storageImage(w, set, binding, view, stack)`
+- L509 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L520 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L533 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
+- L537 `readCounters(slot)`
+- L546 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L604 `byKind(c, base, frames)`
+- L610 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -859,15 +869,16 @@ Can the card ray trace; extensions, features, buffer usage; fallback reason.
 - L37 `problem()` — Why ray tracing is off, for the warning; null when it is on.
 - L42 `geometryUsage()` — Extra usage for buffers that hold geometry, so acceleration structures can be built from them.
 - L47 `missing(extensions, accelerationStructure, ra...)`
-- L71 `mlFeatures()` — True when the card has what FSR 4.1's machine-learning shaders declare (cooperative matrix, float8, 16-bit ...
-- L74 `mlProblem()` — Why FSR 4.1 ML cannot run on this device, or null.
-- L77 `mlExtensions()` — Device extensions the ML build asks for.
-- L80 `addMlCore11(v11)` — The Vulkan 1.1 features the ML shaders declare (16-bit storage, variable pointers); DeviceManager owns that...
-- L86 `fsrFeatures()` — True when the card has what AMD's FSR shaders declare, so the device was created with it.
-- L89 `fsrProblem()` — Why FSR cannot run on this device, or null.
-- L91 `check(device)`
-- L153 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
-- L178 `off(why)`
+- L66 `statsEnabled()`
+- L76 `mlFeatures()` — True when the card has what FSR 4.1's machine-learning shaders declare (cooperative matrix, float8, 16-bit ...
+- L79 `mlProblem()` — Why FSR 4.1 ML cannot run on this device, or null.
+- L82 `mlExtensions()` — Device extensions the ML build asks for.
+- L85 `addMlCore11(v11)` — The Vulkan 1.1 features the ML shaders declare (16-bit storage, variable pointers); DeviceManager owns that...
+- L91 `fsrFeatures()` — True when the card has what AMD's FSR shaders declare, so the device was created with it.
+- L94 `fsrProblem()` — Why FSR cannot run on this device, or null.
+- L96 `check(device)`
+- L159 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
+- L188 `off(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SceneAccel.java`
@@ -928,12 +939,12 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L95 `signalBytes()` — Video memory of the signal targets (0 when the signal build never ran).
 - L98 `variant(defines)` — The defines of a shading build: LEAN (no test switches) unless the furnace test or a dev ablation asks for ...
 - L105 `init()`
-- L162 `initSignalPipeline()` — The signal build of the shade shader (#define SIGNALS), compiled the first time it is needed.
-- L178 `initUpscalePipeline()` — The upscale build of the shade shader (#define UPSCALE: linear HDR colour out instead of the 8 bit picture)...
-- L194 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
-- L221 `freeAccum()`
-- L231 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L329 `shutdown()`
+- L164 `initSignalPipeline()` — The signal build of the shade shader (#define SIGNALS), compiled the first time it is needed.
+- L182 `initUpscalePipeline()` — The upscale build of the shade shader (#define UPSCALE: linear HDR colour out instead of the 8 bit picture)...
+- L200 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L227 `freeAccum()`
+- L237 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L335 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -2782,19 +2793,19 @@ Upstream VulkanMod.
 - L99 `pickPhysicalDevice()`
 - L122 `autoPickDevice()`
 - L155 `createLogicalDevice()`
-- L249 `getRequiredExtensions()`
-- L268 `isDeviceSuitable(device)`
-- L293 `getAvailableExtension(stack, device)`
-- L305 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
-- L316 `findSupportedFormat(tiling, features, formatCandidates)`
-- L337 `getAvailableDevicesInfo()`
-- L367 `destroy()`
-- L375 `getGraphicsQueue()`
-- L379 `getPresentQueue()`
-- L383 `getTransferQueue()`
-- L387 `getComputeQueue()`
-- L391 `querySurfaceProperties(device, stack)`
-- L418 class `SurfaceProperties`
+- L250 `getRequiredExtensions()`
+- L269 `isDeviceSuitable(device)`
+- L294 `getAvailableExtension(stack, device)`
+- L306 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
+- L317 `findSupportedFormat(tiling, features, formatCandidates)`
+- L338 `getAvailableDevicesInfo()`
+- L368 `destroy()`
+- L376 `getGraphicsQueue()`
+- L380 `getPresentQueue()`
+- L384 `getTransferQueue()`
+- L388 `getComputeQueue()`
+- L392 `querySurfaceProperties(device, stack)`
+- L419 class `SurfaceProperties`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/framebuffer/`
@@ -3663,11 +3674,12 @@ Shared ray code of primary.comp and shade.comp: kinds, masks, triangle fetch fro
 <!-- auto -->
 - L21 `quadCorners(prim, v0, v1, v2)` — Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.
 - L29 `geometryBase(instId, geom, addr, stride, mask)` — Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
-- L47 `fetchTri(instId, geom, prim, t)`
-- L79 `coneLod(tri, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
-- L107 `alphaPassSlim(rq)`
-- L145 `sunVisibility(o, d, wide, tmax, leafLight, scattere...)` — The sun's visibility ray: how much of the sun gets from o, as a colour.
-- L201 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
+- L51 `fetchTri(instId, geom, prim, t)`
+- L83 `coneLodOf(worldArea, texArea, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
+- L88 `coneLod(tri, t)`
+- L113 `alphaPassSlim(rq)`
+- L151 `sunVisibility(o, d, wide, tmax, leafLight, scattere...)` — The sun's visibility ray: how much of the sun gets from o, as a colour.
+- L207 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/shade.comp`
@@ -3707,16 +3719,16 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L90 `basis(n, t, b)`
 - L124 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
 - L194 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
-- L236 `surfOf(row, albedo)`
-- L255 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L263 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L276 — water and glass (docs/plans/M4/water.md)
-- L281 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L310 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L337 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L409 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L490 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
-- L553 `main()`
+- L259 `surfOf(row, albedo)`
+- L278 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L286 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L299 — water and glass (docs/plans/M4/water.md)
+- L304 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L333 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L360 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L432 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L513 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
+- L576 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

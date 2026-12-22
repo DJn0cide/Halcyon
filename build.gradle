@@ -65,6 +65,7 @@ loom {
 			// -PhalcyonBlockLights=<n>: lights the shaded view uses (nearest first, default 64, 0 = none); -PhalcyonBlockLightPower=<f>: intensity of a level-15 white block (default 14)
 			// -PhalcyonBounces=<n>: path vertices after the first surface in the shaded view (default 1); -PhalcyonRefBounces=<n> in the reference (default 6)
 			if (project.hasProperty('halcyonBounces')) vmArg "-Dhalcyon.rt.bounces=${project.property('halcyonBounces')}"
+			if (project.hasProperty('halcyonPipelineStats')) vmArg "-Dhalcyon.rt.pipelineStats=true"
 			if (project.hasProperty('halcyonRefBounces')) vmArg "-Dhalcyon.rt.refBounces=${project.property('halcyonRefBounces')}"
 			if (project.hasProperty('halcyonBounceAblate')) vmArg "-Dhalcyon.rt.bounceAblate=${project.property('halcyonBounceAblate')}"
 			// -PhalcyonFurnace: white furnace energy test (uniform sky of radiance 1, albedo 1, no other light; docs/plans/M3/furnace.md)
