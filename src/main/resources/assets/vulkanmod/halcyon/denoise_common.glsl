@@ -11,7 +11,7 @@ layout(std140, set = 0, binding = UBO_BINDING) uniform Frame {
 // What a pixel is, for the filter: surfaces of different classes never mix.
 const uint NONE = 0u;        // sky, hand: nothing to denoise
 const uint SOLID = 1u, FOLIAGE = 2u, ENTITY = 3u;
-const uint CLEAR = 4u;       // water and glass: the whole colour is one signal (which way the light went differs from frame to frame)
+const uint CLEAR = 4u;       // water and glass: what is seen through (indirect) and what is reflected (specular) are two pictures with their own guides
 
 float lum(vec3 v) { return dot(v, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 ray(ivec2 p) { return D.a.xyz + D.b.xyz * float(p.x) + D.c.xyz * float(p.y); }
@@ -33,3 +33,8 @@ float guideRough(uvec2 g) { return float((g.x >> 22u) & 255u) / 255.0; }
 uint guideBlur(uvec2 g) { return g.x >> 30u; }
 float guideDepth(uvec2 g) { return uintBitsToFloat(g.y & ~7u); }
 uint guideClass(uvec2 g) { return g.y & 7u; }
+
+// CLEAR pixels keep their guides in the direct image: normal and virtual distance behind the surface of what is seen through (r, a) and of what is
+// reflected (b, g); normals as shade.comp's packNormal wrote them.
+const float NO_SURFACE = 2047.0;
+vec3 codeNormal(float c) { return octDecode((vec2(mod(c, 45.0), floor(c / 45.0)) - 22.0) / 22.0); }

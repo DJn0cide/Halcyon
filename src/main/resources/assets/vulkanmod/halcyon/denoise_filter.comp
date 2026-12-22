@@ -44,12 +44,82 @@ vec3 variance(ivec2 q, vec4 i, vec4 d, vec4 s) {
 
 void store(ivec2 px, uint cls, vec4 i, vec4 d, vec4 s) {
 #ifdef LAST
-    vec3 c = cls == CLEAR ? i.rgb : texelFetch(extra, px, 0).rgb;
-    if (cls != CLEAR && cls != NONE) c += texelFetch(modDiffuse, px, 0).rgb * (i.rgb + d.rgb) + texelFetch(modSpecular, px, 0).rgb * s.rgb;
+    vec3 c = texelFetch(extra, px, 0).rgb;
+    if (cls != NONE) c += texelFetch(modDiffuse, px, 0).rgb * (cls == CLEAR ? i.rgb : i.rgb + d.rgb) + texelFetch(modSpecular, px, 0).rgb * s.rgb;
     imageStore(outColor, px, vec4(max(c, vec3(0.0)), 1.0));
 #else
     imageStore(outIndirect, px, i); imageStore(outDirect, px, d); imageStore(outSpecular, px, s);
 #endif
+}
+
+// Water and glass: two pictures, each filtered along the surfaces it shows (their normals and places as seen from here, denoise_common.glsl). Their
+// textures were divided out, so they stay sharp.
+void clearFilter(ivec2 px, ivec2 size, uvec2 g, vec4 i0, vec4 d0, vec4 s0) {
+    vec3 r0 = ray(px);
+    float z = guideDepth(g), k0 = 1.0 / length(r0);
+    vec2 code = d0.rb, vz = z + d0.ag * k0;                       // through, mirrored
+    vec3 nT = codeNormal(code.x), nR = codeNormal(code.y), n = guideNormal(g);
+    bvec2 bare = equal(code, vec2(NO_SURFACE));                   // a mix of ways, texture and all: only its nearest neighbours
+    vec2 l0 = vec2(lum(i0.rgb), lum(s0.rgb)), v0, own = vec2(1.0);
+#ifdef FIRST
+    vec4 m0 = texelFetch(moments, px, 0);
+    vec2 count = vec2(i0.a, m0.y);
+    v0 = max(vec2(m0.z * m0.z, s0.a * s0.a) - l0 * l0, vec2(0.0)) / clamp(count, vec2(1.0), vec2(16.0));
+    own = min(count, vec2(1.0));                                  // a side not lit yet has nothing to say
+    vec2 trust = clamp((count - 1.0) / 6.0, vec2(0.0), vec2(1.0));
+#else
+    v0 = vec2(i0.a, s0.a);
+#endif
+    vec2 vm = v0;
+#ifdef FIRST
+    float vw = 1.0;
+    for (int k = 0; k < 4; k++) {
+        ivec2 q = clamp(px + ivec2((k & 1) * 2 - 1, (k & 2) - 1), ivec2(0), size - 1);
+        if (guideClass(texelFetch(guide, q, 0).rg) != CLEAR) continue;
+        vec4 m = texelFetch(moments, q, 0), i = texelFetch(inIndirect, q, 0), s = texelFetch(inSpecular, q, 0);
+        vec2 l = vec2(lum(i.rgb), lum(s.rgb));
+        vm += max(vec2(m.z * m.z, s.a * s.a) - l * l, vec2(0.0)) / clamp(vec2(i.a, m.y), vec2(1.0), vec2(16.0)); vw += 1.0;
+    }
+    vm /= vw;
+#endif
+    vec2 sharp = 1.0 / (3.0 * sqrt(vm) + 1e-4 + 0.01 * l0);
+#ifdef FIRST
+    sharp *= trust;
+#endif
+    vec2 tol = 1.0 / (0.03 + 0.003 * vz), sw = own, sv = own * v0;
+    vec3 si = own.x * i0.rgb, ss = own.y * s0.rgb;
+    for (int k = 0; k < 8; k++) {
+        int j = k < 4 ? k : k + 1;
+        ivec2 q = px + ivec2(j % 3 - 1, j / 3 - 1) * P.stride;
+        if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+        uvec2 gq = texelFetch(guide, q, 0).rg;
+        if (guideClass(gq) != CLEAR || dot(guideNormal(gq), n) < 0.9) continue;
+        vec4 i = texelFetch(inIndirect, q, 0), d = texelFetch(inDirect, q, 0), s = texelFetch(inSpecular, q, 0);
+        vec3 r = ray(q);
+        vec2 vq = guideDepth(gq) + d.ag / length(r), w = vec2((j & 1) == 1 ? 0.5 : 0.25);
+        w *= exp(-abs(vec2(dot(r * vq.x - r0 * vz.x, nT), dot(r * vq.y - r0 * vz.y, nR))) * tol);
+        if (d.r != code.x) w.x = bare.x || d.r == NO_SURFACE || dot(codeNormal(d.r), nT) < 0.95 ? 0.0 : w.x;
+        else if (bare.x) w.x = P.stride > 1 ? 0.0 : 0.5;
+        if (d.b != code.y) w.y = bare.y || d.b == NO_SURFACE || dot(codeNormal(d.b), nR) < 0.95 ? 0.0 : w.y;
+        else if (bare.y) w.y = P.stride > 1 ? 0.0 : 0.5;
+        vec2 l = vec2(lum(i.rgb), lum(s.rgb));
+#ifdef FIRST
+        vec4 m = texelFetch(moments, q, 0);
+        vec2 c = vec2(i.a, m.y), v = max(vec2(m.z * m.z, s.a * s.a) - l * l, vec2(0.0)) / clamp(c, vec2(1.0), vec2(16.0));
+        w *= min(c, vec2(1.0));
+#else
+        vec2 v = vec2(i.a, s.a);
+#endif
+        w *= exp(-abs(l - l0) * sharp);
+        si += w.x * i.rgb; ss += w.y * s.rgb; sw += w; sv += w * w * v;
+    }
+    sw = max(sw, vec2(1e-4));
+    si /= sw.x; ss /= sw.y; sv /= sw * sw;
+#ifdef FIRST   // young: hardly known, so the next passes may still change it a lot
+    vec2 l = vec2(lum(si), lum(ss));
+    sv = max(sv, l * l * max(6.0 - count, vec2(0.0)) / 8.0);
+#endif
+    store(px, CLEAR, vec4(si, sv.x), d0, vec4(ss, sv.y));
 }
 
 void main() {
@@ -59,6 +129,7 @@ void main() {
     uint cls = guideClass(g);
     if (cls == NONE) { store(px, cls, vec4(0.0), vec4(0.0), vec4(0.0)); return; }
     vec4 i0 = texelFetch(inIndirect, px, 0), d0 = texelFetch(inDirect, px, 0), s0 = texelFetch(inSpecular, px, 0);
+    if (cls == CLEAR) { clearFilter(px, size, g, i0, d0, s0); return; }
     float z = guideDepth(g);
     vec3 n = guideNormal(g), p0 = ray(px) * z;
 #ifdef FIRST
@@ -69,7 +140,6 @@ void main() {
 #else
     vec3 v0 = vec3(i0.a, d0.a, s0.a), vm = v0;
 #endif
-    if (cls == CLEAR && P.stride > (D.size.z != 0 ? 1 : 2)) { store(px, cls, vec4(i0.rgb, v0.x), vec4(d0.rgb, v0.y), vec4(s0.rgb, v0.z)); return; }
     uint blur = guideBlur(g);
     bool filterSpec = P.stride <= (blur == 0u ? 0 : blur == 1u ? 1 : blur == 2u ? 4 : 16);
 #ifdef FIRST
@@ -105,8 +175,7 @@ void main() {
 #endif
     vec3 l0 = vec3(lum(i0.rgb), lum(d0.rgb), lum(s0.rgb));
     vec3 sharp = 1.0 / (vec3(SHARP_INDIRECT, SHARP_DIRECT, SHARP_SPECULAR) * sqrt(vm) + 1e-4 + 0.01 * l0);
-    if (cls == CLEAR) sharp *= 2.0;   // the textures behind the glass are in this signal
-    float tol = cls == SOLID || cls == CLEAR ? 1.0 / (0.01 + 0.002 * z) : 1.0 / (0.15 + 0.01 * z);
+    float tol = cls == SOLID ? 1.0 / (0.01 + 0.002 * z) : 1.0 / (0.15 + 0.01 * z);
     vec3 si = i0.rgb, sd = d0.rgb, ss = s0.rgb, sw = vec3(1.0), sv = v0;
     for (int k = 0; k < 8; k++) {
         int j = k < 4 ? k : k + 1;

@@ -31,7 +31,7 @@ layout(set = 0, binding = 26, rgba16f) uniform writeonly image2D outChange;
 #define UBO_BINDING 27
 #include "denoise_common.glsl"
 
-const float MAX_INDIRECT = 64.0, MAX_DIRECT = 32.0, MAX_SPECULAR = 48.0, MAX_CLEAR = 24.0, MAX_CLEAR_MOVING = 6.0;   // frames averaged
+const float MAX_INDIRECT = 64.0, MAX_DIRECT = 32.0, MAX_SPECULAR = 48.0, MAX_CLEAR = 48.0;   // frames averaged
 const float FAST = 5.0;                                                                      // frames of the short average
 
 vec3 safe(vec3 v) { return any(isnan(v)) || any(isinf(v)) ? vec3(0.0) : clamp(v, 0.0, 4096.0); }
@@ -42,23 +42,6 @@ bool same(uvec2 g, ivec2 q, uint cls, vec3 n, vec3 P, float z) {
     vec3 d = D.prevEye.xyz + prevRay(q) * guideDepth(g) - P;
     if (cls == FOLIAGE || cls == ENTITY) return dot(d, d) < (0.3 + 0.02 * z) * (0.3 + 0.02 * z) && dot(guideNormal(g), n) > 0.5;   // it moves
     return abs(dot(d, n)) < 0.03 + 0.004 * z && dot(guideNormal(g), n) > 0.8;
-}
-
-// Catmull-Rom read of the averaged colour of water and glass, which holds textures: bilinear reads soften it a little more every frame of motion.
-// Next to another surface it stays at the bilinear value it is given.
-vec3 sharpHistory(vec2 at, ivec2 size, vec3 plain) {
-    ivec2 b = ivec2(floor(at));
-    vec2 f = at - vec2(b);
-    vec2 w[4] = vec2[4](f * (-0.5 + f * (1.0 - 0.5 * f)), 1.0 + f * f * (-2.5 + 1.5 * f), f * (0.5 + f * (2.0 - 1.5 * f)), f * f * (-0.5 + 0.5 * f));
-    vec3 c = vec3(0.0), lo = vec3(1e9), hi = vec3(0.0);
-    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
-        ivec2 q = clamp(b + ivec2(x, y) - 1, ivec2(0), size - 1);
-        if (guideClass(texelFetch(oldGuide, q, 0).rg) != CLEAR) return plain;
-        vec3 v = texelFetch(oldIndirect, q, 0).rgb;
-        c += w[x].x * w[y].y * v;
-        if ((x == 1 || x == 2) && (y == 1 || y == 2)) { lo = min(lo, v); hi = max(hi, v); }
-    }
-    return clamp(c, lo, hi);   // no ringing
 }
 
 // ---- light that changed (docs/plans/M5/repairs.md, R4). One pixel of a cave tells nothing: most of its samples are black. So every tile compares what its
@@ -135,6 +118,74 @@ void main() {
     if (gl_LocalInvocationIndex == 0u) tile();
 }
 
+// ---- water and glass: what is seen through and what is reflected each lie at a place of their own behind the surface, are followed there, and count only
+// the frames they were lit in (shade.comp splitWalk; one side per frame).
+// One side's history at the place it had last frame; x of the result: is there any.
+float clearHistory(bool mirror, vec3 V, float dist, float code, vec3 n, ivec2 size, out vec4 h, out vec3 mom, out float frames, out vec2 at) {
+    h = vec4(0.0); mom = vec3(0.0); frames = 0.0;
+    vec4 v = D.prevViewProj * vec4(V, 1.0);
+    at = (v.xy / v.w * vec2(0.5, -0.5) + 0.5) * vec2(size) - 0.5;
+    if (all(lessThan(abs(at - round(at)), vec2(0.02)))) at = round(at);
+    if (D.moved.w < 0.5 || v.w <= 0.0 || any(lessThan(at, vec2(-1.0))) || any(greaterThan(at, vec2(size)))) return 0.0;
+    ivec2 q0 = ivec2(floor(at)); vec2 f = at - vec2(q0);
+    float sum = 0.0;
+    for (int i = 0; i < 4; i++) {
+        ivec2 o = ivec2(i & 1, i >> 1), q = q0 + o;
+        float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+        if (w < 1e-3 || any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+        uvec2 g = texelFetch(oldGuide, q, 0).rg;
+        if (guideClass(g) != CLEAR || dot(guideNormal(g), n) < 0.9) continue;
+        vec4 b = texelFetch(oldDirect, q, 0);
+        float was = mirror ? b.g : b.a, codeWas = mirror ? b.b : b.r;
+        if (abs(was - dist) > 0.2 + 0.08 * dist || (codeWas == NO_SURFACE) != (code == NO_SURFACE)) continue;
+        if (codeWas != code && dot(codeNormal(codeWas), codeNormal(code)) < 0.8) continue;
+        vec4 i4 = texelFetch(oldIndirect, q, 0), s = texelFetch(oldSpecular, q, 0), m = texelFetch(oldMoments, q, 0);
+        float n0 = mirror ? m.y : i4.a;
+        if (n0 < 0.5) continue;   // that side was not lit yet
+        h += w * (mirror ? s : vec4(i4.rgb, m.z)); mom.x += w * m.x; frames += w * n0; sum += w;
+    }
+    if (sum < 0.01) return 0.0;
+    h /= sum; mom /= sum; frames /= sum;
+    return 1.0;
+}
+
+void clearPixel(ivec2 px, ivec2 size, float z, vec3 d, vec2 oct, vec3 n, float rough, vec3 through, vec3 mirror, float distMirror) {
+    vec4 b = texelFetch(sigDirect, px, 0);
+    vec2 dist = vec2(texelFetch(sigIndirect, px, 0).a, distMirror);
+    vec3 P = D.eye.xyz + d * z + D.moved.xyz, way = normalize(d);
+    vec4 kept[2]; float frames[2], quick = 0.0;
+    for (int side = 0; side < 2; side++) {
+        bool lit = int(b.a + 0.5) == side + 1;
+        vec3 now = side == 0 ? through : mirror, mom;
+        float l = lum(now), count; vec2 at; vec4 h;
+        float has = clearHistory(side == 1, P + way * dist[side], dist[side], side == 0 ? b.r : b.b, n, size, h, mom, count, at);
+        vec2 factor = vec2(1.0), sure = vec2(0.0); float recent = 0.0;
+        if (has > 0.0) {
+            changeAt(at, factor, sure, recent);
+            h *= factor.x; mom *= factor.x;
+            count = mix(count, min(count, factor.x > 1.05 ? 3.0 : CHANGED_FRAMES), max(sure.x, smoothstep(0.2, 0.5, recent)));
+            float was = lum(h.rgb);
+            if (side == 0 && lit && count >= 4.0) {
+                tilePair[gl_LocalInvocationIndex] = vec4(l, was, 0.0, 0.0);
+                tileVar[gl_LocalInvocationIndex] = vec3(max(max(h.a * h.a - was * was, 0.0), (l - was) * (l - was)), 0.0, 1.0);
+            }
+        }
+        if (lit) {
+            count = min(count + 1.0, MAX_CLEAR);
+            float a = 1.0 / count, am = max(a, 1.0 / 24.0);
+            h = vec4(mix(h.rgb, now, a), min(sqrt(mix(h.a * h.a, l * l, am)), 60000.0));
+            mom.x = mix(mom.x, l, max(a, 1.0 / FAST));
+        }
+        kept[side] = h; frames[side] = count;
+        if (side == 0) quick = mom.x;
+    }
+    imageStore(outGuide, px, uvec4(packGuide(oct, rough, 3u, z, CLEAR), 0u, 0u));
+    imageStore(outIndirect, px, vec4(kept[0].rgb, frames[0]));
+    imageStore(outDirect, px, vec4(b.r, dist.y, b.b, dist.x));
+    imageStore(outSpecular, px, kept[1]);
+    imageStore(outMoments, px, vec4(quick, frames[1], kept[0].a, 0.0));
+}
+
 void pixel() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = D.size.xy;
     if (any(greaterThanEqual(px, size))) return;
@@ -153,10 +204,7 @@ void pixel() {
     float rough = texelFetch(material, px, 0).r;
     vec4 s4 = texelFetch(sigSpecular, px, 0);
     vec3 ind = safe(texelFetch(sigIndirect, px, 0).rgb), dir = safe(texelFetch(sigDirect, px, 0).rgb), spec = safe(s4.rgb);
-    if (cls == CLEAR) {
-        ind = safe(texelFetch(modDiffuse, px, 0).rgb * (ind + dir) + texelFetch(modSpecular, px, 0).rgb * spec + texelFetch(sigExtra, px, 0).rgb);
-        dir = spec = vec3(0.0);
-    }
+    if (cls == CLEAR) { clearPixel(px, size, z, d, oct, n, rough, ind, spec, s4.a); return; }
 
     // ---- where this surface was
     vec3 P = D.eye.xyz + d * z + D.moved.xyz;                     // relative to last frame's camera
@@ -219,10 +267,9 @@ void pixel() {
         if (hInd.a > FAST) { hInd.rgb *= to.x / max(l.x, 1e-6); hDir.rgb *= to.y / max(l.y, 1e-6); }
         hInd.a = mix(hInd.a, min(hInd.a, any(greaterThan(factor, vec2(1.05))) ? 3.0 : CHANGED_FRAMES), max(max(sure.x, sure.y), smoothstep(0.2, 0.5, recent)));
 
-        if (cls == CLEAR && sum > 0.999 && at != round(at)) hInd.rgb = sharpHistory(at, size, hInd.rgb);
         frames = min(hInd.a + 1.0, MAX_INDIRECT);
-        float a = 1.0 / frames, ai = cls == CLEAR ? max(a, 1.0 / (D.size.z != 0 || at != round(at) ? MAX_CLEAR_MOVING : MAX_CLEAR)) : a, ad = max(a, 1.0 / MAX_DIRECT), as = max(a, 1.0 / MAX_SPECULAR);
-        ind = mix(hInd.rgb, ind, ai);
+        float a = 1.0 / frames, ad = max(a, 1.0 / MAX_DIRECT), as = max(a, 1.0 / MAX_SPECULAR);
+        ind = mix(hInd.rgb, ind, a);
         dir = mix(hDir.rgb, dir, ad);
         float af = max(a, 1.0 / FAST), am = max(a, 1.0 / 24.0);
         mom = vec4(mix(hMom.xy, mom.xy, af), mix(hMom.zw * hMom.zw, mom.zw, am));
@@ -230,7 +277,7 @@ void pixel() {
 
         // ---- reflections: on smooth surfaces the picture moves with the reflected object, behind the surface
         vec4 rs = hSpec;
-        if (rough < 0.4 && hit > 0.0 && cls != CLEAR) {
+        if (rough < 0.4 && hit > 0.0) {
             vec4 v = D.prevViewProj * vec4(P + normalize(d) * hit, 1.0);
             vec2 vat = (v.xy / v.w * vec2(0.5, -0.5) + 0.5) * vec2(size) - 0.5;   // integer coordinates name pixel centres
             if (distance(vat, at) > 0.05 && v.w > 0.0) {
