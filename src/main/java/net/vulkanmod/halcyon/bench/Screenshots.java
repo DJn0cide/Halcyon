@@ -17,11 +17,12 @@ final class Screenshots {
     private static final int SETTLE_FRAMES = 30;
     /** Samples (frames at 1 per pixel) of a reference picture; 0 keeps the scene's own shotFrames. */
     private static final int SAMPLES = Integer.getInteger("halcyon.bench.samples", 0);
-    private static int view, wait;
+    private static int view, wait, taken;
+    private static final java.util.Map<net.minecraft.world.entity.Entity, net.minecraft.world.phys.Vec3> MOBS = new java.util.HashMap<>();
 
     private Screenshots() {}
 
-    static void reset() { view = wait = 0; }
+    static void reset() { view = wait = taken = 0; MOBS.clear(); }
 
     /** Call once per frame during warm-up; true when there is nothing (more) to photograph. */
     static boolean frame(Minecraft mc, Scene scene) {
@@ -48,16 +49,17 @@ final class Screenshots {
                     (float) (v.yaw() + scene.shotYawPerFrame * at), v.pitch());
             mc.player.setDeltaMovement(0, 0, 0);
         }
+        if (scene.shotMobMovePerFrame != null) moveMobs(mc, scene.shotMobMovePerFrame, SceneSettings.still ? scene.shotFrames - 2 : wait);
         net.vulkanmod.halcyon.rt.ExposurePass.snapFrames = 2;
         int frames = Math.max(SETTLE_FRAMES, SAMPLES == 0 ? scene.shotFrames : net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() ? SAMPLES
-                : scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null ? scene.shotFrames : Math.min(scene.shotFrames, 120));
+                : scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null || scene.shotMobMovePerFrame != null ? scene.shotFrames : Math.min(scene.shotFrames, 120));
         if (wait == (SceneSettings.late > 0 ? Math.max(0, frames - 1 - SceneSettings.late) : 0)) scene.shotCommands.forEach(c -> BenchRunner.run(mc, c));
         if (++wait < frames) return false;
         // the reference restarts when a chunk changes: wait for that many frames in one piece (but not for ever)
         if (net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() && net.vulkanmod.halcyon.rt.PrimaryPass.referenceFrames() < frames
                 && wait < 5 * frames) return false;
         try {
-            Path file = Path.of(PREFIX + "_" + scene.name + "_" + v.name() + ".png");
+            Path file = Path.of(PREFIX + "_" + scene.name + "_" + v.name() + (taken == 0 ? "" : "~" + taken) + ".png");
             Files.createDirectories(file.getParent());
             try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
                 image.writeToFile(file);
@@ -65,8 +67,19 @@ final class Screenshots {
         } catch (Exception e) {
             LogUtils.getLogger().error("Bench: screenshot failed", e);
         }
+        if (++taken < SceneSettings.burst) return false;
+        taken = 0;
         view++;
         wait = 0;
         return view >= scene.views.size();
+    }
+
+    /** Puts every mob at its first position + frame * rate; ticks are frozen, so nothing else moves them. */
+    private static void moveMobs(Minecraft mc, double[] m, int at) {
+        if (MOBS.isEmpty()) for (var e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.Mob) MOBS.put(e, e.position());
+        MOBS.forEach((e, p) -> {
+            e.setPos(p.x + m[0] * at, p.y + m[1] * at, p.z + m[2] * at);
+            e.setOldPosAndRot();
+        });
     }
 }

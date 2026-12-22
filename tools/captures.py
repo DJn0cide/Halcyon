@@ -71,6 +71,8 @@ def run(label, scenes, validate=False):
             if src.exists():
                 shutil.move(str(src), str(dest / f"{s}.png"))
                 got += 1
+                for more in (ROOT / "run" / prefix).parent.glob(f"{Path(prefix).name}_{s}~*.png"):   # @burst: the frames after it
+                    shutil.move(str(more), str(dest / more.name.removeprefix(f"{Path(prefix).name}_")))
         print(f"{scene}: {got}/{len(shots_of(scene))} images", "" if got or not shots_of(scene) else "  FAILED: " + r.stdout[-200:])
 
 

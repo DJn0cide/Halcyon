@@ -31,6 +31,8 @@ final class HalcyonDenoiser implements Denoiser {
     private final ImageStage first = new ImageStage("denoise_filter.comp", "denoise first", 5, 3, true, 16, 1, "FIRST");
     private final ImageStage middle = new ImageStage("denoise_filter.comp", "denoise middle", 4, 3, true, 16, STEPS.length, "MIDDLE");
     private final ImageStage last = new ImageStage("denoise_filter.comp", "denoise last", 7, 1, true, 16, 1, "LAST");
+    /** The last pass with the denoiser's debug views; built the first time one is looked at. */
+    private ImageStage lastView;
     private final long[] ubo, uboAlloc, uboPtr;
     private final StorageImages[] history = new StorageImages[2];
     private final StorageImages[] temp = new StorageImages[2];
@@ -120,10 +122,16 @@ final class HalcyonDenoiser implements Denoiser {
             else if (i < STEPS.length - 1) {
                 middle.record(cb, slot, i, stack, new long[]{cur[GUIDE], a[0], a[1], a[2]}, b, ubo[slot], UBO_BYTES, w, h, push);
                 long[] t = a; a = b; b = t;
-            } else last.record(cb, slot, 0, stack, new long[]{cur[GUIDE], a[0], a[1], a[2], s[SignalTargets.EXTRA], s[SignalTargets.MOD_DIFFUSE], s[SignalTargets.MOD_SPECULAR]},
+            } else (PrimaryPass.denoiseView() == 0 ? last : view(push)).record(cb, slot, 0, stack, new long[]{cur[GUIDE], a[0], a[1], a[2], PrimaryPass.denoiseView() == 0 ? s[SignalTargets.EXTRA] : cur[INDIRECT], s[SignalTargets.MOD_DIFFUSE], s[SignalTargets.MOD_SPECULAR]},
                     new long[]{in.outView()}, ubo[slot], UBO_BYTES, w, h, push);
         }
         valid = true;
+    }
+
+    private ImageStage view(ByteBuffer push) {
+        push.putInt(4, PrimaryPass.denoiseView());
+        if (lastView == null) lastView = new ImageStage("denoise_filter.comp", "denoise view", 7, 1, true, 16, 1, "LAST", "VIEW");
+        return lastView;
     }
 
     private static void barrier(VkCommandBuffer cb, MemoryStack stack) {
@@ -139,6 +147,7 @@ final class HalcyonDenoiser implements Denoiser {
     public void close() {
         closeImages();
         temporal.close(); first.close(); middle.close(); last.close();
+        if (lastView != null) lastView.close();
         for (int s = 0; s < ubo.length; s++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), ubo[s], uboAlloc[s]);
     }
 }

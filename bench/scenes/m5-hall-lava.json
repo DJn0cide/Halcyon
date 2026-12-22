@@ -1,0 +1,50 @@
+{
+ "name": "m5-hall-lava",
+ "position": [
+  3967,
+  235,
+  -1717.5,
+  -80,
+  12
+ ],
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 2,
+ "views": [
+  {
+   "name": "a",
+   "yaw": -80,
+   "pitch": 12
+  }
+ ],
+ "rig": [
+  "weather clear",
+  "fill 3950 230 -1725 4029 245 -1710 deepslate",
+  "fill 3951 233 -1724 4028 244 -1711 air",
+  "fill 3972 233 -1723 3973 244 -1722 dripstone_block",
+  "fill 3978 233 -1718 3980 234 -1716 stone",
+  "fill 3984 233 -1713 3986 235 -1711 stone",
+  "fill 3990 233 -1719 3991 244 -1718 dripstone_block",
+  "fill 3996 233 -1714 3998 234 -1712 stone",
+  "fill 4002 233 -1720 4004 235 -1718 stone",
+  "fill 4008 233 -1715 4009 244 -1714 dripstone_block",
+  "fill 4014 233 -1721 4016 234 -1719 stone",
+  "fill 4020 233 -1716 4022 235 -1714 stone",
+  "fill 3951 232 -1723 3957 232 -1712 lava",
+  "tp @p 3967 235 -1717.5 -80 12",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "kill @e[type=axolotl]",
+  "fill 3950 230 -1725 4029 245 -1710 air"
+ ],
+ "shotMovePerFrame": [
+  0.043,
+  0,
+  0
+ ],
+ "shotYawPerFrame": -0.15
+}

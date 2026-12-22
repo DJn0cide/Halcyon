@@ -26,7 +26,7 @@ layout(set = 0, binding = OUT + 2, rgba16f) uniform writeonly image2D outSpecula
 #define UBO_BINDING (OUT + 3)
 #endif
 #include "denoise_common.glsl"
-layout(push_constant) uniform Push { int stride; } P;
+layout(push_constant) uniform Push { int stride; int view; } P;   // view (VIEW build): 1 frames averaged, 2 noise left
 
 const float SHARP_INDIRECT = 3.0, SHARP_DIRECT = 2.0, SHARP_SPECULAR = 3.0;   // standard deviations a neighbour may differ
 
@@ -80,7 +80,6 @@ void main() {
         float w = (j & 1) == 1 ? 2.0 : 1.0;
         vm += w * tv[k]; vw += w;
     }
-    vm /= vw;
 #endif
     vec3 l0 = vec3(lum(i0.rgb), lum(d0.rgb), lum(s0.rgb));
     vec3 sharp = 1.0 / (vec3(SHARP_INDIRECT, SHARP_DIRECT, SHARP_SPECULAR) * sqrt(vm) + 1e-4 + 0.01 * l0);
@@ -108,5 +107,11 @@ void main() {
         if (!filterSpec) ww.z = 0.0;
         si += ww.x * i.rgb; sd += ww.y * d.rgb; ss += ww.z * s.rgb; sw += ww; sv += ww * ww * v;
     }
+#ifdef VIEW   // the picture's exposure still applies: only colours and steps between neighbours mean something. `extra` holds the averaged signal here
+    float left = sqrt(sv.x / (sw.x * sw.x) + sv.y / (sw.y * sw.y)) / max(lum(si / sw.x) + lum(sd / sw.y), 1e-5);
+    float good = P.view == 1 ? sqrt(texelFetch(extra, px, 0).a / 64.0) : exp(-4.0 * left);
+    imageStore(outColor, px, vec4(mix(vec3(0.5, 0.02, 0.0), vec3(0.0, 0.25, 0.05), clamp(good, 0.0, 1.0)), 1.0));   // red: young or noisy, green: settled
+    return;
+#endif
     store(px, cls, vec4(si / sw.x, sv.x / (sw.x * sw.x)), vec4(sd / sw.y, sv.y / (sw.y * sw.y)), vec4(ss / sw.z, sv.z / (sw.z * sw.z)));
 }

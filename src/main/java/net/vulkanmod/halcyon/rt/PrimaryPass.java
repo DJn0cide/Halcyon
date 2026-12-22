@@ -40,7 +40,9 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 public final class PrimaryPass {
     public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz", "sunvis", "shaded", "reference", "flags", "jitter",
-            "sigdiff", "sigdiffuse", "sigspec", "sigblock", "sigvis"};
+            "sigdiff", "sigdiffuse", "sigspec", "sigblock", "sigvis", "dnage", "dnnoise"};
+    /** The views from here on show the denoiser's state in the shaded view's place: frames averaged, noise left (denoise_filter.comp, VIEW). */
+    private static final int DENOISE_VIEWS = 21;
     public static volatile int debugView = parseView(System.getProperty("halcyon.rt.debugView", "off"));
     private static final boolean PRIMARY = Boolean.getBoolean("halcyon.rt.primary");
     private static final float RAY_LENGTH = 4096f;
@@ -120,6 +122,11 @@ public final class PrimaryPass {
     public static void resetAccumulation() { ShadePass.resetAccumulation(); }
     /** Frames in the reference average so far. */
     public static int referenceFrames() { return ShadePass.accumulatedFrames(); }
+    /** The view the passes draw: the denoiser's own views are the shaded view with another last filter pass. */
+    static int drawnView() { return debugView >= DENOISE_VIEWS ? ShadePass.SHADED : debugView; }
+    /** 0: the picture, 1: frames averaged, 2: noise left. */
+    static int denoiseView() { return Math.max(0, debugView - DENOISE_VIEWS + 1); }
+
     public static boolean referenceView() { return debugView == ShadePass.REFERENCE; }
     public static GBuffer gbuffer() { return gbuffer; }
     public static Stats stats() { return stats; }
@@ -289,7 +296,7 @@ public final class PrimaryPass {
             bb.putFloat(208, (float) cam[3]).putFloat(212, (float) cam[4]).putFloat(216, (float) cam[5])
                     .putFloat(220, hasPrev[0] ? 1f : 0f);
             long entryBase = SceneAccel.tableEntryBaseWords(scene);
-            bb.putInt(224, w).putInt(228, h).putInt(232, debugView).putInt(236, (int) entryBase);
+            bb.putInt(224, w).putInt(228, h).putInt(232, drawnView()).putInt(236, (int) entryBase);
             bb.putFloat(240, atlasImage == null ? 1f : atlasImage.width).putFloat(244, atlasImage == null ? 1f : atlasImage.height)
                     .putFloat(248, depthCaptured && camera == null ? 1f : 0f).putFloat(252, RAY_LENGTH);
             bb.putFloat(256, eye.x).putFloat(260, eye.y).putFloat(264, eye.z).putFloat(268, 0f);
@@ -360,6 +367,7 @@ public final class PrimaryPass {
             depthCaptured = false;
             ents.recordHistory(cb, stack);   // keep this frame's entity vertices for the next frame's motion vectors
             UpscalePass.newRecord();
+            int debugView = drawnView();
             boolean up = UpscalePass.wanted(debugView) && !ShadePass.signalsOn(debugView) && UpscalePass.ensure(w, h, dw, dh);
             if (up) UpscalePass.recordInit(cb, stack);
             ShadePass.upscaleView = up ? UpscalePass.sceneColorView() : 0;
@@ -589,6 +597,7 @@ public final class PrimaryPass {
         m.put("mismatchWhere", way);
         m.put("gpuMsPerFrame", stats.gpuSamples == 0 ? 0 : Math.round(stats.gpuMsSum / stats.gpuSamples * 1000) / 1000.0);
         m.put("gpuMsMax", Math.round(stats.gpuMsMax * 1000) / 1000.0);
+        int debugView = drawnView();
         if (ShadePass.wants(debugView)) {
             m.put("shadeGpuMsPerFrame", Math.round(ShadePass.gpuMsPerFrame() * 1000) / 1000.0);
             m.put("shadeGpuMsMax", Math.round(ShadePass.gpuMsMax() * 1000) / 1000.0);

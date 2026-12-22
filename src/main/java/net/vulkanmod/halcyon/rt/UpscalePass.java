@@ -68,7 +68,7 @@ public final class UpscalePass {
     public static boolean active() { return kind != Kind.OFF && !failed; }
 
     /** Whether this view's rays run below the display size: only the shaded view, with an upscaler on (the reference and debug views are native). */
-    private static boolean upscaling() { return active() && PrimaryPass.debugView == 12; }
+    private static boolean upscaling() { return active() && PrimaryPass.drawnView() == 12; }
 
     /** One axis of the size the passes render at for this display size. */
     public static int renderSize(int display, boolean width) { return upscaling() ? quality.size(display) : display; }
@@ -98,7 +98,7 @@ public final class UpscalePass {
     static float[] exposureStats() { return exposure == null ? null : exposure.stats(); }
 
     private static Upscaler current() {
-        Kind kind = PrimaryPass.debugView == 12 ? UpscalePass.kind : Kind.OFF;   // the reference is never upscaled
+        Kind kind = PrimaryPass.drawnView() == 12 ? UpscalePass.kind : Kind.OFF;   // the reference is never upscaled
         if (upscaler == null || upscalerKind != kind) {
             if (upscaler != null) upscaler.close();
             if (kind.problem() != null) {   // a choice that cannot run falls back to the built-in one, once, with the reason on the console

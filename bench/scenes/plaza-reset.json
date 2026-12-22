@@ -4,6 +4,7 @@
  "commands": [
   "fill 3896 196 -1740 3932 205 -1690 air",
   "fill 3896 206 -1740 3932 215 -1690 air",
+  "fill 3950 230 -1725 4029 245 -1710 air",
   "tick sprint 3000"
  ],
  "warmupSeconds": 5,
