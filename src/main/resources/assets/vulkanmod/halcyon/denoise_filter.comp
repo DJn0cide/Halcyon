@@ -28,6 +28,7 @@ layout(set = 0, binding = OUT + 2, rgba16f) uniform writeonly image2D outSpecula
 #include "denoise_common.glsl"
 layout(push_constant) uniform Push { int stride; int view; } P;   // view (VIEW build): 1 frames averaged, 2 noise left
 
+const float SPARSE = 24.0;   // frames averaged below which a pixel's own noise estimate is not trusted
 const float SHARP_INDIRECT = 3.0, SHARP_DIRECT = 2.0, SHARP_SPECULAR = 3.0;   // standard deviations a neighbour may differ
 
 #ifdef FIRST
@@ -79,6 +80,27 @@ void main() {
         tv[k] = variance(q, ti[k], td[k], ts[k]);
         float w = (j & 1) == 1 ? 2.0 : 1.0;
         vm += w * tv[k]; vw += w;
+    }
+    // In a cave few samples find light at all: a pixel that has found none yet looks certain that it is black, and so may its neighbours. Until enough
+    // frames are averaged, look further out: what light and what noise the same surface has there (docs/plans/M5/repairs.md, R3).
+    if (i0.a < SPARSE) {
+        vec3 mean = vec3(0.0), noise = vec3(0.0); float seen = 0.0;
+        for (int k = 0; k < 12; k++) {
+            float a = 2.3999632 * float(k) + float((px.x * 7 + px.y * 13) & 15) * 0.3926991, r = 3.0 + 1.6 * float(k);
+            ivec2 q = px + ivec2(round(vec2(cos(a), sin(a)) * r));
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+            uvec2 gq = texelFetch(guide, q, 0).rg;
+            if (guideClass(gq) != cls || dot(guideNormal(gq), n) < 0.9 || abs(dot(ray(q) * guideDepth(gq) - p0, n)) > 0.05 + 0.01 * z) continue;
+            vec4 i = texelFetch(inIndirect, q, 0), d = texelFetch(inDirect, q, 0), s = texelFetch(inSpecular, q, 0);
+            mean += vec3(lum(i.rgb), lum(d.rgb), lum(s.rgb));
+            noise += variance(q, i, d, s);
+            seen += 1.0;
+        }
+        if (seen > 0.0) {
+            mean /= seen; noise /= seen;
+            vm = max(vm, noise * min(16.0 / max(i0.a, 1.0), 4.0));
+            if (i0.a < 6.0) { vm = max(vm, mean * mean * (6.0 - i0.a)); v0 = max(v0, vm); }
+        }
     }
 #endif
     vec3 l0 = vec3(lum(i0.rgb), lum(d0.rgb), lum(s0.rgb));

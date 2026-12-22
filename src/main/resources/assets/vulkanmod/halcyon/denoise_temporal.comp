@@ -17,12 +17,18 @@ layout(set = 0, binding = 12) uniform sampler2D oldIndirect;
 layout(set = 0, binding = 13) uniform sampler2D oldDirect;
 layout(set = 0, binding = 14) uniform sampler2D oldSpecular;
 layout(set = 0, binding = 15) uniform sampler2D oldMoments;
-layout(set = 0, binding = 16, rg32ui) uniform writeonly uimage2D outGuide;
-layout(set = 0, binding = 17, rgba16f) uniform writeonly image2D outIndirect;   // a: frames averaged
-layout(set = 0, binding = 18, rgba16f) uniform writeonly image2D outDirect;     // a: distance of the reflected ray
-layout(set = 0, binding = 19, rgba16f) uniform writeonly image2D outSpecular;   // a: root of the second moment
-layout(set = 0, binding = 20, rgba16f) uniform writeonly image2D outMoments;    // short averages of indirect and direct brightness, roots of their second moments
-#define UBO_BINDING 21
+layout(set = 0, binding = 16) uniform sampler2D oldTile;     // per 8 x 8 tile, short averages: new samples and the history they met, indirect (xy) and direct (zw)
+layout(set = 0, binding = 17) uniform sampler2D oldTileVar;  // variance of one sample, indirect and direct; z: pixels counted
+layout(set = 0, binding = 18) uniform sampler2D oldChange;   // brightness change still to be applied to the history: factor (xy) and certainty (zw)
+layout(set = 0, binding = 19, rg32ui) uniform writeonly uimage2D outGuide;
+layout(set = 0, binding = 20, rgba16f) uniform writeonly image2D outIndirect;   // a: frames averaged
+layout(set = 0, binding = 21, rgba16f) uniform writeonly image2D outDirect;     // a: distance of the reflected ray
+layout(set = 0, binding = 22, rgba16f) uniform writeonly image2D outSpecular;   // a: root of the second moment
+layout(set = 0, binding = 23, rgba16f) uniform writeonly image2D outMoments;    // short averages of indirect and direct brightness, roots of their second moments
+layout(set = 0, binding = 24, rgba16f) uniform writeonly image2D outTile;
+layout(set = 0, binding = 25, rgba16f) uniform writeonly image2D outTileVar;
+layout(set = 0, binding = 26, rgba16f) uniform writeonly image2D outChange;
+#define UBO_BINDING 27
 #include "denoise_common.glsl"
 
 const float MAX_INDIRECT = 64.0, MAX_DIRECT = 32.0, MAX_SPECULAR = 48.0, MAX_CLEAR = 24.0, MAX_CLEAR_MOVING = 6.0;   // frames averaged
@@ -55,7 +61,81 @@ vec3 sharpHistory(vec2 at, ivec2 size, vec3 plain) {
     return clamp(c, lo, hi);   // no ringing
 }
 
+// ---- light that changed (docs/plans/M5/repairs.md, R4). One pixel of a cave tells nothing: most of its samples are black. So every tile compares what its
+// pixels' new samples and the history they met add up to, over 3 x 3 tiles and a few frames; a difference well above the noise is a lamp that went on or
+// out, and scales the history of every pixel there.
+const float TILE_FRAMES = 3.0, CHANGED_FRAMES = 8.0;
+shared vec4 tilePair[64];
+shared vec3 tileVar[64];
+
+void changeAt(vec2 at, out vec2 factor, out vec2 sure, out float recent) {
+    vec2 p = (at + 0.5) / 8.0 - 0.5;
+    ivec2 b = ivec2(floor(p)), top = (D.size.xy + 7) / 8 - 1;
+    vec2 f = p - vec2(b);
+    vec4 c = mix(mix(texelFetch(oldChange, clamp(b, ivec2(0), top), 0), texelFetch(oldChange, clamp(b + ivec2(1, 0), ivec2(0), top), 0), f.x),
+                 mix(texelFetch(oldChange, clamp(b + ivec2(0, 1), ivec2(0), top), 0), texelFetch(oldChange, clamp(b + 1, ivec2(0), top), 0), f.x), f.y);
+    factor = c.xy; sure = c.zw;
+    recent = texelFetch(oldTileVar, clamp(ivec2(at) / 8, ivec2(0), top), 0).w;
+}
+
+// How far the new samples (now) are from the history they met (was), given the variance of one sample and the number of samples: factor and certainty.
+// Brighter is left to a short history: scaling up a few leftover pixels would make them stars.
+void judge(vec2 now, vec2 was, vec2 var, float samples, vec2 need, out vec2 factor, out vec2 sure) {
+    vec2 diff = abs(now - was);
+    sure = smoothstep(need.xx, need.yy, diff / max(sqrt(var / samples), vec2(1e-7))) * smoothstep(vec2(0.1), vec2(0.25), diff / max(max(now, was), vec2(1e-6)));
+    factor = mix(vec2(1.0), clamp(now / max(was, vec2(1e-6)), vec2(0.0), vec2(2.0)), sure);
+}
+
+void tile() {
+    vec4 pair = vec4(0.0); vec3 var = vec3(0.0);
+    for (int i = 0; i < 64; i++) { pair += tilePair[i]; var += tileVar[i]; }
+    ivec2 t = ivec2(gl_WorkGroupID.xy), top = (D.size.xy + 7) / 8 - 1;
+    if (var.z > 0.0) { pair /= var.z; var.xy /= var.z; }
+    ivec2 c = min(t * 8 + 4, D.size.xy - 1), from = t;
+    if (D.moved.w > 0.5) from = clamp(ivec2(floor((vec2(c) + texelFetch(motionTex, c, 0).rg * vec2(D.size.xy)) / 8.0)), ivec2(0), top);
+    // What these tiles saw before, with the correction that was applied to their history since. Tent weights: with equal ones a tile that is too bright
+    // next to dark ones is told to get brighter still, and the picture breaks up into dots.
+    vec4 sumPair = pair * var.z * 4.0, own = pair; vec3 sumVar = vec3(var.xy * var.z, var.z) * 4.0, ownVar = var;
+    float recent = 0.0;   // a clear change here or next door in the last frames
+    if (D.moved.w > 0.5) for (int i = 0; i < 9; i++) {
+        ivec2 o = ivec2(i % 3 - 1, i / 3 - 1), q = clamp(from + o, ivec2(0), top);
+        vec4 p = texelFetch(oldTile, q, 0), ch = texelFetch(oldChange, q, 0); vec4 v = texelFetch(oldTileVar, q, 0);
+        recent = max(recent, v.w * (i == 4 ? 0.9 : 0.8));
+        p.yw *= ch.xy;
+        float w = v.z * (TILE_FRAMES - 1.0) * float((2 - abs(o.x)) * (2 - abs(o.y)));
+        sumPair += p * w; sumVar += vec3(v.xy * w, w);
+        if (i == 4 && v.z > 0.0) {
+            float a = var.z / max(var.z + v.z * (TILE_FRAMES - 1.0), 1.0);
+            own = mix(p, pair, a); ownVar = vec3(mix(v.xy, var.xy, a), mix(v.z, var.z, 1.0 / TILE_FRAMES));
+        }
+    }
+    if (recent < 0.1) recent = 0.0;
+    const vec2 STRICT = vec2(6.0, 8.0), LOOSE = vec2(2.0, 3.5);   // standard deviations; loose next to a clear change
+    vec2 need = mix(STRICT, LOOSE, smoothstep(0.1, 0.4, recent)), factor = vec2(1.0), sure = vec2(0.0);
+    if (sumVar.z > 256.0) judge(sumPair.xz / sumVar.z, sumPair.yw / sumVar.z, sumVar.xy / sumVar.z, sumVar.z * 0.7, need, factor, sure);
+    float clear = max(sure.x, sure.y) * float(recent == 0.0);   // only strict evidence starts it, or noise would keep it going for ever
+    if (var.z > 24.0) {   // clear from this frame's samples alone: no need to wait for the average to follow
+        vec2 f1, s1;
+        judge(pair.xz, pair.yw, var.xy, var.z, need, f1, s1);
+        factor = mix(factor, f1, s1); sure = max(sure, s1);
+        judge(pair.xz, pair.yw, var.xy, var.z, STRICT, f1, s1);
+        clear = max(clear, max(s1.x, s1.y));
+    }
+    recent = max(recent, clear);
+    // after a change the average starts again from this frame
+    own = mix(own, pair, sure.xxyy); ownVar.xy = mix(ownVar.xy, var.xy, sure); ownVar.z = mix(ownVar.z, 0.5 * var.z, max(sure.x, sure.y));
+    imageStore(outTile, t, own); imageStore(outTileVar, t, vec4(ownVar, recent)); imageStore(outChange, t, vec4(factor, sure));
+}
+
+void pixel();
 void main() {
+    tilePair[gl_LocalInvocationIndex] = vec4(0.0); tileVar[gl_LocalInvocationIndex] = vec3(0.0);
+    pixel();
+    barrier();
+    if (gl_LocalInvocationIndex == 0u) tile();
+}
+
+void pixel() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = D.size.xy;
     if (any(greaterThanEqual(px, size))) return;
     float t = texelFetch(hitT, px, 0).r;
@@ -116,17 +196,28 @@ void main() {
     if (sum > 0.0) {
         float k = 1.0 / sum;
         hInd *= k; hDir *= k; hSpec *= k; hMom *= k;
-        // ---- light that changed: the long average may not leave what the short averages around it say
+        // ---- light that changed
+        vec2 factor, sure; float recent;
+        changeAt(at, factor, sure, recent);
+        hInd.rgb *= factor.x; hDir.rgb *= factor.y; hMom *= factor.xyxy;
+        if (rough > 0.4) hSpec *= factor.y;   // the sheen of rough surfaces comes from the same lamps
+        vec2 l = vec2(lum(hInd.rgb), lum(hDir.rgb)), var = max(hMom.zw * hMom.zw - l * l, vec2(0.0));
+        if (hInd.a >= 4.0) {
+            tilePair[gl_LocalInvocationIndex] = vec4(li, l.x, ld, l.y);
+            tileVar[gl_LocalInvocationIndex] = vec3(max(var, (vec2(li, ld) - l) * (vec2(li, ld) - l)), 1.0);   // a few rare bright hits also raise the noise they are held against
+        }
+        // A shadow's edge that moves: where the samples are clean enough to tell, the long average may not leave what the short ones around it say.
         vec2 m1 = vec2(0.0), m2 = vec2(0.0);
         ivec2 c = ivec2(round(at));
         for (int i = 0; i < 9; i++) {
-            vec2 v = texelFetch(oldMoments, clamp(c + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), size - 1), 0).xy;
+            vec2 v = texelFetch(oldMoments, clamp(c + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), size - 1), 0).xy * factor;
             m1 += v; m2 += v * v;
         }
         m1 /= 9.0;
         vec2 dev = sqrt(max(m2 / 9.0 - m1 * m1, vec2(0.0)));
-        vec2 slack = 3.0 * dev + 0.1 * m1 + 1e-4, l = vec2(lum(hInd.rgb), lum(hDir.rgb)), to = clamp(l, m1 - slack, m1 + slack);
+        vec2 slack = 3.0 * max(dev, sqrt(var / FAST)) + 0.1 * m1 + 1e-4, to = clamp(l, m1 - slack, m1 + slack);
         if (hInd.a > FAST) { hInd.rgb *= to.x / max(l.x, 1e-6); hDir.rgb *= to.y / max(l.y, 1e-6); }
+        hInd.a = mix(hInd.a, min(hInd.a, any(greaterThan(factor, vec2(1.05))) ? 3.0 : CHANGED_FRAMES), max(max(sure.x, sure.y), smoothstep(0.2, 0.5, recent)));
 
         if (cls == CLEAR && sum > 0.999 && at != round(at)) hInd.rgb = sharpHistory(at, size, hInd.rgb);
         frames = min(hInd.a + 1.0, MAX_INDIRECT);

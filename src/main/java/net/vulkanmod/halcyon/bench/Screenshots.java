@@ -22,7 +22,10 @@ final class Screenshots {
 
     private Screenshots() {}
 
-    static void reset() { view = wait = taken = 0; MOBS.clear(); }
+    /** Block changes seen when the scene's commands were run (-1: not waiting), and frames waited: a server tick takes 0-50 ms to answer. */
+    private static int changesBefore = -1, held;
+
+    static void reset() { view = wait = taken = 0; changesBefore = -1; MOBS.clear(); }
 
     /** Call once per frame during warm-up; true when there is nothing (more) to photograph. */
     static boolean frame(Minecraft mc, Scene scene) {
@@ -53,7 +56,17 @@ final class Screenshots {
         net.vulkanmod.halcyon.rt.ExposurePass.snapFrames = 2;
         int frames = Math.max(SETTLE_FRAMES, SAMPLES == 0 ? scene.shotFrames : net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() ? SAMPLES
                 : scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null || scene.shotMobMovePerFrame != null ? scene.shotFrames : Math.min(scene.shotFrames, 120));
-        if (wait == (SceneSettings.late > 0 ? Math.max(0, frames - 1 - SceneSettings.late) : 0)) scene.shotCommands.forEach(c -> BenchRunner.run(mc, c));
+        if (changesBefore >= 0) {   // "late" counts from the frame the client sees the change
+            if (net.vulkanmod.halcyon.rt.OffViewMeshing.changes == changesBefore && ++held < 600) return false;
+            changesBefore = -1;
+        } else if (wait == (SceneSettings.late > 0 ? Math.max(0, frames - 1 - SceneSettings.late) : 0)) {
+            scene.shotCommands.forEach(c -> BenchRunner.run(mc, c));
+            if (SceneSettings.late > 0 && !scene.shotCommands.isEmpty()) {
+                changesBefore = net.vulkanmod.halcyon.rt.OffViewMeshing.changes;
+                held = 0;
+                return false;
+            }
+        }
         if (++wait < frames) return false;
         // the reference restarts when a chunk changes: wait for that many frames in one piece (but not for ever)
         if (net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() && net.vulkanmod.halcyon.rt.PrimaryPass.referenceFrames() < frames

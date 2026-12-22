@@ -61,7 +61,8 @@ const uint MEMBER_BASE = 3072u;   // LightList.MEMBER_BASE
 // cell (first index << 10 | count), then the cluster indices, ascending within a cell
 const uint GRID = MEMBER_BASE + 8192u, GRID_CELLS = GRID + 2u, GRID_INDICES = GRID_CELLS + 8192u;
 uint gridWord(uint base, uint i) { return floatBitsToUint(lights.d[base + (i >> 2u)][i & 3u]); }
-layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; float leafLight; float leafScatter; } pc;
+layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; float leafLight; float leafScatter; float groundY; float groundReach; uint groundOrigin; } pc;
+layout(set = 0, binding = 23, std430) readonly buffer Ground { uint h[]; } ground;   // height of the highest solid block per column, 16 bits, wrapped every 1,024 blocks (GroundMap)
 
 #ifdef SIGNALS
 vec3 gPartDiff, gPartSpec, gPartBlk; float gPartVis;      // the parts of the last directLight call
@@ -188,6 +189,19 @@ vec3 blockLight(vec3 o, vec3 n) {
     return le * (omega * nl * win * win * vis / 3.1415927) * (wsum / wsel);
 }
 
+// Does a ray that found nothing end in the open? It stopped after len blocks or left the loaded chunks: below ground there that is a cave whose
+// walls lie further on, not the sky.
+bool openSky(vec3 o, vec3 d, float len) {
+    vec2 v = (o.xz - F.camPos.xz) * sign(d.xz);
+    vec2 edge = (vec2(pc.groundReach) - v) / max(abs(d.xz), vec2(1e-6));
+    vec3 e = o + d * max(min(len, min(edge.x, edge.y)), 0.0);
+    ivec2 c = (ivec2(floor(e.xz)) + ivec2(pc.groundOrigin & 0xFFFFu, pc.groundOrigin >> 16)) & 1023;
+    uint i = uint(c.y) * 1024u + uint(c.x);
+    int top = bitfieldExtract(int(ground.h[i >> 1u]), int(i & 1u) * 16, 16);
+    return e.y + pc.groundY > float(top) + 1.0;
+}
+float bounceLength() { return (pc.flags & 4u) != 0u || (devAblate() & 4u) != 0u ? 48.0 : F.atlas.w; }
+
 // What a ray found: its point, the facing normal, the surface colour, the material row, the distance, and for water and glass the
 // instance mask, the side it hit (front = from outside), the texture alpha and the vertex colour.
 struct Hit { vec3 p; vec3 n; vec3 albedo; uint row; float t; uint mask; bool front; float alpha; };
@@ -195,9 +209,8 @@ struct Hit { vec3 p; vec3 n; vec3 albedo; uint row; float t; uint mask; bool fro
 // Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test is the slim one.
 bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
     rayQueryEXT rq;
-    bool shortRay = gBounceRay && ((pc.flags & 4u) != 0u || (devAblate() & 4u) != 0u);
     bool farSolid = gBounceRay && ((pc.flags & 8u) != 0u || (devAblate() & 8u) != 0u);
-    float len = shortRay ? min(tmax, 48.0) : tmax;
+    float len = gBounceRay ? min(tmax, bounceLength()) : tmax;
     // a bounced ray skips back faces like the other rays: a plant's two sides are one stop in this loop, not two
     rayQueryInitializeEXT(rq, tlas, gBounceRay ? gl_RayFlagsCullBackFacingTrianglesEXT : 0u, mask, o, 0.001, d, len);
     while (rayQueryProceedEXT(rq)) {
@@ -493,7 +506,8 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
         if (b == 0u) { float hd = bounceHit ? h.t : 10000.0; if (gLobeSpec) gSpecDist = hd; else gDiffDist = hd; }
 #endif
         if (!bounceHit) {
-            sum += throughput * weight * (furnace() ? vec3(1.0) : skyRadiance(S));
+            if (furnace()) sum += throughput * weight;
+            else if (openSky(vo, S, bounceLength())) sum += throughput * weight * skyRadiance(S);
             break;
         }
         throughput *= weight;

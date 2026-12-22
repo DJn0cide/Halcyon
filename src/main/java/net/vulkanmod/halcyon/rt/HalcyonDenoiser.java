@@ -27,7 +27,7 @@ final class HalcyonDenoiser implements Denoiser {
     private static final int UBO_BYTES = 224;
     private static final int GUIDE = 0, INDIRECT = 1, DIRECT = 2, SPECULAR = 3, MOMENTS = 4;
 
-    private final ImageStage temporal = new ImageStage("denoise_temporal.comp", "denoise temporal", 16, 5, true, 0, 1);
+    private final ImageStage temporal = new ImageStage("denoise_temporal.comp", "denoise temporal", 19, 8, true, 0, 1);
     private final ImageStage first = new ImageStage("denoise_filter.comp", "denoise first", 5, 3, true, 16, 1, "FIRST");
     private final ImageStage middle = new ImageStage("denoise_filter.comp", "denoise middle", 4, 3, true, 16, STEPS.length, "MIDDLE");
     private final ImageStage last = new ImageStage("denoise_filter.comp", "denoise last", 7, 1, true, 16, 1, "LAST");
@@ -36,6 +36,8 @@ final class HalcyonDenoiser implements Denoiser {
     private final long[] ubo, uboAlloc, uboPtr;
     private final StorageImages[] history = new StorageImages[2];
     private final StorageImages[] temp = new StorageImages[2];
+    /** Per 8 x 8 tile: what tells a changed light from noise (denoise_temporal.comp, tile). */
+    private final StorageImages[] tiles = new StorageImages[2];
     private final float[] prevBasis = new float[12];
     private final Vector3f prevEye = new Vector3f();
     private int current;
@@ -54,7 +56,7 @@ final class HalcyonDenoiser implements Denoiser {
 
     @Override public long bytes() {
         long b = 0;
-        for (StorageImages i : new StorageImages[]{history[0], history[1], temp[0], temp[1]}) if (i != null) b += i.bytes();
+        for (StorageImages i : new StorageImages[]{history[0], history[1], temp[0], temp[1], tiles[0], tiles[1]}) if (i != null) b += i.bytes();
         return b;
     }
 
@@ -65,6 +67,7 @@ final class HalcyonDenoiser implements Denoiser {
         for (int i = 0; i < 2; i++) {
             history[i] = new StorageImages("denoise history", w, h, VK_FORMAT_R32G32_UINT, f, f, f, f);
             temp[i] = new StorageImages("denoise temp", w, h, f, f, f);
+            tiles[i] = new StorageImages("denoise tiles", (w + 7) / 8, (h + 7) / 8, f, f, f);
         }
         valid = false;
     }
@@ -92,7 +95,7 @@ final class HalcyonDenoiser implements Denoiser {
         Frame f = in.frame();
         int w = f.width(), h = f.height();
         ensure(w, h);
-        for (int i = 0; i < 2; i++) { history[i].recordInit(cb, stack); temp[i].recordInit(cb, stack); }
+        for (int i = 0; i < 2; i++) { history[i].recordInit(cb, stack); temp[i].recordInit(cb, stack); tiles[i].recordInit(cb, stack); }
 
         float[] now = new float[12];
         Vector3f eye = PrimaryPass.eyeOffset(f.invViewProj());
@@ -108,12 +111,13 @@ final class HalcyonDenoiser implements Denoiser {
         System.arraycopy(now, 0, prevBasis, 0, 12);
         prevEye.set(eye);
 
-        long[] g = in.guides().view, s = in.signals().view, old = history[current].view;
+        long[] g = in.guides().view, s = in.signals().view, old = history[current].view, oldTiles = tiles[current].view;
         current ^= 1;
-        long[] cur = history[current].view;
+        long[] cur = history[current].view, newTiles = tiles[current].view;
         barrier(cb, stack);
         temporal.record(cb, slot, 0, stack, new long[]{g[GBuffer.HIT_T], g[GBuffer.NORMAL], g[GBuffer.IDS], g[GBuffer.MATERIAL], g[GBuffer.MOTION],
-                s[0], s[1], s[2], s[3], s[4], s[5], old[0], old[1], old[2], old[3], old[4]}, cur, ubo[slot], UBO_BYTES, w, h, null);
+                s[0], s[1], s[2], s[3], s[4], s[5], old[0], old[1], old[2], old[3], old[4], oldTiles[0], oldTiles[1], oldTiles[2]},
+                new long[]{cur[0], cur[1], cur[2], cur[3], cur[4], newTiles[0], newTiles[1], newTiles[2]}, ubo[slot], UBO_BYTES, w, h, null);
         long[] a = temp[0].view, b = temp[1].view;
         for (int i = 0; i < STEPS.length; i++) {
             barrier(cb, stack);
@@ -140,7 +144,7 @@ final class HalcyonDenoiser implements Denoiser {
     }
 
     private void closeImages() {
-        for (StorageImages[] set : new StorageImages[][]{history, temp}) for (int i = 0; i < 2; i++) if (set[i] != null) { set[i].close(); set[i] = null; }
+        for (StorageImages[] set : new StorageImages[][]{history, temp, tiles}) for (int i = 0; i < 2; i++) if (set[i] != null) { set[i].close(); set[i] = null; }
     }
 
     @Override
