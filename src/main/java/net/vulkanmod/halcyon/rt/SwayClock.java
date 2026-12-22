@@ -13,6 +13,11 @@ public final class SwayClock {
     private static final float FIXED = Float.parseFloat(System.getProperty("halcyon.swayTime", "-1"));
     /** Dev: with a fixed time, how long ago "last frame" was, for the motion vector check (bench m47-motion). */
     private static final float STEP = Float.parseFloat(System.getProperty("halcyon.swayStep", "0"));
+    /** Bench (scene setting wind=1): the fixed time moves on by WIND a frame and is this many frames before (negative) or after FIXED; NaN = stands. */
+    public static float windFrame = Float.NaN;
+    private static final float WIND = 1f / 120f;
+    private static float windBefore = Float.NaN;
+
     private static final double PERIOD = 600.0, WRAP = 1024.0;
 
     /** Raster uniform: camera position mod 1024, time. */
@@ -41,6 +46,11 @@ public final class SwayClock {
         if (FIXED >= 0) {
             now = FIXED;
             previous = FIXED - STEP;
+            if (!Float.isNaN(windFrame)) {
+                now = FIXED + windFrame * WIND;
+                previous = Float.isNaN(windBefore) ? now : windBefore;
+            }
+            windBefore = Float.isNaN(windFrame) ? Float.NaN : now;
         }
         radius = distance;
         wrap[0] = wrap(camX);

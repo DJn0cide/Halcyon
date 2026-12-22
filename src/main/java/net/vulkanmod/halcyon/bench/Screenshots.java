@@ -3,6 +3,7 @@ package net.vulkanmod.halcyon.bench;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.vulkanmod.halcyon.rt.SwayClock;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -56,6 +57,7 @@ final class Screenshots {
         net.vulkanmod.halcyon.rt.ExposurePass.snapFrames = 2;
         int frames = Math.max(SETTLE_FRAMES, SAMPLES == 0 ? scene.shotFrames : net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() ? SAMPLES
                 : scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null || scene.shotMobMovePerFrame != null ? scene.shotFrames : Math.min(scene.shotFrames, 120));
+        if (SceneSettings.wind) SwayClock.windFrame = wait - (frames - 2);   // as the poses above: the photograph shows the frame before
         if (changesBefore >= 0) {   // "late" counts from the frame the client sees the change
             if (net.vulkanmod.halcyon.rt.OffViewMeshing.changes == changesBefore && ++held < 600) return false;
             changesBefore = -1;
