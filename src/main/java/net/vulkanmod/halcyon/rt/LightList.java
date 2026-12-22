@@ -29,7 +29,7 @@ import java.util.Set;
  */
 public final class LightList {
     /** -Dhalcyon.rt.blockLights: lights the shaded view uses (the nearest). The reference view always uses {@link #MAX}. */
-    static final int CAP = Math.max(0, Math.min(1024, Integer.getInteger("halcyon.rt.blockLights", 64)));
+    static final int CAP = Math.max(0, Math.min(1024, Integer.getInteger("halcyon.rt.blockLights", 256)));
     static final int MAX = 1024;
     /** -Dhalcyon.rt.blockLightPower: intensity of one level-15 block of white light; 14 lights a white wall 2 blocks from a torch to radiance 1. */
     static final float POWER = Float.parseFloat(System.getProperty("halcyon.rt.blockLightPower", "14"));
@@ -38,7 +38,12 @@ public final class LightList {
     /** Buffer layout, in vec4: clusters first (3 each: centre + radius, colour x power + reach, first member + count + total weight),
      *  members from MEMBER_BASE on (position + weight). */
     static final int ENTRY_VEC4 = 3, MEMBER_BASE = MAX * ENTRY_VEC4, MAX_MEMBERS = 8192, HEADER_BYTES = 16;
-    static final int BUFFER_BYTES = HEADER_BYTES + (MEMBER_BASE + MAX_MEMBERS) * 16;
+    /** The grid after the members, in vec4: origin + cell, dims + valid, the cell words, the indices (LightGrid; shade.comp GRID). */
+    static final int GRID_BASE = MEMBER_BASE + MAX_MEMBERS, CELLS_BASE = GRID_BASE + 2, INDEX_BASE = CELLS_BASE + LightGrid.MAX_CELLS / 4;
+    static final int BUFFER_BYTES = HEADER_BYTES + (INDEX_BASE + LightGrid.MAX_INDICES / 4) * 16;
+    private static final boolean GRID = !Boolean.getBoolean("halcyon.rt.noLightGrid");
+    private static final LightGrid grid = new LightGrid();
+    private static final float[] spheres = new float[4 * 1024];
     private static final long SCAN_NANOS = 1_000_000L;   // per frame
 
     private static final Map<Long, List<LightClusters.Light>> SECTIONS = new HashMap<>();
@@ -58,8 +63,8 @@ public final class LightList {
         }
     }
 
-    static int used() { return used; }
-    static int clusterCount() { return clusters; }
+    public static int used() { return used; }
+    public static int clusterCount() { return clusters; }
     static int sectionsWithLights() { return sectionsWithLights; }
     static int rescans() { return rescans; }
     static double scanMsPerFrame() { return frames == 0 ? 0 : scanMsTotal / frames; }
@@ -75,6 +80,7 @@ public final class LightList {
         Level level = Minecraft.getInstance().level;
         if (level == null || cap == 0) {
             bb.putInt(0, 0);
+            bb.putInt(HEADER_BYTES + (GRID_BASE + 1) * 16 + 12, 0);
             used = 0;
             return;
         }
@@ -116,11 +122,31 @@ public final class LightList {
                         .putFloat(mo + 8, (float) (m[4 * k + 2] - originZ)).putFloat(mo + 12, m[4 * k + 3]);
             }
             members += l.memberCount();
+            spheres[4 * n] = (float) (l.x() - originX);
+            spheres[4 * n + 1] = (float) (l.y() - originY);
+            spheres[4 * n + 2] = (float) (l.z() - originZ);
+            spheres[4 * n + 3] = l.reach();
         }
         bb.putInt(0, n);
+        writeGrid(bb, n);
         used = n;
         frames++;
         scanMsTotal += (System.nanoTime() - t0) / 1e6;
+    }
+
+    private static void writeGrid(ByteBuffer bb, int n) {
+        boolean ok = GRID && grid.build(spheres, n);
+        int g = HEADER_BYTES + GRID_BASE * 16;
+        bb.putFloat(g, grid.originX).putFloat(g + 4, grid.originY).putFloat(g + 8, grid.originZ).putFloat(g + 12, grid.cell)
+                .putInt(g + 16, grid.dimX).putInt(g + 20, grid.dimY).putInt(g + 24, grid.dimZ).putInt(g + 28, ok ? 1 : 0);
+        if (!ok) return;
+        int total = grid.dimX * grid.dimY * grid.dimZ, used = 0;
+        for (int c = 0; c < total; c++) used += grid.cells[c] & 1023;
+        bb.position(HEADER_BYTES + CELLS_BASE * 16);
+        bb.asIntBuffer().put(grid.cells, 0, total);
+        bb.position(HEADER_BYTES + INDEX_BASE * 16);
+        bb.asIntBuffer().put(grid.indices, 0, used);
+        bb.position(0);
     }
 
     private static double dist2(LightClusters.Light l, double x, double y, double z) {

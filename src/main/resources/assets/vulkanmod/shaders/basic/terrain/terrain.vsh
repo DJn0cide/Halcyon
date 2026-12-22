@@ -2,9 +2,12 @@
 
 #include "light.glsl"
 #include "fog.glsl"
+#include "sway.glsl"
 
 layout (binding = 0) uniform UniformBufferObject {
     mat4 MVP;
+    vec4 SwayClock;     // camera position mod 1024, time
+    float SwayRadius;
 };
 
 layout (push_constant) uniform pushConstant {
@@ -24,6 +27,7 @@ layout (location = 2) out float vertexDistance;
     layout (location = 0) in ivec4 Position;
     layout (location = 1) in uvec2 UV0;
     layout (location = 2) in uint PackedColor;
+    layout (location = 3) in uvec2 Material;
 #else
     layout (location = 0) in vec3 Position;
     layout (location = 1) in vec4 Color;
@@ -47,7 +51,11 @@ vec4 getVertexPosition() {
 }
 
 void main() {
-    const vec4 pos = getVertexPosition();
+    vec4 pos = getVertexPosition();
+    #ifdef COMPRESSED_VERTEX
+        if ((Material.y & 1u) != 0u && SwayRadius > 0.0)   // the traced copy does the same (halcyon/sway.comp)
+            pos.xyz += swayOffset(pos.xyz + SwayClock.xyz, SwayClock.w) * swayFade(length(pos.xyz), SwayRadius);
+    #endif
     gl_Position = MVP * pos;
 
     vertexDistance = fog_distance(pos.xyz, 0);

@@ -1,6 +1,7 @@
 """M3 3.6: scripted reference captures and image comparison (docs/plans/M3/captures.md).
 
-  python tools/captures.py run <label> [scene ...]    photograph the reference scenes into debug/lighting/reference/<label>/
+  python tools/captures.py run <label> [--validate] [--m4] [scene ...]    photograph the reference scenes into debug/lighting/reference/<label>/
+                                                      --validate: run with the Vulkan validation layers and print the VUID count per scene
   python tools/captures.py compare <labelA> <labelB>  per image: MAE, RMSE, PSNR (sRGB, of 255) and SSIM (luma), for every image in both
   python tools/captures.py list                       the scenes of the set
 
@@ -17,32 +18,60 @@ OUT = ROOT / "debug" / "lighting" / "reference"
 # One entry per scene of the reference set; every scene file sets debugView "reference" and its own views.
 SCENES = ["reference-open", "reference-forest", "reference-village", "reference-cave", "reference-water", "sky-noon", "sky-sunset",
           "sky-night", "lights-ref", "lights-many-ref", "pbr-rig", "cornell"]
+M4_SCENES = ["m4-pond", "m4-window-day", "m4-window-night", "m4-glass-stack","m4-refract", "m4-ice", "m4-underwater", "reference-water", "reference-village"]   # 4.0 (plans/M4)
 
 
 def shots_of(scene):
-    d = json.loads((ROOT / "bench/scenes" / f"{scene}.json").read_text(encoding="utf-8"))
+    d = json.loads((ROOT / "bench/scenes" / f"{scene.split('@')[0]}.json").read_text(encoding="utf-8"))
     return [f"{scene}_{v['name']}" for v in d.get("views", [])]
 
 
-def run(label, scenes):
+def run(label, scenes, validate=False):
     dest = OUT / label
     dest.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, ORG_GRADLE_PROJECT_halcyonAccel="true", ORG_GRADLE_PROJECT_halcyonPrimary="true",
                ORG_GRADLE_PROJECT_halcyonCaveCut="0")   # the reference never shares the 2.2b cut's holes (plans/M2/README.md)
     for k in ("halcyonDebugView", "halcyonValidation", "halcyonRes", "halcyonFurnace", "halcyonBounces"):
         env.pop("ORG_GRADLE_PROJECT_" + k, None)
+    if validate:
+        env["ORG_GRADLE_PROJECT_halcyonValidation"] = "true"
+    # CAPTURE_PROPS="halcyonJitter=18,halcyonBounces=2": extra Gradle properties (an env var named ORG_GRADLE_PROJECT_x is upper-cased by Python on Windows and ignored)
+    for kv in filter(None, os.environ.get("CAPTURE_PROPS", "").split(",")):
+        k, _, v = kv.partition("=")
+        env["ORG_GRADLE_PROJECT_" + k] = v
+    prefix = f"debug/lighting/shots/cap_{label}"
+    env["ORG_GRADLE_PROJECT_halcyonShots"] = prefix
+    # one game instance for all of them (bench.py)
+    r = subprocess.run([sys.executable, "-I", str(ROOT / "tools/bench.py"), "run", f"lighting/cap_{label}", *scenes],
+                       cwd=ROOT, env=env, capture_output=True, text=True)
+    vu = ""
+    if validate:
+        log = ROOT / "debug" / "lighting" / f"cap_{label}" / "batch.log"
+        alltext = log.read_text(encoding="utf-8", errors="replace").splitlines() if log.exists() else None
+        lines = [l for l in alltext if "VUID" in l] if alltext is not None else None
+        # AMD's FSR runtime: its own internal images (rw_spd_mip*, rw_dilated_motion_vectors...) have a different format than its shaders declare. Not ours, counted apart.
+        amd = [l for l in alltext or [] if "OpTypeImage that has a Format operand" in l and 'variable "rw_' in l]
+        if lines is not None: lines = [l for l in lines if "has now been reported" not in l]   # the layer's duplicate-limit notice repeats a message already counted
+        # FSR 4.1 ML also creates NVIDIA-path shader modules (SPV_NV_cooperative_matrix2: invalid on this card) and shows the same internal-image formats: in a run where the FSR runtime
+        # loaded, these ids are AMD's, not ours (our own shaders raised none of them in the FSR 3 / bilinear runs). Counted apart.
+        amd_ids = ("pCode-08737", "pCode-08740", "pCode-08742", "OpImageWrite-08795", "OpTypeImage-06924")
+        fsr_run = any("[Halcyon] FSR providers" in l for l in alltext or [])
+        amd_v = [l for l in lines or [] if fsr_run and any(i in l for i in amd_ids)]
+        if amd_v: lines = [l for l in lines if l not in amd_v]
+        amd_n = max(len(amd), len(amd_v))
+        # The screenshot readback itself (swapchain image without TRANSFER_SRC) raises these three per photograph: known, not the renderer.
+        known = [l for l in lines or [] if "oldLayout-01212" in l or "srcImage-00186" in l]
+        n = -1 if lines is None else len(lines) - len(known)
+        vu = f"  VUID {n}" + (f" (+{len(known)} from the screenshot readback)" if known else "") + (f" (+{amd_n} inside AMD's FSR runtime)" if amd_n else "") + ("" if n == 0 else "  <-- validation messages, see " + str(log))
+        print(f"validation, whole run:{vu}")
     for scene in scenes:
-        prefix = f"debug/lighting/shots/cap_{label}"
-        env["ORG_GRADLE_PROJECT_halcyonShots"] = prefix
-        r = subprocess.run([sys.executable, "-I", str(ROOT / "tools/bench.py"), "run", f"lighting/cap_{label}", scene],
-                           cwd=ROOT, env=env, capture_output=True, text=True)
         got = 0
         for s in shots_of(scene):
             src = ROOT / "run" / f"{prefix}_{s}.png"
             if src.exists():
                 shutil.move(str(src), str(dest / f"{s}.png"))
                 got += 1
-        print(f"{scene}: {got}/{len(shots_of(scene))} images", "" if got else "  FAILED: " + r.stdout[-200:])
+        print(f"{scene}: {got}/{len(shots_of(scene))} images", "" if got or not shots_of(scene) else "  FAILED: " + r.stdout[-200:])
 
 
 def luma(im):
@@ -95,7 +124,8 @@ def compare(la, lb):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["run"]:
-        run(a[1], a[2:] or SCENES)
+        rest = [x for x in a[2:] if not x.startswith("--")]
+        run(a[1], rest or (M4_SCENES if "--m4" in a else SCENES), "--validate" in a)
     elif a[:1] == ["compare"]:
         compare(a[1], a[2])
     elif a[:1] == ["list"]:

@@ -12,7 +12,9 @@ public enum QuadFacing {
     Y_NEG,
     Z_POS,
     Z_NEG,
-    UNDEFINED;
+    UNDEFINED,
+    /** Swaying foliage, never culled by side: its own range so the traced scene can give it its own structure (halcyon/rt/FoliageSway). */
+    FOLIAGE;
 
     public static final QuadFacing[] VALUES = QuadFacing.values();
     public static final int COUNT = VALUES.length;

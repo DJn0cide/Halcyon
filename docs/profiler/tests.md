@@ -1,0 +1,25 @@
+# The two test sizes (`tools/tests.py`)
+
+| Run | Takes | Holds |
+|---|---|---|
+| `tests.py step [scene ...]` | ~50 s (one scene) | one launch: `m4-cost-f` at FSR Quality, or the scenes given |
+| `tests.py milestone <label> [--against <label>]` | ~9.5-10 min | 29 picture scenes with validation; 9 cost scenes once (underwater added) + 20 s flight; white furnace (+ geometry probe); comparison |
+
+`--samples N` sets the samples per pixel of reference pictures (default 256, was 400). 2048 for a ground truth worth keeping; it
+breaks the time limit. Only compare pictures taken with the same count. Current baseline: `m4-base`.
+
+## What makes it fast (bench only; play is unchanged)
+- Waits end on readiness: 2 s without chunk changes (`halcyon.bench.settleMs`), then 1.5 s, everything meshed and the structures idle
+  for 30 frames. `OffViewMeshing.boost` = 8 while waiting, 1 while recording. Scene `warmupSeconds` is now only an upper bound of the 1.5 s.
+- Exposure snaps during a shot (`ExposurePass.snapFrames`), so a picture does not depend on how long it waited.
+- Recording: 3 s (1 s in picture scenes), flights 20 s. The geometry probe runs only with `-PhalcyonBenchProbe` (the furnace launch).
+- One cost pass: two passes agreed within 0.02 ms. `m46-noon`/`night` left the cost set (sky only, 0.07 ms shade).
+
+## Noise at 256 samples (two identical runs)
+MAE under 2 and PSNR over 37 dB for most pictures; cornell 4.1 / 32 dB, underwater 2.2 / 37 dB, window day 1.7 / 39 dB.
+Differences above that are changes.
+
+## Gotcha
+The test world is persistent: a scene whose `cleanup` misses a block its `rig` placed changes every later picture (`pbr-rig`'s quartz
+sat one column outside and showed up in three scenes). Check the cleanup box covers every `fill`/`setblock`.
+- Register pressure of the shaders: `-PhalcyonPipelineStats` on a run (any `tests.capture` with props `{"halcyonPipelineStats": "true"}`) logs the compiler's `numUsedVgprs` and `scratchMemUsageInBytes` per pipeline.

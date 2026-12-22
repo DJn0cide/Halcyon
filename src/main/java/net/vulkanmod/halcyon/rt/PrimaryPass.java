@@ -39,12 +39,20 @@ import static org.lwjgl.vulkan.VK10.*;
  * debug camera (setCamera) to look at what the structure holds outside the player's view.
  */
 public final class PrimaryPass {
-    public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz", "sunvis", "shaded", "reference"};
+    public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz", "sunvis", "shaded", "reference", "flags", "jitter",
+            "sigdiff", "sigdiffuse", "sigspec", "sigblock", "sigvis"};
     public static volatile int debugView = parseView(System.getProperty("halcyon.rt.debugView", "off"));
     private static final boolean PRIMARY = Boolean.getBoolean("halcyon.rt.primary");
     private static final float RAY_LENGTH = 4096f;
+    /** -PhalcyonJitter: the primary sample moves inside its pixel each frame (Halton 2,3), motion vectors stay jitter free (docs/plans/M4/motion.md). */
+    private static boolean upscaleReset = true;   // the upscaler drops its history on the next frame (size change, first frame)
+    public static final boolean JITTER = Boolean.getBoolean("halcyon.rt.jitter");
+    /** Jitter phases: FSR's rule 8 x (display / render)^2, 18 at Quality; -Dhalcyon.rt.jitterPhases overrides. */
+    public static final int JITTER_PHASES = Integer.getInteger("halcyon.rt.jitterPhases", 18);
+    private static int jitterFrame;
+    private static float jitterX, jitterY, prevJitterX, prevJitterY;
     private static final int COUNTERS = 64;
-    private static final int UBO_BYTES = 272;   // the frame block: matrices, camera, dims, atlas, eye offset
+    private static final int UBO_BYTES = 352;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter, entity history
 
     /** Debug camera: x, y, z, yaw, pitch (degrees, the game's convention); null uses the player's camera. */
     private static volatile double[] camera;
@@ -78,6 +86,22 @@ public final class PrimaryPass {
         stats.gpuMsMax = Math.max(stats.gpuMsMax, ms);
     }
 
+    /** Halton sequence value of index i (1-based) in the given base, in [0, 1). */
+    static float halton(int i, int base) {
+        float f = 1f, r = 0f;
+        for (; i > 0; i /= base) {
+            f /= base;
+            r += f * (i % base);
+        }
+        return r;
+    }
+
+    /** The sub-pixel offset of frame n in pixels, in [-0.5, 0.5): phase (n mod phases) + 1 of Halton(2, 3). */
+    static float[] jitterOf(int n, int phases) {
+        int i = (n % phases) + 1;
+        return new float[]{halton(i, 2) - 0.5f, halton(i, 3) - 0.5f};
+    }
+
     public static int parseView(String s) {
         for (int i = 0; i < VIEWS.length; i++) if (VIEWS[i].equalsIgnoreCase(s)) return i;
         try {
@@ -91,6 +115,12 @@ public final class PrimaryPass {
     public static boolean enabled() { return AccelFrame.ENABLED && (PRIMARY || debugView != 0); }
 
     public static void setCamera(double[] pose) { camera = pose; }
+    public static int bounces() { return ShadePass.bounces(); }
+    /** The reference view starts averaging again. */
+    public static void resetAccumulation() { ShadePass.resetAccumulation(); }
+    /** Frames in the reference average so far. */
+    public static int referenceFrames() { return ShadePass.accumulatedFrames(); }
+    public static boolean referenceView() { return debugView == ShadePass.REFERENCE; }
     public static GBuffer gbuffer() { return gbuffer; }
     public static Stats stats() { return stats; }
     public static boolean failed() { return failed; }
@@ -103,6 +133,7 @@ public final class PrimaryPass {
         stats.gpuMsSum = stats.gpuMsMax = 0;
         ShadePass.resetStats();
         SkyPass.resetStats();
+        UpscalePass.resetStats();
     }
 
     /** Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included). */
@@ -167,8 +198,10 @@ public final class PrimaryPass {
             module = p.get(0);
             var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
             ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(module).pName(stack.UTF8("main"));
+            ci.get(0).flags(PipelineStats.flags());
             check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "primary pipeline");
             pipeline = p.get(0);
+            PipelineStats.report("primary", pipeline);
 
             var sizes = VkDescriptorPoolSize.calloc(5, stack);
             sizes.get(0).type(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).descriptorCount(frames);
@@ -219,11 +252,13 @@ public final class PrimaryPass {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkDevice dev = Vulkan.getVkDevice();
             SwapChain swap = Renderer.getInstance().getSwapChain();
-            int w = swap.getWidth(), h = swap.getHeight();
+            int dw = swap.getWidth(), dh = swap.getHeight();
+            int w = UpscalePass.renderSize(dw, true), h = UpscalePass.renderSize(dh, false);   // the rays run at the render size, the raster at the display size
             if (sets == null) init();
-            if (gbuffer == null || gbuffer.width != w || gbuffer.height != h) {
+            if (gbuffer == null || gbuffer.width != w || gbuffer.height != h || gbuffer.displayWidth != dw || gbuffer.displayHeight != dh) {
                 if (gbuffer != null) gbuffer.close();
-                gbuffer = new GBuffer(w, h, swap.getDepthAttachment().format);
+                gbuffer = new GBuffer(w, h, swap.getDepthAttachment().format, dw, dh);
+                upscaleReset = true;
             }
             readCounters(slot);
 
@@ -257,6 +292,24 @@ public final class PrimaryPass {
             bb.putFloat(240, atlasImage == null ? 1f : atlasImage.width).putFloat(244, atlasImage == null ? 1f : atlasImage.height)
                     .putFloat(248, depthCaptured && camera == null ? 1f : 0f).putFloat(252, RAY_LENGTH);
             bb.putFloat(256, eye.x).putFloat(260, eye.y).putFloat(264, eye.z).putFloat(268, 0f);
+            prevJitterX = jitterX;
+            prevJitterY = jitterY;
+            int phases = JITTER ? JITTER_PHASES : UpscalePass.jitterPhases(dw);   // an upscaler that needs jitter turns it on by itself
+            if (phases > 0) {
+                float[] j = jitterOf(jitterFrame++, phases);
+                jitterX = j[0];
+                jitterY = j[1];
+            } else {
+                jitterX = jitterY = 0f;
+            }
+            bb.putFloat(272, jitterX).putFloat(276, jitterY).putFloat(280, prevJitterX).putFloat(284, prevJitterY);
+            EntityCapture ents = EntityCapture.get();
+            int histMask = camera == null && hasPrev[0] ? ents.historyMatches() : 0;
+            long ha = ents.historyAddress(EntityCapture.ENTITY), hh = ents.historyAddress(EntityCapture.HAND);
+            bb.putInt(288, (int) ha).putInt(292, (int) (ha >>> 32)).putInt(296, (int) hh).putInt(300, (int) (hh >>> 32));
+            bb.putInt(304, histMask).putInt(308, 0).putInt(312, 0).putInt(316, 0);
+            bb.putFloat(320, SwayClock.wrap[0]).putFloat(324, SwayClock.wrap[1]).putFloat(328, SwayClock.wrap[2]).putFloat(332, SwayClock.now);
+            bb.putFloat(336, SwayClock.previous).putFloat(340, SwayClock.radius).putFloat(344, 0f).putFloat(348, 0f);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO_BYTES);
             int rows = Math.min(Materials.rowCount(), Materials.MAX_ROWS);
             for (int r = 0; r < rows; r++) {
@@ -297,17 +350,32 @@ public final class PrimaryPass {
                     .dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, depthWanted() ? checkPipeline() : pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
+            AccelFrame.stamp(cb, slot, 11);
             dispatched = true;
             depthCaptured = false;
+            ents.recordHistory(cb, stack);   // keep this frame's entity vertices for the next frame's motion vectors
+            UpscalePass.newRecord();
+            boolean up = UpscalePass.wanted(debugView) && !ShadePass.signalsOn(debugView) && UpscalePass.ensure(w, h, dw, dh);
+            if (up) UpscalePass.recordInit(cb, stack);
+            ShadePass.upscaleView = up ? UpscalePass.sceneColorView() : 0;
             if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack))
                 ShadePass.record(cb, slot, scene, gbuffer, debugView, invViewProj, cam, uboBuf[slot], UBO_BYTES, matBuf[slot], areaBuf[slot],
                         AREA_TABLE * 8L, atlasImage, stack);
             // The debug image replaces the picture, GUI included: with a screen open (the settings screen that picks the
             // view) it is not shown, or the screen would vanish under it.
-            if (debugView != 0 && net.minecraft.client.Minecraft.getInstance().screen == null) blitDebug(cb, swap, w, h, stack);
+            if (up && ShadePass.dispatchedLastRecord()) {
+                AccelFrame.stamp(cb, slot, 9);
+                UpscalePass.record(cb, slot, stack, gbuffer, proj, jitterX, jitterY, upscaleReset);
+                AccelFrame.stamp(cb, slot, 10);
+                upscaleReset = false;
+            }
+            if (debugView != 0 && net.minecraft.client.Minecraft.getInstance().screen == null) {
+                if (UpscalePass.ranLastRecord()) blitDebug(cb, swap, UpscalePass.pictureImage(), dw, dh, dw, dh, stack);
+                else blitDebug(cb, swap, gbuffer.image[GBuffer.DEBUG], w, h, dw, dh, stack);   // the other views are blitted up to the display size as they are
+            }
         } catch (Throwable t) {
             failed = true;
             t.printStackTrace();
@@ -329,6 +397,29 @@ public final class PrimaryPass {
     /** A new world render starts: the next captureDepth() may copy again. */
     public static void newFrame() { depthFrameDone = false; }
 
+    /** -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth and compare. */
+    private static boolean depthWanted() { return DEPTH_CHECK || debugView == 7 || debugView == 10; }
+
+    private static final boolean DEPTH_CHECK = Boolean.getBoolean("halcyon.rt.depthCheck");
+    private static long pipelineCheck, moduleCheck;
+
+    /** primary.comp with the comparison against the raster depth and its counters, built when first wanted. */
+    private static long checkPipeline() {
+        if (pipelineCheck != 0) return pipelineCheck;
+        VkDevice dev = Vulkan.getVkDevice();
+        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("primary.comp", ShaderSource.load("primary.comp", "DEPTH_CHECK"), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            LongBuffer p = stack.mallocLong(1);
+            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "primary check module");
+            moduleCheck = p.get(0);
+            var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
+            ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(moduleCheck).pName(stack.UTF8("main"));
+            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "primary check pipeline");
+            pipelineCheck = p.get(0);
+        }
+        return pipelineCheck;
+    }
+
     public static void captureDepth() {
         if (depthFrameDone) return;
         if (!enabled() || failed || !FrameCamera.valid || !Float.isFinite(FrameCamera.proj.m00())) return;
@@ -337,10 +428,16 @@ public final class PrimaryPass {
             VkCommandBuffer cb = Renderer.getCommandBuffer();
             if (cb == null || r.getBoundRenderPass() == null) return;
             SwapChain swap = r.getSwapChain();
-            int w = swap.getWidth(), h = swap.getHeight();
-            if (gbuffer == null || gbuffer.width != w || gbuffer.height != h) {
+            int w = swap.getWidth(), h = swap.getHeight();   // the display size: this copies the raster's depth
+            int rw = UpscalePass.renderSize(w, true), rh = UpscalePass.renderSize(h, false);
+            if (gbuffer == null || gbuffer.width != rw || gbuffer.height != rh || gbuffer.displayWidth != w || gbuffer.displayHeight != h) {
                 if (gbuffer != null) gbuffer.close();
-                gbuffer = new GBuffer(w, h, swap.getDepthAttachment().format);
+                gbuffer = new GBuffer(rw, rh, swap.getDepthAttachment().format, w, h);
+                upscaleReset = true;
+            }
+            if (!depthWanted()) {   // nothing compares: no copy, and the render pass is not broken up
+                depthFrameDone = true;
+                return;
             }
             VulkanImage depth = swap.getDepthAttachment();
             r.endRenderPass(cb);
@@ -420,7 +517,7 @@ public final class PrimaryPass {
     }
 
     /** Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting. */
-    private static void blitDebug(VkCommandBuffer cb, SwapChain swap, int w, int h, MemoryStack stack) {
+    private static void blitDebug(VkCommandBuffer cb, SwapChain swap, long src, int sw, int sh, int w, int h, MemoryStack stack) {
         var barrier = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)
                 .dstAccessMask(VK_ACCESS_TRANSFER_READ_BIT);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, barrier, null, null);
@@ -430,10 +527,10 @@ public final class PrimaryPass {
         region.srcSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
         region.dstSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
         region.srcOffsets(0).set(0, 0, 0);
-        region.srcOffsets(1).set(w, h, 1);
+        region.srcOffsets(1).set(sw, sh, 1);
         region.dstOffsets(0).set(0, 0, 0);
         region.dstOffsets(1).set(w, h, 1);
-        vkCmdBlitImage(cb, gbuffer.image[GBuffer.DEBUG], VK_IMAGE_LAYOUT_GENERAL, color.getId(),
+        vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, color.getId(),
                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region, VK_FILTER_NEAREST);
     }
 
@@ -461,7 +558,7 @@ public final class PrimaryPass {
         m.put("mismatch", c[3] / frames);
         m.put("rayOnlyHit", c[4] / frames);
         m.put("rasterOnlyHit", c[5] / frames);
-        m.put("mismatchPercent", all == 0 ? 0 : Math.round(10000.0 * (c[3] + c[4] + c[5]) / all) / 100.0);
+        m.put("mismatchPercent", all == 0 ? -1 : Math.round(10000.0 * (c[3] + c[4] + c[5]) / all) / 100.0);
         String[] buckets = {"<0.02", "<0.05", "<0.15", "<0.5", "<1", "<4", ">=4"};
         Map<String, Long> hist = new LinkedHashMap<>();
         for (int i = 0; i < 7; i++) hist.put(buckets[i], c[8 + i] / frames);
@@ -483,6 +580,17 @@ public final class PrimaryPass {
             m.put("shadeGpuMsMax", Math.round(ShadePass.gpuMsMax() * 1000) / 1000.0);
             m.put("referenceFrames", ShadePass.accumulatedFrames());
             m.put("skyGpuMsPerFrame", Math.round(SkyPass.gpuMsPerFrame() * 1000) / 1000.0);
+            float[] ex = UpscalePass.exposureStats();
+            if (ex != null) {
+                m.put("exposure", Math.round(ex[0] * 10000) / 10000.0);
+                m.put("sceneLuminance", Math.round(ex[1] * 100000) / 100000.0);
+                m.put("postGpuMsPerFrame", Math.round(UpscalePass.gpuMsPerFrame() * 1000) / 1000.0);   // exposure, upscaler and tone curve
+            }
+            if (UpscalePass.active()) {
+                m.put("upscaler", UpscalePass.kind.label + " " + UpscalePass.quality.label);
+                m.put("upscaleGpuMsPerFrame", Math.round(UpscalePass.gpuMsPerFrame() * 1000) / 1000.0);   // the upscaler and the tonemap pass
+                m.put("renderSize", gbuffer == null ? "" : gbuffer.width + "x" + gbuffer.height + " -> " + gbuffer.displayWidth + "x" + gbuffer.displayHeight);
+            }
             m.put("skyGpuMsMax", Math.round(SkyPass.gpuMsMax() * 1000) / 1000.0);
             m.put("lightsUsed", LightList.used());
             m.put("lightClusters", LightList.clusterCount());
@@ -516,6 +624,11 @@ public final class PrimaryPass {
         }
         vkDestroySampler(dev, sampler, null);
         vkDestroyDescriptorPool(dev, pool, null);
+        if (pipelineCheck != 0) {
+            vkDestroyPipeline(dev, pipelineCheck, null);
+            vkDestroyShaderModule(dev, moduleCheck, null);
+            pipelineCheck = 0;
+        }
         vkDestroyPipeline(dev, pipeline, null);
         vkDestroyShaderModule(dev, module, null);
         vkDestroyPipelineLayout(dev, pipelineLayout, null);

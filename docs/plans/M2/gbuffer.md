@@ -8,7 +8,7 @@ Code: `rt/PrimaryPass.java` (host), `rt/GBuffer.java` (images, the one place tha
 ## Layout (2560x1440: 126.6 MB, estimate was 100-150)
 hitT R32F (-1 sky), behindT R32F (first opaque hit behind water or glass), albedo RGBA8, geometric normal RG16_SNORM
 (octahedral; the shading normal aliases it until M3 normal maps), material RGBA8 (roughness, metal, emission/15), ids
-R32UI (kind | material row << 8), motion RG16F (uv units; static world, entities in M4), debug RGBA8, raster depth copy.
+R32UI (kind | material row << 8 | flags << 24, M4 4.2: `../M4/contract.md`), motion RG16F (uv units; static world, entities in M4), debug RGBA8, raster depth copy.
 Kinds: sky 0, terrain 1, water 2, glass 3, entity 4, hand 5, far 6. Ray cone width = pixel spread x t (no normal maps yet).
 
 ## Frame order

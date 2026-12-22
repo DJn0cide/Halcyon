@@ -56,12 +56,14 @@ public final class AccelScheduler implements AccelSource {
         long as, buffer, allocation, bytes, address, retireAt;
         long[] geom;        // first vertex address of each geometry, in order (for shading)
         boolean compacted;
+        FoliageSway.Source source;   // foliage structures only: what the moving copy is made from
     }
 
     /** A key's structure: its members, and the version that is in the top level. */
     private static final class Blas {
         final long key;
         final boolean water, own;
+        boolean foliage;
         final ArrayList<RenderSection> members = new ArrayList<>();
         int ox, oy, oz;
         double cx, cy, cz;
@@ -77,7 +79,8 @@ public final class AccelScheduler implements AccelSource {
     }
 
     private static final class Info {
-        long solidKey = NONE, waterKey = NONE;
+        long solidKey = NONE, waterKey = NONE, foliageKey = NONE;
+        boolean hasFoliage, split;   // split: near enough to sway, so its foliage has a structure of its own
     }
 
     private record Pending(Blas blas, Version version) {}
@@ -91,6 +94,10 @@ public final class AccelScheduler implements AccelSource {
     private final HashMap<Long, Blas> blases = new HashMap<>();
     private final LinkedHashSet<Blas> dirty = new LinkedHashSet<>();
     private final ArrayDeque<Version> retiring = new ArrayDeque<>();
+    private final FoliageSway sway = new FoliageSway();
+    private static final long FOLIAGE_KEY = 1L << 60;
+    private double splitX, splitY, splitZ;
+    private float splitRadius;
     private final long[] scratchBuf, scratchAlloc, scratchAddr, xfBuf, xfAlloc, xfPtr, xfAddr, queryPool;
     private final long slotScratch;
     @SuppressWarnings("unchecked")
@@ -197,12 +204,16 @@ public final class AccelScheduler implements AccelSource {
         for (Blas b : blases.values()) {
             Version v = b.current;
             if (v == null) continue;
-            out.add(new AccelInstance(v.address,
+            long moving = b.foliage ? sway.addressFor(v.geom) : 0;
+            out.add(new AccelInstance(moving != 0 ? moving : v.address,
                     new float[]{1, 0, 0, b.ox - rx, 0, 1, 0, b.oy - ry, 0, 0, 1, b.oz - rz},
                     b.water ? SceneAccel.MASK_WATER : SceneAccel.MASK_SOLID, b.customIndex, v.geom,
                     AccelInstance.STRIDE_CHUNK));
         }
     }
+
+    @Override
+    public boolean moved() { return sway.moved(); }
 
     // ---- section events (main thread)
     private static long key(int cx, int cz, int idx, boolean water, boolean own) {
@@ -210,26 +221,36 @@ public final class AccelScheduler implements AccelSource {
                 | (water ? 2L : 0L) | (own ? 1L : 0L);
     }
 
-    private long keyFor(RenderSection s, int tris, boolean water) {
+    private long keyFor(RenderSection s, int tris, boolean water, boolean foliage) {
         if (tris <= 0) return NONE;
         int cx = Math.floorDiv(s.xOffset(), 16), cz = Math.floorDiv(s.zOffset(), 16), sy = Math.floorDiv(s.yOffset(), 16);
-        if (tris > SMALL) return key(cx, cz, sy, water, true);
-        return key(cx, cz, Math.floorDiv(sy, BUCKET), water, false);
+        long kind = foliage ? FOLIAGE_KEY : 0;
+        if (tris > SMALL) return key(cx, cz, sy, water, true) | kind;
+        return key(cx, cz, Math.floorDiv(sy, BUCKET), water, false) | kind;
     }
 
     /** Called after a section's mesh was uploaded, replaced or freed. */
     public void meshChanged(RenderSection section) {
         if (!initialized) return;
-        int[] tris = new int[2];
+        PrimaryPass.resetAccumulation();   // the reference must not average the old blocks in
+        int[] tris = new int[3];   // solid, water, foliage
+        Info info = infos.computeIfAbsent(section, k -> new Info());
         var area = section.getChunkArea();   // null while a section is being moved
         if (area != null)
-            area.getDrawBuffers().forEachRange(section, (layer, vb, ar, first, count) ->
-                    tris[layer == TerrainRenderType.TRANSLUCENT ? 1 : 0] += count / 2);
-        Info info = infos.computeIfAbsent(section, k -> new Info());
-        long ns = keyFor(section, tris[0], false), nw = keyFor(section, tris[1], true);
+            area.getDrawBuffers().forEachRange(section, (layer, foliage, vb, ar, first, count) ->
+                    tris[layer == TerrainRenderType.TRANSLUCENT ? 1 : foliage ? 2 : 0] += count / 2);
+        // foliage is only kept apart where it can move: elsewhere it stays with the solids (separate structures cost the rays)
+        info.hasFoliage = tris[2] > 0;
+        info.split = info.hasFoliage && swayNear(section, info.split);
+        if (!info.split) {
+            tris[0] += tris[2];
+            tris[2] = 0;
+        }
+        long ns = keyFor(section, tris[0], false, false), nw = keyFor(section, tris[1], true, false);
         info.solidKey = refile(section, info.solidKey, ns, false);
         info.waterKey = refile(section, info.waterKey, nw, true);
-        if (info.solidKey == NONE && info.waterKey == NONE) infos.remove(section);
+        info.foliageKey = refile(section, info.foliageKey, keyFor(section, tris[2], false, true), false);
+        if (info.solidKey == NONE && info.waterKey == NONE && info.foliageKey == NONE) infos.remove(section);
     }
 
     private long refile(RenderSection s, long oldKey, long newKey, boolean water) {
@@ -243,6 +264,7 @@ public final class AccelScheduler implements AccelSource {
             }
             if (newKey != NONE) {
                 Blas b = blases.computeIfAbsent(newKey, k -> new Blas(k, water, (k & 1L) != 0));
+                b.foliage = (newKey & FOLIAGE_KEY) != 0;
                 if (!b.members.contains(s)) b.members.add(s);
                 recenter(b);
                 markDirty(b);
@@ -284,6 +306,28 @@ public final class AccelScheduler implements AccelSource {
         }
     }
 
+    /** Enters at the sway distance plus 8 blocks, leaves at plus 24, so a section on the edge is not rebuilt back and forth. */
+    private boolean swayNear(RenderSection s, boolean already) {
+        float r = SwayClock.radius;
+        if (r <= 0) return false;
+        double dx = FoliageSway.out(splitX, s.xOffset(), s.xOffset() + 16), dy = FoliageSway.out(splitY, s.yOffset(), s.yOffset() + 16),
+                dz = FoliageSway.out(splitZ, s.zOffset(), s.zOffset() + 16);
+        double edge = r + (already ? 24 : 8);
+        return dx * dx + dy * dy + dz * dz < edge * edge;
+    }
+
+    /** When the camera has moved a few blocks or the sway distance changed, re-files the sections that crossed the edge. */
+    private void updateSplit(double camX, double camY, double camZ) {
+        if (SwayClock.radius == splitRadius && sq(camX - splitX) + sq(camY - splitY) + sq(camZ - splitZ) < 64) return;
+        splitRadius = SwayClock.radius;
+        splitX = camX;
+        splitY = camY;
+        splitZ = camZ;
+        List<RenderSection> changed = new ArrayList<>();
+        infos.forEach((s, i) -> { if (i.hasFoliage && swayNear(s, i.split) != i.split) changed.add(s); });
+        changed.forEach(this::meshChanged);
+    }
+
     // ---- the frame
     /** Records this frame's acceleration structure work into the command buffer; call outside any render pass. */
     public void record(VkCommandBuffer cb, int slot, double camX, double camY, double camZ) {
@@ -291,9 +335,13 @@ public final class AccelScheduler implements AccelSource {
         frameIndex++;
         if (!initialized) {
             initialized = true;
+            splitX = camX;
+            splitY = camY;
+            splitZ = camZ;
             for (RenderSection s : WorldRenderer.getInstance().getSectionGrid().sections)
                 if (s.isCompiled() && !s.isCompletelyEmpty()) meshChanged(s);
         }
+        updateSplit(camX, camY, camZ);
         finishCopies(slot);
         List<Copy> copies = readQueries(slot);
         retireDue();
@@ -311,6 +359,9 @@ public final class AccelScheduler implements AccelSource {
         if (!pending.isEmpty() || !copies.isEmpty()) buildBarrier(cb);
         pendingQueries[slot] = pending;
         pendingCopies[slot] = copies;
+        net.vulkanmod.halcyon.prof.GpuTimers.mark("accel");
+        recordSway(cb, camX, camY, camZ);
+        net.vulkanmod.halcyon.prof.GpuTimers.mark("sway");
         stats.maxBacklog = Math.max(stats.maxBacklog, dirty.size());
         double ms = (System.nanoTime() - t0) * 1e-6;
         stats.frames++;
@@ -349,6 +400,7 @@ public final class AccelScheduler implements AccelSource {
                 if (cs >= p.version.bytes) continue;       // nothing to gain
                 Version v2 = createVersion(cs, true);
                 v2.geom = p.version.geom;
+                v2.source = p.version.source;
                 copies.add(new Copy(p.blas, p.version, v2));
             }
         } finally {
@@ -450,7 +502,8 @@ public final class AccelScheduler implements AccelSource {
                         return idx;
                     });
                     var g = geoms.get(i).sType$Default().geometryType(VK_GEOMETRY_TYPE_TRIANGLES_KHR)
-                            .flags(r.opaque() ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0);
+                            .flags(r.opaque() ? VK_GEOMETRY_OPAQUE_BIT_KHR
+                                    : org.lwjgl.vulkan.KHRAccelerationStructure.VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR);
                     var tri = g.geometry().triangles().sType$Default().vertexFormat(VK_FORMAT_R16G16B16A16_SNORM)
                             .vertexStride(VERTEX_STRIDE).maxVertex(r.count() - 1).indexType(indexBuffer.indexType.value);
                     firstVertex[i] = base + (long) r.first() * VERTEX_STRIDE;
@@ -492,6 +545,7 @@ public final class AccelScheduler implements AccelSource {
                 }
                 Version v = createVersion(size, false);
                 v.geom = firstVertex;
+                if (b.foliage) v.source = source(b, recs, firstVertex);
                 geometries.add(geoms);
                 var rinfo = VkAccelerationStructureBuildRangeInfoKHR.calloc(recs.size());
                 for (int i = 0; i < recs.size(); i++) rinfo.get(i).primitiveCount(recs.get(i).count() / 2);
@@ -573,8 +627,10 @@ public final class AccelScheduler implements AccelSource {
             if (!s.isCompiled()) continue;
             int dx = s.xOffset() - b.ox, dy = s.yOffset() - b.oy, dz = s.zOffset() - b.oz;
             if (s.getChunkArea() == null) continue;
-            s.getChunkArea().getDrawBuffers().forEachRange(s, (layer, vb, area, first, count) -> {
-                if ((layer == TerrainRenderType.TRANSLUCENT) != b.water) return;
+            Info in = infos.get(s);
+            boolean split = in != null && in.split;
+            s.getChunkArea().getDrawBuffers().forEachRange(s, (layer, foliage, vb, area, first, count) -> {
+                if ((layer == TerrainRenderType.TRANSLUCENT) != b.water || (foliage && split) != b.foliage) return;
                 if (count % 4 != 0 || count == 0
                         || (indexBuffer.indexType == IndexBuffer.IndexType.UINT16 && count > 65536)) {
                     stats.rangesSkipped++;
@@ -586,9 +642,38 @@ public final class AccelScheduler implements AccelSource {
         return out;
     }
 
+    private static FoliageSway.Source source(Blas b, List<Rec> recs, long[] geom) {
+        var ranges = new FoliageSway.Range[recs.size()];
+        int x0 = Integer.MAX_VALUE, y0 = x0, z0 = x0, x1 = Integer.MIN_VALUE, y1 = x1, z1 = x1;
+        for (int i = 0; i < ranges.length; i++) {
+            Rec r = recs.get(i);
+            ranges[i] = new FoliageSway.Range(r.area(), r.first(), r.count(), r.opaque(), r.dx(), r.dy(), r.dz());
+            x0 = Math.min(x0, b.ox + r.dx());
+            y0 = Math.min(y0, b.oy + r.dy());
+            z0 = Math.min(z0, b.oz + r.dz());
+            x1 = Math.max(x1, b.ox + r.dx() + 16);
+            y1 = Math.max(y1, b.oy + r.dy() + 16);
+            z1 = Math.max(z1, b.oz + r.dz() + 16);
+        }
+        return new FoliageSway.Source(geom, ranges, b.ox, b.oy, b.oz, x0, y0, z0, x1, y1, z1);
+    }
+
+    /** Moves the foliage near the camera (after this frame's builds, before the top level). */
+    private void recordSway(VkCommandBuffer cb, double camX, double camY, double camZ) {
+        List<FoliageSway.Source> sources = new ArrayList<>();
+        for (Blas b : blases.values()) if (b.foliage && b.current != null && b.current.source != null) sources.add(b.current.source);
+        IndexBuffer index = Renderer.getDrawer().getQuadsIndexBuffer().getIndexBuffer();
+        sway.record(cb, sources, camX, camY, camZ, bufferAddress(dev, index.getId()), index.indexType.value);
+        if (sway.consumeMembership()) tlasDirty = true;
+    }
+
+    /** The moving foliage, for the bench report. */
+    public Map<String, Object> swayReport() { return sway.report(); }
+
     /** Frees everything. Call with the device idle. */
     public void close() {
         vkDeviceWaitIdle(dev);
+        sway.close();
         for (Blas b : blases.values()) if (b.current != null) destroy(b.current);
         for (int s = 0; s < frames; s++) {
             for (Copy c : pendingCopies[s]) destroy(c.to);

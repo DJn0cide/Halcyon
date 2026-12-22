@@ -1,0 +1,40 @@
+{
+ "name": "m4-cost-ice",
+ "position": [
+  3910,
+  206,
+  -1721,
+  0,
+  40
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 60,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "fill 3902 200 -1716 3918 203 -1702 stone",
+  "fill 3903 201 -1715 3917 203 -1703 air",
+  "fill 3903 200 -1715 3917 200 -1703 sand",
+  "fill 3903 201 -1715 3917 201 -1703 water",
+  "fill 3903 202 -1715 3917 202 -1703 ice",
+  "fill 3909 201 -1710 3910 201 -1709 gravel",
+  "setblock 3906 201 -1706 lantern",
+  "tp @p 3910 206 -1721 0 40",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 40
+  }
+ ]
+}

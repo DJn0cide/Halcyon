@@ -14,7 +14,7 @@ public abstract class DrawParametersBuffer {
     public static final long STRIDE = 16;
 
     static final int SECTIONS = ChunkAreaManager.AREA_SIZE;
-    static final int FACINGS = 7;
+    static final int FACINGS = 8;
 
     public static long allocateBuffer() {
         int size = (int) (ChunkAreaManager.AREA_SIZE * TerrainRenderType.VALUES.length * QuadFacing.COUNT * DrawParametersBuffer.STRIDE);

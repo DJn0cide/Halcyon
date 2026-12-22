@@ -27,6 +27,9 @@ public class Initializer implements ClientModInitializer {
 				.getMetadata()
 				.getVersion().getFriendlyString();
 
+		net.vulkanmod.halcyon.ui.HalcyonSettings.load();
+		net.vulkanmod.halcyon.prof.ProfilerOverlay.init();
+
 		LOGGER.info("== VulkanMod ==");
 
 		Platform.init();

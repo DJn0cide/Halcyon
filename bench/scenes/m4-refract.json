@@ -1,0 +1,63 @@
+{
+ "name": "m4-refract",
+ "position": [
+  3910,
+  201,
+  -1721,
+  0,
+  0
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "reference",
+ "shotFrames": 400,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "fill 3902 200 -1708 3902 207 -1708 red_concrete",
+  "fill 3903 200 -1708 3903 207 -1708 white_concrete",
+  "fill 3904 200 -1708 3904 207 -1708 blue_concrete",
+  "fill 3905 200 -1708 3905 207 -1708 white_concrete",
+  "fill 3906 200 -1708 3906 207 -1708 red_concrete",
+  "fill 3907 200 -1708 3907 207 -1708 white_concrete",
+  "fill 3908 200 -1708 3908 207 -1708 blue_concrete",
+  "fill 3909 200 -1708 3909 207 -1708 white_concrete",
+  "fill 3910 200 -1708 3910 207 -1708 red_concrete",
+  "fill 3911 200 -1708 3911 207 -1708 white_concrete",
+  "fill 3912 200 -1708 3912 207 -1708 blue_concrete",
+  "fill 3913 200 -1708 3913 207 -1708 white_concrete",
+  "fill 3914 200 -1708 3914 207 -1708 red_concrete",
+  "fill 3915 200 -1708 3915 207 -1708 white_concrete",
+  "fill 3916 200 -1708 3916 207 -1708 blue_concrete",
+  "fill 3917 200 -1708 3917 207 -1708 white_concrete",
+  "fill 3918 200 -1708 3918 207 -1708 red_concrete",
+  "fill 3904 200 -1713 3906 202 -1711 glass",
+  "fill 3909 200 -1713 3911 202 -1711 ice",
+  "fill 3914 200 -1713 3916 202 -1711 blue_stained_glass",
+  "tp @p 3910 201 -1721 0 0",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 0
+  },
+  {
+   "name": "b",
+   "yaw": 28,
+   "pitch": 0
+  },
+  {
+   "name": "c",
+   "yaw": -28,
+   "pitch": -10
+  }
+ ]
+}

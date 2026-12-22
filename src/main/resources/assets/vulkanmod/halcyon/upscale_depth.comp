@@ -1,0 +1,22 @@
+#version 460
+// The depth image FSR reads (docs/plans/M4/upscaler.md, 4.5b): hit distance (R32F, -1 = sky) to the game's projective depth [0, 1] at the
+// jittered sample, at render size. Same ray setup as primary.comp (jitter, y flip), so the depth belongs to the colour of the same sample.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D hitT;
+layout(set = 0, binding = 1, r32f) uniform writeonly image2D depthOut;
+layout(push_constant) uniform PC { mat4 proj; vec2 jitter; vec2 pad; } pc;
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 d = imageSize(depthOut);
+    if (p.x >= d.x || p.y >= d.y) return;
+    float t = texelFetch(hitT, p, 0).r;
+    float z = 1.0;
+    if (t > 0.0) {
+        vec2 ndc = (vec2(p) + 0.5 + pc.jitter) / vec2(d) * 2.0 - 1.0;
+        ndc.y = -ndc.y;
+        vec4 v = inverse(pc.proj) * vec4(ndc, 0.5, 1.0);
+        vec4 c = pc.proj * vec4(normalize(v.xyz / v.w) * t, 1.0);
+        z = clamp(c.z / c.w, 0.0, 1.0);
+    }
+    imageStore(depthOut, p, vec4(z));
+}

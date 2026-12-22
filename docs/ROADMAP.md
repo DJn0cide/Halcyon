@@ -33,11 +33,17 @@ with its "done" test and what it won't do.
 - 4.4 Separate diffuse, specular and sun signals. 4.5 Upscaler behind an interface (FSR; check redistribution).
 - 4.6 Exposure and tonemapping. 4.7 Moving foliage, with motion vectors.
 - Done: a noisy but correctly upscaled frame, with every denoiser input verified.
+- **Closed 2026-12-21** (`plans/M4/closeout.md`).
 
-## M5 Denoiser (branch from `main`)
-- Our own, vendor agnostic. Start from the findings in the old `docs/DENOISER_OVERHAUL.md` and `TRACER_AUDIT.md`.
-- 5.1 Temporal. 5.2 Spatial. 5.3 Specular. 5.4 Sun shadows.
-- Done: within budget and an agreed error against the reference. Leave frame time free for far terrain.
+## M5 Many lights and denoiser (branch from `main`)
+- Our own denoiser, vendor agnostic. Start from the findings in the old `docs/DENOISER_OVERHAUL.md` and `TRACER_AUDIT.md`. Lights: `plans/M5/lights.md`.
+- 5.1 Light tree (no limit on light distance or count, flat cost). 5.2 Temporal. 5.3 Spatial. 5.4 Specular. 5.5 Sun shadows.
+- 5.6 Light reuse (ReSTIR, only if the numbers after 5.5 ask for it).
+- Done: within budget and an agreed error against the reference; thousands of lights in view at flat cost. Leave frame time free for far terrain.
+
+## M5b Materials from resource packs (branch from `main`)
+- Detail: `plans/M5/pbr.md`. 5b.1 per-texel material and normal maps. 5b.2 parallax with self-shadowing. 5b.3 rough refraction and rough glass. 5b.4 pack runtime and settings.
+- Done: pack off is identical to M5; pack on within budget, denoiser error target met with the pack on, test room reference images right by hand check.
 
 ## M6 Farfield (its own mod; `ModCreation/docs/far-terrain-design.md`)
 - Built only now; until then M2's fake far tile stands in.
@@ -51,5 +57,5 @@ with its "done" test and what it won't do.
 - Done: every "finished means" line in `VERSION-1.md`.
 
 ## After version 1 (order to be decided)
-Particle lights, shadows and reflections (`plans/M2/design.md`), full subsurface scattering, clouds and volumetrics, weather, ReSTIR, more
+Particle lights, shadows and reflections (`plans/M2/design.md`), full subsurface scattering, clouds and volumetrics, weather, more
 post effects, Nether and End.

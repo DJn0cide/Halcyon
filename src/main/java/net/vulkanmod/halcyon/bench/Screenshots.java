@@ -15,9 +15,13 @@ import java.nio.file.Path;
 final class Screenshots {
     private static final String PREFIX = System.getProperty("halcyon.bench.shots");
     private static final int SETTLE_FRAMES = 30;
+    /** Samples (frames at 1 per pixel) of a reference picture; 0 keeps the scene's own shotFrames. */
+    private static final int SAMPLES = Integer.getInteger("halcyon.bench.samples", 0);
     private static int view, wait;
 
     private Screenshots() {}
+
+    static void reset() { view = wait = 0; }
 
     /** Call once per frame during warm-up; true when there is nothing (more) to photograph. */
     static boolean frame(Minecraft mc, Scene scene) {
@@ -26,13 +30,30 @@ final class Screenshots {
         if ("halcyon".equals(scene.screen) && mc.screen == null)
             mc.setScreen(new net.vulkanmod.config.gui.VOptionScreen(net.minecraft.network.chat.Component.literal("Halcyon"), null,
                     net.vulkanmod.halcyon.ui.HalcyonPages::pages));
+        int only = "halcyon-post".equals(scene.screen) ? 1 : "halcyon-world".equals(scene.screen) ? 2 : "halcyon-performance".equals(scene.screen) ? 3 : -1;
+        if (only >= 0 && mc.screen == null)   // only that page: the screen always opens on its first one
+            mc.setScreen(new net.vulkanmod.config.gui.VOptionScreen(net.minecraft.network.chat.Component.literal("Halcyon"), null,
+                    () -> net.vulkanmod.halcyon.ui.HalcyonPages.pages().subList(only, only + 1)));
         if ("video".equals(scene.screen) && mc.screen == null)
             mc.setScreen(new net.vulkanmod.config.gui.VOptionScreen(net.minecraft.network.chat.Component.literal("Video Setting"), null));
         if (wait == 0) {
             mc.player.setYRot(v.yaw());
             mc.player.setXRot(v.pitch());
+            net.vulkanmod.halcyon.rt.PrimaryPass.resetAccumulation();
         }
-        if (++wait < Math.max(SETTLE_FRAMES, scene.shotFrames)) return false;
+        if (wait > 0 && (scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null)) {   // moving-camera shot (4.5b): pose = start + frame * rate, no interpolation
+            double[] m = scene.shotMovePerFrame == null ? new double[3] : scene.shotMovePerFrame;
+            mc.player.moveTo(scene.position[0] + m[0] * wait, scene.position[1] + m[1] * wait, scene.position[2] + m[2] * wait,
+                    (float) (v.yaw() + scene.shotYawPerFrame * wait), v.pitch());
+            mc.player.setDeltaMovement(0, 0, 0);
+        }
+        net.vulkanmod.halcyon.rt.ExposurePass.snapFrames = 2;
+        int frames = Math.max(SETTLE_FRAMES, SAMPLES == 0 ? scene.shotFrames : net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() ? SAMPLES
+                : scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null ? scene.shotFrames : Math.min(scene.shotFrames, 120));
+        if (++wait < frames) return false;
+        // the reference restarts when a chunk changes: wait for that many frames in one piece (but not for ever)
+        if (net.vulkanmod.halcyon.rt.PrimaryPass.referenceView() && net.vulkanmod.halcyon.rt.PrimaryPass.referenceFrames() < frames
+                && wait < 5 * frames) return false;
         try {
             Path file = Path.of(PREFIX + "_" + scene.name + "_" + v.name() + ".png");
             Files.createDirectories(file.getParent());

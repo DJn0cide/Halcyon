@@ -1,0 +1,124 @@
+package net.vulkanmod.halcyon.ui;
+
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.fabricmc.loader.api.FabricLoader;
+import net.vulkanmod.Initializer;
+import net.vulkanmod.halcyon.prof.Prof;
+import net.vulkanmod.halcyon.rt.ExposurePass;
+import net.vulkanmod.halcyon.rt.SwayClock;
+import net.vulkanmod.halcyon.rt.TraceQuality;
+import net.vulkanmod.halcyon.rt.UpscalePass;
+import net.vulkanmod.halcyon.rt.UpscaleQuality;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/**
+ * Keeps the player's Halcyon settings between sessions in {@code config/halcyon.json} (docs/plans/M2/settings.md). A dev property
+ * (-Dhalcyon.upscaler, ...) wins over the file and is never written back into it; bench runs neither read nor write the file, so
+ * captures do not depend on what was last clicked. The Debug page is not saved.
+ */
+public final class HalcyonSettings {
+    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight";
+
+    private HalcyonSettings() {}
+
+    private static boolean bench() { return System.getProperty("halcyon.bench.scene") != null; }
+    private static Path file() { return FabricLoader.getInstance().getConfigDir().resolve("halcyon.json"); }
+    private static boolean overridden(String key) {
+        return switch (key) {
+            case UPSCALER -> System.getProperty("halcyon.upscaler") != null;
+            case QUALITY -> System.getProperty("halcyon.quality") != null;
+            case SWAY -> System.getProperty("halcyon.sway") != null;
+            case PROFILER -> System.getProperty("halcyon.profiler") != null;
+            case SHORT_BOUNCE -> System.getProperty("halcyon.rt.shortBounce") != null;
+            case FAR_LEAVES -> System.getProperty("halcyon.rt.solidFarLeaves") != null;
+            case LEAF_LIGHT -> System.getProperty("halcyon.rt.leafLight") != null;
+            default -> System.getProperty("halcyon.exposure") != null || System.getProperty("halcyon.exposureBias") != null;
+        };
+    }
+
+    /** At client start. A missing or broken file leaves the defaults. */
+    public static void load() {
+        if (bench() || !Files.exists(file())) return;
+        try {
+            apply(read(Files.readString(file())));
+        } catch (Exception e) {
+            Initializer.LOGGER.warn("Halcyon: cannot read {}: {}", file(), e.toString());
+        }
+    }
+
+    /** After a setting changed. */
+    public static void save() {
+        if (bench()) return;
+        try {
+            JsonObject old = Files.exists(file()) ? read(Files.readString(file())) : new JsonObject();
+            Files.createDirectories(file().getParent());
+            Files.writeString(file(), new GsonBuilder().setPrettyPrinting().create().toJson(merge(old, current())));
+        } catch (Exception e) {
+            Initializer.LOGGER.warn("Halcyon: cannot write {}: {}", file(), e.toString());
+        }
+    }
+
+    /** The file's text as an object; an empty one when it is not a JSON object. */
+    static JsonObject read(String text) {
+        try {
+            var e = JsonParser.parseString(text);
+            return e.isJsonObject() ? e.getAsJsonObject() : new JsonObject();
+        } catch (RuntimeException broken) {
+            return new JsonObject();
+        }
+    }
+
+    /** What to write: the current values, except where a dev property is in force (the file keeps what it had). */
+    private static JsonObject merge(JsonObject old, JsonObject now) {
+        for (String key : now.keySet().toArray(new String[0]))
+            if (overridden(key)) {
+                if (old.has(key)) now.add(key, old.get(key));
+                else now.remove(key);
+            }
+        return now;
+    }
+
+    static JsonObject current() {
+        JsonObject o = new JsonObject();
+        o.addProperty(UPSCALER, UpscalePass.kind.name());
+        o.addProperty(QUALITY, UpscalePass.quality.name());
+        o.addProperty(MANUAL, ExposurePass.manual);
+        o.addProperty(COMPENSATION, ExposurePass.compensation);
+        o.addProperty(SWAY, SwayClock.distance);
+        o.addProperty(PROFILER, Prof.on);
+        o.addProperty(SHORT_BOUNCE, TraceQuality.shortBounce);
+        o.addProperty(FAR_LEAVES, TraceQuality.solidFarLeaves);
+        o.addProperty(LEAF_LIGHT, TraceQuality.leafLight > 0);
+        return o;
+    }
+
+    /** Takes what the object holds; a wrong type or name keeps the current value. */
+    static void apply(JsonObject o) {
+        if (!overridden(UPSCALER) && isString(o, UPSCALER)) UpscalePass.kind = UpscalePass.Kind.parse(o.get(UPSCALER).getAsString());
+        if (!overridden(QUALITY) && isString(o, QUALITY)) UpscalePass.quality = UpscaleQuality.parse(o.get(QUALITY).getAsString());
+        if (!overridden(SWAY) && o.has(SWAY) && o.get(SWAY).isJsonPrimitive() && o.getAsJsonPrimitive(SWAY).isNumber())
+            SwayClock.distance = SwayClock.clamp(o.get(SWAY).getAsInt());
+        if (!overridden(PROFILER) && o.has(PROFILER) && o.get(PROFILER).isJsonPrimitive() && o.getAsJsonPrimitive(PROFILER).isBoolean())
+            Prof.on = o.get(PROFILER).getAsBoolean();
+        if (!overridden(SHORT_BOUNCE) && o.has(SHORT_BOUNCE) && o.get(SHORT_BOUNCE).isJsonPrimitive() && o.getAsJsonPrimitive(SHORT_BOUNCE).isBoolean())
+            TraceQuality.shortBounce = o.get(SHORT_BOUNCE).getAsBoolean();
+        if (!overridden(FAR_LEAVES) && o.has(FAR_LEAVES) && o.get(FAR_LEAVES).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_LEAVES).isBoolean())
+            TraceQuality.solidFarLeaves = o.get(FAR_LEAVES).getAsBoolean();
+        if (!overridden(LEAF_LIGHT) && o.has(LEAF_LIGHT) && o.get(LEAF_LIGHT).isJsonPrimitive() && o.getAsJsonPrimitive(LEAF_LIGHT).isBoolean())
+            TraceQuality.leafLight = o.get(LEAF_LIGHT).getAsBoolean() ? TraceQuality.LEAF_SHARE : 0f;
+        if (overridden(MANUAL)) return;
+        if (o.has(MANUAL) && o.get(MANUAL).isJsonPrimitive() && o.getAsJsonPrimitive(MANUAL).isBoolean()) ExposurePass.manual = o.get(MANUAL).getAsBoolean();
+        if (o.has(COMPENSATION) && o.get(COMPENSATION).isJsonPrimitive() && o.getAsJsonPrimitive(COMPENSATION).isNumber()) {
+            float c = o.get(COMPENSATION).getAsFloat();
+            if (Float.isFinite(c)) ExposurePass.compensation = Math.max(-3f, Math.min(3f, c));
+        }
+    }
+
+    private static boolean isString(JsonObject o, String key) {
+        return o.has(key) && o.get(key).isJsonPrimitive() && o.getAsJsonPrimitive(key).isString();
+    }
+}

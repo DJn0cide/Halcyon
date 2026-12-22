@@ -31,7 +31,7 @@
   "gamemode creative @p"
  ],
  "cleanup": [
-  "fill 3896 199 -1730 3925 215 -1695 air"
+  "fill 3896 199 -1730 3925 215 -1695 air", "fill 3926 200 -1710 3927 201 -1709 air"
  ],
  "views": [
   {

@@ -62,7 +62,8 @@ public class FluidRenderer implements FluidRendering.DefaultRenderer {
         FluidRenderHandler handler = FluidRenderHandlerRegistry.INSTANCE.get(fluidState.getType());
 
         TerrainRenderType renderType = TerrainRenderType.get(ItemBlockRenderTypes.getRenderLayer(fluidState));
-        renderType = TerrainRenderType.getRemapped(renderType);
+        // lava is a solid fluid: in its own layer the rays need not test it (BlockRenderer does the same for opaque faces)
+        if (renderType != TerrainRenderType.SOLID || !net.vulkanmod.halcyon.rt.AccelFrame.ENABLED) renderType = TerrainRenderType.getRemapped(renderType);
         var terrainBuilder = this.resources.builderPack.builder(renderType);
         terrainBuilder.setFluidAttributes(blockState, fluidState);
         TerrainBufferBuilder bufferBuilder = terrainBuilder.getBufferBuilder(QuadFacing.UNDEFINED.ordinal());

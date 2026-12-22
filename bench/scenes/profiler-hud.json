@@ -1,0 +1,22 @@
+{
+ "name": "profiler-hud",
+ "position": [
+  -96,
+  105,
+  32,
+  0,
+  30
+ ],
+ "recordSeconds": 6,
+ "debugView": "shaded",
+ "shotFrames": 90,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 30
+  }
+ ],
+ "warmupSeconds": 20,
+ "hideGui": false
+}

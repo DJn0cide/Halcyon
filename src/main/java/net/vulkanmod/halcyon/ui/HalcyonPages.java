@@ -6,9 +6,17 @@ import net.vulkanmod.config.gui.OptionBlock;
 import net.vulkanmod.config.option.CyclingOption;
 import net.vulkanmod.config.option.Option;
 import net.vulkanmod.config.option.OptionPage;
+import net.vulkanmod.config.option.RangeOption;
+import net.vulkanmod.config.option.SwitchOption;
+import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.AccelFrame;
+import net.vulkanmod.halcyon.rt.ExposurePass;
+import net.vulkanmod.halcyon.rt.SwayClock;
+import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.PrimaryPass;
 import net.vulkanmod.halcyon.rt.RtSupport;
+import net.vulkanmod.halcyon.rt.UpscalePass;
+import net.vulkanmod.halcyon.rt.UpscaleQuality;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +33,14 @@ public final class HalcyonPages {
     /** Measured 2026-12-19, forest, 2560x1440, against view "off": image views +0.12 ms (albedo) / +0.09 ms (depthdiff), sunvis
      *  +0.4 ms, shaded +2.1 ms, reference +2.4 ms (the shading pass's own GPU span). The tooltip states the dearest one. */
     static final double VIEW_COST_MS = 2.4;
+    /** Bilinear upscale + tonemap pass, GPU time per frame at 1440p output (filled from the 4.5a measurement). */
+    static final double UPSCALE_COST_MS = 0.14;
+
+    /** Frame time added by 96 blocks of sway against off (docs/plans/M4/foliage.md). */
+    static final double SWAY_COST_MS = 1.6;
+
+    /** What the full setting costs over the cheaper one (docs/plans/M4/optimise.md). */
+    static final double BOUNCE_COST_MS = 0.6, LEAVES_COST_MS = 0.5, LEAF_LIGHT_COST_MS = 0.3;
 
     private HalcyonPages() {}
 
@@ -35,12 +51,98 @@ public final class HalcyonPages {
 
     public static List<OptionPage> pages() {
         List<OptionPage> pages = new ArrayList<>();
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("Upscaling", upscaling()));
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("Post", post()));
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("World", world()));
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("Performance", performance()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Debug", debug()));
         return pages;
     }
 
     public static boolean available() {
         return !pages().isEmpty();
+    }
+
+    private static OptionBlock[] upscaling() {
+        // only what can run is offered; the tooltip says what the others need (FSR: AMD's runtime, supplied by the player)
+        java.util.List<String> avail = new ArrayList<>();
+        for (UpscalePass.Kind k : UpscalePass.Kind.values()) if (k.problem() == null) avail.add(k.label);
+        String[] kinds = avail.toArray(new String[0]);
+        String fsrNote = UpscalePass.Kind.FSR3.problem() == null ? "FSR is loaded from AMD's runtime (" + net.vulkanmod.halcyon.rt.UpscalePass.runtimeHint() + ")."
+                : "FSR is unavailable: " + UpscalePass.Kind.FSR3.problem();
+        if (UpscalePass.Kind.FSR3.problem() == null && UpscalePass.Kind.FSR4.problem() != null)
+            fsrNote += " FSR 4.1 ML is unavailable here: " + UpscalePass.Kind.FSR4.problem();
+        CyclingOption<String> upscaler = new CyclingOption<>(Component.literal("Upscaler"), kinds,
+                v -> { UpscalePass.kind = UpscalePass.Kind.parse(v); HalcyonSettings.save(); }, () -> UpscalePass.kind.label);
+        upscaler.setTranslator(Component::literal);
+        upscaler.setTooltip(tooltip("Renders the ray traced picture at a smaller size and scales it up to the window. Off draws at the "
+                + "window size. Bilinear is a plain spatial scale-up that needs nothing else and is the floor the better upscalers "
+                + "have to beat. FSR 3.1 is AMD's temporal upscaler (any ray tracing GPU); FSR 4.1 ML is its machine-learning upscaler (needs a card that runs the model, better quality, dearer). Both use jitter and motion vectors; Halcyon does not ship them, "
+                + "you supply AMD's runtime. " + fsrNote + " Only the shaded debug view is scaled; the others are stretched as they are. "
+                + "Cost: the scale-up and the tonemap pass are Negligible; the saving is the rays, about the pixel count ratio.",
+                UPSCALE_COST_MS, "bilinear upscale + tonemap, measured, 1440p"));
+        grey(upscaler, unavailable());
+        String[] qs = new String[UpscaleQuality.values().length];
+        for (int i = 0; i < qs.length; i++) qs[i] = UpscaleQuality.values()[i].label;
+        CyclingOption<String> quality = new CyclingOption<>(Component.literal("Quality"), qs,
+                v -> { UpscalePass.quality = UpscaleQuality.parse(v); HalcyonSettings.save(); }, () -> UpscalePass.quality.label);
+        quality.setTranslator(Component::literal);
+        quality.setTooltip(tooltip("How much smaller the picture is rendered: Native 1.0x, Quality 1.5x, Balanced 1.7x, Performance 2.0x, "
+                + "Ultra Performance 3.0x per axis (at 1440p: 2560x1440, 1707x960, 1506x847, 1280x720, 853x480). "
+                + "Cost: lower quality renders fewer pixels, so the ray tracing passes cost less; the upscale itself does not change.",
+                UPSCALE_COST_MS, "bilinear upscale + tonemap, measured, 1440p"));
+        grey(quality, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{upscaler, quality})};
+    }
+
+    private static OptionBlock[] post() {
+        CyclingOption<String> mode = new CyclingOption<>(Component.literal("Exposure"), new String[]{"Automatic", "Manual"},
+                v -> { ExposurePass.manual = "Manual".equals(v); HalcyonSettings.save(); }, () -> ExposurePass.manual ? "Manual" : "Automatic");
+        mode.setTranslator(Component::literal);
+        mode.setTooltip(tooltip("How bright the picture is developed. Automatic follows the scene like an eye: it brightens in caves and at "
+                + "night (night still stays darker than day) and darkens in sunlight. Manual keeps one fixed brightness, set by the slider below. "
+                + "Applies to the shaded view. Cost: the same in both modes.", 0.0, "exposure runs either way, measured 0.31 ms with the tone curve"));
+        grey(mode, unavailable());
+        RangeOption compensation = new RangeOption(Component.literal("Exposure compensation"), -12, 12, 1,
+                i -> Component.literal(i == 0 ? "0 EV" : String.format(java.util.Locale.ROOT, "%+.2f EV", i / 4.0)),
+                i -> { ExposurePass.compensation = i / 4f; HalcyonSettings.save(); }, () -> Math.max(-12, Math.min(12, Math.round(ExposurePass.compensation * 4))));
+        compensation.setTooltip(tooltip("Makes the picture brighter (+) or darker (-). Each whole EV doubles or halves the light. In Automatic it is "
+                + "added to what the scene asks for; in Manual it is the brightness itself. Cost: none.", 0.0, "one multiplication"));
+        grey(compensation, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{mode, compensation})};
+    }
+
+    private static OptionBlock[] world() {
+        CyclingOption<String> sway = new CyclingOption<>(Component.literal("Foliage sway"), new String[]{"Off", "32 blocks", "48 blocks", "96 blocks"},
+                v -> { SwayClock.distance = "Off".equals(v) ? 0 : Integer.parseInt(v.substring(0, v.indexOf(' '))); HalcyonSettings.save(); },
+                () -> SwayClock.distance == 0 ? "Off" : SwayClock.distance + " blocks");
+        sway.setTranslator(Component::literal);
+        sway.setTooltip(tooltip("Leaves, grass and plants move in the wind out to this distance from you, fading out towards the edge; their shadows "
+                + "move with them. Farther foliage stands still. Cost grows with the distance.", SWAY_COST_MS, "forest, 1440p without upscaling, 96 blocks against off; 48 blocks 0.9"));
+        grey(sway, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{sway})};
+    }
+
+    private static OptionBlock[] performance() {
+        CyclingOption<String> distance = new CyclingOption<>(Component.literal("Bounced light distance"), new String[]{"Full", "48 blocks"},
+                v -> { TraceQuality.shortBounce = !"Full".equals(v); HalcyonSettings.save(); }, () -> TraceQuality.shortBounce ? "48 blocks" : "Full");
+        distance.setTranslator(Component::literal);
+        distance.setTooltip(tooltip("How far a bounced ray looks for a surface. At 48 blocks anything farther counts as open sky, so large "
+                + "halls and caves can turn a little brighter and bluer. The saving is the frame time named below.", BOUNCE_COST_MS, "full against 48, forest, 1440p without upscaling"));
+        grey(distance, unavailable());
+        CyclingOption<String> leaves = new CyclingOption<>(Component.literal("Leaves in bounced light"), new String[]{"Full detail", "Simple"},
+                v -> { TraceQuality.solidFarLeaves = "Simple".equals(v); HalcyonSettings.save(); }, () -> TraceQuality.solidFarLeaves ? "Simple" : "Full detail");
+        leaves.setTranslator(Component::literal);
+        leaves.setTooltip(tooltip("Simple treats leaves and grass more than 10 blocks along a bounced ray as solid, without their holes. "
+                + "Shade under distant foliage gets a little darker. The saving is the frame time named below.", LEAVES_COST_MS, "full against simple, forest, 1440p without upscaling"));
+        grey(leaves, unavailable());
+        CyclingOption<String> through = new CyclingOption<>(Component.literal("Light through leaves"), new String[]{"On", "Off"},
+                v -> { TraceQuality.leafLight = "On".equals(v) ? TraceQuality.LEAF_SHARE : 0f; HalcyonSettings.save(); }, () -> TraceQuality.leafLight > 0 ? "On" : "Off");
+        through.setTranslator(Component::literal);
+        through.setTooltip(tooltip("A quarter of the sunlight passes through each layer of leaves and plants, lightly tinted by them and softened, up to "
+                + "three layers, within 48 blocks of you. Off casts solid shadows. The saving from Off is the frame time named below.", LEAF_LIGHT_COST_MS, "on against off, forest, FSR Quality"));
+        grey(through, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{through, distance, leaves})};
     }
 
     private static OptionBlock[] debug() {
@@ -54,7 +156,12 @@ public final class HalcyonPages {
                 + "Shown once this screen is closed. Cost: image views +0.1 ms, shadow ray +0.4, shaded +2.1, reference +2.4.",
                 VIEW_COST_MS, "reference view, measured, forest, 1440p"));
         grey(view, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{view})};
+        SwitchOption profiler = new SwitchOption(Component.literal("Profiler overlay"),
+                v -> { Prof.on = v; HalcyonSettings.save(); }, () -> Prof.on);
+        profiler.setTooltip(tooltip("Shows frame, pass, processor, scene and memory figures at the top right, against their budgets where "
+                + "one exists. Page Up and Page Down switch pages (Controls, category Halcyon). Cost: timestamps and a little text.",
+                0.0, "measured, forest: within run-to-run noise"));
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{view, profiler})};
     }
 
     private static void grey(Option<?> option, String reason) {

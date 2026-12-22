@@ -173,7 +173,13 @@ public class TerrainBuilder {
         setMaterialWord(Materials.wordForFluid(blockState, fluidState));
     }
 
+    private int word;
+
+    /** The material word of the block being meshed (bit 16: it sways, bit 17: its foot stays still). */
+    public int materialWord() { return word; }
+
     private void setMaterialWord(int word) {
+        this.word = word;
         for (TerrainBufferBuilder b : this.bufferBuilders) b.setMaterial(word);
     }
 

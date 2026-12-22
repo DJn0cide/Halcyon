@@ -19,6 +19,11 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     uvec4 dims;         // width, height, debug view, entry base (in words)
     vec4 atlas;         // atlas width, height, 0, ray length
     vec4 eye;           // xyz eye offset from the camera position (view bobbing), already part of camPos
+    vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
+    uvec4 histAddr;     // device addresses of last frame's entity (xy) and hand (zw) vertices, camera relative to last frame's camera
+    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: the history has the same vertex count as this frame's (motion vectors from it)
+    vec4 swayNow;       // camera position mod 1024, foliage sway time
+    vec4 swayPrev;      // x last frame's sway time, y sway distance
 } F;
 layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
 layout(set = 0, binding = 3) uniform sampler2D atlasTex;
@@ -36,18 +41,17 @@ layout(set = 0, binding = 14, rgba8) uniform writeonly image2D gDebug;
 layout(set = 0, binding = 15, std430) readonly buffer Areas { uvec2 base[]; } areas;   // current vertex buffer address of each chunk area
 
 #include "rtcommon.glsl"
+#include "sway.glsl"
 
-// Calibrated against the raster pass (docs/plans/M2/gbuffer.md): -1 gave the fewest depth mismatches (the sampler adds its own -0.5).
-const float LOD_BIAS = -1.0;
-
-// Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray cone).
-float coneLod(Tri tri, float t) {
-    float worldArea = length(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
-    vec2 e1 = (tri.uv[1] - tri.uv[0]) * F.atlas.xy, e2 = (tri.uv[2] - tri.uv[0]) * F.atlas.xy;
-    float texArea = abs(e1.x * e2.y - e1.y * e2.x);
-    float texelsPerBlock = sqrt(texArea / max(worldArea, 1e-6));
-    float foot = F.camPos.w * t * texelsPerBlock;
-    return max(0.0, log2(max(1e-4, foot)) + LOD_BIAS);
+// How much of the sway the hit point has: the sway bits of its vertices, interpolated (0 for anything that does not sway).
+float swayWeight(uint instId, uint geom, uint prim, vec2 b) {
+    uvec2 addr; uint stride, mask;
+    if (!geometryBase(instId, geom, addr, stride, mask) || stride != 20u) return 0.0;
+    Words wd = Words(addr);
+    uint v0, v1, v2;
+    quadCorners(prim, v0, v1, v2);
+    vec3 s = vec3((wd.w[v0 * 5u + 4u] >> 16) & 1u, (wd.w[v1 * 5u + 4u] >> 16) & 1u, (wd.w[v2 * 5u + 4u] >> 16) & 1u);
+    return dot(s, vec3(1.0 - b.x - b.y, b.x, b.y));
 }
 
 // Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always kept.
@@ -58,6 +62,7 @@ bool alphaPass(rayQueryEXT rq) {
     if (!fetchTri(inst, uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)),
                   uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), t)) return true;
     if (t.mask != MASK_SOLID || !t.hasUv) return true;
+    if (((mats.rows[t.mat].x >> 24) & 255u) == 2u) return true;   // glass: a refracting surface everywhere, the texture's clear middle included
     vec2 b = rayQueryGetIntersectionBarycentricsEXT(rq, false);
     vec2 uv = t.uv[0] * (1.0 - b.x - b.y) + t.uv[1] * b.x + t.uv[2] * b.y;
     float threshold = (mats.rows[t.mat].y & 2u) != 0u ? 0.5 : 0.1;
@@ -103,12 +108,15 @@ vec3 ramp(float v) {
     return clamp(vec3(1.5 - abs(4.0 * v - 3.0), 1.5 - abs(4.0 * v - 2.0), 1.5 - abs(4.0 * v - 1.0)), 0.0, 1.0);
 }
 
+#ifdef DEPTH_CHECK   // the comparison with the raster depth: a test, not part of the picture
 shared uint sc[64];   // the depth comparison counters of this workgroup, added to the global ones once at the end
+#endif
 
 void shade(uvec2 id) {
     uint W = F.dims.x, H = F.dims.y;
     ivec2 px = ivec2(id);
-    vec2 ndc = (vec2(id) + 0.5) / vec2(W, H) * 2.0 - 1.0;   // y: +1 is the top row's side in the game's projection
+    // The sample sits at the pixel centre plus the frame's jitter; motion below is measured from the same point (matrices stay unjittered).
+    vec2 ndc = (vec2(id) + 0.5 + F.jitter.xy) / vec2(W, H) * 2.0 - 1.0;   // y: +1 is the top row's side in the game's projection
     ndc.y = -ndc.y;
     // The game's projection has no far plane (depth 1 is at infinity), so look through the middle of the depth range.
     vec4 far = F.invViewProj * vec4(ndc, 0.5, 1.0);
@@ -122,6 +130,7 @@ void shade(uvec2 id) {
     vec3 albedo = vec3(0.0), nrm = vec3(0.0, 1.0, 0.0);
     float behind = -1.0;
     float rough = 1.0, metal = 0.0, emis = 0.0;
+    uvec2 m2 = uvec2(0u);   // the hit's material row words (flags for the ids target)
     if (t >= 0.0) {
         Tri tri;
         bool have = fetchTri(inst, geom, prim, tri);
@@ -143,10 +152,11 @@ void shade(uvec2 id) {
             }
         }
         uvec2 m = mats.rows[row];
+        m2 = m;
         rough = float(m.x & 255u) / 255.0;
         metal = float((m.x >> 8) & 255u) / 255.0;
         emis = float((m.x >> 16) & 255u) / 15.0;
-        if (kind == KIND_WATER && ((m.x >> 24) & 255u) == 2u) kind = KIND_GLASS;
+        if ((kind == KIND_WATER || kind == KIND_TERRAIN) && ((m.x >> 24) & 255u) == 2u) kind = KIND_GLASS;
         if (kind == KIND_WATER || kind == KIND_GLASS) {
             uint i2, g2, p2; vec2 b2;
             behind = trace(origin, dir, MASK_OPAQUE, t + 0.002, i2, g2, p2, b2);
@@ -154,8 +164,28 @@ void shade(uvec2 id) {
     }
 
     // motion: where this point was in the previous frame, in uv units (static world assumption; entities in M4)
+    // Rules (docs/plans/M4/motion.md): a static point moves with the camera only; an entity or hand point is looked up in last frame's vertices
+    // (same triangle, same barycentrics); water and glass pixels follow what is seen THROUGH the surface (the first opaque hit behind it, or the sky).
     vec3 P = t >= 0.0 ? F.eye.xyz + dir * t : dir * 100000.0;
-    vec4 pc = F.prevViewProj * vec4(P + F.camDelta.xyz, 1.0);
+    if ((kind == KIND_WATER || kind == KIND_GLASS) && t >= 0.0) P = behind >= 0.0 ? F.eye.xyz + dir * behind : dir * 100000.0;
+    vec3 Pprev = P + F.camDelta.xyz;
+    if (t >= 0.0 && (kind == KIND_ENTITY || kind == KIND_HAND)) {
+        uint k = kind == KIND_HAND ? 1u : 0u;
+        if (((F.histInfo.x >> k) & 1u) != 0u) {
+            Words wd = Words(k == 0u ? F.histAddr.xy : F.histAddr.zw);
+            uint v0, v1, v2;
+            quadCorners(prim, v0, v1, v2);
+            vec3 q0 = vec3(uintBitsToFloat(wd.w[v0 * 3u]), uintBitsToFloat(wd.w[v0 * 3u + 1u]), uintBitsToFloat(wd.w[v0 * 3u + 2u]));
+            vec3 q1 = vec3(uintBitsToFloat(wd.w[v1 * 3u]), uintBitsToFloat(wd.w[v1 * 3u + 1u]), uintBitsToFloat(wd.w[v1 * 3u + 2u]));
+            vec3 q2 = vec3(uintBitsToFloat(wd.w[v2 * 3u]), uintBitsToFloat(wd.w[v2 * 3u + 1u]), uintBitsToFloat(wd.w[v2 * 3u + 2u]));
+            Pprev = q0 * (1.0 - bary.x - bary.y) + q1 * bary.x + q2 * bary.y;   // already relative to last frame's camera
+        }
+    }
+    if (t >= 0.0 && kind == KIND_TERRAIN && F.swayPrev.y > 0.0) {   // swaying foliage: where it stood by last frame's clock
+        float w = swayWeight(inst, geom, prim, bary) * swayFade(length(P), F.swayPrev.y);
+        if (w > 0.0) Pprev += (swayOffset(P + F.swayNow.xyz, F.swayPrev.x) - swayOffset(P + F.swayNow.xyz, F.swayNow.w)) * w;
+    }
+    vec4 pc = F.prevViewProj * vec4(Pprev, 1.0);
     vec2 pndc = pc.xy / pc.w;
     vec2 motion = F.camDelta.w > 0.5 ? (pndc - vec2(ndc.x, ndc.y)) * 0.5 * vec2(1.0, -1.0) : vec2(0.0);
 
@@ -164,11 +194,15 @@ void shade(uvec2 id) {
     imageStore(gAlbedo, px, vec4(albedo, 1.0));
     imageStore(gNormal, px, vec4(octEncode(nrm), 0.0, 0.0));
     imageStore(gMaterial, px, vec4(rough, metal, emis, 0.0));
-    imageStore(gIds, px, uvec4(kind | (row << 8), 0u, 0u, 0u));
+    // ids: kind (8 bits) | material row (16 bits) | flags (8 bits), docs/plans/M4/contract.md
+    uint flags = ((m2.y & 3u)) | ((((m2.x >> 16) & 255u) != 0u ? 1u : 0u) << 2) | (((m2.x >> 24) & 3u) << 3);
+    imageStore(gIds, px, uvec4(kind | ((row & 0xFFFFu) << 8) | (flags << 24), 0u, 0u, 0u));
     imageStore(gMotion, px, vec4(motion, 0.0, 0.0));
 
+#ifdef DEPTH_CHECK
     // depth comparison with the raster pass (counters per frame, read back by the bench)
-    float z = texelFetch(rasterDepth, px, 0).r;
+    ivec2 rpx = ivec2((vec2(px) + 0.5) * vec2(textureSize(rasterDepth, 0)) / vec2(imageSize(gHitT)));   // the raster runs at display size, the rays at render size (4.5)
+    float z = texelFetch(rasterDepth, rpx, 0).r;
     bool rasterHit = z < 0.99999;
     vec4 vp = F.invProj * vec4(ndc, z, 1.0);
     float rasterDist = length(vp.xyz / vp.w);
@@ -200,8 +234,14 @@ void shade(uvec2 id) {
     if (t >= 0.0 && cls >= 2u) atomicAdd(sc[58u + (lastFront ? 0u : 1u)], 1u);   // hits by face side
     if (t >= 0.0 && cls >= 2u && kind == KIND_TERRAIN) atomicAdd(sc[60u + (cls == 3u ? 0u : 2u) + ((mats.rows[row].y & 1u) != 0u ? 0u : 1u)], 1u);   // foliage or not, mismatch or match                                                     // hits by kind
 
+#else
+    float z = 1.0, diff = 0.0;
+    bool rasterHit = false;
+    uint cls = 0u;
+#endif
+
     uint mode = F.dims.z;
-    if (mode != 0u && mode < 12u) {   // 12 and up are drawn by shade.comp
+    if (mode != 0u && (mode < 12u || mode == 14u || mode == 15u)) {   // 12 and 13 (shaded, reference) are drawn by shade.comp
         vec3 c = vec3(0.0);
         if (mode == 11u && t >= 0.0 && kind != KIND_HAND) {
             // sunvis: a visibility ray towards a fixed sun, the cost probe of 3.0
@@ -221,6 +261,8 @@ void shade(uvec2 id) {
                  : cls == 4u ? vec3(1.0, 1.0, 0.0) : cls == 5u ? vec3(1.0, 0.0, 1.0) : cls == 0u ? vec3(0.3) : vec3(0.0);
         else if (mode == 8u) { float d = behind >= 0.0 ? behind : t; c = d < 0.0 ? vec3(0.0) : ramp(log2(1.0 + d) / 9.0); }
         else if (mode == 9u) c = t < 0.0 ? vec3(0.0) : hash3(inst * 977u + geom);
+        else if (mode == 15u) c = vec3(F.jitter.xy + 0.5, 0.0);   // this frame's jitter offset (0.5 grey = none)
+        else if (mode == 14u) c = vec3(float(flags & 3u) / 3.0, float((flags >> 2) & 1u), float((flags >> 3) & 3u) / 3.0);   // r foliage/leaves, g emissive, b medium
         else if (mode == 10u) c = vec3(z, fract(z * 1000.0), rasterHit ? 1.0 : 0.0);   // the raster depth as copied (r: value, g: fine steps, b: counted as a hit)
         imageStore(gDebug, px, vec4(c, 1.0));
     }
@@ -229,10 +271,16 @@ void shade(uvec2 id) {
 void main() {
     uvec2 id = gl_GlobalInvocationID.xy;
     uint W = F.dims.x, H = F.dims.y;
+#ifdef DEPTH_CHECK
     uint li = gl_LocalInvocationIndex;
+#endif
+#ifdef DEPTH_CHECK
     sc[li] = 0u;
     barrier();
+#endif
     if (id.x < W && id.y < H) shade(id);
+#ifdef DEPTH_CHECK
     barrier();
     if (sc[li] != 0u) atomicAdd(cnt.c[li], sc[li]);
+#endif
 }

@@ -1,0 +1,41 @@
+{
+ "name": "m4-up-night",
+ "position": [
+  3910,
+  203,
+  -1718,
+  0,
+  0
+ ],
+ "time": 18000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 400,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "fill 3902 200 -1712 3918 205 -1700 stone_bricks",
+  "fill 3903 201 -1711 3917 204 -1701 air",
+  "fill 3903 200 -1711 3917 200 -1701 white_concrete",
+  "fill 3908 202 -1712 3912 203 -1712 glass",
+  "setblock 3907 201 -1706 lantern",
+  "setblock 3913 201 -1704 lantern",
+  "fill 3909 201 -1706 3911 201 -1705 oak_planks",
+  "fill 3903 202 -1702 3903 203 -1702 red_wool",
+  "tp @p 3910 203 -1718 0 0",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 0
+  }
+ ]
+}

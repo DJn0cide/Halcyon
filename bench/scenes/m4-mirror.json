@@ -1,0 +1,35 @@
+{
+ "name": "m4-mirror",
+ "position": [
+  3922,
+  203,
+  -1709,
+  90,
+  25
+ ],
+ "time": 1500,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "reference",
+ "shotFrames": 400,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 gray_concrete",
+  "fill 3908 200 -1713 3908 203 -1711 gold_block",
+  "fill 3908 200 -1707 3908 203 -1705 stone",
+  "tp @p 3922 203 -1709 90 25",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 90,
+   "pitch": 25
+  }
+ ]
+}

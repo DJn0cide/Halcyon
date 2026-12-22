@@ -1,5 +1,6 @@
 package net.vulkanmod.mixin.halcyon.accel;
 
+import net.vulkanmod.halcyon.prof.ProfilerOverlay;
 import net.vulkanmod.halcyon.rt.AccelFrame;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.pass.DefaultMainPass;
@@ -16,5 +17,6 @@ public class MainPassM {
             target = "Lnet/vulkanmod/vulkan/Renderer;endRenderPass(Lorg/lwjgl/vulkan/VkCommandBuffer;)V"))
     private void halcyon$late(VkCommandBuffer commandBuffer, CallbackInfo ci) {
         AccelFrame.recordLate(commandBuffer, Renderer.getCurrentFrame());
+        ProfilerOverlay.draw((DefaultMainPass) (Object) this);   // after the ray traced picture was copied over the frame
     }
 }

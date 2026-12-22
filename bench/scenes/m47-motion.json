@@ -1,0 +1,21 @@
+{
+ "name": "m47-motion",
+ "position": [
+  -96,
+  105,
+  32,
+  0,
+  30
+ ],
+ "recordSeconds": 6,
+ "debugView": "motion",
+ "shotFrames": 60,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 30
+  }
+ ],
+ "warmupSeconds": 20
+}

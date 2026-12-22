@@ -220,7 +220,13 @@ public class Vulkan {
             appInfo.applicationVersion(VK_MAKE_VERSION(1, 0, 0));
             appInfo.pEngineName(stack.UTF8Safe("VulkanMod Engine"));
             appInfo.engineVersion(VK_MAKE_VERSION(1, 0, 0));
-            appInfo.apiVersion(VK_API_VERSION_1_2);
+            // 1.3 when the loader has it: AMD's FSR 4 shaders are SPIR-V 1.6, which the validation layer only accepts under 1.3 (nothing else of 1.3 is used)
+            int[] loader = {VK_API_VERSION_1_2};
+            try (MemoryStack s = MemoryStack.stackPush()) {
+                java.nio.IntBuffer v = s.ints(0);
+                if (org.lwjgl.vulkan.VK11.vkEnumerateInstanceVersion(v) == VK_SUCCESS && v.get(0) >= org.lwjgl.vulkan.VK13.VK_API_VERSION_1_3) loader[0] = org.lwjgl.vulkan.VK13.VK_API_VERSION_1_3;
+            } catch (Throwable ignored) {}
+            appInfo.apiVersion(loader[0]);
 
             VkInstanceCreateInfo createInfo = VkInstanceCreateInfo.calloc(stack);
 

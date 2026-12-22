@@ -13,8 +13,26 @@
 - **Materials**: roughness, metal, emission, leaves flag come from the material table row (`Materials.classify`: leaves/foliage
   255, metals 64/140, polished stone and quartz 77, obsidian 30, ice 10/38, default 204). Defaults only; LabPBR textures fill the
   table later (not started: it needs the atlas' `_s`/`_n` layers).
-- **Translucent leaves**: a leaf whose back faces the sun gets 0.35 x |n.l| x albedo^2 x sun, from a shadow ray that starts just
-  behind the leaf.
+- **Translucent leaves and plants** (flags 1 and 2; `Materials.isPlant`: bushes, vines, kelp, sugar cane, bamboo, glow lichen,
+  dripleaf, hanging roots, spore blossom): a surface whose back faces the sun gets half of `LEAF_SHARE` (1/4 -> 1/8; 0 beyond 48 blocks or with "Light through leaves" off) x |n.l| x albedo x sun (0.6 until 2026-12-21, more than its own shadow let through; 0.35 x albedo^2,
+  leaves only, until 2026-12-21). The ray starts behind the surface (`gPad`; before, beyond ~10 blocks it started in front and hit
+  the leaf itself) and goes through water and glass. Only on surfaces seen directly (`gSeen`): at bounce hits it doubled the cost
+  for ~1% of pixels.
+- **Light through foliage** (`sunVisibility`; scene `canopy-light`; setting "Light through leaves", `halcyon.json` `leafLight`):
+  the sun ray sees leaves and plants as they are, so holes give plain sun and outlines stay sharp. When a solid texel stops it, a
+  **second ray** goes along a disc `leafScatter` (8) times as wide and passes such texels, keeping `LEAF_SHARE` (1/4; `TraceQuality`,
+  `-PhalcyonLeafLight`) per layer with `LEAF_BLEED` (30%, `rtcommon.glsl`) of the leaf's hue; 3 layers pass. A second ray that finds a gap still gets one layer's dimming.
+- **Shortcuts** (cost went from +1.52 to +0.27 ms of frame at FSR 4.1 Quality, forest; 1440p native +0.8 against +3.0 before):
+  sun and block-light rays cull back faces (half the plant exits; leaf shadows are a bit more open and patterned), except on paths
+  through water (`gNoCull`: the surface is met from behind); at bounce hits a leaf gives one flat layer with no
+  second ray (`gFlatLeaf`; can leak sun if something solid stands behind that leaf). Beyond 48 blocks nothing gets through (`shade.comp` passes a share of 0: solid
+  shadows; any transmission there washed out distant shadows). `alphaPassSlim` reports the geometry mask, so the
+  water test no longer reads it twice.
+- **Gotcha:** not sampling the leaf texture on the second ray saved 0.4 ms but counted holes toward the 3-layer cap: hard black
+  patches under tall grass. Dropped. Live noise inside leaf shadows: unchecked.
+- **Every traced ray but the sun's and camera's walk** now culls back faces too (bounce rays, forest: -0.24 ms at FSR Quality,
+  -0.46 native), and cutout/translucent geometry carries `NO_DUPLICATE_ANY_HIT_INVOCATION` (-0.15 / -0.35 ms, mostly the camera
+  rays). Pictures match in the reference view. Tried without effect: required subgroup size 32 or 64 on the shade pipelines.
 - **Emission**: block light is next-event only, so a surface's glow is added to a path only when a *specular* ray reaches it
   (nothing counted it); a diffuse bounce that hits a lamp adds nothing (the light list did).
 - Distances: bounce rays use the frame's ray length (`F.atlas.w`). Albedo at a bounce hit is read at a mip that grows with the
@@ -47,7 +65,24 @@ Materials rig (iron, gold, copper, polished andesite, obsidian, packed ice, ston
 
 ## Gotchas
 - A reflection sampled below the horizon of the shading normal must end the path, not be flipped: flipping brightens grazing views.
-- `Surf.transl` is the leaves flag only; moving foliage (M4) and subsurface scattering (after version 1) are separate fields.
+- `Surf.transl` is the leaves or foliage flag; moving foliage (M4) and subsurface scattering (after version 1) are separate fields.
 - Specular light from block lights is not sampled (diffuse only): an iron block next to a torch shows the torch only if a
   reflection ray reaches the lamp. BACKLOG.
 - `-PhalcyonRes=<w>x<h>` (build.gradle) sets the bench window: 1707x960 is the FSR Quality pixel count at 1440p.
+- **Gotcha:** the sun ray used to stop on the first solid leaf texel it met (`TerminateOnFirstHit` ends on whatever is found first, not
+  the nearest), so a leaf above a cave's stone roof counted as the hit: the second ray cost every cave surface under a forest 1.5 ms and
+  its gap case let a blue-tinted 25% of the sun into the cave. Now the first ray only notes a leaf and stops at stone (opaque hit = 0).
+  Cost: forest +0.2 ms shade; cave under forest +0.9 ms (was +1.5) with the setting on, pictures equal to off (`m46-cave2`).
+
+## Stand-off at creases (dark cave seams, 2026-12-22)
+A shading point stands `gPad` (0.01 + 0.002 t) off its surface along the normal **and `gPad` back toward the viewer** (`(n - dir) * gPad`,
+for bounce vertices `(n - S)`, for walk end points `(n - d)`). Along the normal alone, a point at a crease (floor and wall) is within a
+float's rounding of the wall's plane and can start inside the wall's block, where its rays meet no face (interior faces are culled) and
+leave the world: dots of sky (bounce) or sun along the seams of a sealed dark cave, about 4 times as many at x = 96000 as at 3872.
+- Test: scene `m4-cave-dark` (sealed room, random blocks, no light; pictures are black). Count bright pixels outside the crosshair: 70 per view before,
+  0 after (sun-lit or bounce-escaped pixels marked white in a debug build of shade.comp: 110 per view before, 0 after).
+- Not the cause (each tried): pad 4x, no back-face culling on the bounce ray, ray start distance. A larger tmin makes it worse.
+- The back-lit leaf ray starts at `o - n * gPad * (2 + n.v)` so it still begins gPad behind the leaf.
+- Look: leaf self-shadows move by up to a centimetre, so forest and village pictures differ by 30.8 dB PSNR from before (mean brightness within 0.3 of 255,
+  no bias; two identical runs differ by 55 dB); the other pictures 39 to 46 dB.
+- Gotcha: debug colours (8, 0, 0) come out near white (255, 249, 249) after the tone map: count them by `min(channel) > 235`, not by hue.

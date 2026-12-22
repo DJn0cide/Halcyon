@@ -1,0 +1,21 @@
+{
+ "name": "opt-albedo-forest",
+ "position": [
+  -96,
+  105,
+  32,
+  0,
+  30
+ ],
+ "recordSeconds": 6,
+ "debugView": "albedo",
+ "shotFrames": 60,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 30
+  }
+ ],
+ "warmupSeconds": 20
+}

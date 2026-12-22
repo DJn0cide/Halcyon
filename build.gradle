@@ -16,7 +16,7 @@ loom {
 			// -PwithGeoforge: play in a Geoforge planet with the modpack. See docs/base/README.md.
 			// -Pbench=<scene.json> [-PbenchOut=<file>] [-PbenchCommit=<hash>]: unattended profiler run (docs/profiler)
 			if (project.hasProperty('bench')) {
-				vmArg "-Dhalcyon.bench.scene=${project.file(project.bench)}"
+				vmArg "-Dhalcyon.bench.scene=${project.bench.split(',').collect { project.file(it) }.join(',')}"
 				vmArg "-Dhalcyon.bench.out=${project.file(project.findProperty('benchOut') ?: 'debug/bench-result.json')}"
 				vmArg "-Dhalcyon.bench.commit=${project.findProperty('benchCommit') ?: 'unknown'}"
 				// -PhalcyonRes=<w>x<h>: another window size (1707x960 is the 0.44x pixel count FSR Quality shades at 1440p)
@@ -41,6 +41,23 @@ loom {
 			if (project.hasProperty('halcyonAccelSlowLog')) vmArg "-Dhalcyon.rt.accelSlowLog=true"   // logs frames where the structure work took over 4 ms
 			// -PhalcyonNoEntities: leave entities, block entities and the held item out of the ray tracing scene (to compare)
 			if (project.hasProperty('halcyonNoEntities')) vmArg "-Dhalcyon.rt.noEntities=true"
+			// -PhalcyonJitter[=<phases>]: the primary sample moves inside its pixel every frame (Halton 2,3; FSR phase count 18 at Quality), motion stays jitter free
+			if (project.hasProperty('halcyonJitter')) { vmArg "-Dhalcyon.rt.jitter=true"; if (project.property('halcyonJitter')) vmArg "-Dhalcyon.rt.jitterPhases=${project.property('halcyonJitter')}" }
+			// -PhalcyonUpscaler=<off|bilinear> and -PhalcyonQuality=<native|quality|balanced|performance|ultra> : the dev defaults of the Upscaling settings (M4 4.5)
+			if (project.hasProperty('halcyonUpscaler')) vmArg "-Dhalcyon.upscaler=${project.property('halcyonUpscaler')}"
+			if (project.hasProperty('halcyonQuality')) vmArg "-Dhalcyon.quality=${project.property('halcyonQuality')}"
+			// -PhalcyonFsrDir=<folder>: where AMD's FSR runtime files are (default <game dir>/halcyon/fsr); -PhalcyonFsrCheck: the runtime's own API checks
+			if (project.hasProperty('halcyonFsrDir')) vmArg "-Dhalcyon.fsr.dir=${project.property('halcyonFsrDir')}"
+			if (project.hasProperty('halcyonFsrCheck')) vmArg "-Dhalcyon.fsr.check=true"
+			if (project.hasProperty('halcyonFsrExposure')) vmArg "-Dhalcyon.fsr.exposure=${project.property('halcyonFsrExposure')}"   // dev: fixed exposure instead of auto (4.5c)
+			['halcyonExposure': 'halcyon.exposure', 'halcyonExposureBias': 'halcyon.exposureBias', 'halcyonTonemap': 'halcyon.tonemap', 'halcyonFsrExposureScale': 'halcyon.fsr.exposureScale', 'halcyonNoPost': 'halcyon.noPost', 'halcyonSway': 'halcyon.sway', 'halcyonSwayTime': 'halcyon.swayTime', 'halcyonSwayStep': 'halcyon.swayStep', 'halcyonProfiler': 'halcyon.profiler', 'halcyonShortBounce': 'halcyon.rt.shortBounce', 'halcyonSolidFarLeaves': 'halcyon.rt.solidFarLeaves', 'halcyonDepthCheck': 'halcyon.rt.depthCheck', 'halcyonLeafLight': 'halcyon.rt.leafLight', 'halcyonLeafScatter': 'halcyon.rt.leafScatter', 'halcyonNoLightGrid': 'halcyon.rt.noLightGrid', 'halcyonProfilerPage': 'halcyon.profilerPage', 'halcyonSwaySpike': 'halcyon.rt.swaySpike', 'halcyonBenchSamples': 'halcyon.bench.samples', 'halcyonBenchRecord': 'halcyon.bench.record', 'halcyonBenchFlight': 'halcyon.bench.flight', 'halcyonBenchProbe': 'halcyon.bench.probe'].each { prop, sys ->   // dev: 4.6 exposure and tone curve
+				if (project.hasProperty(prop)) vmArg "-D${sys}=${project.property(prop)}"
+			}
+			if (project.hasProperty('halcyonFsrMvSign')) vmArg "-Dhalcyon.fsr.mvSign=${project.property('halcyonFsrMvSign')}"   // dev: sign checks of the temporal inputs (4.5b)
+			if (project.hasProperty('halcyonFsrJitterSign')) vmArg "-Dhalcyon.fsr.jitterSign=${project.property('halcyonFsrJitterSign')}"
+			// -PhalcyonSignals: the shading pass also writes the per-lobe signal targets (M4 4.4; the sig* debug views imply it)
+			if (project.hasProperty('halcyonSignals')) vmArg "-Dhalcyon.rt.signals=true"
+			if (project.hasProperty('halcyonSigNoStore')) vmArg "-Dhalcyon.rt.sigNoStore=true"   // dev: signal build without the image stores (cost experiment)
 			// -PhalcyonPrimary: run the primary pass (G-buffer, depth comparison); -PhalcyonDebugView=<name> also draws a debug view
 			if (project.hasProperty('halcyonPrimary')) vmArg "-Dhalcyon.rt.primary=true"
 			// -PhalcyonSeed=<n>: offsets the shading pass's random sequence (two runs then are independent estimates)
@@ -48,9 +65,12 @@ loom {
 			// -PhalcyonBlockLights=<n>: lights the shaded view uses (nearest first, default 64, 0 = none); -PhalcyonBlockLightPower=<f>: intensity of a level-15 white block (default 14)
 			// -PhalcyonBounces=<n>: path vertices after the first surface in the shaded view (default 1); -PhalcyonRefBounces=<n> in the reference (default 6)
 			if (project.hasProperty('halcyonBounces')) vmArg "-Dhalcyon.rt.bounces=${project.property('halcyonBounces')}"
+			if (project.hasProperty('halcyonPipelineStats')) vmArg "-Dhalcyon.rt.pipelineStats=true"
 			if (project.hasProperty('halcyonRefBounces')) vmArg "-Dhalcyon.rt.refBounces=${project.property('halcyonRefBounces')}"
 			if (project.hasProperty('halcyonBounceAblate')) vmArg "-Dhalcyon.rt.bounceAblate=${project.property('halcyonBounceAblate')}"
 			// -PhalcyonFurnace: white furnace energy test (uniform sky of radiance 1, albedo 1, no other light; docs/plans/M3/furnace.md)
+			// -PhalcyonWaterLayers=<n>: water/glass crossings one ray may bend or reflect at (default 4; docs/plans/M4/water.md)
+			if (project.hasProperty('halcyonWaterLayers')) vmArg "-Dhalcyon.rt.waterLayers=${project.property('halcyonWaterLayers')}"
 			if (project.hasProperty('halcyonFurnace')) vmArg "-Dhalcyon.rt.furnace=true"
 			if (project.hasProperty('halcyonBlockLights')) vmArg "-Dhalcyon.rt.blockLights=${project.property('halcyonBlockLights')}"
 			if (project.hasProperty('halcyonBlockLightPower')) vmArg "-Dhalcyon.rt.blockLightPower=${project.property('halcyonBlockLightPower')}"
@@ -88,6 +108,7 @@ dependencies {
 	}
 
 	includeModule("fabric-api-base")
+	includeModule("fabric-key-binding-api-v1")
 	includeModule("fabric-resource-loader-v0")
 	includeModule("fabric-rendering-v1")
 	includeModule("fabric-renderer-api-v1")

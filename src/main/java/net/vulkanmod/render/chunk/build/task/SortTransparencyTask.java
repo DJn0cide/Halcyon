@@ -34,6 +34,7 @@ public class SortTransparencyTask extends ChunkTask {
 
         CompiledSection compiledSection = this.section.getCompiledSection();
         QuadSorter.SortState transparencyState = compiledSection.transparencyState;
+        if (transparencyState == null) return Result.CANCELLED;   // rebuilt or emptied since the sort was queued: a null here killed the builder thread, and the world stopped meshing
 
         TerrainBuilder bufferBuilder = builderPack.builder(TerrainRenderType.TRANSLUCENT);
         bufferBuilder.begin();

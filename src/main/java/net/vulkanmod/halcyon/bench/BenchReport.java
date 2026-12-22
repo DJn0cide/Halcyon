@@ -44,6 +44,7 @@ final class BenchReport {
         out.put("memoryLog", MemoryProbe.report());
         out.put("census", SectionCensus.run());
         out.put("accel", BenchRunner.accel);
+        out.put("swaySpike", BenchRunner.swaySpike);
         out.put("accelLive", LiveAccelProbe.report());
         out.put("waterCheck", net.vulkanmod.halcyon.rt.WaterVolumeCheck.report(scene.position));
         out.put("frames", frames.count());
@@ -58,6 +59,7 @@ final class BenchReport {
         out.put("cpuMs", c);
 
         Path file = Path.of(System.getProperty("halcyon.bench.out", "bench-result.json"));
+        if (!file.toString().endsWith(".json")) file = file.resolve(scene.name + ".json");
         if (file.getParent() != null) Files.createDirectories(file.getParent());
         Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(out));
     }

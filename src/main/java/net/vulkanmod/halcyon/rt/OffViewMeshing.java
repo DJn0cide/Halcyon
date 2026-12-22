@@ -33,6 +33,9 @@ public final class OffViewMeshing {
     /** Builds started per second (about 25 ms of render thread), the most saved up, and columns looked at per frame. */
     private static final int BUILDS_PER_SECOND = 1000, MOST_SAVED = 16, COLUMNS = 128;
 
+    /** The bench raises this while it waits for the world (1 in play and while it records). */
+    public static volatile int boost = 1;
+
     private static int[][] order = new int[0][];
     private static int radius = -1, centreX, centreZ, cursor;
     private static boolean passFoundWork, settled;
@@ -95,7 +98,7 @@ public final class OffViewMeshing {
             return;
         }
 
-        for (int column = 0; column < COLUMNS && allowance >= 1 && !settled; column++) {
+        for (int column = 0; column < COLUMNS * boost && allowance >= 1 && !settled; column++) {
             int builds = 0;
             int chunkX = centreX + order[cursor][0], chunkZ = centreZ + order[cursor][1];
             if (ChunkStatusMap.INSTANCE.chunkRenderReady(chunkX, chunkZ)) {
@@ -172,7 +175,7 @@ public final class OffViewMeshing {
     }
 
     static double refill(double allowance, double seconds) {
-        return Math.min(MOST_SAVED, allowance + seconds * BUILDS_PER_SECOND);
+        return Math.min(MOST_SAVED * boost, allowance + seconds * BUILDS_PER_SECOND * boost);
     }
 
     private static void restart() {

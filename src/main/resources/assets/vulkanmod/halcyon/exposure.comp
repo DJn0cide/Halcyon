@@ -1,0 +1,70 @@
+#version 460
+// Automatic exposure (docs/plans/M4/exposure.md). Pass 0 counts the linear HDR frame's luminances into a log2 histogram (every
+// second pixel); pass 1 averages the trimmed histogram, moves the exposure toward its target and writes it where the tone
+// mapper (and FSR 4.1) read it. Everything stays on the GPU; the CPU only reads the numbers back for the bench report.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D src;
+layout(set = 0, binding = 1, std430) buffer State {
+    float ev;        // log2 of the exposure in use
+    float avgLog;    // log2 of the trimmed mean luminance of the last frame
+    uint valid;
+    uint pad;
+    uint hist[128];
+} S;
+layout(set = 0, binding = 2, r32f) uniform writeonly image2D outExposure;
+layout(set = 0, binding = 3, r32f) uniform writeonly image2D outFsr;
+
+layout(push_constant) uniform Push {
+    uint pass;
+    uint reset;
+    float dt;        // seconds since the last frame
+    float manual;    // > 0: fixed exposure, no measuring
+    float bias;      // EV added to the automatic value
+    float fsrScale;  // FSR exposure = exposure * fsrScale ...
+    float fsrFixed;  // ... unless this is > 0
+} pc;
+
+const float LOG_MIN = -14.0, LOG_MAX = 8.0;   // log2 luminance range of the histogram
+const float KEY = 0.18;                       // a scene of average luminance KEY keeps exposure 1
+const float STRENGTH = 0.75;                  // part of the gap to KEY that is closed: night stays darker than day
+const float EV_MIN = -5.0, EV_MAX = 4.0;
+const float LOW_CUT = 0.40, HIGH_CUT = 0.95;  // average between these fractions: ignores the darkest and the sun/lamps
+const float SPEED_UP = 2.0, SPEED_DOWN = 4.0; // 1/s: adapting to bright is faster than to dark
+
+void main() {
+    if (pc.pass == 0u) {
+        ivec2 size = textureSize(src, 0);
+        ivec2 p = ivec2(gl_GlobalInvocationID.xy) * 2;
+        if (p.x >= size.x || p.y >= size.y) return;
+        vec3 c = texelFetch(src, p, 0).rgb;
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        if (!(l >= 0.0)) return;   // NaN
+        float t = clamp((log2(max(l, 1e-6)) - LOG_MIN) / (LOG_MAX - LOG_MIN), 0.0, 1.0);
+        atomicAdd(S.hist[uint(t * 127.0 + 0.5)], 1u);
+        return;
+    }
+    if (gl_GlobalInvocationID.x > 0u || gl_GlobalInvocationID.y > 0u) return;
+    float total = 0.0;
+    for (int i = 0; i < 128; i++) total += float(S.hist[i]);
+    float lo = total * LOW_CUT, hi = total * HIGH_CUT, seen = 0.0, sum = 0.0, n = 0.0;
+    for (int i = 0; i < 128; i++) {
+        float c = float(S.hist[i]);
+        float take = max(min(seen + c, hi) - max(seen, lo), 0.0);
+        sum += take * (LOG_MIN + (LOG_MAX - LOG_MIN) * float(i) / 127.0);
+        n += take;
+        seen += c;
+    }
+    float avgLog = n > 0.0 ? sum / n : log2(KEY);
+    float target = clamp((log2(KEY) - avgLog) * STRENGTH, EV_MIN, EV_MAX) + pc.bias;
+    float ev = S.ev;
+    if (pc.manual > 0.0) ev = log2(pc.manual);
+    else if (pc.reset != 0u || S.valid == 0u) ev = target;
+    else ev += (target - ev) * (1.0 - exp(-pc.dt * (target < ev ? SPEED_DOWN : SPEED_UP)));
+    S.ev = ev;
+    S.avgLog = avgLog;
+    S.valid = 1u;
+    float e = exp2(ev);
+    imageStore(outExposure, ivec2(0), vec4(e));
+    imageStore(outFsr, ivec2(0), vec4(pc.fsrFixed > 0.0 ? pc.fsrFixed : e * pc.fsrScale));
+}

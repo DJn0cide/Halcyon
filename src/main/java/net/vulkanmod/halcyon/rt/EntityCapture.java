@@ -313,7 +313,7 @@ public final class EntityCapture implements AccelSource {
         while (cap < n) cap <<= 1;
         b.capacity = cap;
         long[] vb = createBuffer(allocator, cap * 12L, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR
-                | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
+                | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
         b.vertexBuf = vb[0];
         b.vertexAlloc = vb[1];
         b.vertexPtr = vb[2];
@@ -378,12 +378,62 @@ public final class EntityCapture implements AccelSource {
             for (int k = 0; k < KINDS; k++)
                 if (set[k] != null && set[k].as != 0) free(set[k]);
         for (int k = 0; k < KINDS; k++) {
+            if (histBuf[k] != 0) org.lwjgl.util.vma.Vma.vmaDestroyBuffer(Vulkan.getAllocator(), histBuf[k], histAlloc[k]);
+            histBuf[k] = 0;
             if (arena[k] != null) MemoryUtil.memFree(arena[k]);
             arena[k] = null;
         }
     }
 
     // ---- AccelSource
+    // ---- history for motion vectors (M4 4.3b, docs/plans/M4/motion.md)
+
+    private final long[] histBuf = new long[KINDS], histAlloc = new long[KINDS], histAddr = new long[KINDS];
+    private final int[] histCount = new int[KINDS];
+
+    /** Device address of last frame's vertices of a kind (allocated on first use; positions relative to last frame's camera). */
+    public long historyAddress(int kind) {
+        if (histBuf[kind] == 0) {
+            long[] hb = createBuffer(Vulkan.getAllocator(), MAX_VERTS * 12L, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
+                    | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
+            histBuf[kind] = hb[0];
+            histAlloc[kind] = hb[1];
+            histAddr[kind] = bufferAddress(Vulkan.getVkDevice(), hb[0]);
+        }
+        return histAddr[kind];
+    }
+
+    /** Bit k set when the history of kind k has as many vertices as this frame's (so vertex i is the same vertex). Call before recordHistory. */
+    public int historyMatches() {
+        int mask = 0;
+        Buf[] set = slots[curSlot];
+        for (int k = 0; k < KINDS; k++) {
+            Buf b = set[k];
+            if (b != null && b.as != 0 && b.count >= 4 && b.count == histCount[k] && b.count <= MAX_VERTS) mask |= 1 << k;
+        }
+        return mask;
+    }
+
+    /** After the pass that reads the history: keeps this frame's vertices for the next one. Outside any render pass. */
+    public void recordHistory(VkCommandBuffer cb, MemoryStack stack) {
+        Buf[] set = slots[curSlot];
+        var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_READ_BIT).dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT);
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, mem, null, null);
+        for (int k = 0; k < KINDS; k++) {
+            Buf b = set[k];
+            int n = b == null || b.as == 0 ? 0 : b.count;
+            if (n >= 4 && n <= MAX_VERTS) {
+                historyAddress(k);
+                var region = VkBufferCopy.calloc(1, stack).srcOffset(0).dstOffset(0).size(n * 12L);
+                vkCmdCopyBuffer(cb, b.vertexBuf, histBuf[k], region);
+                histCount[k] = n;
+            } else {
+                histCount[k] = 0;
+            }
+        }
+        // the next frame's primary pass starts with a barrier whose source includes TRANSFER_WRITE
+    }
+
     @Override
     public String name() { return "entities"; }
 

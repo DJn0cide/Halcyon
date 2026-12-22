@@ -44,3 +44,12 @@ So a difference above about 2 MAE or below 35 dB PSNR (SSIM under 0.99) is a cha
 - **The cave scene was inside solid rock** (camera at 3872 40 -1720): back faces are not drawn, so the picture showed the surface seen from below
   through the stone. The scene now carves a 11x8x11 room (rig) with three lanterns and fills it back in at cleanup.
 - Cornell's floor (3.0 MAE) is Monte Carlo noise of 400 frames with a glowing ceiling; more frames lower it.
+
+## One game instance (2026-12-21)
+`captures.py run` and `bench.py run` launch the game once for all their scenes (`BenchRunner` goes scene to scene in the same
+world; ~55-70 s a scene). `scene@key=value` runs a variant with those settings (`bench/SceneSettings`: shortBounce, solidFarLeaves,
+leafLight, sway, upscaler, quality), so most comparisons need no second launch; shader or code changes and startup properties do.
+The output is named after the whole spec. One log (`batch.log`), one validation count for the run.
+- The reference average restarts when a chunk is re-meshed, the time jumps, a setting changes or a view starts (`ShadePass`),
+  and a shot waits for its full frame count in one piece. Before this, a rig built during the average left the old terrain
+  faintly in the picture (the first `foliage-light` captures were washed out by it). Moving entities do not restart it.

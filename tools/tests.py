@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""The two test sizes (CLAUDE.md, "Test weight"): a step in about a minute, a milestone in ten at most. docs/profiler/tests.md.
+
+  python tools/tests.py step [scene ...]            one game launch: the forest cost, or the scenes the change can reach
+  python tools/tests.py milestone <label> [--against <label>]   pictures with validation, cost and the flight, white furnace
+
+--samples N: samples per pixel of a reference picture (default 256; 2048 for a ground truth worth keeping, outside the time limits).
+
+Run without -I (captures.py needs Pillow).
+"""
+import json, os, subprocess, sys, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FSR = ROOT / "FidelityFX-SDK-2.4.0/Kits/FidelityFX/signedbin"
+SAMPLES = 256
+FOREST = "m4-cost-f@upscaler=fsr4"
+PICTURES = ["reference-open", "reference-forest", "reference-village", "reference-cave", "reference-water", "sky-noon", "sky-sunset",
+            "sky-night", "lights-ref", "lights-many-ref", "pbr-rig", "cornell", "m4-pond", "m4-window-day", "m4-window-night",
+            "m4-glass-stack", "m4-refract", "m4-ice", "m4-underwater", "m4-mirror", "canopy-light", "foliage-light", "m4-motion",
+            "m4-motent-m", "m4-motent-k", "m47-motion", "m4-sig-f", "m4-sig-w", "settings-performance"]
+COST = [FOREST, "m4-up-water@upscaler=fsr4", "m4-cost-under@upscaler=fsr4", "m4-up-night@upscaler=fsr4", 
+        "m46-cave2@upscaler=fsr4", "lights-many@upscaler=fsr4", "lights-rig@upscaler=fsr4", "m4-cost-f"]
+FURNACE = ["furnace-box", "pbr-rig", "reference-forest"]
+
+
+def capture(label, scenes, props, samples, validate=False):
+    start = time.time()
+    all_props = {"halcyonSwayTime": "10", "halcyonBenchSamples": str(samples), "halcyonBenchRecord": "3", "halcyonBenchFlight": "20", **props}
+    if FSR.is_dir():
+        all_props.setdefault("halcyonFsrDir", FSR.as_posix())
+    env = dict(os.environ, CAPTURE_PROPS=",".join(f"{k}={v}" for k, v in all_props.items()))
+    cmd = [sys.executable, str(ROOT / "tools/captures.py"), "run", label, *(["--validate"] if validate else []), *scenes]
+    subprocess.run(cmd, cwd=ROOT, env=env)
+    print(f"-- {label}: {time.time() - start:.0f} s", flush=True)
+
+
+def costs(label):
+    for f in sorted((ROOT / "debug/lighting" / f"cap_{label}").glob("*.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        p = d.get("accelLive", {}).get("primary", {})
+        print(f"{f.stem:48} frame {d['frame']['avg']:6} low1 {d['frame'].get('low1')} shade {p.get('shadeGpuMsPerFrame')}")
+
+
+def main():
+    start = time.time()
+    args = sys.argv[1:]
+    samples = SAMPLES
+    if "--samples" in args:
+        i = args.index("--samples")
+        samples = int(args[i + 1])
+        del args[i:i + 2]
+    if args[:1] == ["step"]:
+        scenes = args[1:] or [FOREST]   # the forest, or the scene the change can reach; both fit in a minute
+        for old in (ROOT / "debug/lighting/cap_step").glob("*.json"):
+            old.unlink()   # costs() prints every result in the folder
+        capture("step", scenes, {}, samples)
+        costs("step")
+    elif args[:1] == ["milestone"] and len(args) >= 2:
+        label = args[1]
+        capture(label, PICTURES, {"halcyonBenchRecord": "1"}, samples, validate=True)
+        capture(label + "-cost", COST + ["walk-away"], {}, samples)
+        compare = None   # alongside the furnace launch, which is not timed
+        if "--against" in args:
+            compare = subprocess.Popen([sys.executable, str(ROOT / "tools/captures.py"), "compare", args[args.index("--against") + 1], label],
+                                       cwd=ROOT, stdout=subprocess.PIPE, text=True)
+        capture(label + "-furnace", FURNACE, {"halcyonFurnace": "true", "halcyonRefBounces": "32", "halcyonBenchProbe": "true"}, min(samples, 128))   # only averages are read
+        costs(label + "-cost")
+        for png in sorted((ROOT / "debug/lighting/reference" / f"{label}-furnace").glob("*.png")):
+            subprocess.run([sys.executable, "-W", "ignore", str(ROOT / "tools/furnace.py"), str(png)], cwd=ROOT)
+        if compare:
+            print(compare.communicate()[0])
+    else:
+        sys.exit(__doc__)
+    print(f"== total {time.time() - start:.0f} s")
+
+
+if __name__ == "__main__":
+    main()

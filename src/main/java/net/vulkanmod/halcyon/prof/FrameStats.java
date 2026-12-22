@@ -12,6 +12,10 @@ public final class FrameStats {
         samples[count++] = ms;
     }
 
+    public void clear() {
+        count = 0;
+    }
+
     public int count() {
         return count;
     }

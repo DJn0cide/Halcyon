@@ -33,6 +33,18 @@ final class LiveAccelProbe {
     private LiveAccelProbe() {}
 
     /** Returns true when all steps are done. */
+    static void reset() {
+        phase = Phase.WAIT_IDLE;
+        idleTicks = waitTicks = 0;
+        started = 0;
+        far = null;
+        result = new LinkedHashMap<>();
+        firstProbe = null;
+    }
+
+    /** The traced grid, rebase and entity check after settling (seconds per scene): only when asked for. */
+    private static final boolean CHECK = Boolean.getBoolean("halcyon.bench.probe");
+
     static boolean poll() {
         if (AccelFrame.failed()) {
             result.put("error", AccelFrame.error());
@@ -54,6 +66,10 @@ final class LiveAccelProbe {
                     result.put("structuresAtSettle", sch.structureCount());
                     result.put("compactedMBAtSettle", mb(sch.compactedBytes()));
                     result.put("uncompactedMBAtSettle", mb(sch.uncompactedBytes()));
+                    if (!CHECK) {
+                        phase = Phase.DONE;
+                        return true;
+                    }
                     var cam = mc.gameRenderer.getMainCamera().getPosition();
                     far = new FakeFarSource((float) Math.floor(cam.x) + 20, 300f, (float) Math.floor(cam.z) - 16, 32f);
                     scene.add(far);
@@ -179,6 +195,7 @@ final class LiveAccelProbe {
         m.put("topLevelRingMB", mb(scene.ringBytes()));
         m.put("entityMB", mb(net.vulkanmod.halcyon.rt.EntityCapture.get().bytes()));
         m.put("steadyTotalMB", mb(sch.compactedBytes() + sch.uncompactedBytes() + scene.ringBytes()));
+        out.put("sway", sch.swayReport());
         out.put("memory", m);
         return out;
     }

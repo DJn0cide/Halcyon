@@ -215,7 +215,17 @@ public abstract class DeviceManager {
             var extensions = new java.util.HashSet<>(Vulkan.REQUIRED_EXTENSION);
             if (RtSupport.enabled()) {
                 extensions.addAll(RtSupport.EXTENSIONS);
+                if (RtSupport.statsEnabled()) extensions.add(RtSupport.EXEC);
                 RtSupport.addFeatures(createInfo, stack);
+                if (RtSupport.fsrFeatures()) {   // what AMD's FSR shaders declare (RtSupport.fsrProblem)
+                    extensions.add(RtSupport.DERIVATIVES);
+                    deviceFeatures.features().shaderInt16(true);
+                    if (RtSupport.mlFeatures()) {   // FSR 4.1 ML (RtSupport.mlProblem)
+                        extensions.addAll(RtSupport.mlExtensions());
+                        RtSupport.addMlCore11(deviceVulkan11Features);
+                        deviceFeatures.features().shaderStorageImageWriteWithoutFormat(true);
+                    }
+                }
             }
             createInfo.ppEnabledExtensionNames(asPointerBuffer(extensions));
 

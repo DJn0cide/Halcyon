@@ -26,6 +26,10 @@ Mod id stays `vulkanmod`.
 | `vulkan/shader/GraphicsPipeline.java` | vertex input: `GENERIC` ushort x2 -> `R16G16_UINT` |
 | `render/chunk/build/renderer/BlockRenderer.java`, `.../frapi/render/AbstractBlockRenderContext.java` | no ambient occlusion and no face shade while ray tracing is on (`Materials.bakedShading()`) |
 | `render/chunk/build/renderer/FluidRenderer.java` | sets the fluid material; while ray tracing: no baked shade, no flipped second face (water counts once) |
+| `render/chunk/build/renderer/BlockRenderer.java` (again) | while ray tracing: faces with no transparent texel go to the solid layer (`material/OpaqueQuads`), so rays skip the alpha test; cutout blocks' side faces stay put (grass overlays lie in the same plane) |
+| `render/chunk/build/renderer/FluidRenderer.java` (again) | while ray tracing, lava stays in the solid layer |
+| `render/vertex/TerrainRenderType.java` | `SOLID` is in both compact draw sets, so the raster pass draws those faces |
+| `vulkanmod.accesswidener` | `SpriteContents.originalImage` (the texel check) |
 | `render/chunk/build/task/BuildTask.java` | debug only: `WaterVolumeCheck.check` after the quads are written |
 | `vulkanmod.mixins.json` | lists our `halcyon.*` mixins; the ray tracing ones are `halcyon.accel.*` |
 | `mixin/MixinPlugin.java` | `halcyon.accel.*` mixins apply only with `-Dhalcyon.rt.accel` (see "Ray tracing mixins") |
@@ -103,3 +107,12 @@ Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any mess
 | `vulkan/framebuffer/SwapChain.java` | colour image usage + TRANSFER_DST, depth + TRANSFER_SRC (debug view blit, depth copy); `getDepthAttachment()` (2.6) |
 | `render/chunk/buffer/AreaBuffer.java` | stable area number (`AreaAddresses`), set on every (re)allocation and cleared in `freeBuffer`; the primary pass follows reallocated buffers (2.6) |
 | `render/chunk/buffer/DrawBuffers.java` | `forEachRange` also reports the area number (2.6) |
+
+## Moving foliage (4.7, `docs/plans/M4/foliage.md`)
+Upstream files touched: `QuadFacing` (new `FOLIAGE` range after `UNDEFINED`), `DrawParametersBuffer.FACINGS` 8, `DrawBuffers` (draws the
+foliage range with and without face culling; `RangeSink` says which range is foliage), `TerrainBuilder.materialWord`, `BlockRenderer`
+(sway bits and foot anchoring per vertex), `terrain.vsh`/`.json` of both terrain pipelines, `Uniforms` (`SwayClock`, `SwayRadius`).
+
+## Profiler overlay (`docs/profiler/overlay.md`)
+Upstream files touched: `Initializer` (registers its keys), `en_us.json` (key names), `build.gradle` (includes
+`fabric-key-binding-api-v1`).

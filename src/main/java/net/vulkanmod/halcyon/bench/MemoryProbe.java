@@ -25,6 +25,11 @@ final class MemoryProbe {
     private static final List<Map<String, Object>> samples = new ArrayList<>();
     private static long next, start;
 
+    static void reset() {
+        samples.clear();
+        next = start = 0;
+    }
+
     static void frame(Scene scene, long now) {
         if (!scene.memoryLog || now < next) return;
         if (start == 0) start = now;

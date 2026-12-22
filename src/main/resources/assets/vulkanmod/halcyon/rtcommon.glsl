@@ -44,6 +44,10 @@ bool geometryBase(uint instId, uint geom, out uvec2 addr, out uint stride, out u
     return true;
 }
 
+// A terrain vertex's position (words 0 and 1) and texture coordinate (word 2), unpacked; fetchTri and shade.comp's streamed hit fetch share them.
+vec3 unpackPos(uint a, uint z) { return vec3(float(int(a << 16) >> 16), float(int(a) >> 16), float(int(z << 16) >> 16)) / 2048.0 + 4.0; }
+vec2 unpackUv(uint w) { return vec2(float(w & 0xFFFFu), float(w >> 16)) / 32768.0; }
+
 bool fetchTri(uint instId, uint geom, uint prim, out Tri t) {
     t.mat = 0u;
     t.mask = MASK_SOLID;
@@ -57,8 +61,8 @@ bool fetchTri(uint instId, uint geom, uint prim, out Tri t) {
         if (stride == 20u) {
             uint b = vi[k] * 5u;
             uint a = wd.w[b], z = wd.w[b + 1u], uvw = wd.w[b + 2u];
-            t.p[k] = vec3(float(int(a << 16) >> 16), float(int(a) >> 16), float(int(z << 16) >> 16)) / 2048.0 + 4.0;
-            t.uv[k] = vec2(float(uvw & 0xFFFFu), float(uvw >> 16)) / 32768.0;
+            t.p[k] = unpackPos(a, z);
+            t.uv[k] = unpackUv(uvw);
             t.col[k] = unpackUnorm4x8(wd.w[b + 3u]);
             if (k == 0) t.mat = wd.w[b + 4u] & 0xFFFFu;
             t.hasUv = true;
@@ -72,13 +76,47 @@ bool fetchTri(uint instId, uint geom, uint prim, out Tri t) {
     return true;
 }
 
+// Calibrated against the raster pass (docs/plans/M2/gbuffer.md): -1 gave the fewest depth mismatches (the sampler adds its own -0.5).
+const float LOD_BIAS = -1.0;
+
+// Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray cone).
+float coneLodOf(float worldArea, float texArea, float t) {
+    float texelsPerBlock = sqrt(texArea / max(worldArea, 1e-6));
+    float foot = F.camPos.w * t * texelsPerBlock;
+    return max(0.0, log2(max(1e-4, foot)) + LOD_BIAS);
+}
+float coneLod(Tri tri, float t) {
+    float worldArea = length(cross(tri.p[1] - tri.p[0], tri.p[2] - tri.p[0]));
+    vec2 e1 = (tri.uv[1] - tri.uv[0]) * F.atlas.xy, e2 = (tri.uv[2] - tri.uv[0]) * F.atlas.xy;
+    return coneLodOf(worldArea, abs(e1.x * e2.y - e1.y * e2.x), t);
+}
+
+// Set by the water/glass walk while it traces a camera ray: the distance that ray has already travelled (through glass, water, reflections).
+// The textures it meets then get the mip level the primary pass would give a pixel at that total distance (ray cone), instead of the
+// bounce rays' footprint guess. -1 for every other ray.
+float gConeDist = -1.0;
+
 // Alpha test of a visibility ray (docs/plans/M3, 3.0): only what the test needs, four words instead of fifteen
 // (three uv words and the material row), at a fixed mip level instead of the ray cone's.
+// Set by the water/glass walk around its own rays: plain glass is a cutout block in the game (frame opaque, middle clear), but for the walk it
+// is a refracting surface everywhere, so the alpha test lets all of it through (material medium 2 = glass).
+bool gDielectric = false;
+bool gPlant = false;   // the last candidate alphaPassSlim looked at is a plant or leaves (material flags 1, 2)
+bool gWantTint = false;        // the sun ray also wants that plant's hue:
+vec3 gPlantTint = vec3(1.0);   // the hue light picks up there: white, LEAF_BLEED of the way to its colour (brightness 1, no channel above 2)
+const float LEAF_BLEED = 0.3;
+const uint LEAF_FACES = 6u;   // three layers when back faces count, too; the next one blocks
+bool gFlatLeaf = false;    // this sun ray skips the second ray: a leaf in the way gives one flat layer (indirect and far off)
+bool gNoCull = false;      // the path goes through water, whose surface a sun ray meets from behind
+uint gCandMask = 0u;       // the last candidate's geometry mask
 float gVisLod = 1.0;   // mip level of the visibility rays' alpha test; shade.comp raises detail in reference mode
 bool alphaPassSlim(rayQueryEXT rq) {
+    gPlant = false;
+    gCandMask = 0u;
     uvec2 addr; uint stride, mask;
     if (!geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)),
                       uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)), addr, stride, mask)) return true;
+    gCandMask = mask;
     if (mask != MASK_SOLID || stride != 20u) return true;
     Words wd = Words(addr);
     uint v0, v1, v2;
@@ -88,15 +126,88 @@ bool alphaPassSlim(rayQueryEXT rq) {
     vec2 b = rayQueryGetIntersectionBarycentricsEXT(rq, false);
     vec2 uv = (vec2(float(u0 & 0xFFFFu), float(u0 >> 16)) * (1.0 - b.x - b.y) + vec2(float(u1 & 0xFFFFu), float(u1 >> 16)) * b.x
              + vec2(float(u2 & 0xFFFFu), float(u2 >> 16)) * b.y) / 32768.0;
+    if (gDielectric && ((mats.rows[mat].x >> 24) & 255u) == 2u) return true;
     float threshold = (mats.rows[mat].y & 2u) != 0u ? 0.5 : 0.1;
-    return textureLod(atlasTex, uv, gVisLod).a > threshold;
+    gPlant = (mats.rows[mat].y & 3u) != 0u;
+    // a camera ray (the walk): the primary pass' mip level for this distance, 16 texels per block as the vanilla atlas has
+    float lod = gConeDist < 0.0 ? gVisLod
+        : max(0.0, log2(max(1e-4, F.camPos.w * (gConeDist + rayQueryGetIntersectionTEXT(rq, false)) * 16.0)) + LOD_BIAS);
+    vec4 tex = textureLod(atlasTex, uv, lod);
+    if (tex.a <= threshold) return false;
+    if (gWantTint && gPlant) {
+        vec3 c = pow(tex.rgb * unpackUnorm4x8(wd.w[v0 * 5u + 3u]).rgb, vec3(2.2));   // the vertex colour carries the biome tint
+        gPlantTint = mix(vec3(1.0), min(c / max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4), vec3(2.0)), LEAF_BLEED);
+    }
+    return true;
+}
+
+// The sun's visibility ray: how much of the sun gets from o, as a colour. Water and translucent faces never block it; wet says one
+// may lie on the way, and only then is the walk that attenuates through them (waterTransmit) worth tracing.
+// Plants and leaves (leafLight > 0): the ray along d sees them as they are, so holes give the plain sun. When a solid texel of one
+// stops it, a second ray goes along wide, a direction from a wider sun disc (light scattered in the leaf), and passes through such
+// texels keeping leafLight per layer in the leaf's hue. A layer is two faces (a leaf block in and out, a plant plane front and
+// back), each taking the square root. used is the direction the answer is for. scattered: the light has already come through a leaf,
+// so only the second ray is traced, and a clear path needs no further dimming.
+vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool scattered, out bool wet, out vec3 used) {
+    vec3 through = vec3(1.0), first = vec3(1.0);
+    used = scattered ? wide : d;
+    bool second = scattered && leafLight > 0.0;
+    rayQueryEXT rq;
+    bool cull = !gNoCull;   // one face of a plant plane or a leaf block's side per crossing instead of two: fewer loop exits
+    uint flags = gl_RayFlagsTerminateOnFirstHitEXT | (cull ? gl_RayFlagsCullBackFacingTrianglesEXT : 0u);
+    uint maxFaces = cull ? LEAF_FACES / 2u : LEAF_FACES;
+    for (;;) {
+        wet = false;
+        uint faces = 0u;
+        bool leaf = false;
+        through = vec3(1.0);
+        gWantTint = leafLight > 0.0;
+        rayQueryInitializeEXT(rq, tlas, flags, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, o, 0.001, used, tmax);
+        while (rayQueryProceedEXT(rq)) {
+            if (rayQueryGetIntersectionTypeEXT(rq, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
+            bool pass = alphaPassSlim(rq);
+            if (gCandMask == MASK_WATER) { wet = true; continue; }
+            if (!pass) continue;
+            if (second && gPlant && faces < maxFaces) {
+                vec3 share = min(vec3(1.0), leafLight * gPlantTint);
+                // a layer is one face when back faces are culled, two otherwise
+                if (!cull) share = sqrt(share);
+                through *= share;
+                faces++;
+            } else if (!second && gPlant && leafLight > 0.0) {
+                // the first solid leaf texel is noted, not committed: stone behind it blocks the sun all the same, and ending the ray
+                // here took a leaf above a cave's roof for the nearest hit (every surface of the cave then paid a second ray)
+                if (!leaf) {
+                    leaf = true;
+                    first = gPlantTint;
+                    gWantTint = false;   // one hue is enough; the colour maths ran for every leaf the ray met
+                }
+            } else {
+                leaf = gPlant;
+                if (leaf) first = gPlantTint;
+                rayQueryConfirmIntersectionEXT(rq);
+            }
+        }
+        gWantTint = false;
+        bool blocked = rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT;
+        if (!blocked && !(leaf && !second)) {
+            // the second ray found a gap: the light still came through the leaf that stopped the first one, so the outline stays sharp
+            if (second && !scattered && faces == 0u) through = min(vec3(1.0), leafLight * first);
+            return through;
+        }
+        if (blocked || second || !leaf || leafLight <= 0.0) return vec3(0.0);
+        if (gFlatLeaf) return min(vec3(1.0), leafLight * first);
+        second = true;
+        used = wide;
+    }
 }
 
 // 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
 // Terminates on the first hit; the alpha test runs only for cutout geometry (solid geometry is flagged opaque).
 float visibility(vec3 o, vec3 d, float tmax) {
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, MASK_SOLID | MASK_FAR | MASK_ENTITY, o, 0.001, d, tmax);
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullBackFacingTrianglesEXT,
+                          MASK_SOLID | MASK_FAR | MASK_ENTITY, o, 0.001, d, tmax);
     while (rayQueryProceedEXT(rq)) {
         if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT
                 && alphaPassSlim(rq)) rayQueryConfirmIntersectionEXT(rq);

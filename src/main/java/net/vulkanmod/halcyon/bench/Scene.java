@@ -32,6 +32,9 @@ public final class Scene {
     public List<View> views = List.of();
     /** Frames to wait after turning to a view before photographing it (at least 30); the reference view needs hundreds. */
     public int shotFrames = 30;
+    /** Camera motion while the shot settles (deterministic per frame, so every run photographs the same pose): yaw degrees and block offset per frame. */
+    public double shotYawPerFrame;
+    public double[] shotMovePerFrame;
     public record View(String name, float yaw, float pitch) {}
     /** Sample memory once a second while recording (MemoryProbe). */
     public boolean memoryLog;
@@ -44,6 +47,8 @@ public final class Scene {
     public double[] rtCamera;
     public int warmupSeconds = 10;
     public int recordSeconds = 20;
+    /** Runtime settings for this scene only (SceneSettings). */
+    public java.util.Map<String, String> settings = java.util.Map.of();
 
     public static Scene load(Path file) throws IOException {
         Scene s = new Gson().fromJson(Files.readString(file), Scene.class);
