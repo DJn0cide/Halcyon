@@ -7,7 +7,9 @@
 // over the hemisphere) per pixel and frame. Mode 0 shows that single sample. Mode 1 is the reference: the samples are
 // averaged over frames in a float image (reset when the camera moves), which is the yardstick every later lighting step
 // is judged against. The sun and sky below are placeholders for 3.2 (Hillaire sky); block light and bounces come in 3.3/3.4.
-layout(local_size_x = 8, local_size_y = 8) in;
+// 8x4 = one wave of 32: the same pixels per wave as the 8x8 group had (rows 0-3, rows 4-7), but a group no longer waits for its second
+// wave (shade 2-4% faster; ShadePass.GROUP_X/Y must match)
+layout(local_size_x = 8, local_size_y = 4) in;
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
 layout(set = 0, binding = 1, std140) uniform Frame {
@@ -212,7 +214,7 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
     vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
     h.p = o + d * h.t;
     // The triangle's data is read and used corner by corner (no Tri struct: its 27 floats were live together, about 60 registers of the
-    // shader's 256, which capped how many waves one SIMD could keep in flight; docs/plans/M4/optimise.md, round 3).
+    // shader's 256, which capped how many waves one SIMD could keep in flight; docs/plans/M4/optimise-round3.md).
     uvec2 addr; uint stride;
     if (!geometryBase(inst, geom, addr, stride, h.mask)) { h.mask = MASK_SOLID; return true; }
     Words wd = Words(addr);

@@ -27,6 +27,8 @@ import static org.lwjgl.vulkan.VK10.*;
 final class ShadePass {
     static final int SHADED = 12, REFERENCE = 13;
     private static final int PUSH_BYTES = 40;
+    /** shade.comp's local_size (x, y): the dispatch divides the frame by it. */
+    private static final int GROUP_X = 8, GROUP_Y = 4;
     /** -Dhalcyon.rt.seed: offsets the random sequence, so two runs can be compared as independent estimates. */
     private static final int SEED = Integer.getInteger("halcyon.rt.seed", 0);
     /** -Dhalcyon.rt.bounces: path vertices after the first surface in the shaded view (default 1); -Dhalcyon.rt.refBounces in the reference (default 6). */
@@ -320,7 +322,7 @@ final class ShadePass {
             pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : view >= SIGNAL_VIEW ? view - 14 : 0)
                     .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, (FURNACE ? 1 : 0) | (cameraInWater() ? 2 : 0) | (TraceQuality.shortBounce ? 4 : 0) | (TraceQuality.solidFarLeaves ? 8 : 0)).putInt(28, WATER_LAYERS).putFloat(32, TraceQuality.leafLight).putFloat(36, TraceQuality.leafScatter);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
-            vkCmdDispatch(cb, (g.width + 7) / 8, (g.height + 7) / 8, 1);
+            vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
             AccelFrame.stamp(cb, slot, 6);
             if (reference) accumulated++;
             dispatched = true;

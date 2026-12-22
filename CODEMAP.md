@@ -923,28 +923,28 @@ Scene entry point: sources register, rebuild() gathers instances into one world-
 The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with sun and constant sky (shade.comp), views shaded and reference (frame averaging, reset on camera change); own GPU timestamps 5/6.
 <!-- auto -->
 - L27 class `ShadePass` — The shading pass (docs/plans/M3/shading.md, 3.1): after the primary pass has filled the G-buffer, lights ev...
-- L37 `cameraInWater()` — -Dhalcyon.rt.furnace: the white furnace energy test (shade.comp, docs/plans/M3/furnace.md).
-- L55 `signalsOn(view)` — True when this view runs the signal build of the shader (the upscaler is not used with it).
-- L65 `ShadePass()`
-- L67 `wants(view)`
-- L70 `dispatchedLastRecord()`
-- L72 `newRecord()` — Called when a frame's recording starts, so a frame that skips the pass does not report the last one's dispa...
-- L74 `accumulatedFrames()` — Frames averaged into the reference so far (0 when not in reference mode).
-- L76 `resetAccumulation()` — The reference starts over (anything it averages changed: blocks, chunks, settings, a new scene).
-- L79 `bounces()`
-- L81 `addGpuMs(ms)`
-- L87 `resetStats()`
-- L92 `gpuMsPerFrame()`
-- L93 `gpuMsMax()`
-- L95 `signalBytes()` — Video memory of the signal targets (0 when the signal build never ran).
-- L98 `variant(defines)` — The defines of a shading build: LEAN (no test switches) unless the furnace test or a dev ablation asks for ...
-- L105 `init()`
-- L164 `initSignalPipeline()` — The signal build of the shade shader (#define SIGNALS), compiled the first time it is needed.
-- L182 `initUpscalePipeline()` — The upscale build of the shade shader (#define UPSCALE: linear HDR colour out instead of the 8 bit picture)...
-- L200 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
-- L227 `freeAccum()`
-- L237 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L335 `shutdown()`
+- L39 `cameraInWater()` — -Dhalcyon.rt.furnace: the white furnace energy test (shade.comp, docs/plans/M3/furnace.md).
+- L57 `signalsOn(view)` — True when this view runs the signal build of the shader (the upscaler is not used with it).
+- L67 `ShadePass()`
+- L69 `wants(view)`
+- L72 `dispatchedLastRecord()`
+- L74 `newRecord()` — Called when a frame's recording starts, so a frame that skips the pass does not report the last one's dispa...
+- L76 `accumulatedFrames()` — Frames averaged into the reference so far (0 when not in reference mode).
+- L78 `resetAccumulation()` — The reference starts over (anything it averages changed: blocks, chunks, settings, a new scene).
+- L81 `bounces()`
+- L83 `addGpuMs(ms)`
+- L89 `resetStats()`
+- L94 `gpuMsPerFrame()`
+- L95 `gpuMsMax()`
+- L97 `signalBytes()` — Video memory of the signal targets (0 when the signal build never ran).
+- L100 `variant(defines)` — The defines of a shading build: LEAN (no test switches) unless the furnace test or a dev ablation asks for ...
+- L107 `init()`
+- L166 `initSignalPipeline()` — The signal build of the shade shader (#define SIGNALS), compiled the first time it is needed.
+- L184 `initUpscalePipeline()` — The upscale build of the shade shader (#define UPSCALE: linear HDR colour out instead of the 8 bit picture)...
+- L202 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L229 `freeAccum()`
+- L239 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L337 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -3685,50 +3685,50 @@ Shared ray code of primary.comp and shade.comp: kinds, masks, triangle fetch fro
 ### `src/main/resources/assets/vulkanmod/halcyon/shade.comp`
 Shading compute shader: one sun ray and one cosine sky ray per pixel and frame from the G-buffer; mode 1 accumulates the reference in a float image.
 <!-- auto -->
-- L12 binding 0: accelerationStructureEXT `tlas`
-- L13 binding 1: uniform `Frame`
-- L26 binding 2: buffer `Table`
-- L27 binding 3: sampler2D `atlasTex`
-- L28 binding 4: buffer `Areas`
-- L29 binding 5: buffer `Mats`
-- L30 binding 6: image2D `gHitT`
-- L31 binding 7: image2D `gAlbedo`
-- L32 binding 8: image2D `gNormal`
-- L33 binding 9: image2D `gMaterial`
-- L34 binding 10: uimage2D `gIds`
-- L35 binding 11: image2D `accum`
-- L37 binding 12: image2D `gDebug`
+- L14 binding 0: accelerationStructureEXT `tlas`
+- L15 binding 1: uniform `Frame`
+- L28 binding 2: buffer `Table`
+- L29 binding 3: sampler2D `atlasTex`
+- L30 binding 4: buffer `Areas`
+- L31 binding 5: buffer `Mats`
+- L32 binding 6: image2D `gHitT`
+- L33 binding 7: image2D `gAlbedo`
+- L34 binding 8: image2D `gNormal`
+- L35 binding 9: image2D `gMaterial`
+- L36 binding 10: uimage2D `gIds`
+- L37 binding 11: image2D `accum`
 - L39 binding 12: image2D `gDebug`
-- L44 binding 17: image2D `sigD`
-- L45 binding 18: image2D `sigS`
-- L46 binding 19: image2D `sigB`
-- L47 binding 20: image2D `sigX`
-- L48 binding 21: image2D `sigFD`
-- L49 binding 22: image2D `sigFS`
-- L51 binding 13: uniform `SkyParams`
-- L52 binding 14: sampler2D `skyViewLut`
-- L53 binding 15: sampler2D `transLut`
-- L56 binding 16: buffer `Lights`
-- L62 push constants
-- L71 include tonemap.glsl
-- L72 include rtcommon.glsl
-- L73 include skycommon.glsl
-- L74 include skylookup.glsl
-- L76 `octDecode(e)`
-- L82 `pcg(v)`
-- L90 `basis(n, t, b)`
-- L124 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L194 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
-- L259 `surfOf(row, albedo)`
-- L278 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L286 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L299 — water and glass (docs/plans/M4/water.md)
-- L304 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L333 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L360 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L432 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L513 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
-- L576 `main()`
+- L41 binding 12: image2D `gDebug`
+- L46 binding 17: image2D `sigD`
+- L47 binding 18: image2D `sigS`
+- L48 binding 19: image2D `sigB`
+- L49 binding 20: image2D `sigX`
+- L50 binding 21: image2D `sigFD`
+- L51 binding 22: image2D `sigFS`
+- L53 binding 13: uniform `SkyParams`
+- L54 binding 14: sampler2D `skyViewLut`
+- L55 binding 15: sampler2D `transLut`
+- L58 binding 16: buffer `Lights`
+- L64 push constants
+- L73 include tonemap.glsl
+- L74 include rtcommon.glsl
+- L75 include skycommon.glsl
+- L76 include skylookup.glsl
+- L78 `octDecode(e)`
+- L84 `pcg(v)`
+- L92 `basis(n, t, b)`
+- L126 `blockLight(o, n)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L196 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
+- L261 `surfOf(row, albedo)`
+- L280 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L288 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L301 — water and glass (docs/plans/M4/water.md)
+- L306 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L335 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L362 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L434 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L515 `transparentWalk(o, d, inM)` — A ray from the camera (or a reflection of it) through water, glass and ice (docs/plans/M4/water.md): at eac...
+- L578 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
