@@ -878,12 +878,12 @@ void main() {
     basis(disc, dt, db);
     basis(n, nt, nn);
     float leafShare = distance(o, F.camPos.xyz) > 48.0 ? 0.0 : pc.leafLight;
-    uint rounds = have < 8.0 ? 4u : 1u;
-    for (uint q = 0u; q < rounds; q++) {
+    uint farRays = have < 8.0 ? 1u : FAR_RAYS;
+    do {   // once: the frame waits for the longest chain of rays, so a new cell gets no extra rounds
         gBounceRay = false;
         vec3 fl = vec3(0.0), s = blockLight(o, n);
-        for (uint f = 0u; f < FAR_RAYS; f++) fl += farLamp(o, n);
-        fl /= float(FAR_RAYS);
+        for (uint f = 0u; f < farRays; f++) fl += farLamp(o, n);
+        fl /= float(farRays);
         float cz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w)), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
         vec3 L = normalize(dt * (sz * cos(ph)) + db * (sz * sin(ph)) + disc * cz);
         float nl = dot(n, L);
@@ -912,7 +912,7 @@ void main() {
         fast += (s - fast) * quick;
         m2 += (l * l - m2) * weight;
         farMean += (fl - farMean) / farHave;
-    }
+    } while (false);
     float ml1 = lum(mean), spread = sqrt(max(m2 - ml1 * ml1, 0.0) / RC_SHORT);
     if (have > 2.0 * RC_SHORT && abs(lum(fast) - ml1) > 3.0 * spread + 0.1 * ml1) { have = RC_SHORT; mean = fast; m2 = max(m2, lum(fast) * lum(fast)); }
     rc.cold[c].r = mean.r; rc.cold[c].g = mean.g; rc.cold[c].b = mean.b;

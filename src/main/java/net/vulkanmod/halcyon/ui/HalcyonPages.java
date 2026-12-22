@@ -175,8 +175,8 @@ public final class HalcyonPages {
                 v -> { TraceQuality.lightReach = "16 blocks".equals(v) ? TraceQuality.REACH_NEAR : TraceQuality.REACH_FAR; HalcyonSettings.save(); },
                 () -> TraceQuality.lightReach == TraceQuality.REACH_NEAR ? "16 blocks" : "34 blocks");
         reach.setTranslator(Component::literal);
-        reach.setTooltip(tooltip("How far the light of a torch travels; brighter blocks reach a little farther, dimmer ones less. At 16 blocks lamps light "
-                + "less of a cave and their light ends in a visible edge. The saving is the frame time named below; in caves full of glow berries it is 1.3 ms.",
+        reach.setTooltip(tooltip("How far the light of a torch travels with sharp shadows; brighter blocks reach a little farther, dimmer ones less. Beyond it the radiance "
+                + "cache carries the light, softer. With the cache off it ends there, at 16 blocks in a visible edge. The saving is the frame time named below; in caves full of glow berries it is about 1.2 ms.",
                 REACH_COST_MS, "34 blocks against 16, forest, FSR Quality"));
         grey(reach, unavailable());
         return new OptionBlock[]{new OptionBlock("", new Option<?>[]{cache, through, reach, distance, leaves})};
