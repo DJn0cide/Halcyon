@@ -3,10 +3,10 @@
 // lamp's and the sun's ray, and by that asks for it: cells asked for get new samples before the next frame is shaded (CACHE_UPDATE in shade.comp).
 // Kept: radiance a white matte surface there would send out, so what is seen of it is albedo x light. Never 0 once known (0: not known yet).
 struct RcHot { uint key; uint show; uint asked; uint at; };   // check of the full key, light (packLight), last frame asked (16 bits) + normal (8 + 8), place
-struct RcCold { float r, g, b; uint n; float fr, fg, fb; float m2; uint at; float lr, lg, lb; };   // mean, samples (16 bits) + frame of the last (16), short mean, mean of squared luminance, place, light of far lamps
+struct RcCold { float r, g, b; uint n; float fr, fg, fb; float m2; uint at; float lr, lg, lb; };   // mean, samples (8 bits), pairs of samples of far lamps (8), frame of the last (16), short mean, mean of squared luminance, place, light of far lamps
 const uint RC_CELLS = 1u << 18u, RC_LIST = 1u << 17u, RC_EVENTS = 16u, RC_NONE = 0xFFFFFFFFu;
 layout(set = 0, binding = 26, std430) buffer Cache {
-    uint count[2]; uint now; uint budget; vec4 event[RC_EVENTS]; uvec4 eventInfo[RC_EVENTS]; uvec4 stats;   // xyz (wrapped), radius; frame, samples left after it
+    uint count[2]; uint now; uint budget; vec4 event[RC_EVENTS]; uvec4 eventInfo[RC_EVENTS]; uvec4 stats;   // xyz (wrapped), radius (0: a lamp of level z); frame, samples left after it
     RcHot hot[RC_CELLS]; RcCold cold[RC_CELLS]; uint list[2u * RC_LIST]; uint far[RC_CELLS];   // far: light of lamps beyond their reach (packLight; also part of show)
 } rc;
 
@@ -75,7 +75,7 @@ bool rcRead(vec3 p, vec3 n, out vec3 light) {
 }
 
 // Light of far lamps on a surface seen: its own cell is asked for, one a random step of up to half a cell away along the surface is read (it blends the cells)
-vec3 rcFar(vec3 p, vec3 n, vec2 u) {
+uint rcFar(vec3 p, vec3 n, vec2 u) {
     vec3 known;
     rcRead(p, n, known);
     uint c = gCell, level = uint(rcSize(distance(p, F.camPos.xyz))), key;
@@ -84,5 +84,5 @@ vec3 rcFar(vec3 p, vec3 n, vec2 u) {
     vec3 w = p + lights.origin.xyz + (t * (u.x - 0.5) + b * (u.y - 0.5)) * float(1u << level);
     uint first = rcPlace(w, n, level, key);
     for (uint i = first; i < first + 4u; i++) if (rc.hot[i].key == key) { if (rc.hot[i].show != 0u) c = i; break; }
-    return c == RC_NONE ? vec3(0.0) : unpackLight(rc.far[c]);
+    return c == RC_NONE ? 0u : rc.far[c];
 }

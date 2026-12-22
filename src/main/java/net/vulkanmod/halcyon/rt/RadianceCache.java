@@ -39,7 +39,7 @@ final class RadianceCache {
     private static Object world;
     private static int now;
     private static final float[] events = new float[EVENTS * 4];
-    private static final int[] infos = new int[EVENTS * 2];
+    private static final int[] infos = new int[EVENTS * 3];
     private static int nextEvent;
     private static final java.util.ArrayDeque<float[]> CHANGED = new java.util.ArrayDeque<>();
 
@@ -56,10 +56,14 @@ final class RadianceCache {
     }
     static long bytes() { return buffer == 0 ? 0 : BYTES; }
 
+    /** A lamp came or went: a cell forgets the more, the more of its light can have been that lamp's. */
+    static void lampChanged(int x, int y, int z, int level) { changed(x, y, z, 0, 0, level); }
     /** A block changed: cells within radius blocks forget all but {@code keep} samples. */
-    static void changed(int x, int y, int z, float radius, int keep) {
+    static void changed(int x, int y, int z, float radius, int keep) { changed(x, y, z, radius, keep, 0); }
+
+    private static void changed(int x, int y, int z, float radius, int keep, int level) {
         if (!TraceQuality.radianceCache) return;
-        synchronized (CHANGED) { if (CHANGED.size() < 4 * EVENTS) CHANGED.add(new float[]{x + 0.5f, y + 0.5f, z + 0.5f, radius, keep}); }
+        synchronized (CHANGED) { if (CHANGED.size() < 4 * EVENTS) CHANGED.add(new float[]{x + 0.5f, y + 0.5f, z + 0.5f, radius, keep, level}); }
     }
 
     /** Records the frame's start: clears the list to fill, passes on what changed. Ends with its own barrier; the caller dispatches the update. */
@@ -74,6 +78,7 @@ final class RadianceCache {
             fresh = false;
             world = level;
             java.util.Arrays.fill(events, 0f);
+            java.util.Arrays.fill(infos, 0);
         }
         if (STATS) {   // figures of a few frames back
             if (readback == 0) {
@@ -96,17 +101,18 @@ final class RadianceCache {
             while ((e = CHANGED.poll()) != null) {
                 for (int a = 0; a < 3; a++) events[4 * nextEvent + a] = (float) (e[a] - Math.floor(e[a] / LightTree.WRAP) * LightTree.WRAP);
                 events[4 * nextEvent + 3] = e[3];
-                infos[2 * nextEvent] = now;
-                infos[2 * nextEvent + 1] = (int) e[4];
+                infos[3 * nextEvent] = now;
+                infos[3 * nextEvent + 1] = (int) e[4];
+                infos[3 * nextEvent + 2] = (int) e[5];
                 nextEvent = (nextEvent + 1) % EVENTS;
             }
         }
         ByteBuffer head = stack.calloc(HEADER);
         head.putInt(8, now).putInt(12, BUDGET);
         for (int i = 0; i < EVENTS; i++) {
-            if ((now - infos[2 * i] & 0xFFFF) > 0x4000) events[4 * i + 3] = 0;   // older than the 16 bit frame number can tell
+            if ((now - infos[3 * i] & 0x7FFFFFFF) > 0x4000) events[4 * i + 3] = infos[3 * i + 2] = 0;   // older than the 16 bit frame number can tell
             for (int a = 0; a < 4; a++) head.putFloat(16 + 16 * i + 4 * a, events[4 * i + a]);
-            head.putInt(16 + 16 * (EVENTS + i), infos[2 * i]).putInt(20 + 16 * (EVENTS + i), infos[2 * i + 1]);
+            for (int a = 0; a < 3; a++) head.putInt(16 + 16 * (EVENTS + i) + 4 * a, infos[3 * i + a]);
         }
         vkCmdUpdateBuffer(cb, buffer, 4L * (now & 1), head.slice(0, 4));   // only the list this frame fills
         vkCmdUpdateBuffer(cb, buffer, 8, head.slice(8, HEADER - 8));

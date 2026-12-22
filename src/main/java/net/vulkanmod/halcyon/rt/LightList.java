@@ -74,7 +74,7 @@ public final class LightList {
     public static void blockChanged(int x, int y, int z, BlockState before, BlockState after) {
         if (before == after) return;
         boolean glow = before.getLightEmission() > 0 || after.getLightEmission() > 0;
-        if (glow) RadianceCache.changed(x, y, z, Math.max(before.getLightEmission(), after.getLightEmission()) * Math.max(TraceQuality.lightReach, 1f), 0);
+        if (glow) RadianceCache.lampChanged(x, y, z, Math.max(before.getLightEmission(), after.getLightEmission()));
         else if (before.canOcclude() != after.canOcclude()) RadianceCache.changed(x, y, z, 8, 12);
         synchronized (CHANGED) {
             for (int d = -1; d < 6; d++) {   // the block's own section, then its neighbours': a block that covers a light next door counts too
