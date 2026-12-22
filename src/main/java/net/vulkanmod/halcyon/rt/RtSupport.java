@@ -14,7 +14,10 @@ import static org.lwjgl.vulkan.KHRAccelerationStructure.*;
 import static org.lwjgl.vulkan.KHRDeferredHostOperations.VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME;
 import static org.lwjgl.vulkan.KHRRayQuery.VK_KHR_RAY_QUERY_EXTENSION_NAME;
 import static org.lwjgl.vulkan.VK10.vkEnumerateDeviceExtensionProperties;
+import static org.lwjgl.vulkan.VK10.VK_SHADER_STAGE_COMPUTE_BIT;
+import static org.lwjgl.vulkan.VK11.VK_SUBGROUP_FEATURE_ARITHMETIC_BIT;
 import static org.lwjgl.vulkan.VK11.vkGetPhysicalDeviceFeatures2;
+import static org.lwjgl.vulkan.VK11.vkGetPhysicalDeviceProperties2;
 import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
 /**
@@ -148,6 +151,12 @@ public final class RtSupport {
             if (!core12.shaderSampledImageArrayNonUniformIndexing()) {   // the textures of mobs: every card with ray queries has it
                 missing = new java.util.ArrayList<>(missing);
                 missing.add("shaderSampledImageArrayNonUniformIndexing");
+            }
+            var subgroup = VkPhysicalDeviceSubgroupProperties.calloc(stack).sType$Default();   // the denoiser sums its tiles with them: every card with ray queries can
+            vkGetPhysicalDeviceProperties2(device, VkPhysicalDeviceProperties2.calloc(stack).sType$Default().pNext(subgroup.address()));
+            if ((subgroup.supportedStages() & VK_SHADER_STAGE_COMPUTE_BIT) == 0 || (subgroup.supportedOperations() & VK_SUBGROUP_FEATURE_ARITHMETIC_BIT) == 0) {
+                missing = new java.util.ArrayList<>(missing);
+                missing.add("subgroup arithmetic");
             }
             if (missing.isEmpty()) {
                 enabled = true;
