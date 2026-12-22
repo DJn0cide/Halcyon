@@ -34,8 +34,8 @@ public final class LightList {
     private static final boolean ON = Integer.getInteger("halcyon.rt.blockLights", 1) != 0;
     /** -Dhalcyon.rt.blockLightPower: intensity of one level-15 block of white light; 14 lights a white wall 2 blocks from a torch to radiance 1. */
     static final float POWER = Float.parseFloat(System.getProperty("halcyon.rt.blockLightPower", "14"));
-    /** -Dhalcyon.rt.lightReach: a light of level L fades to nothing at (L + 2) x this many blocks; 0: never, it only falls with the square of the distance. */
-    private static final float REACH = Float.parseFloat(System.getProperty("halcyon.rt.lightReach", "1"));
+    /** -Dhalcyon.rt.lightReach: blocks per light level at which a light has faded to nothing, so all stop at the same brightness (2.4: a torch 34 blocks); 0: never. */
+    private static final float REACH = Float.parseFloat(System.getProperty("halcyon.rt.lightReach", "2.4"));
     /** Buffer layout, in vec4 (shade.comp): root (address, length, reach, unused), origin of the scene wrapped as the tree is + power of a level 1 block, colours, their strength, the tree. */
     private static final int COLOURS = 1024, POOL_BYTES = (2 + COLOURS / 2) * 16;
     /** Chunks looked at per frame while some may be new, and when a whole round found none; time for searching new ones. */

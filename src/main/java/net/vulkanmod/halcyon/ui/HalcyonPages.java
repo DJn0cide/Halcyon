@@ -144,8 +144,8 @@ public final class HalcyonPages {
         CyclingOption<String> distance = new CyclingOption<>(Component.literal("Bounced light distance"), new String[]{"Full", "48 blocks"},
                 v -> { TraceQuality.shortBounce = !"Full".equals(v); HalcyonSettings.save(); }, () -> TraceQuality.shortBounce ? "48 blocks" : "Full");
         distance.setTranslator(Component::literal);
-        distance.setTooltip(tooltip("How far a bounced ray looks for a surface. At 48 blocks anything farther counts as open sky, so large "
-                + "halls and caves can turn a little brighter and bluer. The saving is the frame time named below.", BOUNCE_COST_MS, "full against 48, forest, 1440p without upscaling"));
+        distance.setTooltip(tooltip("How far a bounced ray looks for a surface. At 48 blocks light from walls and ceilings farther away is lost, "
+                + "so the middle of very large caves turns black. The saving is the frame time named below; in such caves it can be 2 ms.", BOUNCE_COST_MS, "full against 48, forest, 1440p without upscaling"));
         grey(distance, unavailable());
         CyclingOption<String> leaves = new CyclingOption<>(Component.literal("Leaves in bounced light"), new String[]{"Full detail", "Simple"},
                 v -> { TraceQuality.solidFarLeaves = "Simple".equals(v); HalcyonSettings.save(); }, () -> TraceQuality.solidFarLeaves ? "Simple" : "Full detail");

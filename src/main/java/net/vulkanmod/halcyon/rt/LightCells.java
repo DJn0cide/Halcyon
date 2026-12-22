@@ -21,7 +21,7 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class LightCells {
     private static final int CELLS = 32, LEVELS = 3, FIRST = 8, STEP = 4;   // the grids move in steps of STEP cells
-    private static final int CAPACITY = 1 << 19, HEADER = 64;
+    private static final int CAPACITY = 1 << 20 /* most a cell's word can address; half of it ran out in a berry cave: 96 % of the picture without a list */, HEADER = 64;
     static final long BYTES = HEADER + CELLS * CELLS * CELLS * LEVELS * 4L + CAPACITY * 16L;
 
     private static long layout, pipelineLayout, module, pipeline, pool, buffer, allocation;

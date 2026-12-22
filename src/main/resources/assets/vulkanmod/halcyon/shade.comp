@@ -121,13 +121,17 @@ bool camWater() { return (pc.flags & 2u) != 0u; }
 const float EMIT_RADIANCE = 4.0;   // what a level-15 block shows to a camera looking straight at it (before its texture colour)
 const float LIGHT_PAD = 0.6;       // visibility rays stop this far short of an emitter's sphere, so its own block does not shadow it
 const float MOST_LIT = 25.0;       // a lamp picked against the odds counts for at most 8 times what it gives a surface it touches (solid angle / odds)
+const float FAR_TRACED = 0.3333333;   // share of the rays to far lamps that are traced where a bounce lands
+const uint BOUNCE_PICKS = 10u;     // near lamps and groups compared where a bounce lands, evenly spread like the far ones (the surface seen compares all: it would flicker)
+const uint FAR_PICKS = 6u;         // far lamps and groups compared per point
 const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
 
 // What a light, or the lights in a box, can bring to a point: v leads to its centre, h is half its size, n the surface's normal. Never 0 where some arrives.
+bool gSeen = true;   // the shading point is the surface seen (the path's first), not one a bounce found
 float lightWeight(vec3 v, vec3 h, vec3 n, float level, float power) {
     float up = dot(n, v) + dot(abs(n), h) + EMITTER_R;   // the highest corner over the surface
     vec3 gap = max(abs(v) - h, vec3(0.0));
-    float reach = (level + 2.0) * lights.reach, near2 = dot(gap, gap);
+    float reach = level * lights.reach, near2 = dot(gap, gap);
     if (up <= 0.0 || near2 >= reach * reach) return 0.0;
     float q2 = near2 / (reach * reach), win = 1.0 - q2 * q2, d2 = dot(v, v), r2 = dot(h, h) + EMITTER_R * EMITTER_R;
     // a group: its middle may be far while one of its lamps is right here; judged by the middle alone that lamp was picked once in thousands of times and
@@ -135,7 +139,7 @@ float lightWeight(vec3 v, vec3 h, vec3 n, float level, float power) {
     float near = min(power, lights.origin.w * level * level) * min(up * inversesqrt(near2 + 1.0), 1.0) / (near2 + 1.0);
     return win * win * max(power * min(up * inversesqrt(max(d2, r2)), 1.0) / max(d2, r2), near);
 }
-// The light list of the cell p (wrapped) lies in: place + length << 24; CELL_NONE outside the grids
+// The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
 uint lightCell(vec3 p) {
     for (uint l = 0u; l < CELL_LEVELS; l++) {
         vec3 q = wrapped(p - cells.corner[l].xyz) / cells.corner[l].w;
@@ -166,10 +170,16 @@ vec3 blockLight(vec3 o, vec3 n) {
     float share = 1.0, wsum = 0.0, wsel = 0.0;                     // share: the probability of the picks so far
     uint from = 0u, cell = lightCell(o + lights.origin.xyz);      // from: the list the pick was made in, 0: the cell's
     if (cell != CELL_NONE) {
-        for (uint k = cell & 0xFFFFFFu, end = k + (cell >> 24u); k < end; k++) {
-            float w = entryWeight(lightEntry(cells.list[k]), o, n);
-            wsum += w;
-            if (rnd() * wsum < w) { best = k; wsel = w; }
+        // all near ones; of the far ones about FAR_PICKS, evenly spread from a random start, each standing for the ones passed over
+        uint place = cell & 0xFFFFFu, near = (cell >> 20u) & 63u, live = cell >> 26u;
+        bool all = gSeen || pc.mode == 1u;
+        uint step1 = all ? 1u : (near + BOUNCE_PICKS - 1u) / BOUNCE_PICKS, step2 = (live - near + FAR_PICKS - 1u) / FAR_PICKS;
+        uint first = near + uint(rnd() * float(step2)), k = all ? 0u : uint(rnd() * float(step1));
+        if (k >= near) k = first;
+        for (; k < live; k = k >= near ? k + step2 : k + step1 < near ? k + step1 : first) {
+            float w = entryWeight(lightEntry(cells.list[place + k]), o, n), counts = w * float(k < near ? step1 : step2);
+            wsum += counts;
+            if (rnd() * wsum < counts) { best = place + k; wsel = w; }
         }
         if (wsum <= 0.0) return vec3(0.0);
         share = wsel / wsum;
@@ -189,8 +199,9 @@ vec3 blockLight(vec3 o, vec3 n) {
     }
     LightEntry e = from == 0u ? lightEntry(cells.list[best]) : listEntry(from, best);
     vec3 v = wrapped(e.centre - lights.origin.xyz - o);
-    float d = length(v), level = e.level, reachM = (level + 2.0) * lights.reach;
+    float d = length(v), level = e.level, reachM = level * lights.reach;
     if (d <= EMITTER_R || d >= reachM) return vec3(0.0);   // inside the lamp's own volume, or out of its reach
+    if (!gSeen && pc.mode != 1u && d > level * LIGHT_NEAR) { if (rnd() > FAR_TRACED) return vec3(0.0); share *= FAR_TRACED; }   // where a bounce lands: every third one, counted three times
     vec3 L0 = v / d;
     float sinMax = EMITTER_R / d, cosMax = sqrt(max(0.0, 1.0 - sinMax * sinMax));
     vec3 lt, lb;
@@ -354,7 +365,6 @@ bool hasMedium(uint row) { return ((mats.rows[row].x >> 24) & 255u) != 0u; }
 
 // Where the shading point sits for the sun ray: in water (and with which absorption) or not; set by the walk, cleared after the first vertex.
 bool gMedium = false;
-bool gSeen = true;   // the shading point is the surface seen (the path's first), not one a bounce found
 // standOff: a shading point stands gPad off its surface along the normal AND gPad back toward where the ray came from. A point at a crease
 // (floor and wall of a cave) is within a float's rounding of the other surface, and off along the floor's normal alone it can land inside the
 // wall's block, where its rays find no face and leave the world: bright blue (sky) or sun dots along the seams of a dark cave. Back toward

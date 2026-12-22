@@ -11,12 +11,12 @@ switching lights off by distance.
   nearest first, plus a slow look around for chunks that left. Blocks buried between opaque or glowing ones are left out, across section borders too.
   Each frame slot gets only the pages that changed.
 - **Cells** (`rt/LightCells.java`, `lightcells.comp`): three nested 32^3 grids around the camera (8, 16, 32-block cells). Per cell at most 40 entries (24 until R8) that can
-  reach it: near lamps one by one, far ones as groups. Made on the GPU, only when a light changed or the camera moved 4 cells. 8.8 MB.
+  reach it: near lamps one by one, far ones as groups. Made on the GPU, only when a light changed or the camera moved 4 cells. 17.2 MB.
 - **Pick** (`shade.comp` `blockLight`): one entry of the point's cell by estimated brightness, then down the groups by chance to one block; the light is
   divided by the odds; one shadow ray. Outside the grids it starts at the root. A group is rated from its middle and as if one lamp stood at its nearest
   corner, the larger counts (R8: from the middle alone a lamp touching the surface was picked far too seldom, bright dots). A pick against the odds counts at
   most `MOST_LIT` (25), 8 x what a lamp gives a surface it touches.
-- **Reach:** a lamp of level L still fades out at L + 2 blocks (`-PhalcyonLightReach=<f>` multiplies it, 0 = never). There is no other distance limit.
+- **Reach:** a lamp of level L fades out at 2.4 x L blocks (`-PhalcyonLightReach=<blocks per level>`, 0 = never). There is no other distance limit.
 - Flags (debug): `-PhalcyonBlockLights=0` (none), `-PhalcyonBlockLightPower`, `-PhalcyonLightReach`.
 
 ## Numbers of 5.1 (1440p, FSR 4.1 Quality = 1707x960)
@@ -30,16 +30,27 @@ switching lights off by distance.
 | Cave `m46-cave2` / underwater / night / water | 3.19 / 2.21 / 0.70 / 1.83 | 3.20 / 2.22 / 0.73 / 1.86 |
 
 Match to the reference: `lights-f4096` 20.9 -> 28.4 dB, `lights-f64` 33.3 -> 33.7, cave unchanged (40.4). Forest 1% low: same as before over 8 s recordings.
-CPU 0.005 ms a frame standing still, 0.09 while flying with edits (worst frame 2.8). 80,000 to 98,000 glowing blocks loaded = 1.2 to 1.5 MB, cells 8.8 MB.
+CPU 0.005 ms a frame standing still, 0.09 while flying with edits (worst frame 2.8). 80,000 to 98,000 glowing blocks loaded = 1.2 to 1.5 MB, cells 8.8 MB (17.2 since `light-reach`).
 
-**Longer reach** (each against its own reference):
-| Reach | `m46-cave2` shading | match (PSNR) | `m5-hall-lava` shading | `lights-f256` shading |
-|---|---|---|---|---|
-| 1 (now) | 3.05 ms | 40.4 dB | 1.40 ms | 0.48 ms |
-| x3 | 4.31 ms | 26.5 dB | 2.22 ms | 0.67 ms |
-| no limit | 7.71 ms | 19.8 dB | 4.90 ms | 1.03 ms |
+**Longer reach (branch `light-reach`, 2026-12-22, asked by the user: the edge of a lamp's light was harsh):** all lamps stop at the same brightness, 2.4 blocks per light level
+(a torch or glow berry 34 blocks, before 16). Shading in ms, old and new in turn; match and light against the new reach's own 1,024-sample reference:
+| Scene | before | now | match (PSNR), light |
+|---|---|---|---|
+| forest `m4-cost-f` | 2.87 | 3.05 | - |
+| lamp cave `m46-cave2` | 3.17 | 3.48 | 41.7 dB, 0.995 |
+| very large cave `cave-dark` | 4.80 (48-block bounces 3.06) | 5.35 (3.50) | - |
+| lava hall `m5-hall-lava` | 1.45 | 2.07 | 38.8 dB, 0.979 |
+| berry cave `cave-berry` | 4.93 (48-block bounces 4.37) | 6.15 (5.61) | 28.6 dB, 0.981 (before 28.0) |
 
-Why: thousands of far lava blocks behind rock join in, and nearly every pick is blocked. The tree cannot know what is hidden. Ask again after 5.8 and 5.6.
+- **What made it affordable** (plain 2.4: +2.2 ms in the berry cave): the cells' list storage ran out (96 % of that picture had no list and walked the tree), so 2^20 entries now, and
+  cells a finer grid covers get none; near lamps first in a list, far ones in groups, a pixel compares all near ones and about 6 far; where a bounce lands about 10 near ones, and one
+  far shadow ray in three is traced (each counted for those passed over, so the light is right).
+- **Flicker** of the cave (`tools/surfaces.py`): plants 1.08 %, rest 0.32 % (before 0.96 / 0.34).
+- **Tried and dropped:** bounces that see only lamps within the old reach (lava hall loses 44 % of its light); skipping far lamps on the surface seen too (0.2 ms, but plants 1.75 %
+  flicker, rest 0.53 %); far lamps shining through plants (0.3 ms, wrong shadows).
+- **The black middle of a very large cave is not the reach:** it is "Bounced light distance" at 48 blocks. `cave-dark`: 94.6 % of the floor black, 2.4 % with Full (+2.1 ms there).
+- Milestone `light-reach` (586 s, against `flat-water`): validation 0 of ours, furnace unchanged; pictures with lamps up to 1 % brighter. Forest 6.00 ms, native 10.12, lamp cave 5.75.
+- No limit at all: ask again after 5.8 and 5.6.
 
 ## Go/no-go of 5.1
 - 4,096 lights at most 64 plus 0.5 ms: **missed**, plus 0.75 ms. The rays themselves cost more there (every point is lit), the pick is about half of it.

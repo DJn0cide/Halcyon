@@ -74,7 +74,7 @@ loom {
 			if (project.hasProperty('halcyonWaterLayers')) vmArg "-Dhalcyon.rt.waterLayers=${project.property('halcyonWaterLayers')}"
 			if (project.hasProperty('halcyonFurnace')) vmArg "-Dhalcyon.rt.furnace=true"
 			if (project.hasProperty('halcyonBlockLights')) vmArg "-Dhalcyon.rt.blockLights=${project.property('halcyonBlockLights')}"
-			// -PhalcyonLightReach=<f>: a light of level L fades out at (L + 2) x this many blocks (default 1, 0 = never)
+			// -PhalcyonLightReach=<f>: a light fades out at this many blocks per light level (default 2.4: a torch 34 blocks, 0 = never)
 			if (project.hasProperty('halcyonLightReach')) vmArg "-Dhalcyon.rt.lightReach=${project.property('halcyonLightReach')}"
 			if (project.hasProperty('halcyonBlockLightPower')) vmArg "-Dhalcyon.rt.blockLightPower=${project.property('halcyonBlockLightPower')}"
 			if (project.hasProperty('halcyonDebugView')) vmArg "-Dhalcyon.rt.debugView=${project.property('halcyonDebugView')}"

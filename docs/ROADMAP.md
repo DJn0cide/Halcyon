@@ -40,8 +40,8 @@ with its "done" test and what it won't do.
 - 5.1 Light tree (no limit on light distance or count, flat cost). 5.2 Temporal. 5.3 Spatial. 5.4 Specular. 5.5 Sun shadows.
 - Done 2026-12-22: 5.2 to 5.4 (`plans/M5/denoiser.md`). Open: 5.5 (penumbra width of the sun).
 - Done 2026-12-22: 5.7 repairs from the user's cave pictures (`plans/M5/repairs.md`).
-- Done 2026-12-22: 5.1 light tree (`plans/M5/lights.md`): no cap on the count; a lamp still fades out at its level + 2 blocks. **Next: 5.8.**
-- 5.8 Radiance cache in the world (hash grid): bounced light of caves and interiors kept between frames; start from the old `Halcyon/docs/RADIANCE_CACHE_PLAN.md`. Own plan first.
+- Done 2026-12-22: 5.1 light tree (`plans/M5/lights.md`): no cap on the count; a lamp still fades out at 2.4 blocks per light level (`light-reach`; before 16 blocks for a torch). **Next: 5.8.**
+- 5.8 Radiance cache in the world (hash grid): bounced light of caves and interiors kept between frames; also to take the limit off a lamp's reach and light the middle of very large caves (scene `cave-dark`); start from the old `Halcyon/docs/RADIANCE_CACHE_PLAN.md`. Own plan first.
 - 5.6 Light reuse (ReSTIR DI, only if the numbers after 5.8 ask for it).
 - 5.9 Reuse of bounced light (ReSTIR GI) and of whole paths (ReSTIR PT): **an optional setting**, off on the presets weaker cards use (user, 2026-12-22). After 5.6, whose buffers it shares.
 - 5.10 Rays where the noise is: more samples for new and noisy pixels, fewer on settled ones. After 5.8 (the cache changes where noise is).

@@ -30,4 +30,6 @@ uint lightBlock(uint at, uint k, out uvec3 corner) {
 float blockPower(uint b) { float level = float((b >> 12u) & 15u); return lights.origin.w * level * level * lights.glow[b >> 16u]; }
 
 // Three nested grids of cells around the camera, each cell with a short list of what lights it: near lamps one by one, far ones in groups (lightcells.comp)
+// A cell's word: place of its list (20 bits), how many of its first entries can reach it within LIGHT_NEAR (6 bits), entries in all (6 bits)
+const float LIGHT_NEAR = 1.14;   // blocks per light level: 16 for a torch: nearer lamps come first in a list, a pixel compares all of them and a few of the others
 const uint CELLS = 32u, CELL_LEVELS = 3u, CELL_NONE = 0xFFFFFFFFu;
