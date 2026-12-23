@@ -1,0 +1,43 @@
+{
+ "name": "far-cavern",
+ "position": [
+  3924,
+  -178,
+  -1742,
+  0,
+  5
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode creative @p",
+  "tp @p 3924 -178 -1742 0 5"
+ ],
+ "views": [
+  {
+   "name": "y0",
+   "yaw": 0,
+   "pitch": 5
+  },
+  {
+   "name": "y90",
+   "yaw": 90,
+   "pitch": 5
+  },
+  {
+   "name": "y180",
+   "yaw": 180,
+   "pitch": 5
+  },
+  {
+   "name": "y270",
+   "yaw": 270,
+   "pitch": 5
+  }
+ ]
+}

@@ -56,7 +56,7 @@ with its "done" test and what it won't do.
 
 ## M6 Farfield (its own mod; `ModCreation/docs/far-terrain-design.md`)
 - Built only now; until then M2's fake far tile stands in.
-- **Next.** Plan with milestones T0 to T6, waiting for approval: `ModCreation/docs/far-terrain-plan.md`. It proposes to build M6 and M7 together, data and drawing in turns.
+- **Current.** M6 and M7 are built together, data and drawing in turns: milestones T0 to T6 in `ModCreation/docs/far-terrain-plan.md` (approved 2026-12-23, T0 done).
 - Scope: the whole singleplayer pipeline (F0 to F4: tiers 0 to 2, edits, chunk saving, storage, caves).
 - Done: every F0 to F4 test passes. M7 does not start before.
 
