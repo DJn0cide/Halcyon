@@ -1300,8 +1300,9 @@ Debug ray query compute pass: vertical grid rays per mask checked against the ga
 The two quality-for-speed settings of the Performance page.
 <!-- auto -->
 - L4 class `TraceQuality` — Settings that trade picture quality for trace time (Performance page; off is the full picture).
-- L33 `reach()` — The reach the rays use now.
-- L35 `TraceQuality()`
+- L27 `deepFaces()` — Whether faces are drawn with depth now: the setting asks for it and the relief is not flattened to nothing.
+- L37 `reach()` — The reach the rays use now.
+- L39 `TraceQuality()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/UpscalePass.java`
@@ -1419,17 +1420,17 @@ Cost levels (Negligible..Extreme) from measured ms, with colour and the written-
 The pages of the Halcyon settings screen (Debug only at the end of M2), measured-cost tooltips, greying from the driver.
 <!-- auto -->
 - L35 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
-- L63 `HalcyonPages()`
-- L66 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
-- L70 `pages()`
-- L80 `available()`
-- L84 `upscaling()`
-- L129 `post()`
-- L146 `world()`
-- L174 `performance()`
-- L218 `debug()`
-- L237 `grey(option, reason)`
-- L242 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L66 `HalcyonPages()`
+- L69 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
+- L73 `pages()`
+- L83 `available()`
+- L87 `upscaling()`
+- L132 `post()`
+- L149 `world()`
+- L185 `performance()`
+- L229 `debug()`
+- L248 `grey(option, reason)`
+- L253 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -1447,18 +1448,18 @@ Preset tables (Low..Ultra) and match() giving Custom on any difference; the sele
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonSettings.java`
 Loads and saves the player's Halcyon settings in config/halcyon.json; dev properties win, bench runs ignore the file.
 <!-- auto -->
-- L25 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
-- L28 `HalcyonSettings()`
-- L30 `bench()`
-- L31 `file()`
-- L32 `overridden(key)`
-- L52 `load()` — At client start.
-- L62 `save()` — After a setting changed.
-- L74 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L84 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L93 `current()`
-- L114 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L150 `isString(o, key)`
+- L26 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
+- L30 `HalcyonSettings()`
+- L32 `bench()`
+- L33 `file()`
+- L34 `overridden(key)`
+- L55 `load()` — At client start.
+- L65 `save()` — After a setting changed.
+- L77 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L87 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L96 `current()`
+- L118 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L156 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -5574,9 +5575,11 @@ Settings round trip and broken-file handling.
 - L14 `savedValuesComeBack()`
 - L32 `mobsOutOfViewAreKeptByName()`
 - L44 `lampReachIsKeptByName()`
-- L56 `packSettingsComeBack()`
-- L75 `radianceCacheComesBack()`
-- L87 `brokenOrWrongValuesKeepTheCurrentOnes()`
+- L56 `parallaxIsKeptByName()`
+- L57 `assertEquals(2, TraceQuality.parallax)`
+- L70 `packSettingsComeBack()`
+- L89 `radianceCacheComesBack()`
+- L101 `brokenOrWrongValuesKeepTheCurrentOnes()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/ui/SettingsModelTest.java`

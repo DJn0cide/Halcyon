@@ -270,7 +270,7 @@ public final class PrimaryPass {
             SwapChain swap = Renderer.getInstance().getSwapChain();
             int dw = swap.getWidth(), dh = swap.getHeight();
             int w = UpscalePass.renderSize(dw, true), h = UpscalePass.renderSize(dh, false);   // the rays run at the render size, the raster at the display size
-            boolean relief = TraceQuality.parallax > 0 && PbrAtlas.active();
+            boolean relief = TraceQuality.deepFaces() && PbrAtlas.active();
             if (sets == null) init();
             if (gbuffer == null || gbuffer.width != w || gbuffer.height != h || gbuffer.displayWidth != dw || gbuffer.displayHeight != dh || gbuffer.relief != relief) {
                 if (gbuffer != null) gbuffer.close();
@@ -491,7 +491,7 @@ public final class PrimaryPass {
             int rw = UpscalePass.renderSize(w, true), rh = UpscalePass.renderSize(h, false);
             if (gbuffer == null || gbuffer.width != rw || gbuffer.height != rh || gbuffer.displayWidth != w || gbuffer.displayHeight != h) {
                 if (gbuffer != null) gbuffer.close();
-                gbuffer = new GBuffer(rw, rh, swap.getDepthAttachment().format, w, h, TraceQuality.parallax > 0 && PbrAtlas.active());
+                gbuffer = new GBuffer(rw, rh, swap.getDepthAttachment().format, w, h, TraceQuality.deepFaces() && PbrAtlas.active());
                 upscaleReset = true;
             }
             if (!depthWanted()) {   // nothing compares: no copy, and the render pass is not broken up

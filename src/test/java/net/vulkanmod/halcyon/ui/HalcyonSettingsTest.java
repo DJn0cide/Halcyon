@@ -53,6 +53,20 @@ class HalcyonSettingsTest {
     }
 
     @Test
+    void parallaxIsKeptByName() {
+        assertEquals(2, TraceQuality.parallax);   // the default: with silhouettes
+        TraceQuality.parallax = 1;
+        String json = HalcyonSettings.current().toString();
+        TraceQuality.parallax = 0;
+        HalcyonSettings.apply(HalcyonSettings.read("{\"parallax\": \"deep\"}"));
+        HalcyonSettings.apply(HalcyonSettings.read("{\"parallax\": 2}"));
+        assertEquals(0, TraceQuality.parallax);
+        HalcyonSettings.apply(HalcyonSettings.read(json));
+        assertEquals(1, TraceQuality.parallax);
+        TraceQuality.parallax = 2;
+    }
+
+    @Test
     void packSettingsComeBack() {
         TraceQuality.pbrPacks = false;
         TraceQuality.relief = 0.5f;

@@ -76,7 +76,8 @@ Real displaced geometry (displacement micromaps) is vendor specific; we use shad
 - **Denoiser:** it knows only the face's normal, so columns' shaded sides took sunlit history and gaps went grey in motion. Pixels whose own relief keeps the sun off are a class of
   their own for direct light (`HOLLOW`, `denoise_common.glsl`; set by the sun's pass, sign of the bounce distance). Decided by the sun's middle; where the sun only grazes the face, not marked.
 - **Off costs nothing:** all of it is in shader variants (`RELIEF`), the image is 1 x 1 then. Registers with it: first hit 125 (82 without), opaque shading 96 (96).
-- **Cost, on:** forest +0.24 ms, berry cave +0.19 ms, cobble tunnel (all relief) +0.14 ms. `debug/parallax/profile.md`.
+- **Setting:** World page, "Parallax": Off, On, On with silhouettes (default, the user's choice). "Relief strength" sets the depth; at 0 parallax is off too (`TraceQuality.deepFaces`).
+- **Cost, on:** forest +0.24 ms (+0.43 at native 1440p), berry cave +0.19 ms, cobble tunnel (all relief) +0.14 ms. `debug/parallax/profile.md`.
 - **Not in it:** what is seen through glass or water, in mirrors and in bounces stays flat; finer textures (a coarser level of their heights would do); lamp shadows inside the relief
   are softer in motion than in the reference.
 

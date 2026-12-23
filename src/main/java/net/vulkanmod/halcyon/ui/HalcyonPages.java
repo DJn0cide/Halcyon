@@ -60,6 +60,9 @@ public final class HalcyonPages {
     /** Material maps of a resource pack, on against off (debug/pbr-packs/profile.md). */
     static final double PACKS_COST_MS = 0.04;
 
+    /** Parallax with silhouettes against off (debug/parallax/profile.md). */
+    static final double PARALLAX_COST_MS = 0.24;
+
     private HalcyonPages() {}
 
     /** Why the ray tracing options cannot be used, or null when they can. */
@@ -162,13 +165,21 @@ public final class HalcyonPages {
                 + "strength of the light a lamp casts. Off gives about 130 MB of video memory back and keeps the pack's ordinary textures. "
                 + "Does nothing without such a pack.", PACKS_COST_MS, "on against off, forest, FSR Quality"));
         grey(packs, unavailable());
+        CyclingOption<String> parallax = new CyclingOption<>(Component.literal("Parallax"), new String[]{"Off", "On", "On with silhouettes"},
+                v -> { TraceQuality.parallax = "Off".equals(v) ? 0 : "On".equals(v) ? 1 : 2; HalcyonSettings.save(); },
+                () -> switch (TraceQuality.parallax) { case 0 -> "Off"; case 1 -> "On"; default -> "On with silhouettes"; });
+        parallax.setTranslator(Component::literal);
+        parallax.setTooltip(tooltip("Gives blocks real depth from a PBR resource pack: stones stand out, joints lie deeper and are shaded by what is around them. With "
+                + "silhouettes the edges of blocks follow the relief too. Relief strength sets the depth. Needs a pack with height maps, textures up to 64 pixels.",
+                PARALLAX_COST_MS, "with silhouettes against off, forest, FSR Quality"));
+        grey(parallax, unavailable());
         RangeOption relief = new RangeOption(Component.literal("Relief strength"), 0, 8, 1,
                 i -> Component.literal(i == 0 ? "Off" : i * 25 + " %"),
                 i -> { TraceQuality.relief = i / 4f; HalcyonSettings.save(); }, () -> Math.max(0, Math.min(8, Math.round(TraceQuality.relief * 4))));
-        relief.setTooltip(tooltip("How deep the bumps of a PBR resource pack look, and how much ice and glass bend what is seen through them. 100 % is what the pack's "
+        relief.setTooltip(tooltip("How deep the bumps of a PBR resource pack look, with Parallax how deep they are, and how much ice and glass bend what is seen through them. 100 % is what the pack's "
                 + "maker set. Needs a pack with normal maps. Cost: none.", 0.0, "one multiplication"));
         grey(relief, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{sway}), new OptionBlock("", new Option<?>[]{packs, relief})};
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{sway}), new OptionBlock("", new Option<?>[]{packs, parallax, relief})};
     }
 
     private static OptionBlock[] performance() {

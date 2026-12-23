@@ -23,10 +23,14 @@ public final class TraceQuality {
     /** Light where bounced rays land is kept in the world between frames (RadianceCache). */
     public static volatile boolean radianceCache = !"false".equals(System.getProperty("halcyon.rt.radianceCache"));
 
+    /** Whether faces are drawn with depth now: the setting asks for it and the relief is not flattened to nothing. */
+    public static boolean deepFaces() { return parallax > 0 && relief > 0; }
+
     /** Material, glow and normal maps of resource packs are used (PbrAtlas; after a change call PbrAtlas.switched). */
     public static volatile boolean pbrPacks = !"false".equals(System.getProperty("halcyon.rt.pbrPacks"));
-    /** How strongly their normal maps bend the light: 1 as the pack made them, 0 flat. */
-    public static volatile int parallax = Integer.getInteger("halcyon.rt.parallax", 0);
+    /** Their height maps give block faces real depth (relief.glsl): 0 off, 1 on, 2 with silhouettes (block edges follow the relief). */
+    public static volatile int parallax = Integer.getInteger("halcyon.rt.parallax", 2);
+    /** How strongly their normal maps bend the light and how deep their heights go: 1 as the pack made them, 0 flat. */
     public static volatile float relief = Float.parseFloat(System.getProperty("halcyon.rt.relief", "1"));
 
     /** The reach the rays use now. With the cache lamps have no limit (it carries what lies beyond), so the reference, which does without the cache, gets none. */
