@@ -26,6 +26,8 @@ final class SceneSettings {
     private static DenoisePass.Kind denoiser;
     /** Photograph moving-camera scenes at their last pose without the movement: the picture the moving one is judged against. */
     static boolean still;
+    /** The camera of a moving scene goes on while a burst is taken (else it stops at the first photograph). */
+    static boolean moving;
     /** Frames between Scene.shotCommands and the photograph; 0 = they run before the shot settles. */
     static int late;
     /** Photographs on consecutive frames per view (<view>, <view>~1, ...): how much a still picture flickers. */
@@ -65,7 +67,7 @@ final class SceneSettings {
         TraceQuality.parallax = parallax;
         DenoisePass.kind = denoiser;
         net.vulkanmod.halcyon.rt.PrimaryPass.farMode(1);
-        still = false;
+        still = moving = false;
         late = 0;
         burst = gap = 1;
         alive = false;
@@ -100,6 +102,7 @@ final class SceneSettings {
                 case "view" -> net.vulkanmod.halcyon.rt.PrimaryPass.debugView = net.vulkanmod.halcyon.rt.PrimaryPass.parseView(value);
                 case "far" -> net.vulkanmod.halcyon.rt.PrimaryPass.farMode(Integer.parseInt(value));
                 case "still" -> still = Boolean.parseBoolean(value);
+                case "moving" -> moving = Boolean.parseBoolean(value);
                 case "late" -> late = Integer.parseInt(value);
                 case "burst" -> burst = Integer.parseInt(value);
                 case "gap" -> gap = Integer.parseInt(value);

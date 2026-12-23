@@ -2,6 +2,8 @@ package net.vulkanmod.halcyon.rt;
 
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.Vulkan;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.joml.Matrix4f;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
@@ -67,7 +69,7 @@ final class FarPass {
             long[] b = AccelUtil.createBuffer(Vulkan.getAllocator(), PARAM_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
             params[i] = b[0]; paramAlloc[i] = b[1]; paramPtr[i] = b[2];
         }
-        land = new ImageStage("far.comp", "far land", 3, 3, true, 8, 1).linear(0, 1, 2);
+        land = new ImageStage("far.comp", "far land", 7, 3, true, 16, 1).linear(0, 1, 2);
         air = new ImageStage("far_air.comp", "far air", 3, 1, true, 8, 1).linear(0, 1, 2);
         shadows = new ImageStage("far_sun.comp", "far sun", 2, 1, true, 16, 1).linear(0, 1);
         airTable = table(AIR_W, AIR_H, VK_FORMAT_R16G16B16A16_SFLOAT);
@@ -122,6 +124,8 @@ final class FarPass {
             double left = (Math.floor(x / spot) - SUN / 2) * spot, near = (Math.floor(z / spot) - SUN / 2) * spot;
             double base = Math.floor(y / 128) * 128;
             b.putFloat((float) (x - left)).putFloat((float) (z - near)).putFloat(any ? 1f / (spot * SUN) : 0).putFloat((float) base);
+            Vector4f mid = invViewProj.transform(new Vector4f(0, 0, 0.5f, 1)), above = invViewProj.transform(new Vector4f(0, 2f / g.height, 0.5f, 1));
+            b.putFloat(new Vector3f(mid.x, mid.y, mid.z).div(mid.w).sub(eye).normalize().distance(new Vector3f(above.x, above.y, above.z).div(above.w).sub(eye).normalize())).putFloat(0).putFloat(0).putFloat(0);
             double[] lies = {left, near, base, spot, far.views()};
             boolean whole = !java.util.Arrays.equals(lies, sunLies);       // else a quarter of the rows a frame
             sunLies = lies;
@@ -169,16 +173,18 @@ final class FarPass {
     }
 
     /** Far land behind the loaded chunks, after the denoiser. */
-    static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView) {
+    static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView, SignalTargets signals) {
         if (!prepared || failed || ShadePass.cameraInWater()) return;
         try (MemoryStack stack = outer.push()) {
-            ByteBuffer push = stack.malloc(8).putLong(0, paramsAddress(slot));
+            ByteBuffer push = stack.calloc(16).putLong(0, paramsAddress(slot)).putInt(8, signals == null ? 0 : 1);
+            long none = g.view[GBuffer.IDS];
             AccelFrame.stamp(cb, slot, AccelFrame.FAR);
             var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)
                     .dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             // groups of 8 x 4, one wave of 32: twice the rows ImageStage counts with
-            land.record(cb, slot, 0, stack, new long[]{SkyPass.skyViewView(), SkyPass.transView(), airTable[2]},
+            land.record(cb, slot, 0, stack, new long[]{SkyPass.skyViewView(), SkyPass.transView(), airTable[2], none, g.view[GBuffer.NORMAL],
+                            signals == null ? none : signals.view[SignalTargets.DIRECT], signals == null ? none : signals.view[SignalTargets.EXTRA]},
                     new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.MOTION], colourView}, SkyPass.ubo(slot), 64, g.width, g.height * 2, push);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, AccelFrame.FAR + 1);

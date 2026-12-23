@@ -9,6 +9,7 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 bend;        // x 1 / 2R, y highest block, z floor, w how far the land reaches
     ivec4 near;       // xy the camera's chunk, z chunks around it that can be in the scene, w FarPass.mode
     vec4 sunAt;       // farSun's table: xy the eye minus its corner in blocks, z 1 / its width (0: no land yet), w: the height its heights count from
+    vec4 lens;        // x: how wide a pixel is one block away
     vec4 level[8];    // xy: eye minus the square's corner in blocks, z: blocks a column, w: 1 / z
     ivec4 origin[8];  // xy: the square's corner in columns of the level, zw: corner of the finer square inside it
     FarWords tables;  // tile numbers [level][tile] (0: an empty one), highest blocks [level][tile], [level][2 x 2 tiles], then the chunks in the scene

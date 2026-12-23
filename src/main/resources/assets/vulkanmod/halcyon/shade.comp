@@ -1017,7 +1017,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             if (!found) {
 #ifdef FARLAND
                 float t;
-                if (farBeyond(at, w.d, w.inM, w.seen, w.light, t)) { if (w.inM) w.thr *= exp(-w.sig * t); w.dist = min(w.dist + t * camIor / ior, FAR_AWAY); break; }
+                if (farBeyond(at, w.d, w.inM, w.seen, w.light, t)) { if (w.inM) w.thr *= exp(-w.sig * t); w.dist = min(w.dist + t * camIor / ior, FAR_AWAY - 8.0); break; }     // below FAR_AWAY: far.comp gives it its motion
 #endif
                 vec3 s = skyRadiance(w.d); w.light = s + celestial(w.d, s); w.dist = FAR_AWAY; break;
             }

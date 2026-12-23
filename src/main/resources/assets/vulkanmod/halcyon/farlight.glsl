@@ -61,6 +61,26 @@ vec3 farLamps(uint at, float wide, float y, uint side) {
     float facing = side == 0u ? max(0.3, up * inversesqrt(d2) * slant) : side == 1u ? max(0.3, -up * inversesqrt(d2) * slant) : 0.6 * slant;
     return vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) * (exp2(float(w >> 24) / 8.0 - 20.0) / 255.0 * LAMP_POWER / 3.1415927 * slant * slant * facing);
 }
+// Steps of a slope that lie closer together than pixels: how much of a pixel shows their mean instead of the one that was hit (0 to 1), and what
+// share of that mean are tops, sides across x, sides across z. The slope comes from the columns two to each side.
+uint farTop(uint tile, uvec2 c) { uint m = farMorton(c), pair = fp.heights.v[tile * 2730u + (m >> 1)]; return (m & 1u) != 0u ? pair >> 16 : pair & 0xFFFFu; }
+uint farEven(uint v) { v &= 0x5555u; v = (v | v >> 1) & 0x3333u; v = (v | v >> 2) & 0x0F0Fu; return (v | v >> 4) & 0xFFu; }
+float farSteps(uint at, float wide, vec3 d, float slope, FarHit h, out vec3 share) {
+    share = vec3(1.0, 0.0, 0.0);
+    float pixel = h.t * fp.lens.x;
+    if (h.side == 1u || h.deep > 2.0 * wide + 1.0 || pixel < 0.02) return 0.0;
+    uint tile = at >> 12u, code = at & 4095u;
+    uvec2 c = uvec2(farEven(code), farEven(code >> 1u)), lo = max(c, uvec2(2u)) - 2u, hi = min(c + 2u, uvec2(63u));
+    vec2 g = vec2(float(farTop(tile, uvec2(hi.x, c.y))) - float(farTop(tile, uvec2(lo.x, c.y))), float(farTop(tile, uvec2(c.x, hi.y))) - float(farTop(tile, uvec2(c.x, lo.y))))
+        / (vec2(hi - lo) * wide);
+    float steep = length(g);
+    if (steep < 1e-3 || steep > 2.0) return 0.0;           // flat, or no slope but a tree or a wall
+    vec3 seen = vec3(max(-slope, 0.0), max(d.xz * g, 0.0));
+    float all_ = seen.x + seen.y + seen.z, along = dot(d.xz, g) / (steep * max(length(d.xz), 1e-4));
+    if (all_ < 1e-5) return 0.0;
+    share = seen / all_;
+    return smoothstep(0.35, 0.8, pixel / (max(wide, 1.0 / steep) * mix(1.0, all_, along * along)));
+}
 float farMirror(float down) { return 0.02 + 0.98 * pow(1.0 - max(down, 0.08), 5.0); }
 
 // o, d, h, from as in farSee; what h left in farUnder is needed, too.
@@ -81,8 +101,22 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
         float down = h.deep / sqrt(1.0 - (1.0 - s.dir.y * s.dir.y) / 1.777);
         return c * (open * exp(-FAR_WATER_SIGMA * h.deep * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
     }
-    float glow = float(kind >> 4) / 15.0;
-    vec3 sum = c * (open + sun + FAR_EMIT * glow * glow);
+    float glow = float(kind >> 4) / 15.0, slope = d.y + 2.0 * fp.bend.x * dot(d.xz, d.xz) * h.t;        // the ray has bent on its way: the land there lies flat
+    vec3 sum = c * (open + sun + FAR_EMIT * glow * glow), share;
+    float steps = glow > 0.0 || (kind & FAR_WATER) != 0u ? 0.0 : farSteps(at, wide, d, slope, h, share);
+    if (steps > 0.0) {
+        uint first = fp.runs.v[fp.runBase.v[2u * (at >> 12u)] + (fp.columns.v[at] & 0xFFFFFu)] >> 12;
+        vec3 ground = farColour(first), mean = vec3(0.0), s1, o1, lamps = farLamps(at, wide, x.y - fp.bend.z, 0u);
+        uint k1 = fp.colours.v[first] >> 24;
+        float lit = h.t < fp.bend.w * SHADOWS && s.dir.y > 0.0 ? farLit(x, s.dir) : 1.0;
+        for (uint i = 0u; i < 3u; i++) {
+            if (share[i] <= 0.0) continue;
+            uint side = i == 0u ? 0u : i == 1u ? (d.x > 0.0 ? 2u : 3u) : (d.z > 0.0 ? 4u : 5u);
+            farFalls(x, FAR_NORMAL[side], side, k1, ground, h.t, s, false, s1, o1);
+            mean += share[i] * (s1 * lit + o1 + lamps) * (i == 0u && (k1 & FAR_GRASS) != 0u ? GRASS_COVER : vec3(1.0));
+        }
+        sum = mix(sum, ground * mean, steps);
+    }
     if (water) {            // the bed of its own column through as much water as lies on it
         float depth = max(0.0, x.y - (float(under & 4095u) + fp.bend.z));
         float seen = depth / sqrt(1.0 - (1.0 - d.y * d.y) / 1.777), down = depth / sqrt(1.0 - (1.0 - s.dir.y * s.dir.y) / 1.777);
@@ -90,7 +124,6 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
         sum = bed * exp(-FAR_WATER_SIGMA * seen) * (open * exp(-FAR_WATER_SIGMA * depth * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
     }
     if (water || (kind & FAR_SHINY) != 0u && top) {
-        float slope = d.y + 2.0 * fp.bend.x * dot(d.xz, d.xz) * h.t;        // the ray has bent on its way: the land there lies flat
         vec3 r = normalize(vec3(d.x, max(-slope, 0.004), d.z)), seen = skyRadiance(normalize(vec3(d.x, max(-d.y, 0.02), d.z)));
 #ifndef FAR_SKY_MIRROR
         FarHit m;
