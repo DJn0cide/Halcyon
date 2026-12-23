@@ -12,6 +12,8 @@
 // wave (shade 2-4% faster; ShadePass.GROUP_X/Y must match)
 #ifdef CACHE_UPDATE
 layout(local_size_x = 64) in;   // cells of the radiance cache, not pixels
+#elif defined(REST_PASS)
+layout(local_size_x = 32) in;   // entries of the list
 #else
 layout(local_size_x = 8, local_size_y = 4) in;
 #endif
@@ -48,7 +50,11 @@ layout(set = 0, binding = 12, rgba8) uniform writeonly image2D gDebug;
 #ifdef SIGNALS
 // 4.4 signals (docs/plans/M4/signals.md), compiled in only when asked for: radiance per lobe divided by that lobe's colour at the first
 // vertex, so a denoiser can filter it and the modulation colours put it back: pixel = modD * (diffuse + block) + modS * specular + extra
+#ifdef REST_PASS
+layout(set = 0, binding = 17, rg32ui) uniform uimage2D sigLight;
+#else
 layout(set = 0, binding = 17, rg32ui) uniform writeonly uimage2D sigLight;     // bounced diffuse light, specular light (packlight.glsl)
+#endif
 layout(set = 0, binding = 18, rg32ui) uniform writeonly uimage2D sigDirect;    // direct diffuse light of the first vertex (sun, block light), distances of the bounced and the first specular ray (half floats; 0: none, 10000: sky)
 layout(set = 0, binding = 19, r32ui) uniform writeonly uimage2D sigExtra;      // radiance that is not path shaded: sky, glow, hand, glass tint of the end
 layout(set = 0, binding = 20, rg32ui) uniform writeonly uimage2D sigColours;   // diffuse and specular modulation colour (walk transmittance included)
@@ -62,6 +68,11 @@ layout(set = 0, binding = 25, std430) readonly buffer Cells { vec4 corner[3]; ui
 layout(push_constant) uniform Push { uint frame; uint accumulated; uint seed; uint mode; uint bounces; uint ablate; uint flags; uint layers; float leafLight; float leafScatter; float groundY; float groundReach; uint groundOrigin; } pc;
 layout(set = 0, binding = 23, std430) readonly buffer Ground { uint h[]; } ground;   // height of the highest solid block per column, 16 bits, wrapped every 1,024 blocks (GroundMap)
 
+#if defined(REST_SPLIT) || defined(REST_PASS)
+// Bounces that landed where the radiance cache does not know the light (mobs, mirrors, new places: 0.1 to 0.5 % of them): lit by a pass of their own (REST_PASS, ShadePass).
+// The code for them in the shading pass made every pixel pay: 147 registers instead of 93, a fifth of the pass.
+layout(set = 0, binding = 22, std430) buffer Rest { uint groups, one1, one2, count; uvec4 e[]; } rest;   // x: pixel, 13 + 13 bits, bit 31 the reflected lobe; y: direction; z: distance; w: its share
+#endif
 #ifdef SIGNALS
 vec3 gPartDiff, gPartSpec, gPartBlk; float gPartVis;      // the parts of the last directLight call
 vec3 gFirst, gDC = vec3(1.0), gSC = vec3(1.0);   // the first vertex's direct light, its lobe colours
@@ -79,6 +90,11 @@ vec3 octDecode(vec2 e) {
     vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
     if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
     return normalize(n);
+}
+
+vec2 octEncode(vec3 n) {
+    n /= abs(n.x) + abs(n.y) + abs(n.z);
+    return n.z < 0.0 ? (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0) : n.xy;
 }
 
 uint pcg(uint v) {
@@ -306,6 +322,7 @@ float bounceLength() { return (pc.flags & 4u) != 0u || (devAblate() & 4u) != 0u 
 struct Hit { vec3 p; vec3 n; vec3 albedo; uint row; float t; uint mask; bool front; float alpha; };
 
 // Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test is the slim one.
+float gFrom = 0.0;   // how far along its way the ray starts (REST_PASS)
 bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
     rayQueryEXT rq;
     bool farSolid = gBounceRay && ((pc.flags & 8u) != 0u || (devAblate() & 8u) != 0u);
@@ -352,7 +369,7 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
         float texArea = abs(e1.x * e2.y - e1.y * e2.x);
         vec4 col = unpackUnorm4x8(k0) * w0 + unpackUnorm4x8(k1) * bary.x + unpackUnorm4x8(k2) * bary.y;
         // a bounce ray's footprint grows with the distance it has travelled; a camera ray (the walk) gets the primary pass' ray cone
-        float lod = gConeDist >= 0.0 ? coneLodOf(worldArea, texArea, gConeDist + h.t) : min(4.0, log2(1.0 + h.t * 0.5));
+        float lod = gConeDist >= 0.0 ? coneLodOf(worldArea, texArea, gConeDist + h.t) : min(4.0, log2(1.0 + (gFrom + h.t) * 0.5));
         vec4 tex = textureLod(atlasTex, uv, lod);
         h.albedo = srgbToLinear(tex.rgb * col.rgb);
         h.alpha = tex.a * col.a;
@@ -669,7 +686,17 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
         bool cached = !furnace() && h.mask == MASK_SOLID && h.t > RC_NEAR && !(specPrev && cur.rough < 0.35);
 #endif
         cur = surfOf(h.row, h.albedo);
-#ifdef RADCACHE
+#ifdef REST_SPLIT
+        vec3 known;
+        if (cached && rcRead(h.p - S * RC_OFF, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known))
+            sum += throughput * (wholeAlbedo(cur, -dot(h.n, S)) * known + (specPrev ? cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis) : vec3(0.0)));
+        else {
+            uint at = atomicAdd(rest.count, 1u);
+            if ((at & 31u) == 0u) atomicAdd(rest.groups, 1u);
+            rest.e[at] = uvec4(gl_GlobalInvocationID.x | gl_GlobalInvocationID.y << 13u | (specPrev ? 0x80000000u : 0u), packSnorm2x16(octEncode(S)), floatBitsToUint(h.t), packLight(throughput / (specPrev ? gSC : gDC)));
+        }
+        break;
+#elif defined(RADCACHE)
         vec3 known;
         if (!cached) rcStat(1u);
         else if (!rcRead(h.p - S * RC_OFF, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known)) rcStat(2u);
@@ -1083,6 +1110,33 @@ void main() {
     }
     bool settled = have >= 64.0 && farHave >= 128.0;
     if (settled != ((asked & RC_SETTLED) != 0u)) { if (settled) atomicOr(rc.hot[c].asked, RC_SETTLED); else atomicAnd(rc.hot[c].asked, ~RC_SETTLED); }
+}
+#elif defined(REST_PASS)
+// Lights the bounces of the list: finds the hit again with a ray no longer than the doubt about its place, and adds what it sends to the pixel's signal.
+void main() {
+    if (gl_GlobalInvocationID.x >= rest.count) return;
+    uvec4 e = rest.e[gl_GlobalInvocationID.x];
+    ivec2 px = ivec2(e.x & 8191u, (e.x >> 13u) & 8191u);
+    bool mirrored = e.x >> 31u != 0u;
+    rngState = pcg(e.x + pcg(pc.frame + pcg(pc.seed ^ 0x52455354u)));
+    vec2 ndc = (vec2(px) + 0.5 + F.jitter.xy) / vec2(F.dims.xy) * 2.0 - 1.0;
+    vec4 far = F.invViewProj * vec4(ndc.x, -ndc.y, 0.5, 1.0);
+    vec3 dir = normalize(far.xyz / far.w - F.eye.xyz), S = octDecode(unpackSnorm2x16(e.y));
+    float t = imageLoad(gHitT, px).r, len = uintBitsToFloat(e.z);
+    vec3 o = F.camPos.xyz + dir * t + (octDecode(imageLoad(gNormal, px).rg) - dir) * (0.01 + 0.002 * t);
+    float doubt = min(0.02 + 0.001 * len, len);
+    Hit h;
+    gFrom = len - doubt;
+    gBounceRay = true;
+    if (!traceHit(o + S * gFrom, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, 2.0 * doubt, h)) return;
+    gBounceRay = false;
+    gSeen = false;
+    gPad = 0.01 + 0.002 * len;
+    Surf cur = surfOf(h.row, h.albedo);
+    vec3 light = directLight(h.p + (h.n - S) * gPad, h.n, -S, cur, 0u) + (mirrored ? cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis) : vec3(0.0));
+    uvec2 was = imageLoad(sigLight, px).rg;
+    uint more = packLight(finite(unpackLight(mirrored ? was.g : was.r) + light * unpackLight(e.w)));
+    imageStore(sigLight, px, uvec4(mirrored ? was.r : more, mirrored ? more : was.g, 0u, 0u));
 }
 #elif defined(SUN_PASS)
 // The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SPLIT): what of its light arrives.
