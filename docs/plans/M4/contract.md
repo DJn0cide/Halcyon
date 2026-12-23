@@ -22,6 +22,8 @@ wire to it; change this file in the same commit as any target. Code: `rt/GBuffer
 | material | RGBA8 | roughness, metal, emission/15 | denoiser guide, debug |
 | ids | R32UI | kind (8 bits) \| material row (16 bits, <<8) \| flags (8 bits, <<24) | shade (kind, row), debug |
 | motion | RG16F | previous-frame position of this point, uv units (camera, entities, hand, through-surface rule: `motion.md`; moving foliage 4.7) | upscaler (4.5), temporal (M5) |
+| shadingNormal | RG16_SNORM | normal after the normal map; the side of a column under parallax | shade |
+| relief | RG32UI | parallax only (else 1 x 1): place in the atlas, axes and depth below the face (`relief.glsl` `reliefPack`). hitT stays the flat face; motion is that of the displaced point | shade |
 | debug | RGBA8 | the selected view | screen blit only |
 Kinds: sky 0, terrain 1, water 2, glass 3, entity 4, hand 5, far 6 (7 reserved). Plain (cutout) glass is kind glass.
 **Flags (ids bits 24-31):** bit0 foliage, bit1 leaves (both alpha-tested, denoiser trusts them less), bit2 emissive, bits3-4 medium (0 none, 1 water, 2 glass,
@@ -32,7 +34,6 @@ Six signals (packed into four images, `packlight.glsl`) at the render size, layo
 (`../M5/denoiser.md`), which writes the linear HDR scene colour the upscaler reads.
 
 ## Reserved (named, not allocated)
-- `shadingNormal` RG16_SNORM: normal after the normal map (M5b); equal to `normal` until then.
 - `reservoir[2]` 16 bytes each: light member, weight, sample count (M5 5.6, conditional; 52 MB at 1707x960 with history).
 - `packData` flag in ids bit5 (M5b): the marker of a sprite with pack data.
 

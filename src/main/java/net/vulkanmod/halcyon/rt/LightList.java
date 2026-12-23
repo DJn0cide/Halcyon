@@ -8,7 +8,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
-import net.vulkanmod.halcyon.material.Materials;
+import net.vulkanmod.halcyon.material.LampColour;
 import net.vulkanmod.vulkan.Vulkan;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.util.vma.Vma;
@@ -59,6 +59,8 @@ public final class LightList {
     private static int[] around = {};   // chunk offsets, nearest first
     private static int cursor, quiet, lastX, lastZ, lastR = -1;
     private static ClientLevel lastLevel;
+    private static volatile boolean recolour;
+    private static int used;   // colours in the table
 
     private static final class Slot { long buffer, allocation, pointer, bytes; int version; }
     private static Slot[] slots = {};
@@ -104,6 +106,14 @@ public final class LightList {
     /** Brings the tree and this frame slot's copy of it up to date. */
     static void update(int slot, ClientLevel level, int distance, double camX, double camZ, double originX, double originY, double originZ) {
         long t0 = System.nanoTime();
+        if (recolour) {
+            recolour = false;
+            forget();
+            STATE_COLOUR.clear();
+            COLOUR_INDEX.clear();
+            used = 0;
+            RadianceCache.restart();
+        }
         if (level != lastLevel) {
             forget();
             lastLevel = level;
@@ -304,17 +314,31 @@ public final class LightList {
 
     private static int colour(BlockState s) {
         return STATE_COLOUR.computeIfAbsent(s, k -> {
-            int rgb = Materials.emissionColour(k);
+            int rgb = LampColour.of(k);
             Integer i = COLOUR_INDEX.get(rgb);
             if (i == null) {
-                i = Math.min(COLOUR_INDEX.size(), COLOURS - 1);
+                if (used < COLOURS) {
+                    i = used++;
+                    colours[i] = rgb;
+                    TREE.colour(i, rgb);
+                } else i = nearest(rgb);   // the table is full
                 COLOUR_INDEX.put(rgb, i);
-                colours[i] = rgb;
-                TREE.colour(i, rgb);
             }
             return i;
         });
     }
+
+    private static int nearest(int rgb) {
+        int best = 0, least = Integer.MAX_VALUE;
+        for (int i = 0; i < COLOURS; i++) {
+            int r = (colours[i] >> 16 & 255) - (rgb >> 16 & 255), g = (colours[i] >> 8 & 255) - (rgb >> 8 & 255), b = (colours[i] & 255) - (rgb & 255);
+            if (r * r + g * g + b * b < least) { least = r * r + g * g + b * b; best = i; }
+        }
+        return best;
+    }
+
+    /** What lamps look like may have changed (resource packs): every chunk is searched again. */
+    public static void recolour() { recolour = true; }
 
     private static void forget() {
         TREE.clear();

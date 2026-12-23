@@ -16,6 +16,7 @@ import net.vulkanmod.halcyon.rt.UpscaleQuality;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * Keeps the player's Halcyon settings between sessions in {@code config/halcyon.json} (docs/plans/M2/settings.md). A dev property
@@ -23,7 +24,8 @@ import java.nio.file.Path;
  * captures do not depend on what was last clicked. The Debug page is not saved.
  */
 public final class HalcyonSettings {
-    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser";
+    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser", PBR = "pbrPacks", RELIEF = "relief", PARALLAX = "parallax";
+    private static final List<String> PARALLAX_NAMES = List.of("off", "on", "silhouettes");
 
     private HalcyonSettings() {}
 
@@ -40,6 +42,9 @@ public final class HalcyonSettings {
             case FAR_LEAVES -> System.getProperty("halcyon.rt.solidFarLeaves") != null;
             case LEAF_LIGHT -> System.getProperty("halcyon.rt.leafLight") != null;
             case CACHE -> System.getProperty("halcyon.rt.radianceCache") != null;
+            case PBR -> System.getProperty("halcyon.rt.pbrPacks") != null;
+            case PARALLAX -> System.getProperty("halcyon.rt.parallax") != null;
+            case RELIEF -> System.getProperty("halcyon.rt.relief") != null;
             case MOBS -> System.getProperty("halcyon.rt.offViewMobs") != null;
             case LAMP_REACH -> System.getProperty("halcyon.rt.lightReach") != null;
             default -> System.getProperty("halcyon.exposure") != null || System.getProperty("halcyon.exposureBias") != null;
@@ -101,6 +106,9 @@ public final class HalcyonSettings {
         o.addProperty(FAR_LEAVES, TraceQuality.solidFarLeaves);
         o.addProperty(LEAF_LIGHT, TraceQuality.leafLight > 0);
         o.addProperty(CACHE, TraceQuality.radianceCache);
+        o.addProperty(PBR, TraceQuality.pbrPacks);
+        o.addProperty(RELIEF, TraceQuality.relief);
+        o.addProperty(PARALLAX, PARALLAX_NAMES.get(Math.max(0, Math.min(2, TraceQuality.parallax))));
         o.addProperty(MOBS, OffViewMobs.range.name());
         o.addProperty(LAMP_REACH, TraceQuality.lightReach == TraceQuality.REACH_NEAR ? "NEAR" : "FAR");
         return o;
@@ -124,6 +132,14 @@ public final class HalcyonSettings {
             TraceQuality.leafLight = o.get(LEAF_LIGHT).getAsBoolean() ? TraceQuality.LEAF_SHARE : 0f;
         if (!overridden(CACHE) && o.has(CACHE) && o.get(CACHE).isJsonPrimitive() && o.getAsJsonPrimitive(CACHE).isBoolean())
             TraceQuality.radianceCache = o.get(CACHE).getAsBoolean();
+        if (!overridden(PBR) && o.has(PBR) && o.get(PBR).isJsonPrimitive() && o.getAsJsonPrimitive(PBR).isBoolean())
+            TraceQuality.pbrPacks = o.get(PBR).getAsBoolean();
+        if (!overridden(PARALLAX) && isString(o, PARALLAX) && PARALLAX_NAMES.contains(o.get(PARALLAX).getAsString()))
+            TraceQuality.parallax = PARALLAX_NAMES.indexOf(o.get(PARALLAX).getAsString());
+        if (!overridden(RELIEF) && o.has(RELIEF) && o.get(RELIEF).isJsonPrimitive() && o.getAsJsonPrimitive(RELIEF).isNumber()) {
+            float r = o.get(RELIEF).getAsFloat();
+            if (Float.isFinite(r)) TraceQuality.relief = Math.max(0f, Math.min(2f, r));
+        }
         if (!overridden(LAMP_REACH) && isString(o, LAMP_REACH)) switch (o.get(LAMP_REACH).getAsString()) {
             case "NEAR" -> TraceQuality.lightReach = TraceQuality.REACH_NEAR;
             case "FAR" -> TraceQuality.lightReach = TraceQuality.REACH_FAR;

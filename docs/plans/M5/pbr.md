@@ -25,6 +25,27 @@ the water/glass walk (`transparentWalk`), shading normal = geometry normal, refr
 - **AO channel:** used only on indirect diffuse (bounce light into crevices), never on direct light (the tracer already computes occlusion); decided with numbers.
 - **Go/no-go:** pack off is bit-identical to today; pack on at most +0.3 ms primary and +0.3 ms shade (forest, 1707x960); furnace unchanged; validation 0.
 
+### Built (branch `pbr-packs`)
+- **Format:** LabPBR 1.3 confirmed on the user's packs; green of `_n` points down the texture (+v). Files: `PbrAtlas` (two RGBA8 images laid out like the block atlas,
+  own mips, Toksvig into roughness), `AtlasM` (filled when the block atlas is), `DirectoryListerM` (keeps the packs' `_s`/`_n` out of the game's atlases: they doubled the
+  block atlas), `BenchPacksM` (bench runs have no packs unless `-PhalcyonPacks="a.zip;b.zip"`).
+- **First hit:** roughness, metal, glow, F0 and normal per texel, written to the G-buffer (`primary.comp`; `gShadeNormal` is the ninth image). Light and lobes use that
+  normal; ray starts, the cache and the denoiser's guide keep the surface's own. Plants and water keep their own normals.
+- **Later hits:** roughness, metal, glow and F0, no normal map. Reflections off glass and ice take their roughness from the pack; under 0.1 they stay a mirror.
+- **Found on the way:** the denoiser's limit on rare bright sheen measured metals against light they do not have (smooth metal went black): metals are exempt. What a mirror
+  shows got direct light only when the cache was on, so everything in the shade was black in it: REST_PASS now adds one ray and the cache's answer. A bump may face the part
+  of the sun that is below its own surface: no sun there (`gFace`), in the reference too.
+- **Lamps** (`LampColour`, branch `pbr-glow`): the light a block casts has the colour of the glowing texels of its textures (first frame, all quads of its model, tint
+  included) times how strongly they glow (sum of e^2 / sum of e), times the square of its light level. The size of the glowing part does not count, or a torch would light
+  nothing. What is seen on the block: colour x emission x level^2. No emission map: the list of names (`Materials.emissionColour`), as without a pack. Blocks of light level 0
+  whose texture glows (redstone ore) are seen glowing but light nothing around them.
+- **Glass and ice bend light at their relief** (`gClearN` in `shade.comp`, both walks; Fresnel, reflection and refraction). Packs draw the relief of ice for its sheen, about a
+  degree deep; it counts `CLEAR_RELIEF` = 4 times for refraction. The denoiser mixes a frosted view only between pixels whose bent normals agree (`onIce`).
+- **Settings** (World page): "PBR resource packs" (off gives the two images back, switches while playing: `PbrAtlas.switched`), "Relief strength" 0 to 200 %. In test scenes:
+  `@pbr=false`, `@relief=2`.
+- **Cost:** +0.04 ms in the forest, +0.06 ms in the berry cave, about 140 MB; without packs as before. `debug/pbr-packs/profile.md`.
+- **Not in it:** mobs, held items, the AO channel, porosity.
+
 ## 5b.2 Parallax with self-shadowing (user request)
 What other games do (not documented officially; community analysis): Crimson Desert's surface detail is identified by community developers as *silhouette
 parallax occlusion mapping* (SPOM), with tessellated displacement on some objects and visible stepping artefacts in places (sources in `docs/DECISIONS.md` entry).
@@ -43,6 +64,22 @@ Real displaced geometry (displacement micromaps) is vendor specific; we use shad
 - **Interaction rules:** cutouts (leaves, plants) and water/glass surfaces skip the march; the G-buffer depth stays the surface plane (raster match, FSR depth).
 - **Go/no-go:** test room (bricks, cobble, bark, planks): hand check of depth, contact shadows moving with the sun, no light leaks at corners; cost: the march adds
   at most +0.7 ms in the forest and +1.2 ms in the worst room at High (budgeted by distance fade and step count; if over, steps drop first); validation 0.
+
+### Built (branch `parallax`)
+- **March:** every texel is a column with a flat top; the ray goes from texel to texel (`relief.glsl`, `reliefEnter` in `primary.comp`), so nothing is stepped over and edges are as
+  sharp as the texture. 32 steps at most. Heights are lifted until the highest texel is at the face (`PbrAtlas.level`). Depth: "Relief strength" x 0.25 block, fading
+  out before a texel is as small as a pixel (from about 21 blocks, gone at 38, 1440p FSR Quality). Steps lower than a pixel count as flat, or they draw dotted lines.
+- **Which textures:** solid, not animated, square, 16 to 64 texels, texture at its own scale on the face. Others keep their normal map: plants, water, glass, ice, animated blocks, 128+.
+- **Light:** sun, lamp and first bounce rays of the surface seen are followed through the same columns (`reliefBlocks`); place and axes travel in the G-buffer's `RELIEF` image.
+- **Silhouettes** (`@parallax=2`): where the ray leaves the texture's rectangle, one ray of 0.07 block (`openEdge`) asks whether the wall goes on; if not, the pixel is traced on from there (at
+  most twice). No bit from the mesher needed. They cost 0.02 ms on top.
+- **Denoiser:** it knows only the face's normal, so columns' shaded sides took sunlit history and gaps went grey in motion. Pixels whose own relief keeps the sun off are a class of
+  their own for direct light (`HOLLOW`, `denoise_common.glsl`; set by the sun's pass, sign of the bounce distance). Decided by the sun's middle; where the sun only grazes the face, not marked.
+- **Off costs nothing:** all of it is in shader variants (`RELIEF`), the image is 1 x 1 then. Registers with it: first hit 125 (82 without), opaque shading 96 (96).
+- **Setting:** World page, "Parallax": Off, On, On with silhouettes (default, the user's choice). "Relief strength" sets the depth; at 0 parallax is off too (`TraceQuality.deepFaces`).
+- **Cost, on:** forest +0.24 ms (+0.43 at native 1440p), berry cave +0.19 ms, cobble tunnel (all relief) +0.14 ms. `debug/parallax/profile.md`.
+- **Not in it:** what is seen through glass or water, in mirrors and in bounces stays flat; finer textures (a coarser level of their heights would do); lamp shadows inside the relief
+  are softer in motion than in the reference.
 
 ## 5b.3 Rough refraction and rough glass (user request)
 - A transparent surface's roughness (table row now; per texel from the pack's `_s` on the glass or ice texture) shapes **reflection and refraction**: in the walk,

@@ -1,0 +1,71 @@
+{
+ "name": "ice-types-move",
+ "debugView": "shaded",
+ "shotFrames": 60,
+ "shotMovePerFrame": [
+  0.03,
+  0,
+  0
+ ],
+ "views": [
+  {
+   "name": "wall",
+   "yaw": 0,
+   "pitch": 5
+  }
+ ],
+ "position": [
+  3910,
+  202,
+  -1720,
+  0,
+  5
+ ],
+ "time": 2500,
+ "hideGui": true,
+ "warmupSeconds": 8,
+ "recordSeconds": 3,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "fill 3898 200 -1704 3922 206 -1704 white_concrete",
+  "fill 3898 200 -1704 3898 206 -1704 black_concrete",
+  "fill 3900 200 -1704 3900 206 -1704 orange_concrete",
+  "fill 3902 200 -1704 3902 206 -1704 black_concrete",
+  "fill 3904 200 -1704 3904 206 -1704 orange_concrete",
+  "fill 3906 200 -1704 3906 206 -1704 black_concrete",
+  "fill 3908 200 -1704 3908 206 -1704 orange_concrete",
+  "fill 3910 200 -1704 3910 206 -1704 black_concrete",
+  "fill 3912 200 -1704 3912 206 -1704 orange_concrete",
+  "fill 3914 200 -1704 3914 206 -1704 black_concrete",
+  "fill 3916 200 -1704 3916 206 -1704 orange_concrete",
+  "fill 3918 200 -1704 3918 206 -1704 black_concrete",
+  "fill 3920 200 -1704 3920 206 -1704 orange_concrete",
+  "fill 3922 200 -1704 3922 206 -1704 black_concrete",
+  "fill 3900 200 -1709 3903 203 -1709 glass",
+  "setblock 3901 200 -1707 gold_block",
+  "setblock 3902 200 -1706 lantern",
+  "setblock 3902 200 -1708 poppy",
+  "fill 3905 200 -1709 3908 203 -1709 ice",
+  "setblock 3906 200 -1707 gold_block",
+  "setblock 3907 200 -1706 lantern",
+  "setblock 3907 200 -1708 poppy",
+  "fill 3910 200 -1709 3913 203 -1709 packed_ice",
+  "setblock 3911 200 -1707 gold_block",
+  "setblock 3912 200 -1706 lantern",
+  "setblock 3912 200 -1708 poppy",
+  "fill 3915 200 -1709 3918 203 -1709 blue_ice",
+  "setblock 3916 200 -1707 gold_block",
+  "setblock 3917 200 -1706 lantern",
+  "setblock 3917 200 -1708 poppy",
+  "fill 3903 200 -1716 3905 200 -1714 ice",
+  "fill 3909 200 -1716 3911 200 -1714 packed_ice",
+  "fill 3915 200 -1716 3917 200 -1714 blue_ice",
+  "tp @p 3910 202 -1720 0 5",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ]
+}

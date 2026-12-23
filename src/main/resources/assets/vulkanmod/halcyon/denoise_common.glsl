@@ -13,6 +13,9 @@ const uint NONE = 0u;        // sky, hand: nothing to denoise
 const uint SOLID = 1u, FOLIAGE = 2u, ENTITY = 3u;
 const uint CLEAR = 4u;       // water and glass: what is seen through (indirect) and what is reflected (specular) are two pictures with their own guides
 
+const uint HOLLOW = 5u;      // SOLID where its own relief keeps the sun off (parallax): direct light stays apart, the rest is shared
+uint family(uint cls) { return cls == HOLLOW ? SOLID : cls; }
+
 float lum(vec3 v) { return dot(v, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 ray(ivec2 p) { return D.a.xyz + D.b.xyz * float(p.x) + D.c.xyz * float(p.y); }
 vec3 prevRay(ivec2 p) { return D.pa.xyz + D.pb.xyz * float(p.x) + D.pc.xyz * float(p.y); }

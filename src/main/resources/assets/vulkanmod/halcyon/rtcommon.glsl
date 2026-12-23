@@ -67,6 +67,22 @@ float coneLodOf(float worldArea, float texArea, float t) {
 // The textures it meets then get the mip level the primary pass would give a pixel at that total distance (ray cone), instead of the
 // bounce rays' footprint guess. -1 for every other ray.
 float gConeDist = -1.0;
+// A pack's material texel (PbrAtlas.java): roughness, metal, emission, F0; a = 0: the pack says nothing about this texture.
+float packF0(float a) { return a <= 0.0 ? 0.04 : pow((a * 255.0 - 1.0) / 254.0, 2.0); }
+// A texel of a pack's normal map (PbrAtlas.java) as a tilt along the texture's two directions in the world: d1, d2 are two edges of the triangle, e1, e2 the same in
+// texels. To be added to the normal on the outside of the block times sqrt(1 - its length squared).
+vec3 packTilt(vec2 texel, float strength, vec3 d1, vec3 d2, vec2 e1, vec2 e2) {
+    vec3 u = d1 * e2.y - d2 * e1.y, v = d2 * e1.x - d1 * e2.x;   // along +u and +v, both times the same factor
+    if (dot(u, u) == 0.0 || dot(v, v) == 0.0) return vec3(0.0);
+    vec2 xy = texel * 2.0 - 1.0;
+    xy *= vec2(greaterThan(abs(xy), vec2(0.006))) * strength;   // 8 bits have no exact middle
+    xy *= min(1.0, 0.95 / max(length(xy), 1e-4));
+    float turn = e1.x * e2.y - e1.y * e2.x < 0.0 ? -1.0 : 1.0;
+    return normalize(u) * (xy.x * turn) + normalize(v) * (xy.y * turn);
+}
+// How much a texel glows (0..1, squared later): level is the block's own light. A texture without glowing texels glows as a whole, as without a pack.
+float packGlow(float b, float level) { return b <= 0.0 ? level : (level > 0.0 ? level : 0.4) * sqrt((b * 255.0 - 1.0) / 254.0); }
+const uint FROST_BITS = 28u;   // of a row's second word: frosted ice (Material.FROST_SHIFT)
 
 // Alpha test of a visibility ray (docs/plans/M3, 3.0): only what the test needs, four words instead of fifteen
 // (three uv words and the material row), at a fixed mip level instead of the ray cone's.
@@ -74,6 +90,7 @@ float gConeDist = -1.0;
 // is a refracting surface everywhere, so the alpha test lets all of it through (material medium 2 = glass).
 bool gDielectric = false;
 bool gPlant = false;   // the last candidate alphaPassSlim looked at is a plant or leaves (material flags 1, 2)
+bool gWantFrost = false, gFrost = false;   // the sun ray asks whether a clear face it met is frosted ice
 bool gWantTint = false;        // the sun ray also wants that plant's hue:
 vec3 gPlantTint = vec3(1.0);   // the hue light picks up there: white, LEAF_BLEED of the way to its colour (brightness 1, no channel above 2)
 const float LEAF_BLEED = 0.3;
@@ -88,7 +105,13 @@ bool alphaPassSlim(rayQueryEXT rq) {
     if (!geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)),
                       uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)), addr, stride, mask)) return true;
     gCandMask = mask;
-    if (stride != 28u && (mask != MASK_SOLID || stride != 20u)) return true;
+    if (stride != 28u && (mask != MASK_SOLID || stride != 20u)) {
+        if (gWantFrost && stride == 20u) {
+            uint v = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)) >> 1u;
+            gFrost = (mats.rows[Words(addr).w[v * 20u + 4u] & 0xFFFFu].y & FROST_BITS) != 0u;
+        }
+        return true;
+    }
     Words wd = Words(addr);
     uint v0, v1, v2;
     quadCorners(uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), v0, v1, v2);
@@ -100,7 +123,7 @@ bool alphaPassSlim(rayQueryEXT rq) {
              + vec2(float(u2 & 0xFFFFu), float(u2 >> 16)) * b.y) / 32768.0;
     if (gDielectric && ((mats.rows[mat].x >> 24) & 255u) == 2u) return true;
     float threshold = (mats.rows[mat].y & 2u) != 0u ? 0.5 : 0.1;
-    gPlant = (mats.rows[mat].y & 3u) != 0u;
+    gPlant = (mats.rows[mat].y & (3u | FROST_BITS)) != 0u;   // packed ice lets light through as leaves do
     // a camera ray (the walk): the primary pass' mip level for this distance, 16 texels per block as the vanilla atlas has
     float lod = gConeDist < 0.0 ? 0.0   // light rays: the texels themselves. In the half size level the gaps between blades are filled in: grass threw solid shadows and berry caves lost a tenth of their light
         : max(0.0, log2(max(1e-4, F.camPos.w * (gConeDist + rayQueryGetIntersectionTEXT(rq, false)) * 16.0)) + LOD_BIAS);
@@ -120,6 +143,7 @@ bool alphaPassSlim(rayQueryEXT rq) {
 // texels keeping leafLight per layer in the leaf's hue. A layer is two faces (a leaf block in and out, a plant plane front and
 // back), each taking the square root. used is the direction the answer is for. scattered: the light has already come through a leaf,
 // so only the second ray is traced, and a clear path needs no further dimming.
+// Ice (frosted) scatters light the same way: a ray that met some on its way to the sun is traced again along wide.
 vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool scattered, out bool wet, out vec3 used) {
     vec3 through = vec3(1.0), first = vec3(1.0);
     used = scattered ? wide : d;
@@ -127,18 +151,20 @@ vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool 
     rayQueryEXT rq;
     bool cull = !gNoCull;   // one face of a plant plane or a leaf block's side per crossing instead of two: fewer loop exits
     uint flags = gl_RayFlagsTerminateOnFirstHitEXT | (cull ? gl_RayFlagsCullBackFacingTrianglesEXT : 0u);
+    bool iced = false;
     uint maxFaces = cull ? LEAF_FACES / 2u : LEAF_FACES;
     for (;;) {
         wet = false;
         uint faces = 0u;
-        bool leaf = false;
+        bool leaf = false, ice = false;
+        gWantFrost = !iced && !second; gFrost = false;
         through = vec3(1.0);
         gWantTint = leafLight > 0.0;
         rayQueryInitializeEXT(rq, tlas, flags, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, o, 0.001, used, tmax);
         while (rayQueryProceedEXT(rq)) {
             if (rayQueryGetIntersectionTypeEXT(rq, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
             bool pass = alphaPassSlim(rq);
-            if (gCandMask == MASK_WATER) { wet = true; continue; }
+            if (gCandMask == MASK_WATER) { wet = true; ice = ice || gFrost; continue; }
             if (!pass) continue;
             if (second && gPlant && faces < maxFaces) {
                 vec3 share = min(vec3(1.0), leafLight * gPlantTint);
@@ -160,9 +186,10 @@ vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool 
                 rayQueryConfirmIntersectionEXT(rq);
             }
         }
-        gWantTint = false;
+        gWantTint = gWantFrost = false;
         bool blocked = rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT;
         if (!blocked && !(leaf && !second)) {
+            if (ice) { iced = true; used = wide; continue; }
             // the second ray found a gap: the light still came through the leaf that stopped the first one, so the outline stays sharp
             if (second && !scattered && faces == 0u) through = min(vec3(1.0), leafLight * first);
             return through;

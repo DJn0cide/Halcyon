@@ -1,0 +1,61 @@
+{
+ "name": "pbr-wall-live",
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "views": [
+  {
+   "name": "front",
+   "yaw": 0,
+   "pitch": -5
+  },
+  {
+   "name": "side",
+   "x": 3920.5,
+   "y": 200,
+   "z": -1714.0,
+   "yaw": 60,
+   "pitch": 5
+  }
+ ],
+ "position": [
+  3913.0,
+  203,
+  -1719,
+  0,
+  0
+ ],
+ "time": 2500,
+ "hideGui": true,
+ "warmupSeconds": 6,
+ "recordSeconds": 3,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone_bricks",
+  "fill 3900 200 -1711 3922 208 -1711 white_concrete",
+  "fill 3920 200 -1712 3921 201 -1712 bricks",
+  "fill 3917 200 -1712 3918 201 -1712 cobblestone",
+  "fill 3914 200 -1712 3915 201 -1712 stone_bricks",
+  "fill 3911 200 -1712 3912 201 -1712 oak_planks",
+  "fill 3908 200 -1712 3909 201 -1712 deepslate_bricks",
+  "fill 3905 200 -1712 3906 201 -1712 mossy_cobblestone",
+  "fill 3920 203 -1712 3921 204 -1712 oak_log",
+  "fill 3917 203 -1712 3918 204 -1712 iron_block",
+  "fill 3914 203 -1712 3915 204 -1712 gold_block",
+  "fill 3911 203 -1712 3912 204 -1712 diamond_ore",
+  "fill 3908 203 -1712 3909 204 -1712 redstone_ore",
+  "fill 3905 203 -1712 3906 204 -1712 copper_block",
+  "fill 3920 206 -1712 3921 207 -1712 glowstone",
+  "fill 3917 206 -1712 3918 207 -1712 sea_lantern",
+  "fill 3914 206 -1712 3915 207 -1712 magma_block",
+  "fill 3911 206 -1712 3912 207 -1712 crying_obsidian",
+  "fill 3908 206 -1712 3909 207 -1712 polished_blackstone_bricks",
+  "fill 3905 206 -1712 3906 207 -1712 prismarine_bricks",
+  "setblock 3911 200 -1714 lantern",
+  "tp @p 3913 203 -1719 0 0",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ]
+}

@@ -170,6 +170,11 @@ public abstract class AbstractBlockRenderContext extends AbstractRenderContext {
 			return false;
 		}
 
+		// To the rays packed ice is frosted glass: what stands behind it needs its faces, two of the same kind still share none.
+		if (net.vulkanmod.halcyon.rt.AccelFrame.ENABLED && blockState.getBlock() != adjBlockState.getBlock() && net.vulkanmod.halcyon.material.Materials.packedIce(adjBlockState)) {
+			return true;
+		}
+
 		if (adjBlockState.canOcclude()) {
 			VoxelShape shape = blockState.getFaceOcclusionShape(blockGetter, blockPos, face);
 

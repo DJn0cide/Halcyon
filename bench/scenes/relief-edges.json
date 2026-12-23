@@ -1,0 +1,55 @@
+{
+ "name": "relief-edges",
+ "debugView": "reference",
+ "shotFrames": 400,
+ "views": [
+  {
+   "name": "a",
+   "x": 3904.5,
+   "y": 200.2,
+   "z": -1714.5,
+   "yaw": -35,
+   "pitch": 22
+  }
+ ],
+ "position": [
+  3910,
+  201,
+  -1716,
+  0,
+  20
+ ],
+ "time": 2000,
+ "hideGui": true,
+ "warmupSeconds": 6,
+ "recordSeconds": 3,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 198 -1730 3925 199 -1695 cobblestone",
+  "fill 3906 199 -1712 3907 199 -1708 dirt_path",
+  "fill 3908 200 -1712 3908 200 -1710 glass",
+  "fill 3909 200 -1712 3909 200 -1710 cobblestone",
+  "fill 3910 200 -1712 3910 200 -1710 ice",
+  "fill 3911 200 -1712 3911 200 -1710 bricks",
+  "setblock 3905 200 -1709 snow[layers=2]",
+  "setblock 3906 200 -1706 cobblestone_wall",
+  "setblock 3908 200 -1707 oak_leaves[persistent=true]",
+  "setblock 3909 200 -1707 cobblestone",
+  "setblock 3910 200 -1707 short_grass",
+  "fill 3914 199 -1712 3916 199 -1709 water",
+  "setblock 3917 200 -1711 cobblestone",
+  "setblock 3918 200 -1711 cobblestone_slab",
+  "setblock 3919 200 -1711 mossy_cobblestone",
+  "setblock 3919 201 -1711 stone_bricks",
+  "setblock 3918 200 -1708 anvil",
+  "setblock 3920 200 -1709 furnace",
+  "setblock 3917 200 -1707 oak_fence",
+  "setblock 3921 200 -1711 chest",
+  "tp @p 3910 201 -1716 0 20",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ]
+}

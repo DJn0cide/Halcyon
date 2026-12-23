@@ -5,6 +5,7 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.vulkanmod.gl.VkGlTexture;
 import net.vulkanmod.halcyon.material.Material;
 import net.vulkanmod.halcyon.material.Materials;
+import net.vulkanmod.halcyon.material.PbrAtlas;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.Vulkan;
 import net.vulkanmod.vulkan.framebuffer.SwapChain;
@@ -196,7 +197,8 @@ public final class PrimaryPass {
                     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER};
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
             var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
             for (int i = 0; i < types.length; i++)
                 bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(i == ENTITY_TEXTURES ? EntityCapture.TEXTURES : 1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
@@ -221,8 +223,8 @@ public final class PrimaryPass {
             sizes.get(0).type(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).descriptorCount(frames);
             sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(frames);
             sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(4 * frames);
-            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount((2 + EntityCapture.TEXTURES) * frames);
-            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(8 * frames);
+            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount((4 + EntityCapture.TEXTURES) * frames);
+            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(10 * frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
                     .pPoolSizes(sizes), null, p), "primary pool");
             pool = p.get(0);
@@ -268,10 +270,11 @@ public final class PrimaryPass {
             SwapChain swap = Renderer.getInstance().getSwapChain();
             int dw = swap.getWidth(), dh = swap.getHeight();
             int w = UpscalePass.renderSize(dw, true), h = UpscalePass.renderSize(dh, false);   // the rays run at the render size, the raster at the display size
+            boolean relief = TraceQuality.deepFaces() && PbrAtlas.active();
             if (sets == null) init();
-            if (gbuffer == null || gbuffer.width != w || gbuffer.height != h || gbuffer.displayWidth != dw || gbuffer.displayHeight != dh) {
+            if (gbuffer == null || gbuffer.width != w || gbuffer.height != h || gbuffer.displayWidth != dw || gbuffer.displayHeight != dh || gbuffer.relief != relief) {
                 if (gbuffer != null) gbuffer.close();
-                gbuffer = new GBuffer(w, h, swap.getDepthAttachment().format, dw, dh);
+                gbuffer = new GBuffer(w, h, swap.getDepthAttachment().format, dw, dh, relief);
                 upscaleReset = true;
             }
             readCounters(slot);
@@ -321,7 +324,7 @@ public final class PrimaryPass {
             int histMask = camera == null && hasPrev[0] ? ents.historyMatches() : 0;
             long ha = ents.historyAddress(EntityCapture.ENTITY), hh = ents.historyAddress(EntityCapture.HAND);
             bb.putInt(288, (int) ha).putInt(292, (int) (ha >>> 32)).putInt(296, (int) hh).putInt(300, (int) (hh >>> 32));
-            bb.putInt(304, histMask).putInt(308, ShadePass.cameraInWater() ? 1 : 0).putInt(312, 0).putInt(316, 0);
+            bb.putInt(304, histMask).putInt(308, ShadePass.cameraInWater() ? 1 : 0).putInt(312, !PbrAtlas.active() ? 0 : 1 | (relief ? 2 : 0) | (relief && TraceQuality.parallax > 1 ? 4 : 0)).putFloat(316, TraceQuality.relief);
             bb.putFloat(320, SwayClock.wrap[0]).putFloat(324, SwayClock.wrap[1]).putFloat(328, SwayClock.wrap[2]).putFloat(332, SwayClock.now);
             bb.putFloat(336, SwayClock.previous).putFloat(340, SwayClock.radius).putFloat(344, 0f).putFloat(348, 0f);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO_BYTES);
@@ -335,7 +338,7 @@ public final class PrimaryPass {
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), matAlloc[slot], 0, Math.max(8, rows * 8L));
 
             // ---- descriptors
-            var writes = VkWriteDescriptorSet.calloc(17, stack);
+            var writes = VkWriteDescriptorSet.calloc(21, stack);
             ents.writeTextures(writes.get(16), sets[slot], ENTITY_TEXTURES, stack);
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));
@@ -354,6 +357,10 @@ public final class PrimaryPass {
             buffer(writes.get(13), set, 13, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, matBuf[slot], VK_WHOLE_SIZE, stack);
             storageImage(writes.get(14), set, 14, gbuffer.view[GBuffer.DEBUG], stack);
             buffer(writes.get(15), set, 15, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, areaBuf[slot], AREA_TABLE * 8L, stack);
+            sampled(writes.get(17), set, 17, PbrAtlas.material().getImageView(), atlasSampler(atlasImage), stack);
+            sampled(writes.get(18), set, 18, PbrAtlas.normal().getImageView(), atlasSampler(atlasImage), stack);
+            storageImage(writes.get(19), set, 19, gbuffer.view[GBuffer.SHADE_NORMAL], stack);
+            storageImage(writes.get(20), set, 20, gbuffer.view[GBuffer.RELIEF], stack);
             vkUpdateDescriptorSets(dev, writes, null);
 
             // ---- commands
@@ -365,7 +372,7 @@ public final class PrimaryPass {
                     .dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, depthWanted() ? checkPipeline() : pipeline);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, depthWanted() ? checkPipeline() : relief ? reliefPipeline() : pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             int gy = depthWanted() ? 8 : GROUP_Y;
             vkCmdDispatch(cb, (w + 7) / 8, (h + gy - 1) / gy, 1);
@@ -440,23 +447,36 @@ public final class PrimaryPass {
     /** Rows of a workgroup in primary.comp without DEPTH_CHECK. */
     private static final int GROUP_Y = 4;
     private static final boolean DEPTH_CHECK = Boolean.getBoolean("halcyon.rt.depthCheck");
-    private static long pipelineCheck, moduleCheck;
+    private static long pipelineCheck, pipelineRelief;
 
     /** primary.comp with the comparison against the raster depth and its counters, built when first wanted. */
     private static long checkPipeline() {
-        if (pipelineCheck != 0) return pipelineCheck;
+        if (pipelineCheck == 0) pipelineCheck = variant("DEPTH_CHECK");
+        return pipelineCheck;
+    }
+
+    /** primary.comp with parallax (relief.glsl), built when first wanted. */
+    private static long reliefPipeline() {
+        if (pipelineRelief == 0) pipelineRelief = variant("RELIEF");
+        return pipelineRelief;
+    }
+
+    private static long variant(String define) {
         VkDevice dev = Vulkan.getVkDevice();
-        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("primary.comp", ShaderSource.load("primary.comp", "DEPTH_CHECK"), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
+        SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("primary.comp", ShaderSource.load("primary.comp", define), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer p = stack.mallocLong(1);
-            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "primary check module");
-            moduleCheck = p.get(0);
+            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "primary module " + define);
+            long built = p.get(0);
             var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
-            ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(moduleCheck).pName(stack.UTF8("main"));
-            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "primary check pipeline");
-            pipelineCheck = p.get(0);
+            ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(built).pName(stack.UTF8("main"));
+            ci.get(0).flags(PipelineStats.flags());
+            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "primary pipeline " + define);
+            long made = p.get(0);
+            PipelineStats.report("primary " + define, made);
+            vkDestroyShaderModule(dev, built, null);
+            return made;
         }
-        return pipelineCheck;
     }
 
     public static void captureDepth() {
@@ -471,7 +491,7 @@ public final class PrimaryPass {
             int rw = UpscalePass.renderSize(w, true), rh = UpscalePass.renderSize(h, false);
             if (gbuffer == null || gbuffer.width != rw || gbuffer.height != rh || gbuffer.displayWidth != w || gbuffer.displayHeight != h) {
                 if (gbuffer != null) gbuffer.close();
-                gbuffer = new GBuffer(rw, rh, swap.getDepthAttachment().format, w, h);
+                gbuffer = new GBuffer(rw, rh, swap.getDepthAttachment().format, w, h, TraceQuality.deepFaces() && PbrAtlas.active());
                 upscaleReset = true;
             }
             if (!depthWanted()) {   // nothing compares: no copy, and the render pass is not broken up
@@ -692,8 +712,11 @@ public final class PrimaryPass {
         vkDestroyDescriptorPool(dev, pool, null);
         if (pipelineCheck != 0) {
             vkDestroyPipeline(dev, pipelineCheck, null);
-            vkDestroyShaderModule(dev, moduleCheck, null);
             pipelineCheck = 0;
+        }
+        if (pipelineRelief != 0) {
+            vkDestroyPipeline(dev, pipelineRelief, null);
+            pipelineRelief = 0;
         }
         vkDestroyPipeline(dev, pipeline, null);
         vkDestroyShaderModule(dev, module, null);

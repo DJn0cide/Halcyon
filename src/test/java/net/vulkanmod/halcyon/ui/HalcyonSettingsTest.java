@@ -53,6 +53,39 @@ class HalcyonSettingsTest {
     }
 
     @Test
+    void parallaxIsKeptByName() {
+        assertEquals(2, TraceQuality.parallax);   // the default: with silhouettes
+        TraceQuality.parallax = 1;
+        String json = HalcyonSettings.current().toString();
+        TraceQuality.parallax = 0;
+        HalcyonSettings.apply(HalcyonSettings.read("{\"parallax\": \"deep\"}"));
+        HalcyonSettings.apply(HalcyonSettings.read("{\"parallax\": 2}"));
+        assertEquals(0, TraceQuality.parallax);
+        HalcyonSettings.apply(HalcyonSettings.read(json));
+        assertEquals(1, TraceQuality.parallax);
+        TraceQuality.parallax = 2;
+    }
+
+    @Test
+    void packSettingsComeBack() {
+        TraceQuality.pbrPacks = false;
+        TraceQuality.relief = 0.5f;
+        String json = HalcyonSettings.current().toString();
+        TraceQuality.pbrPacks = true;
+        TraceQuality.relief = 1f;
+        HalcyonSettings.apply(HalcyonSettings.read("{\"pbrPacks\": 1, \"relief\": \"deep\"}"));   // wrong types change nothing
+        assertTrue(TraceQuality.pbrPacks);
+        assertEquals(1f, TraceQuality.relief);
+        HalcyonSettings.apply(HalcyonSettings.read(json));
+        assertFalse(TraceQuality.pbrPacks);
+        assertEquals(0.5f, TraceQuality.relief);
+        HalcyonSettings.apply(HalcyonSettings.read("{\"relief\": 9}"));
+        assertEquals(2f, TraceQuality.relief);
+        TraceQuality.pbrPacks = true;
+        TraceQuality.relief = 1f;
+    }
+
+    @Test
     void radianceCacheComesBack() {
         TraceQuality.radianceCache = false;
         String json = HalcyonSettings.current().toString();

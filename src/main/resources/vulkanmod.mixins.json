@@ -35,7 +35,10 @@
     "matrix.Matrix4fM",
     "matrix.PoseAccessor",
 
+    "halcyon.AtlasM",
     "halcyon.BenchLevelM",
+    "halcyon.BenchPacksM",
+    "halcyon.DirectoryListerM",
     "halcyon.BenchMinecraftM",
     "halcyon.BenchTitleM",
     "halcyon.RtWarningM",

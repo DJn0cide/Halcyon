@@ -156,6 +156,11 @@ public final class Materials {
                 || block instanceof BigDripleafStemBlock || block instanceof HangingRootsBlock || block instanceof SporeBlossomBlock;
     }
 
+    /** Packed and blue ice: solid blocks to the game, frosted glass to the rays. The faces beside them must be there, and light goes through as through leaves. */
+    public static boolean packedIce(BlockState state) {
+        return state.is(net.minecraft.world.level.block.Blocks.PACKED_ICE) || state.is(net.minecraft.world.level.block.Blocks.BLUE_ICE);
+    }
+
     private static Material classify(BlockState state) {
         var block = state.getBlock();
         int emission = state.getLightEmission();
@@ -170,8 +175,9 @@ public final class Materials {
             return SLIME.withEmission(emission);
         if (path.contains("glass"))
             return GLASS.withEmission(emission);
-        if (path.equals("ice") || path.equals("packed_ice") || path.equals("blue_ice") || path.equals("frosted_ice"))
-            return new Material(path.equals("packed_ice") ? 38 : 10, 0, emission, Material.Medium.ICE, pack(10, 4, 2), 0, 0, 0, 0);
+        if (path.equals("ice") || path.equals("frosted_ice") || packedIce(state))   // what is seen through it is blurred, the denser the ice the more; its surface stays smooth
+            return new Material(path.equals("packed_ice") ? 38 : 10, 0, emission, Material.Medium.ICE, pack(10, 4, 2),
+                    (path.equals("packed_ice") ? 3 : path.equals("blue_ice") ? 4 : 1) << Material.FROST_SHIFT, 0, 0, 0);
         if (path.equals("iron_block") || path.equals("gold_block") || path.equals("netherite_block")
                 || (path.contains("copper") && !path.contains("ore") && !path.contains("raw_"))
                 || path.equals("iron_door") || path.equals("iron_trapdoor") || path.equals("anvil") || path.equals("chain"))
