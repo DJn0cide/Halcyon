@@ -22,7 +22,7 @@ PICTURES = ["plaza-reset", "reference-open", "reference-forest", "reference-vill
 COST = [FOREST, "m4-up-water@upscaler=fsr4", "m4-cost-under@upscaler=fsr4", "m4-up-night@upscaler=fsr4", 
         "m46-cave2@upscaler=fsr4", "lights-many@upscaler=fsr4", "lights-rig@upscaler=fsr4", "m4-cost-f"]
 # what the player sees, denoised and upscaled: the sun, the water's surface from below, a cave lit by glow berries
-SEEN = [s + "@upscaler=fsr4@denoiser=halcyon@view=shaded" for s in ("sun-disc", "under-up", "cave-berry", "m5-offview", "m5-offview-mirror")]
+SEEN = [s + "@upscaler=fsr4@denoiser=halcyon@view=shaded" for s in ("sun-disc", "under-up", "cave-berry", "m5-offview", "m5-offview-mirror", "night-forest", "time-jump@late=20")]
 FURNACE = ["furnace-box", "pbr-rig", "reference-forest"]
 
 

@@ -1,0 +1,26 @@
+{
+ "name": "night-forest",
+ "time": 18000,
+ "shotFrames": 400,
+ "position": [
+  -96,
+  105,
+  32,
+  0,
+  30
+ ],
+ "hideGui": true,
+ "warmupSeconds": 10,
+ "recordSeconds": 1,
+ "debugView": "shaded",
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 30
+  }
+ ],
+ "rig": [
+  "weather clear"
+ ]
+}

@@ -72,6 +72,9 @@ final class RadianceCache {
         synchronized (CHANGED) { if (CHANGED.size() < 4 * EVENTS) CHANGED.add(new float[]{x + 0.5f, y + 0.5f, z + 0.5f, radius, keep, level}); }
     }
 
+    /** The time of day jumped: this frame's update makes every cell forget all but the light of far lamps, and the shading pass must wait for it. */
+    static boolean forgets() { return SkyPass.jumped(); }
+
     /** Records the frame's start: clears the list to fill, passes on what changed. Ends with its own barrier; the caller dispatches the update. */
     static void begin(VkCommandBuffer cb, MemoryStack stack, Object level) {
         buffer();
@@ -121,7 +124,7 @@ final class RadianceCache {
             }
         }
         ByteBuffer head = stack.calloc(HEADER);
-        head.putInt(8, now).putInt(12, BUDGET);
+        head.putInt(8, now).putInt(12, BUDGET).putInt(24, forgets() ? 1 : 0);
         for (int i = 0; i < EVENTS; i++) {
             if ((now - infos[3 * i] & 0x7FFFFFFF) > 0x4000) events[4 * i + 3] = infos[3 * i + 2] = 0;   // older than the 16 bit frame number can tell
             for (int a = 0; a < 4; a++) head.putFloat(32 + 16 * i + 4 * a, events[4 * i + a]);
@@ -130,6 +133,7 @@ final class RadianceCache {
         vkCmdUpdateBuffer(cb, buffer, 4L * (now & 1), head.slice(0, 4));   // only the list this frame fills
         vkCmdUpdateBuffer(cb, buffer, 16 + 4L * (now & 1), head.slice(0, 4));
         vkCmdUpdateBuffer(cb, buffer, 8, head.slice(8, 8));
+        vkCmdUpdateBuffer(cb, buffer, 24, head.slice(24, 4));
         vkCmdUpdateBuffer(cb, buffer, 32, head.slice(32, HEADER - 32));
         mem.srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);

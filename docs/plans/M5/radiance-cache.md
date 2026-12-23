@@ -17,7 +17,7 @@ Status: **built** (branch `radiance-cache`, 2026-12-22). Before: `debug/radiance
 | Which far lamp | `viewShare` / `viewLearn`: areas of 8, 16 or 32 blocks remember which lamps and groups of them their rays reached (`view`, 2 MB) and pick by light x sqrt(share that arrived): 0.5 -> 3.8 % and 0.9 -> 10.6 % of the rays arrive in the dark tunnels |
 | New cells | Start from the cell of another size at that place, if there is one. Until 256 far samples (48 of the other light) the 8 neighbours' counts, too. Updated before settled ones, which get at most half the budget |
 | Sizes | Around 32 and 80 blocks (12 % either way) both sizes are used at random, more and more the new one |
-| Changes | `LightList.blockChanged`. A lamp whose brightness changed: a cell that sees the lamp's place (one ray) forgets the more, the more of its light can have been that lamp's; one behind rock keeps 24 samples of bounced light and all of the far lamps'. Another block, a door: within 8 blocks, 12 samples are kept (48 of far lamps). No event (the sun): short mean against long mean, and the newest sample must agree |
+| Changes | `LightList.blockChanged`. A lamp whose brightness changed: a cell that sees the lamp's place (one ray) forgets the more, the more of its light can have been that lamp's; one behind rock keeps 24 samples of bounced light and all of the far lamps'. Another block, a door: within 8 blocks, 12 samples are kept (48 of far lamps). **The time of day jumps** (`SkyPass.jumped`: the sun moved over 1.5 degrees, 100 ticks, between two frames; a time command or a night slept through): the update takes no samples that frame, all cells forget all but far lamps' light, the shading waits for it. The sun's normal course: short mean against long mean, and the newest sample must agree |
 | Not from the cache | the surface seen (except far lamps), smooth reflections, mobs, the reference view |
 
 Memory of a cell: 255 samples, 512 for far lamps (many, most of them hidden). One ray counts for at most about 128 times the light known at the place and beside it (`rcStep`).
@@ -52,6 +52,8 @@ Numbers in `debug/radiance-cache/profile.md`. 1440p, FSR Quality, bounces Full:
   the next size started from nothing at the same distance; a cell not asked for in 200 frames forgot all but 8 samples; a glow berry vine that grew counted as a lamp that changed.
 - Neighbours give what they **measured**, not what they show: shown light goes round among them and a lamp that went out lingers (1.16 instead of 1.05 after 20 frames).
 - A cell already shown must follow a reset at once; waiting for 4 samples kept the old lamp's light for four frames.
+- **Daylight that stays after `/time set`** (user, 2026-12-23): cells light each other, so it went round among them, 10 times too bright after 600 frames. Clearing the whole table
+  cured it but made caves 12 % too dark for a while (far lamps start anew); scenes `time-jump`, `time-jump-cave`, `debug/darker-nights/profile.md`.
 - A lamp change counts for two frames: in the first the light lists can still hold the old lamp.
 - **Spots that flip on and off and a cave that "breathes"** (user, 2026-12-23), three causes; scenes `live-*`, `tools/breathe.py`:
   - **Rays through solid rock.** A cell's stored place is rounded; at the foot of a wall it fell into the next block, and `visibility()` ignores faces met from behind, so the ray left the rock

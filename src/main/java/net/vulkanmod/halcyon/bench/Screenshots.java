@@ -64,12 +64,12 @@ final class Screenshots {
                 : scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null || scene.shotMobMovePerFrame != null ? scene.shotFrames : Math.min(scene.shotFrames, 120));
         if (SceneSettings.wind) SwayClock.windFrame = wait - (frames - 2);   // as the poses above: the photograph shows the frame before
         if (changesBefore >= 0) {   // "late" counts from the frame the client sees the change
-            if (net.vulkanmod.halcyon.rt.OffViewMeshing.changes == changesBefore && ++held < 600) return false;
+            if (net.vulkanmod.halcyon.rt.OffViewMeshing.changes + net.vulkanmod.halcyon.rt.PrimaryPass.sunJumps() == changesBefore && ++held < 600) return false;
             changesBefore = -1;
         } else if (wait == (SceneSettings.late > 0 ? Math.max(0, frames - 1 - SceneSettings.late) : 0)) {
             scene.shotCommands.forEach(c -> BenchRunner.run(mc, c));
             if (SceneSettings.late > 0 && !scene.shotCommands.isEmpty()) {
-                changesBefore = net.vulkanmod.halcyon.rt.OffViewMeshing.changes;
+                changesBefore = net.vulkanmod.halcyon.rt.OffViewMeshing.changes + net.vulkanmod.halcyon.rt.PrimaryPass.sunJumps();
                 held = 0;
                 return false;
             }

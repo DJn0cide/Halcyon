@@ -31,7 +31,7 @@ final class SkyPass {
     private static final float SUN_ILLUMINANCE = Float.parseFloat(System.getProperty("halcyon.rt.sunIlluminance", "10.2"));
     private static final float SUN_ANGULAR_RADIUS = 0.00465f * 1.5f;   // the real sun is 0.267 degrees; 1.5x so it reads against the stars
     /** Moonlight against sunlight (a game choice: the real ratio is about 1/400000 and would be black). */
-    private static final float MOON_STRENGTH = 1f / 180f;
+    private static final float MOON_STRENGTH = 1f / 540f;
     private static final float STAR_BRIGHTNESS = 0.25f;
     private static final float[] MOON_PHASE = {1f, 0.75f, 0.5f, 0.25f, 0.06f, 0.25f, 0.5f, 0.75f};
 
@@ -148,6 +148,14 @@ final class SkyPass {
         out.set((float) -Math.sin(a), (float) Math.cos(a), 0f);
     }
 
+    /** The sun has jumped when it moved more than 1.5 degrees (100 ticks) between two frames: a time command, or a night slept through. Light kept from before is then wrong. */
+    private static final float JUMP = (float) Math.cos(Math.toRadians(1.5));
+    private static final Vector3f lastSun = new Vector3f(Float.NaN);
+    private static boolean jumped;
+    /** Counts the jumps (the bench waits for one). */
+    static int jumps;
+    static boolean jumped() { return jumped; }
+
     /** Records the table updates; false when the game has no level yet or the pass failed. */
     static boolean record(VkCommandBuffer cb, int slot, MemoryStack stack) {
         dispatched = false;
@@ -159,6 +167,9 @@ final class SkyPass {
             float tod = level.getTimeOfDay(1f);
             Vector3f sun = new Vector3f();
             sunDirection(tod, sun);
+            jumped = !Float.isNaN(lastSun.x) && lastSun.dot(sun) < JUMP;
+            if (jumped) jumps++;
+            lastSun.set(sun);
             int phase = Math.floorMod(level.getMoonPhase(), 8);
             double radius = PlanetModel.radiusBlocks();
             double camR = PlanetModel.cameraRadiusKm(FrameCamera.y);

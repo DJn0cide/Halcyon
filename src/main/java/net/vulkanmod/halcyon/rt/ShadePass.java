@@ -366,6 +366,10 @@ final class ShadePass {
                 vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, build("RADCACHE", "OPAQUE", "CACHE_UPDATE"));
                 vkCmdDispatch(cb, (RadianceCache.BUDGET + RadianceCache.GROUP - 1) / RadianceCache.GROUP, 1, 1);
                 // no barrier: the update runs beside the shading, which may read a cell's light from before or after it (one word, both right)
+                if (RadianceCache.forgets()) {   // but not here: the light from before the time jumped is wrong
+                    mem.srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+                    vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
+                }
             }
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, first);
             vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);

@@ -989,39 +989,40 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L120 `setCamera(pose)`
 - L121 `bounces()`
 - L123 `resetAccumulation()` — The reference view starts averaging again.
-- L125 `referenceFrames()` — Frames in the reference average so far.
-- L127 `drawnView()` — The view the passes draw: the denoiser's own views are the shaded view with another last filter pass.
-- L129 `denoiseView()` — 0: the picture, 1: frames averaged, 2: noise left.
-- L131 `referenceView()`
-- L132 `gbuffer()`
-- L133 `stats()`
-- L134 `failed()`
-- L136 `resetStats()`
-- L152 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
-- L158 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
-- L185 `init()`
-- L257 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
-- L277 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L335 — descriptors
-- L357 — commands
-- L425 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L428 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
-- L434 `coversTerrain()` — The traced picture will cover this frame's raster one, so terrain need not be drawn twice.
-- L444 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
-- L460 `captureDepth()`
-- L520 `atlasSampler(atlas)` — The rays' own sampler for the block atlas: sharp texels, all mip levels.
-- L524 `atlas()`
-- L533 `buffer(w, set, binding, type, buf, range, stack)`
-- L538 `sampled(w, set, binding, view, samp, stack)`
-- L546 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L552 `storageImage(w, set, binding, view, stack)`
-- L557 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L568 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L581 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
-- L585 `readCounters(slot)`
-- L598 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L667 `byKind(c, base, frames)`
-- L673 `shutdown()`
+- L125 `sunJumps()` — How often the time of day has jumped so far (SkyPass).
+- L127 `referenceFrames()` — Frames in the reference average so far.
+- L129 `drawnView()` — The view the passes draw: the denoiser's own views are the shaded view with another last filter pass.
+- L131 `denoiseView()` — 0: the picture, 1: frames averaged, 2: noise left.
+- L133 `referenceView()`
+- L134 `gbuffer()`
+- L135 `stats()`
+- L136 `failed()`
+- L138 `resetStats()`
+- L154 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
+- L160 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
+- L187 `init()`
+- L259 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L279 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L337 — descriptors
+- L359 — commands
+- L427 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L430 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
+- L436 `coversTerrain()` — The traced picture will cover this frame's raster one, so terrain need not be drawn twice.
+- L446 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
+- L462 `captureDepth()`
+- L522 `atlasSampler(atlas)` — The rays' own sampler for the block atlas: sharp texels, all mip levels.
+- L526 `atlas()`
+- L535 `buffer(w, set, binding, type, buf, range, stack)`
+- L540 `sampled(w, set, binding, view, samp, stack)`
+- L548 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L554 `storageImage(w, set, binding, view, stack)`
+- L559 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L570 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L583 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
+- L587 `readCounters(slot)`
+- L600 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L669 `byKind(c, base, frames)`
+- L675 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RadianceCache.java`
@@ -1036,9 +1037,10 @@ Radiance cache (M5 5.8): GPU hash table of light on block faces; buffer, per-fra
 - L65 `lampChanged(x, y, z, level)` — A lamp came or went: a cell forgets the more, the more of its light can have been that lamp's.
 - L67 `changed(x, y, z, radius, keep)` — A block changed: cells within radius blocks forget all but keep samples.
 - L69 `changed(x, y, z, radius, keep, level)`
-- L76 `begin(cb, stack, level)` — Records the frame's start: clears the list to fill, passes on what changed.
-- L130 `vkCmdUpdateBuffer(cb, buffer, 1)`
-- L138 `close()`
+- L76 `forgets()` — The time of day jumped: this frame's update makes every cell forget all but the light of far lamps, and the...
+- L79 `begin(cb, stack, level)` — Records the frame's start: clears the list to fill, passes on what changed.
+- L133 `vkCmdUpdateBuffer(cb, buffer, 1)`
+- L142 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -1125,7 +1127,7 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L199 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
 - L226 `freeAccum()`
 - L236 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L393 `shutdown()`
+- L397 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -1163,8 +1165,9 @@ The sky (M3 3.2, docs/plans/M3/sky.md): builds the Hillaire 2020 transmittance, 
 - L70 `gpuMsMax()`
 - L72 `init()`
 - L146 `sunDirection(timeOfDay, out)` — The sun's direction in world space from the game's clock: noon straight up, turning about the east-west axis.
-- L152 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
-- L222 `shutdown()`
+- L157 `jumped()`
+- L160 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
+- L233 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/StableArea.java`
@@ -4081,9 +4084,9 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L939 `farLamp(o, n, level)`
 - L983 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
 - L987 `main()`
-- L1129 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
-- L1154 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L1184 `main()`
+- L1139 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
+- L1164 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
+- L1194 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

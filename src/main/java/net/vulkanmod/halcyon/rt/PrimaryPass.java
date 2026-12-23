@@ -121,6 +121,8 @@ public final class PrimaryPass {
     public static int bounces() { return ShadePass.bounces(); }
     /** The reference view starts averaging again. */
     public static void resetAccumulation() { ShadePass.resetAccumulation(); }
+    /** How often the time of day has jumped so far (SkyPass). */
+    public static int sunJumps() { return SkyPass.jumps; }
     /** Frames in the reference average so far. */
     public static int referenceFrames() { return ShadePass.accumulatedFrames(); }
     /** The view the passes draw: the denoiser's own views are the shaded view with another last filter pass. */
