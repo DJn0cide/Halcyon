@@ -3957,7 +3957,7 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/radcache.glsl`
-Flicker over seconds: 40 photographs of a living cave against their median (spots, pulse, jump).
+Radiance cache on the GPU: table layout, keys and sizes of cells, `rcRead` (read and ask), `rcFar` (light of far lamps on a surface seen).
 <!-- auto -->
 - L9 binding 26: buffer `Cache`
 - L24 `rcAsk(now, n)`

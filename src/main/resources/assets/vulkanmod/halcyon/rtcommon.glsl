@@ -81,7 +81,6 @@ const uint LEAF_FACES = 6u;   // three layers when back faces count, too; the ne
 bool gFlatLeaf = false;    // this sun ray skips the second ray: a leaf in the way gives one flat layer (indirect and far off)
 bool gNoCull = false;      // the path goes through water, whose surface a sun ray meets from behind
 uint gCandMask = 0u;       // the last candidate's geometry mask
-float gVisLod = 1.0;   // mip level of the visibility rays' alpha test; shade.comp raises detail in reference mode
 bool alphaPassSlim(rayQueryEXT rq) {
     gPlant = false;
     gCandMask = 0u;
@@ -103,7 +102,7 @@ bool alphaPassSlim(rayQueryEXT rq) {
     float threshold = (mats.rows[mat].y & 2u) != 0u ? 0.5 : 0.1;
     gPlant = (mats.rows[mat].y & 3u) != 0u;
     // a camera ray (the walk): the primary pass' mip level for this distance, 16 texels per block as the vanilla atlas has
-    float lod = gConeDist < 0.0 ? gVisLod
+    float lod = gConeDist < 0.0 ? 0.0   // light rays: the texels themselves. In the half size level the gaps between blades are filled in: grass threw solid shadows and berry caves lost a tenth of their light
         : max(0.0, log2(max(1e-4, F.camPos.w * (gConeDist + rayQueryGetIntersectionTEXT(rq, false)) * 16.0)) + LOD_BIAS);
     vec4 tex = textureLod(atlasTex, uv, lod);
     if (tex.a <= threshold) return false;

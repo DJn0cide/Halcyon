@@ -9,6 +9,7 @@ import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.Vulkan;
 import net.vulkanmod.vulkan.framebuffer.SwapChain;
 import net.vulkanmod.vulkan.shader.SPIRVUtils;
+import net.vulkanmod.vulkan.texture.SamplerManager;
 import net.vulkanmod.vulkan.texture.VulkanImage;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -342,7 +343,7 @@ public final class PrimaryPass {
             buffer(writes.get(1), set, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uboBuf[slot], UBO_BYTES, stack);
             buffer(writes.get(2), set, 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, scene.liveTable(), VK_WHOLE_SIZE, stack);
             if (atlasImage == null) throw new IllegalStateException("block atlas has no Vulkan image");
-            sampled(writes.get(3), set, 3, atlasImage.getImageView(), atlasImage.getSampler(), stack);
+            sampled(writes.get(3), set, 3, atlasImage.getImageView(), atlasSampler(atlasImage), stack);
             sampled(writes.get(4), set, 4, gbuffer.rasterDepthView, sampler, stack);
             int[] targets = {GBuffer.HIT_T, GBuffer.BEHIND_T, GBuffer.ALBEDO, GBuffer.NORMAL, GBuffer.MATERIAL, GBuffer.IDS, GBuffer.MOTION};
             for (int i = 0; i < targets.length; i++)
@@ -426,6 +427,14 @@ public final class PrimaryPass {
     /** -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth and compare. */
     private static boolean depthWanted() { return DEPTH_CHECK || debugView == 7 || debugView == 10; }
 
+    /**
+     * The traced picture will cover this frame's raster one, so terrain need not be drawn twice. False with a screen open (the raster picture is what lies under it), when a view
+     * compares with the raster's depth, and until the last frame's picture was really shown.
+     */
+    public static boolean coversTerrain() {
+        return !failed && dispatched && debugView != 0 && !depthWanted() && enabled() && net.minecraft.client.Minecraft.getInstance().screen == null;
+    }
+
     /** Rows of a workgroup in primary.comp without DEPTH_CHECK. */
     private static final int GROUP_Y = 4;
     private static final boolean DEPTH_CHECK = Boolean.getBoolean("halcyon.rt.depthCheck");
@@ -502,6 +511,14 @@ public final class PrimaryPass {
             failed = true;
             t.printStackTrace();
         }
+    }
+
+    /**
+     * The rays' own sampler for the block atlas: sharp texels, all mip levels. Never the texture's current one, which is whatever the last raster draw set: with it
+     * the shadows of grass, sugar cane and glass were solid blocks or right, depending on what had been drawn before.
+     */
+    static long atlasSampler(VulkanImage atlas) {
+        return SamplerManager.getTextureSampler((byte) (atlas.mipLevels - 1), (byte) (SamplerManager.USE_MIPMAPS_BIT | SamplerManager.MIPMAP_LINEAR_FILTERING_BIT));
     }
 
     private static VulkanImage atlas() {

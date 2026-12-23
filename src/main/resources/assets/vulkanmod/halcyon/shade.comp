@@ -339,7 +339,7 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
         float texArea = abs(e1.x * e2.y - e1.y * e2.x);
         vec4 col = unpackUnorm4x8(k0) * w0 + unpackUnorm4x8(k1) * bary.x + unpackUnorm4x8(k2) * bary.y;
         // a bounce ray's footprint grows with the distance it has travelled; a camera ray (the walk) gets the primary pass' ray cone
-        float lod = gConeDist >= 0.0 ? coneLodOf(worldArea, texArea, gConeDist + h.t) : max(gVisLod, min(4.0, log2(1.0 + h.t * 0.5)));
+        float lod = gConeDist >= 0.0 ? coneLodOf(worldArea, texArea, gConeDist + h.t) : min(4.0, log2(1.0 + h.t * 0.5));
         vec4 tex = textureLod(atlasTex, uv, lod);
         h.albedo = srgbToLinear(tex.rgb * col.rgb);
         h.alpha = tex.a * col.a;
@@ -456,6 +456,24 @@ vec3 waterTransmit(vec3 o, vec3 d, float tmax, bool inW, vec3 sig) {
     return T;
 }
 
+// A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.leafScatter times as wide
+void sunRay(vec3 lightDir, out vec3 L, out vec3 Lw) {
+    vec3 st, sb;
+    basis(lightDir, st, sb);
+    float cosMax = cos(sky.sunDir.w);   // the sun's and the moon's disc radius (SkyPass)
+    float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
+    L = normalize(st * (sz * cos(ph)) + sb * (sz * sin(ph)) + lightDir * cz);
+    float wz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w * pc.leafScatter)), ws = sqrt(max(0.0, 1.0 - wz * wz)), wph = 6.2831853 * rnd();
+    Lw = normalize(st * (ws * cos(wph)) + sb * (ws * sin(wph)) + lightDir * wz);
+}
+#if defined(SUN_SPLIT) || defined(SUN_PASS)
+// The sun's ray of the surfaces seen has a pass of its own (SUN_PASS, ShadePass): with its loops through leaves and water in this shader every pixel needed 187 registers
+// instead of 108, and the graphics card ran fewer pixels at once, in caves without any sun, too.
+layout(set = 0, binding = 21, r32ui) uniform uimage2D gSun;   // what arrives of the sun's light, 11 + 11 + 10 bits
+uint sunSeed() { return pcg(gl_GlobalInvocationID.x + pcg(gl_GlobalInvocationID.y + pcg(pc.frame + pcg(pc.seed ^ 0x53554Eu)))); }
+vec3 sunKnown() { uint v = imageLoad(gSun, ivec2(gl_GlobalInvocationID.xy)).r; return vec3(v & 2047u, v >> 11u & 2047u, v >> 22u) / vec3(2047.0, 2047.0, 1023.0); }
+#endif
+
 // Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one shadow ray, as
 // diffuse + a GGX highlight, plus a little light through leaves, plus one block light (diffuse only). v points at the viewer.
 vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
@@ -478,24 +496,30 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     bool useSun = lum(sl) >= lum(ml);
     vec3 lightRad = useSun ? sl : ml;
     vec3 lightDir = useSun ? sky.sunDir.xyz : sky.moonDir.xyz;
-    vec3 st, sb;
-    basis(lightDir, st, sb);
-    float cosMax = cos(sky.sunDir.w);   // the sun's and the moon's disc radius (SkyPass)
-    float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
-    vec3 L = normalize(st * (sz * cos(ph)) + sb * (sz * sin(ph)) + lightDir * cz);
+    vec3 L, Lw;
+#ifdef SUN_SPLIT
+    uint kept = rngState;
+    if (gSeen) rngState = sunSeed();   // the same ray as in the sun's own pass
+#endif
+    sunRay(lightDir, L, Lw);
+#ifdef SUN_SPLIT
+    if (gSeen) rngState = kept;
+#endif
     float nl = dot(n, L);
-    // where the second ray of light through leaves goes: a disc pc.leafScatter times as wide
-    float wz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w * pc.leafScatter)), ws = sqrt(max(0.0, 1.0 - wz * wz)), wph = 6.2831853 * rnd();
-    vec3 Lw = normalize(st * (ws * cos(wph)) + sb * (ws * sin(wph)) + lightDir * wz);
     vec3 sun = vec3(0.0);
     if ((skip & 2u) == 0u && lum(lightRad) > 1e-5) {
         bool far = distance(o, F.camPos.xyz) > 48.0;
         float leafShare = far ? 0.0 : pc.leafLight;   // far off, leaves cast solid shadows
         if (nl > 0.0) {
+#ifdef SUN_SPLIT
+            // a bounce that landed where the cache knows nothing yet (a few frames in a new place) gets a plain ray: the leaves' and the water's part would cost the whole shader
+            vec3 T = gSeen ? sunKnown() : vec3(visibility(o, L, F.atlas.w));
+#else
             bool wet;
             vec3 used;
             vec3 T = sunVisibility(o, L, Lw, F.atlas.w, leafShare, false, wet, used);
             if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, gMedium, gSigma);
+#endif
 #ifdef SIGNALS
             gPartVis = lum(T);
 #endif
@@ -513,11 +537,15 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
         } else if (s.transl > 0.5 && nl < 0.0 && gSeen) {
             // leaves and plants: light that reaches the back, tinted by the surface, from a ray that starts behind it (o stands
             // gPad in front, so twice that back; water and glass on the way count, or kelp would get the full sun)
+#ifdef SUN_SPLIT
+            vec3 T = sunKnown();
+#else
             vec3 behind = o - n * (gPad * (2.0 + max(dot(n, v), 0.0)));   // o stands gPad * (1 + n.v) off the surface (standOff), so this is gPad behind it
             bool wet;
             vec3 used;
             vec3 T = sunVisibility(behind, L, Lw, F.atlas.w, leafShare, true, wet, used);   // it has come through this leaf already
             if (wet && lum(T) > 0.0) T *= waterTransmit(behind, used, F.atlas.w, gMedium, gSigma);
+#endif
             sun = lightRad * (-nl * leafShare * 0.5) * s.albedo * T;   // half the share that lands in the shadow below (user, 2026-12-21); 0 far off or off
 #ifdef SIGNALS
             gPartDiff = sun;
@@ -914,7 +942,7 @@ void main() {
     uint at = first ? i : i - doYoung, of = first ? young : old, take = first ? doYoung : doOld;
     if (of > take) at = min(uint((float(at) + rnd()) * float(of) / float(take)), of - 1u);
     uint c = rc.list[was * RC_LIST + (first ? at : RC_LIST - 1u - at)];
-    gVisLod = 1.0; gNoCull = true; gFlatLeaf = true; gMedium = false; gPad = 0.03;
+    gNoCull = true; gFlatLeaf = true; gMedium = false; gPad = 0.03;
     RcCold k = rc.cold[c];
     uint p0 = rc.hot[c].at, asked = rc.hot[c].asked;
     vec3 w = (vec3(p0 & 0x1FFFFFu, k.at & 0x1FFFFFu, p0 >> 21u | (k.at >> 21u) << 11u) + 0.5) / 512.0;
@@ -1043,6 +1071,36 @@ void main() {
     bool settled = have >= 64.0 && farHave >= 128.0;
     if (settled != ((asked & RC_SETTLED) != 0u)) { if (settled) atomicOr(rc.hot[c].asked, RC_SETTLED); else atomicAnd(rc.hot[c].asked, ~RC_SETTLED); }
 }
+#elif defined(SUN_PASS)
+// The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SPLIT): what of its light arrives.
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (gl_GlobalInvocationID.x >= F.dims.x || gl_GlobalInvocationID.y >= F.dims.y) return;
+    float t = imageLoad(gHitT, px).r;
+    uint ids = imageLoad(gIds, px).r, kind = ids & 255u;
+    if (t < 0.0 || kind == KIND_HAND || kind == KIND_WATER || kind == KIND_GLASS) return;
+    vec3 sl = sunLight(), ml = moonLight(), T = vec3(0.0);
+    bool useSun = lum(sl) >= lum(ml);
+    rngState = sunSeed();
+    vec3 L, Lw, n = octDecode(imageLoad(gNormal, px).rg);
+    sunRay(useSun ? sky.sunDir.xyz : sky.moonDir.xyz, L, Lw);
+    float nl = dot(n, L);
+    bool through = nl < 0.0;   // leaves and plants: the ray starts behind them (see directLight)
+    if (lum(useSun ? sl : ml) > 1e-5 && nl != 0.0 && (!through || (mats.rows[(ids >> 8) & 0xFFFFu].y & 3u) != 0u)) {
+        vec2 ndc = (vec2(px) + 0.5 + F.jitter.xy) / vec2(F.dims.xy) * 2.0 - 1.0;
+        vec4 far = F.invViewProj * vec4(ndc.x, -ndc.y, 0.5, 1.0);
+        vec3 dir = normalize(far.xyz / far.w - F.eye.xyz);
+        gPad = 0.01 + 0.002 * t;
+        vec3 o = F.camPos.xyz + dir * t + (n - dir) * gPad;
+        if (through) o -= n * (gPad * (2.0 + max(-dot(n, dir), 0.0)));
+        bool wet;
+        vec3 used;
+        T = sunVisibility(o, L, Lw, F.atlas.w, distance(o, F.camPos.xyz) > 48.0 ? 0.0 : pc.leafLight, through, wet, used);
+        if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, false, vec3(0.0));
+    }
+    uvec3 v = uvec3(clamp(T, 0.0, 1.0) * vec3(2047.0, 2047.0, 1023.0) + 0.5);
+    imageStore(gSun, px, uvec4(v.x | v.y << 11u | v.z << 22u));
+}
 #else
 void main() {
     uvec2 id = gl_GlobalInvocationID.xy;
@@ -1050,7 +1108,6 @@ void main() {
     if (id.x >= W || id.y >= H) return;
     ivec2 px = ivec2(id);
     bool reference = pc.mode == 1u;
-    gVisLod = reference ? 0.0 : 1.0;
     // the reference counts its own samples: the same view gives the same picture whatever ran before it
     rngState = pcg(id.x + pcg(id.y + pcg((reference ? pc.accumulated : pc.frame) + pcg(pc.seed))));
     gNoCull = camWater();
