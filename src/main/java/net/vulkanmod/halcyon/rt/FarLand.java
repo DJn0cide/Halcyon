@@ -101,6 +101,7 @@ final class FarLand {
         settle();
         if (mask.update(level, Minecraft.getInstance().options.getEffectiveRenderDistance(), x, z, structures)) {
             System.arraycopy(mask.bits, 0, table, MASK_AT, NearMask.WORDS);
+            views++;
             tableNew = true;
         }
         if (tableNew) {
@@ -258,7 +259,12 @@ final class FarLand {
         pool.grow(to);
     }
 
+    private int views;
+    /** Changes with everything that is drawn. */
+    int views() { return views; }
+
     private void rebuildTable() {
+        views++;
         Arrays.fill(table, 0, MASK_AT, 0);
         for (Tile t : tiles.values()) if (drawn.contains(t.place)) {
             int l = t.place.level(), i = (l * WIDE + t.place.z() - VIEW.first(l, drawnAt[1])) * WIDE + t.place.x() - VIEW.first(l, drawnAt[0]);

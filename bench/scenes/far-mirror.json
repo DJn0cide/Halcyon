@@ -1,0 +1,43 @@
+{
+ "name": "far-mirror",
+ "position": [
+  9750,
+  72,
+  -4600,
+  0,
+  2
+ ],
+ "time": 1500,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 9750 72 -4600 0 2"
+ ],
+ "views": [
+  {
+   "name": "y0",
+   "yaw": 0,
+   "pitch": 2
+  },
+  {
+   "name": "y90",
+   "yaw": 90,
+   "pitch": 2
+  },
+  {
+   "name": "y180",
+   "yaw": 180,
+   "pitch": 2
+  },
+  {
+   "name": "y270",
+   "yaw": 270,
+   "pitch": 2
+  }
+ ]
+}

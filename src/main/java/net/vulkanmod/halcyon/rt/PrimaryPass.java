@@ -389,9 +389,13 @@ public final class PrimaryPass {
             DenoisePass.newRecord();
             ShadePass.denoise = up && DenoisePass.wanted(debugView);
             if (!ShadePass.denoise) DenoisePass.close();
-            if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack))
+            FarPass.newRecord();
+            if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack)) {
+                if (up) FarPass.prepare(cb, slot, stack, gbuffer, invViewProj, prevViewProj, cam, hasPrev[0], eye, jitterX, jitterY);
+                ShadePass.far = up && FarPass.inShading();
                 ShadePass.record(cb, slot, scene, gbuffer, debugView, invViewProj, cam, uboBuf[slot], UBO_BYTES, matBuf[slot], areaBuf[slot],
                         AREA_TABLE * 8L, atlasImage, stack);
+            }
             // The debug image replaces the picture, GUI included: with a screen open (the settings screen that picks the
             // view) it is not shown, or the screen would vanish under it.
             if (ShadePass.denoise && ShadePass.dispatchedLastRecord()) {
@@ -401,9 +405,7 @@ public final class PrimaryPass {
                                 jitterX, jitterY, prevJitterX, prevJitterY, upscaleReset || !hasPrev[0], ShadePass.cameraInWater())));
                 AccelFrame.stamp(cb, slot, 13);
             }
-            FarPass.newRecord();
-            if (up && ShadePass.dispatchedLastRecord())
-                FarPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), invViewProj, prevViewProj, cam, hasPrev[0], eye, jitterX, jitterY);
+            if (up && ShadePass.dispatchedLastRecord()) FarPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
             if (up && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 9);
                 UpscalePass.record(cb, slot, stack, gbuffer, proj, jitterX, jitterY, upscaleReset);
@@ -687,6 +689,7 @@ public final class PrimaryPass {
             }
             if (FarPass.MOD) {
                 m.put("farGpuMsPerFrame", Math.round(FarPass.gpuMsPerFrame() * 1000) / 1000.0);
+                m.put("farTablesGpuMs", Math.round(FarPass.tableMsPerFrame() * 1000) / 1000.0);
                 m.put("farGpuMsMax", Math.round(FarPass.gpuMsMax() * 1000) / 1000.0);
                 m.put("far", FarLand.get().report());
             }

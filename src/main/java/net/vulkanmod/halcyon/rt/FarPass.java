@@ -29,22 +29,35 @@ final class FarPass {
     /** Bench scenes only: 0 no far land, 1 as in the game, 2 far land over the loaded chunks as well, to compare the two. */
     static int mode = 1;
 
-    private static final int PARAM_BYTES = 640, AIR_W = 1024, AIR_H = 33;
-    private static ImageStage land, air;
+    private static final int PARAM_BYTES = 640, AIR_W = 1024, AIR_H = 33, SUN = 128;
+    private static ImageStage land, air, shadows;
     private static long[] params, paramAlloc, paramPtr;
-    private static long airImage, airAlloc, airView;
-    private static boolean airReady, failed, ran;
-    private static double gpuMsSum, gpuMsMax;
+    /** {image, allocation, view}: haze (far_air.comp), and from which height the sun clears far land (far_sun.comp). */
+    private static long[] airTable, sunTable;
+    /** Where the table of the sun lies (corner, height, blocks a spot) and of which view it is. */
+    private static double[] sunLies;
+    private static int sunTurn;
+    private static boolean rowsLeft;
+    private static boolean tablesReady, failed, ran, prepared;
+    private static double gpuMsSum, gpuMsMax, tableMsSum;
     private static long gpuSamples;
 
     private FarPass() {}
 
     static boolean ranLastRecord() { return ran; }
-    static void newRecord() { ran = false; }
+    static void newRecord() { ran = prepared = rowsLeft = false; }
+    /** The shading may look at far land: compiled in (FARLAND in shade.comp) from the start, so nothing has to be compiled when the first tiles arrive. */
+    static boolean inShading() { return MOD && !failed && mode != 0; }
+    /** Where the shading finds the parameters, 0 before {@link #prepare} had anything. */
+    static long paramsAddress(int slot) { return params == null ? 0 : AccelUtil.bufferAddress(Vulkan.getVkDevice(), params[slot]); }
+    static long airView() { return airTable == null ? 0 : airTable[2]; }
+    static long sunView() { return sunTable == null ? 0 : sunTable[2]; }
     static void addGpuMs(double ms) { gpuSamples++; gpuMsSum += ms; gpuMsMax = Math.max(gpuMsMax, ms); }
     static double gpuMsPerFrame() { return gpuSamples == 0 ? 0 : gpuMsSum / gpuSamples; }
     static double gpuMsMax() { return gpuMsMax; }
-    static void resetStats() { gpuSamples = 0; gpuMsSum = gpuMsMax = 0; if (MOD) FarLand.get().resetStats(); }
+    static void addTableMs(double ms) { tableMsSum += ms; }
+    static double tableMsPerFrame() { return gpuSamples == 0 ? 0 : tableMsSum / gpuSamples; }
+    static void resetStats() { gpuSamples = 0; gpuMsSum = gpuMsMax = tableMsSum = 0; if (MOD) FarLand.get().resetStats(); }
     static boolean settled() { return !MOD || failed || mode == 0 || FarLand.get().settled(); }
 
     private static void init() {
@@ -56,32 +69,43 @@ final class FarPass {
         }
         land = new ImageStage("far.comp", "far land", 3, 3, true, 8, 1).linear(0, 1, 2);
         air = new ImageStage("far_air.comp", "far air", 3, 1, true, 8, 1).linear(0, 1, 2);
+        shadows = new ImageStage("far_sun.comp", "far sun", 2, 1, true, 16, 1).linear(0, 1);
+        airTable = table(AIR_W, AIR_H, VK_FORMAT_R16G16B16A16_SFLOAT);
+        sunTable = table(SUN, SUN, VK_FORMAT_R16G16_SFLOAT);
+    }
+
+    private static long[] table(int w, int h, int format) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var ii = VkImageCreateInfo.calloc(stack).sType$Default().imageType(VK_IMAGE_TYPE_2D).format(VK_FORMAT_R16G16B16A16_SFLOAT)
-                    .extent(e -> e.width(AIR_W).height(AIR_H).depth(1)).mipLevels(1).arrayLayers(1).samples(VK_SAMPLE_COUNT_1_BIT)
+            var ii = VkImageCreateInfo.calloc(stack).sType$Default().imageType(VK_IMAGE_TYPE_2D).format(format)
+                    .extent(e -> e.width(w).height(h).depth(1)).mipLevels(1).arrayLayers(1).samples(VK_SAMPLE_COUNT_1_BIT)
                     .tiling(VK_IMAGE_TILING_OPTIMAL).usage(VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)
                     .sharingMode(VK_SHARING_MODE_EXCLUSIVE).initialLayout(VK_IMAGE_LAYOUT_UNDEFINED);
             LongBuffer p = stack.mallocLong(1);
             PointerBuffer pa = stack.mallocPointer(1);
-            check(Vma.vmaCreateImage(Vulkan.getAllocator(), ii, VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE), p, pa, null), "far air");
-            airImage = p.get(0); airAlloc = pa.get(0);
-            var vi = VkImageViewCreateInfo.calloc(stack).sType$Default().image(airImage).viewType(VK_IMAGE_VIEW_TYPE_2D).format(VK_FORMAT_R16G16B16A16_SFLOAT);
+            check(Vma.vmaCreateImage(Vulkan.getAllocator(), ii, VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE), p, pa, null), "far table");
+            long image = p.get(0);
+            var vi = VkImageViewCreateInfo.calloc(stack).sType$Default().image(image).viewType(VK_IMAGE_VIEW_TYPE_2D).format(format);
             vi.subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1);
-            check(vkCreateImageView(Vulkan.getVkDevice(), vi, null, p), "far air view");
-            airView = p.get(0);
+            check(vkCreateImageView(Vulkan.getVkDevice(), vi, null, p), "far table view");
+            return new long[]{image, pa.get(0), p.get(0)};
         }
     }
 
-    /** cam: position, then the way since the last frame; eye: from the camera position (view bobbing). */
-    static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView, Matrix4f invViewProj, Matrix4f prevViewProj, double[] cam,
-                       boolean hasPrev, org.joml.Vector3f eye, float jitterX, float jitterY) {
-        if (!MOD || failed || mode == 0 || ShadePass.cameraInWater()) return;
+    /**
+     * Before the shading: new tiles, the parameters, the tables of the air and of the sun behind far land. The shading looks at far land, too.
+     * cam: position, then the way since the last frame; eye: from the camera position (view bobbing).
+     */
+    static void prepare(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, Matrix4f invViewProj, Matrix4f prevViewProj, double[] cam,
+                        boolean hasPrev, org.joml.Vector3f eye, float jitterX, float jitterY) {
+        if (!inShading()) return;
         try (MemoryStack stack = outer.push()) {
             if (land == null) init();
+            AccelFrame.stamp(cb, slot, AccelFrame.FAR + 2);
             FarLand far = FarLand.get();
             double x = cam[0] + eye.x, y = cam[1] + eye.y, z = cam[2] + eye.z;
-            if (!far.update(cb, slot, stack, x, y, z, AccelFrame.scheduler())) return;
+            boolean any = far.update(cb, slot, stack, x, y, z, AccelFrame.scheduler());
             int cx = (int) Math.floor(x) >> 4, cz = (int) Math.floor(z) >> 4;
+            int reach = Math.min(net.minecraft.client.Minecraft.getInstance().options.getEffectiveRenderDistance() + 2, NearMask.SIDE / 2 - 1);
             ByteBuffer b = MemoryUtil.memByteBuffer(paramPtr[slot], PARAM_BYTES).order(ByteOrder.nativeOrder());
             invViewProj.get(0, b);
             prevViewProj.get(64, b);
@@ -90,27 +114,71 @@ final class FarPass {
             b.putFloat((float) cam[3]).putFloat((float) cam[4]).putFloat((float) cam[5]).putFloat(hasPrev ? 1f : 0f);
             b.putFloat(jitterX).putFloat(jitterY).putFloat((float) (x - cx * 16.0)).putFloat((float) (z - cz * 16.0));
             b.putInt(g.width).putInt(g.height).putInt(FarLand.levels()).putInt(FarLand.wide());
-            b.putFloat((float) (0.5 / PlanetModel.radiusBlocks())).putFloat(far.highest()).putFloat(far.floor()).putFloat(FarLand.reach() * 1.5f);
-            b.putInt(cx).putInt(cz).putInt(Math.min(net.minecraft.client.Minecraft.getInstance().options.getEffectiveRenderDistance() + 2, NearMask.SIDE / 2 - 1)).putInt(mode);
-            far.put(b, x, z);
+            b.putFloat((float) (0.5 / PlanetModel.radiusBlocks())).putFloat(any ? far.highest() : 0).putFloat(any ? far.floor() : 0).putFloat(FarLand.reach() * 1.5f);
+            b.putInt(cx).putInt(cz).putInt(reach).putInt(mode);
+            // the table of the sun: its spots stay where they are in the world while the camera moves
+            int spot = 1;
+            while (spot * SUN < (reach * 2 + 1) * 16) spot *= 2;
+            double left = (Math.floor(x / spot) - SUN / 2) * spot, near = (Math.floor(z / spot) - SUN / 2) * spot;
+            double base = Math.floor(y / 128) * 128;
+            b.putFloat((float) (x - left)).putFloat((float) (z - near)).putFloat(any ? 1f / (spot * SUN) : 0).putFloat((float) base);
+            double[] lies = {left, near, base, spot, far.views()};
+            boolean whole = !java.util.Arrays.equals(lies, sunLies);       // else a quarter of the rows a frame
+            sunLies = lies;
+            if (any) far.put(b, x, z);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), paramAlloc[slot], 0, PARAM_BYTES);
-            ByteBuffer push = stack.malloc(8).putLong(0, AccelUtil.bufferAddress(Vulkan.getVkDevice(), params[slot]));
+            ByteBuffer push = stack.malloc(8).putLong(0, paramsAddress(slot));
 
+            var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)
+                    .dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+            if (!tablesReady) {
+                var i = VkImageMemoryBarrier.calloc(2, stack);
+                for (int t = 0; t < 2; t++) {
+                    i.get(t).sType$Default().dstAccessMask(VK_ACCESS_SHADER_WRITE_BIT).oldLayout(VK_IMAGE_LAYOUT_UNDEFINED)
+                            .newLayout(VK_IMAGE_LAYOUT_GENERAL).srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                            .image((t == 0 ? airTable : sunTable)[0]);
+                    i.get(t).subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1);
+                }
+                vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, null, null, i);
+                tablesReady = true;
+            }
+            if (any) {
+                vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
+                air.record(cb, slot, 0, stack, new long[]{SkyPass.transView(), SkyPass.scatterView(), SkyPass.skyViewView()}, new long[]{airTable[2]}, SkyPass.ubo(slot), 64, 32, 33, push);
+                if (whole) shadows(cb, slot, stack, 1, 0);
+                else rowsLeft = true;
+            }
+            AccelFrame.stamp(cb, slot, AccelFrame.FAR + 3);       // the shading's own barrier follows
+            prepared = any;
+        } catch (Throwable t) {
+            failed = true;
+            t.printStackTrace();
+        }
+    }
+
+    private static void shadows(VkCommandBuffer cb, int slot, MemoryStack stack, int every, int turn) {
+        ByteBuffer rows = stack.malloc(16).putLong(0, paramsAddress(slot)).putInt(8, every).putInt(12, turn);
+        shadows.record(cb, slot, 0, stack, new long[]{SkyPass.skyViewView(), SkyPass.transView()}, new long[]{sunTable[2]}, SkyPass.ubo(slot), 64, SUN, SUN / every, rows);
+    }
+
+    /** A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right. A few long marches take longer than all the rest. */
+    static void besideShading(VkCommandBuffer cb, int slot, MemoryStack outer) {
+        if (!rowsLeft) return;
+        rowsLeft = false;
+        try (MemoryStack stack = outer.push()) { shadows(cb, slot, stack, 4, sunTurn++ & 3); }
+    }
+
+    /** Far land behind the loaded chunks, after the denoiser. */
+    static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView) {
+        if (!prepared || failed || ShadePass.cameraInWater()) return;
+        try (MemoryStack stack = outer.push()) {
+            ByteBuffer push = stack.malloc(8).putLong(0, paramsAddress(slot));
             AccelFrame.stamp(cb, slot, AccelFrame.FAR);
             var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)
                     .dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
-            if (!airReady) {
-                var i = VkImageMemoryBarrier.calloc(1, stack).sType$Default().dstAccessMask(VK_ACCESS_SHADER_WRITE_BIT).oldLayout(VK_IMAGE_LAYOUT_UNDEFINED)
-                        .newLayout(VK_IMAGE_LAYOUT_GENERAL).srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).image(airImage);
-                i.get(0).subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1);
-                vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, null, null, i);
-                airReady = true;
-            }
-            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
-            air.record(cb, slot, 0, stack, new long[]{SkyPass.transView(), SkyPass.scatterView(), SkyPass.skyViewView()}, new long[]{airView}, SkyPass.ubo(slot), 64, 32, 33, push);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             // groups of 8 x 4, one wave of 32: twice the rows ImageStage counts with
-            land.record(cb, slot, 0, stack, new long[]{SkyPass.skyViewView(), SkyPass.transView(), airView},
+            land.record(cb, slot, 0, stack, new long[]{SkyPass.skyViewView(), SkyPass.transView(), airTable[2]},
                     new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.MOTION], colourView}, SkyPass.ubo(slot), 64, g.width, g.height * 2, push);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, AccelFrame.FAR + 1);
@@ -123,12 +191,17 @@ final class FarPass {
 
     static void close() {
         if (land != null) {
-            land.close(); air.close();
-            vkDestroyImageView(Vulkan.getVkDevice(), airView, null);
-            Vma.vmaDestroyImage(Vulkan.getAllocator(), airImage, airAlloc);
+            land.close(); air.close(); shadows.close();
+            for (long[] t : new long[][]{airTable, sunTable}) {
+                vkDestroyImageView(Vulkan.getVkDevice(), t[2], null);
+                Vma.vmaDestroyImage(Vulkan.getAllocator(), t[0], t[1]);
+            }
             for (int i = 0; i < params.length; i++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), params[i], paramAlloc[i]);
             land = null;
-            airReady = false;
+            params = null;
+            airTable = sunTable = null;
+            tablesReady = false;
+            sunLies = null;
         }
         if (MOD) FarLand.close();
     }

@@ -1,0 +1,95 @@
+// The light far land sends back (docs/plans/M7/far-land.md): for the camera's rays (far.comp) and for what water, glass and mirrors show (shade.comp).
+// The including shader has farwalk.glsl and skylookup.glsl before this, and the table of the air as "air" (far_air.comp).
+const float SHADOWS = 0.25 / 1.5;   // a quarter of the land's reach (bend.w is 1.5 times it): beyond it only the sides' own shade (user's decision, 2026-12-23)
+// Matched to the loaded chunks by drawing both ways (debug/far-terrain/profile.md, T1).
+const vec3 FAR_WATER_SIGMA = vec3(100.0, 20.0, 8.0) / 255.0;   // as in shade.comp
+const float FAR_EMIT = 4.0;                           // as in shade.comp
+const float LEAF_TOP = 0.85, LEAF_THROUGH = 0.35, LEAF_OPEN = 0.7;
+const vec3 GRASS_COVER = vec3(0.56, 0.48, 0.3);   // plants on it shade it
+
+vec3 farSrgb(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), greaterThan(c, vec3(0.04045))); }
+
+vec4 airTo(vec2 uv, float t) {
+    float s = pow(t / fp.bend.w, 1.0 / 3.0) * 32.0 - 1.0;
+    float i = clamp(floor(s), 0.0, 30.0), f = clamp(s - i, -1.0, 1.0);
+    vec2 at = vec2(clamp(uv.x * 32.0, 0.5, 31.5), clamp(uv.y * 32.0, 0.5, 31.5)) / vec2(1024.0, 33.0);
+    vec4 a = textureLod(air, at + vec2(i / 32.0, 0.0), 0.0);
+    if (f < 0.0) return mix(vec4(0, 0, 0, 1), a, clamp(s + 1.0, 0.0, 1.0));       // nearer than the first slice
+    return mix(a, textureLod(air, at + vec2((i + 1.0) / 32.0, 0.0), 0.0), f);
+}
+
+float farLit(vec3 x, vec3 l) { FarHit h; return farWalk(x, l, 0.0, fp.bend.w, h) ? 0.0 : 1.0; }
+
+// The air on t blocks along any direction: from the picture's table where it lies in the picture (last frame's: near enough), beside it the sky's own colour.
+vec4 airAlong(vec3 d, float t) {
+    vec4 q = fp.prevViewProj * vec4(d * 1e4, 1.0);
+    vec2 uv = q.xy / max(q.w, 1e-3) * vec2(0.5, -0.5) + 0.5, in_ = clamp(uv, 0.0, 1.0);
+    vec4 a = airTo(in_, t);
+    if (q.w <= 0.0 || any(notEqual(uv, in_))) a.rgb = skyRadiance(normalize(vec3(d.x, max(d.y, 0.0), d.z))) * (1.0 - a.a);
+    return a;
+}
+// The loaded chunks have no haze: it comes in gently from their edge on. t: from the eye.
+float hazed(float t) { return t * t / (t + float(fp.near.z) * 16.0); }
+
+struct FarLamp { vec3 dir, full; };
+FarLamp farSky() {
+    bool day = sky.sunDir.y > -0.02;
+    return FarLamp(day ? sky.sunDir.xyz : sky.moonDir.xyz, day ? sunLight() : moonLight());
+}
+vec3 farColour(uint i) { uint w = fp.colours.v[i]; return farSrgb(vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) / 255.0); }
+const uint FAR_WATER = 1u, FAR_SHINY = 2u, FAR_LEAF = 4u, FAR_GRASS = 8u;      // the colours' highest byte (FarColours.java)
+
+// What falls on the side of a block at x: from the sun, and from all around.
+void farFalls(vec3 x, vec3 n, uint side, uint kind, vec3 c, float t, FarLamp s, bool shadow, out vec3 sun, out vec3 open) {
+    float cosL = max(0.0, dot(n, s.dir));
+    if ((kind & FAR_LEAF) != 0u) cosL = cosL * LEAF_TOP + LEAF_THROUGH * s.dir.y;      // light comes through a crown and out on every side
+    sun = s.full * cosL;
+    if (shadow && t < fp.bend.w * SHADOWS && dot(n, s.dir) > 0.0 && max(sun.r, sun.g) > 1e-7) sun *= farLit(x, s.dir);
+    // what the land around throws back: taken to look like this block, half of what a wall sees and little of what lies open
+    vec3 land = mix(c, vec3(0.2), 0.5) * (texelFetch(air, ivec2(0, 32), 0).rgb + s.full * max(s.dir.y, 0.0));
+    open = texelFetch(air, ivec2(side, 32), 0).rgb + land * (side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);
+    if ((kind & FAR_LEAF) != 0u) open *= LEAF_OPEN;                     // twigs shade each other
+}
+float farMirror(float down) { return 0.02 + 0.98 * pow(1.0 - max(down, 0.08), 5.0); }
+
+// o, d, h, from as in farSee; what h left in farUnder is needed, too.
+vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
+    if (!farInWater && from > 0.0 && h.t <= from + 1e-3 && h.deep > 8.0) return vec3(0.0);        // land cut open where the loaded chunks end: inside it is dark
+    vec3 n = FAR_NORMAL[h.side], x = o + d * h.t, sun, open;
+    x.y += fp.bend.x * dot(d.xz, d.xz) * h.t * h.t;
+    x += n * max(0.02, h.t * 2e-5);
+    uint kind = fp.colours.v[h.colour] >> 24, under = farUnder;
+    vec3 c = farColour(h.colour);
+    FarLamp s = farSky();
+    bool top = h.side == 0u, water = (kind & FAR_WATER) != 0u && top;
+    if ((kind & FAR_GRASS) != 0u && top) c *= GRASS_COVER;
+    farFalls(x, n, h.side, kind, c, h.t, s, true, sun, open);
+    if (farInWater) {       // the bed under loaded water that ends here: light comes down to it through the water
+        float down = h.deep / sqrt(1.0 - (1.0 - s.dir.y * s.dir.y) / 1.777);
+        return c * (open * exp(-FAR_WATER_SIGMA * h.deep * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
+    }
+    float glow = float(kind >> 4) / 15.0;
+    vec3 sum = c * (open + sun + FAR_EMIT * glow * glow);
+    if (water) {            // the bed of its own column through as much water as lies on it
+        float depth = max(0.0, x.y - (float(under & 4095u) + fp.bend.z));
+        float seen = depth / sqrt(1.0 - (1.0 - d.y * d.y) / 1.777), down = depth / sqrt(1.0 - (1.0 - s.dir.y * s.dir.y) / 1.777);
+        vec3 bed = under >> 12 == 0u ? vec3(0.0) : farColour(under >> 12);
+        sum = bed * exp(-FAR_WATER_SIGMA * seen) * (open * exp(-FAR_WATER_SIGMA * depth * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
+    }
+    if (water || (kind & FAR_SHINY) != 0u && top) {
+        float slope = d.y + 2.0 * fp.bend.x * dot(d.xz, d.xz) * h.t;        // the ray has bent on its way: the land there lies flat
+        vec3 r = normalize(vec3(d.x, max(-slope, 0.004), d.z)), seen = skyRadiance(normalize(vec3(d.x, max(-d.y, 0.02), d.z)));
+#ifndef FAR_SKY_MIRROR
+        FarHit m;
+        if (water && farWalk(x, r, 0.0, fp.bend.w, m)) {
+            uint mk = fp.colours.v[m.colour] >> 24;
+            vec3 mc = farColour(m.colour), msun, mopen;
+            farFalls(x + r * m.t, FAR_NORMAL[m.side], m.side, mk, mc, m.t, s, false, msun, mopen);
+            float mg = float(mk >> 4) / 15.0, passes = airTo(vec2(0.5), m.t).a;
+            seen = (mk & FAR_WATER) != 0u ? seen : mix(seen, mc * (mopen + msun + FAR_EMIT * mg * mg), passes);
+        }
+#endif
+        sum = mix(sum, seen, farMirror(-slope));
+    }
+    return sum;
+}

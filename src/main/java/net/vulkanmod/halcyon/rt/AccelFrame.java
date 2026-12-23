@@ -41,7 +41,7 @@ public final class AccelFrame {
 
     /** Per slot: 0..2 entity and top level builds, 3..4 the whole primary pass record, 5..10 shade, sky, post, 11 primary rays done, 12..13 denoiser, 14.. after each of its passes but the last, then two around the far land. */
     static final int FAR = 14 + DenoisePass.PASSES - 1;
-    private static final int QUERIES = FAR + 2;
+    private static final int QUERIES = FAR + 4;
 
     private AccelFrame() {}
 
@@ -120,6 +120,7 @@ public final class AccelFrame {
             if (!farStamped[slot]) {
                 stamp(cb, slot, FAR);
                 stamp(cb, slot, FAR + 1);
+                if (!FarPass.inShading()) { stamp(cb, slot, FAR + 2); stamp(cb, slot, FAR + 3); }
             }
             if (!primaryStamped[slot]) stamp(cb, slot, 11);
             if (!upscaleStamped[slot]) {
@@ -197,6 +198,8 @@ public final class AccelFrame {
                     }
                     if (farStamped[slot]) {
                         FarPass.addGpuMs((r.get(FAR + 1) - r.get(FAR)) * tick);
+                        FarPass.addTableMs((r.get(FAR + 3) - r.get(FAR + 2)) * tick);
+                        Prof.add("gpu.farTables", (r.get(FAR + 3) - r.get(FAR + 2)) * tick);
                         Prof.add("gpu.far", (r.get(FAR + 1) - r.get(FAR)) * tick);
                     }
                     if (upscaleStamped[slot]) Prof.add("gpu.post", (r.get(10) - r.get(9)) * tick);
