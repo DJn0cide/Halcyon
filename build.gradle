@@ -26,6 +26,7 @@ loom {
 			// -PhalcyonPacks="a.zip;b.zip": start with these files of run/resourcepacks (the last on top); a bench run without it has none
 			if (project.hasProperty('halcyonPacks')) vmArg "-Dhalcyon.packs=${project.property('halcyonPacks')}"
 			// -PhalcyonNoRt: try the plain-raster fallback on a card that can ray trace
+			if (project.hasProperty('halcyonFar')) vmArg "-Dhalcyon.far=${project.property('halcyonFar')}"   // dev: false = no far land
 			if (project.hasProperty('halcyonNoRt')) vmArg "-Dhalcyon.rt.forceOff=true"
 			// -PhalcyonNoOffView: only mesh what the camera sees, as upstream does (to compare)
 			if (project.hasProperty('halcyonNoOffView')) vmArg "-Dhalcyon.rt.offView=false"
@@ -134,6 +135,14 @@ if (project.hasProperty('withGeoforge')) {
 				.exclude { f -> renderMods.any { f.name.toLowerCase().startsWith(it) } || f.name.contains('natives-math') }
 				.each { modLocalRuntime files(it) }
 	}
+}
+
+// Farfield's interface (../../Farfield, far terrain): a compile-only copy, kept the same as there. Without the mod Halcyon draws no far terrain.
+sourceSets { farfieldApi }
+dependencies {
+	compileOnly sourceSets.farfieldApi.output
+	testImplementation sourceSets.farfieldApi.output
+	if (project.hasProperty('withGeoforge') && !project.hasProperty('noFarfield')) modLocalRuntime files('../../Farfield/mod/build/libs/farfield-0.1.0.jar')
 }
 
 // Unit tests for the pure parts (no game needed).

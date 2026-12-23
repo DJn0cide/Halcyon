@@ -24,7 +24,8 @@ public class AtlasM {
 
     @Inject(method = "upload", at = @At("TAIL"))
     private void halcyon$pbr(SpriteLoader.Preparations p, CallbackInfo ci) {
-        if (location.equals(TextureAtlas.LOCATION_BLOCKS))
-            PbrAtlas.rebuild(Minecraft.getInstance().getResourceManager(), texturesByName.values(), width, height, mipLevel + 1);
+        if (!location.equals(TextureAtlas.LOCATION_BLOCKS)) return;
+        PbrAtlas.rebuild(Minecraft.getInstance().getResourceManager(), texturesByName.values(), width, height, mipLevel + 1);
+        net.vulkanmod.halcyon.rt.PrimaryPass.texturesChanged();
     }
 }

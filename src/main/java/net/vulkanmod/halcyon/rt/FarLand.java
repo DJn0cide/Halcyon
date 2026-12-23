@@ -1,0 +1,393 @@
+package net.vulkanmod.halcyon.rt;
+
+import com.farfield.api.FarWorld;
+import com.farfield.core.FarTile;
+import com.farfield.core.FarView;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.Level;
+import net.vulkanmod.vulkan.Renderer;
+import net.vulkanmod.vulkan.Vulkan;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.util.vma.Vma;
+import org.lwjgl.vulkan.VkBufferCopy;
+import org.lwjgl.vulkan.VkCommandBuffer;
+import org.lwjgl.vulkan.VkMemoryBarrier;
+
+import java.nio.ByteBuffer;
+import java.util.*;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+import static net.vulkanmod.halcyon.rt.AccelUtil.createBuffer;
+import static org.lwjgl.vulkan.VK12.*;
+
+/**
+ * The far land on the graphics card: asks Farfield for the tiles around the camera, uploads what arrives, and changes to the view of a new place
+ * only once all of it is there. Touched only when Farfield is there ({@link FarPass#MOD}): this class needs its classes.
+ */
+final class FarLand {
+    private static FarLand land;
+
+    static FarLand get() { return land == null ? land = new FarLand() : land; }
+    static double planetRadius() { FarWorld w = FarWorld.current(); return w == null ? 0 : w.planetRadius(); }
+
+    // ---- sizes
+    private static final FarView VIEW = new FarView(8, 8);
+    private static final int WIDE = 2 * VIEW.half(), SQUARE = WIDE * WIDE, LEVELS = VIEW.levels();
+    /** Tile numbers, highest blocks of tiles and of 2 x 2 tiles, the chunks in the scene (farwalk.glsl). */
+    private static final int MASK_AT = LEVELS * SQUARE * 9 / 4, TABLE_WORDS = MASK_AT + NearMask.WORDS;
+    /** A view has 1600 tiles; while a new one is loading the old one stays. Number 0 is the empty tile. */
+    private static final int TILES = 2400;
+    private static final int TILE_BYTES = (FarLayout.HEIGHT_WORDS + FarLayout.COLUMNS + 1) * 4;
+    private static final int STAGING = 3 << 20;
+    /** From this many missing tiles on a rough version comes first. */
+    private static final int MANY = 200;
+
+    private static final class Tile {
+        final FarView.Place place;
+        int number, runAt, runs, highest;
+        boolean rough;
+        long writtenIn;
+        Tile(FarView.Place p) { place = p; }
+    }
+    private record Arrived(FarLayout layout, boolean rough, int round) {}
+
+    private final int frames = Math.max(1, Renderer.getFramesNum());
+    private final ConcurrentLinkedQueue<Arrived> inbox = new ConcurrentLinkedQueue<>();
+    private final Map<FarView.Place, Tile> tiles = new HashMap<>();
+    private final ArrayDeque<Integer> freeNumbers = new ArrayDeque<>();
+    private FarColours colours = new FarColours();
+    private RunPool pool;
+    private final NearMask mask = new NearMask();
+    private FarWorld world;
+    /** Counts what was thrown away: tiles of an earlier round are of another world or have old colours. */
+    private volatile int round;
+    /** The camera's block when the view was laid out: where it should be, and what is drawn. Null: nothing drawn yet. */
+    private int[] wantedAt, drawnAt;
+    private Set<FarView.Place> wanted = Set.of(), drawn = Set.of();
+    private int missing;                       // of the wanted
+    private final int[] table = new int[TABLE_WORDS];
+    private boolean tableNew, fresh;
+    private int highest, coloursUp, coloursAt;
+
+    // ---- memory on the card: {buffer, allocation, pointer}, addresses
+    private long[] tableBuf, heightBuf, columnBuf, baseBuf, runBuf, colourBuf;
+    private final long[][] staging = new long[frames][];
+    private record Old(long[] buffer, long frame) {}
+    private final ArrayDeque<Old> old = new ArrayDeque<>();
+    private long frame;
+
+    // ---- what the bench asks
+    private long askedAt;
+    double nearMs = -1, roughMs = -1, fullMs = -1, cpuMsMax, cpuMsSum;
+    long cpuFrames, uploaded;
+
+    /** Once per frame before the far pass: true when there is land to draw. */
+    boolean update(VkCommandBuffer cb, int slot, MemoryStack stack, double x, double y, double z, AccelScheduler structures) {
+        long t0 = System.nanoTime();
+        frame++;
+        while (!old.isEmpty() && old.peek().frame + frames + 1 < frame) free(old.poll().buffer);
+        var level = Minecraft.getInstance().level;
+        FarWorld now = level != null && level.dimension() == Level.OVERWORLD ? FarWorld.current() : null;
+        if (now != world) { forget(); world = now; }
+        if (world == null) return false;
+        if (tableBuf == null) create();
+        follow((int) Math.floor(x), (int) Math.floor(z));
+        begin(cb, stack);
+        if (fresh) clearTile0(cb);
+        fresh = false;
+        take(cb, slot, stack);
+        settle();
+        if (mask.update(level, Minecraft.getInstance().options.getEffectiveRenderDistance(), x, z, structures)) {
+            System.arraycopy(mask.bits, 0, table, MASK_AT, NearMask.WORDS);
+            tableNew = true;
+        }
+        if (tableNew) {
+            tableNew = false;
+            ByteBuffer b = MemoryUtil.memAlloc(TABLE_WORDS * 4);
+            b.asIntBuffer().put(table);
+            vkCmdUpdateBuffer(cb, tableBuf[0], 0, b);
+            MemoryUtil.memFree(b);
+        }
+        end(cb, stack);
+        double ms = (System.nanoTime() - t0) * 1e-6;
+        cpuMsMax = Math.max(cpuMsMax, ms); cpuMsSum += ms; cpuFrames++;
+        return drawnAt != null;
+    }
+
+    // ---- which tiles
+    private void follow(int x, int z) {
+        if (wantedAt != null && same(wantedAt, x, z)) return;
+        wantedAt = new int[]{x, z};
+        List<FarView.Place> all = VIEW.tiles(x, z);
+        wanted = new HashSet<>(all);
+        int kept = 0;
+        for (var p : all) if (drawn.contains(p)) kept++;
+        if (drawnAt == null || kept < all.size() / 2) show();       // another part of the world: fill it as it comes
+        drop();
+        List<FarView.Place> none = new ArrayList<>(), full = new ArrayList<>();
+        for (var p : all) {
+            Tile t = tiles.get(p);
+            if (t == null) none.add(p);
+            if (t == null || t.rough) full.add(p);
+        }
+        missing = none.size();
+        if (missing > MANY) { askedAt = System.nanoTime(); nearMs = roughMs = fullMs = -1; }
+        int mine = round, floor = world.floor();
+        FarColours look = colours;
+        world.request(missing > MANY ? none : List.of(), full, (FarTile tile, boolean rough) -> {
+            if (mine == round) inbox.add(new Arrived(new FarLayout(tile, floor, look), rough, mine));
+        });
+        if (missing == 0) show();
+    }
+
+    private static boolean same(int[] at, int x, int z) {
+        for (int l = 0; l < LEVELS; l++) if (VIEW.first(l, at[0]) != VIEW.first(l, x) || VIEW.first(l, at[1]) != VIEW.first(l, z)) return false;
+        return true;
+    }
+
+    /** Draw the wanted view from now on. */
+    private void show() {
+        drawn = wanted;
+        drawnAt = wantedAt;
+        drop();
+        rebuildTable();
+    }
+
+    private void drop() {
+        for (var it = tiles.values().iterator(); it.hasNext(); ) {
+            Tile t = it.next();
+            if (wanted.contains(t.place) || drawn.contains(t.place)) continue;
+            release(t);
+            it.remove();
+        }
+    }
+
+    private void release(Tile t) {
+        freeNumbers.add(t.number);
+        pool.give(t.runAt, t.runs);
+    }
+
+    /** Is everything asked for there? Then change over. */
+    private void settle() {
+        if (missing > 0 && !freeNumbers.isEmpty() || drawnAt == wantedAt) return;
+        show();
+    }
+
+    boolean settled() { return world == null || drawnAt != null && fullMs >= 0 && inbox.isEmpty(); }
+
+    // ---- uploads
+    private void take(VkCommandBuffer cb, int slot, MemoryStack stack) {
+        long at = 0, t0 = System.nanoTime();
+        boolean anyDrawn = false;
+        for (Arrived a; (a = inbox.peek()) != null; ) {
+            FarLayout f = a.layout;
+            long need = TILE_BYTES + f.runs.length * 4L;
+            if (at > 0 && (at + need > STAGING || System.nanoTime() - t0 > 700_000)) break;      // a part of the frame's 2 ms
+            var place = new FarView.Place(f.level, f.x, f.z);
+            Tile t = tiles.get(place);
+            if (t != null && t.writtenIn == frame) break;       // never two copies to one place in a frame
+            inbox.poll();
+            if (a.round != round) continue;
+            if (!wanted.contains(place) && !drawn.contains(place) || t != null && a.rough) continue;     // no longer wanted, or older than what is there
+            if (need > STAGING) { System.out.println("[Halcyon] far tile left out: " + f.runs.length + " runs"); continue; }
+            if (t == null) {
+                if (freeNumbers.isEmpty()) continue;
+                t = new Tile(place);
+                t.number = freeNumbers.poll();
+                tiles.put(place, t);
+                if (wanted.contains(place)) missing--;
+            } else pool.give(t.runAt, t.runs);
+            t.runs = f.runs.length;
+            t.runAt = pool.take(t.runs);
+            if (t.runAt < 0) { grow(cb, stack, t.runs); t.runAt = pool.take(t.runs); }
+            t.rough = a.rough;
+            t.writtenIn = frame;
+            t.highest = f.highest;
+            long[] s = staging[slot];
+            at = copy(cb, stack, s, at, f.heights, heightBuf, (long) t.number * FarLayout.HEIGHT_WORDS * 4);
+            at = copy(cb, stack, s, at, f.columns, columnBuf, (long) t.number * FarLayout.COLUMNS * 4);
+            at = copy(cb, stack, s, at, f.runs, runBuf, t.runAt * 4L);
+            at = copy(cb, stack, s, at, new int[]{t.runAt}, baseBuf, t.number * 4L);
+            anyDrawn |= drawn.contains(place);
+            uploaded++;
+        }
+        int known = colours.count();
+        for (; coloursUp < known; ) {        // before the land that uses them is drawn: a tile's colours exist before it arrives
+            int n = Math.min(known - coloursUp, 16384);
+            ByteBuffer b = MemoryUtil.memAlloc(n * 4);
+            b.asIntBuffer().put(colours.range(coloursUp, coloursUp + n));
+            vkCmdUpdateBuffer(cb, colourBuf[0], coloursUp * 4L, b);
+            MemoryUtil.memFree(b);
+            coloursUp += n;
+        }
+        if (anyDrawn) rebuildTable();
+        measure();
+    }
+
+    private long copy(VkCommandBuffer cb, MemoryStack outer, long[] from, long at, int[] words, long[] to, long toAt) {
+        MemoryUtil.memIntBuffer(from[2] + at, words.length).put(words);
+        try (MemoryStack stack = outer.push()) {
+            vkCmdCopyBuffer(cb, from[0], to[0], VkBufferCopy.calloc(1, stack).srcOffset(at).dstOffset(toAt).size(words.length * 4L));
+        }
+        return at + words.length * 4L;
+    }
+
+    /** More room for runs: a larger buffer, the old one copied over and freed when no frame reads it any more. */
+    private void grow(VkCommandBuffer cb, MemoryStack outer, int need) {
+        int before = pool.size(), to = Math.max(before + before / 2, before + need);
+        long[] bigger = onCard(to * 4L);
+        try (MemoryStack stack = outer.push()) {
+            barrier(cb, stack, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+            vkCmdCopyBuffer(cb, runBuf[0], bigger[0], VkBufferCopy.calloc(1, stack).size(before * 4L));
+            barrier(cb, stack, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+        }
+        old.add(new Old(runBuf, frame));
+        runBuf = bigger;
+        pool.grow(to);
+    }
+
+    private void rebuildTable() {
+        Arrays.fill(table, 0, MASK_AT, 0);
+        for (Tile t : tiles.values()) if (drawn.contains(t.place)) {
+            int l = t.place.level(), i = (l * WIDE + t.place.z() - VIEW.first(l, drawnAt[1])) * WIDE + t.place.x() - VIEW.first(l, drawnAt[0]);
+            table[i] = t.number;
+            table[LEVELS * SQUARE + i] = t.highest;
+        }
+        int most = 0;
+        for (int l = 0; l < LEVELS; l++) for (int z = 0; z < WIDE; z++) for (int x = 0; x < WIDE; x++) {
+            int i = LEVELS * SQUARE + (l * WIDE + z) * WIDE + x;
+            if (l > 0) {                         // where the finer square lies: its highest
+                int fx = 2 * (x + VIEW.first(l, drawnAt[0])) - VIEW.first(l - 1, drawnAt[0]), fz = 2 * (z + VIEW.first(l, drawnAt[1])) - VIEW.first(l - 1, drawnAt[1]);
+                if (fx >= 0 && fx < WIDE && fz >= 0 && fz < WIDE)
+                    for (int j = 0; j < 4; j++) table[i] = Math.max(table[i], table[LEVELS * SQUARE + ((l - 1) * WIDE + fz + (j >> 1)) * WIDE + fx + (j & 1)]);
+            }
+            int up = 2 * LEVELS * SQUARE + (l * WIDE / 2 + z / 2) * WIDE / 2 + x / 2;
+            table[up] = Math.max(table[up], table[i]);
+            most = Math.max(most, table[i]);
+        }
+        highest = most + (world == null ? 0 : world.floor());
+        tableNew = true;
+    }
+
+    private void measure() {
+        if (askedAt == 0 || fullMs >= 0) return;
+        double ms = (System.nanoTime() - askedAt) * 1e-6;
+        boolean near = true, all = missing == 0, full = all;
+        for (var p : wanted) {
+            Tile t = tiles.get(p);
+            if (t == null) { if (p.level() == 0) { near = false; break; } }
+            else if (t.rough) full = false;
+        }
+        if (near && nearMs < 0) nearMs = ms;
+        if (all && roughMs < 0) roughMs = ms;
+        if (full && all) fullMs = ms;
+    }
+
+    // ---- the pass's parameters
+    /** Writes the part of FarParams (farwalk.glsl) after the camera, from {@code level} on. */
+    void put(ByteBuffer b, double x, double z) {
+        for (int l = 0; l < LEVELS; l++) {
+            int step = 1 << l, cx = VIEW.first(l, drawnAt[0]) * FarLayout.N, cz = VIEW.first(l, drawnAt[1]) * FarLayout.N;
+            b.putFloat((float) (x - (double) cx * step)).putFloat((float) (z - (double) cz * step)).putFloat(step).putFloat(1f / step);
+        }
+        for (int l = 0; l < LEVELS; l++) {
+            int cx = VIEW.first(l, drawnAt[0]) * FarLayout.N, cz = VIEW.first(l, drawnAt[1]) * FarLayout.N;
+            b.putInt(cx).putInt(cz);
+            if (l == 0) b.putInt(0).putInt(0);
+            else b.putInt(VIEW.first(l - 1, drawnAt[0]) * FarLayout.N / 2 - cx).putInt(VIEW.first(l - 1, drawnAt[1]) * FarLayout.N / 2 - cz);
+        }
+        for (long[] q : new long[][]{tableBuf, heightBuf, columnBuf, baseBuf, runBuf, colourBuf}) b.putLong(AccelUtil.bufferAddress(Vulkan.getVkDevice(), q[0]));
+    }
+
+    static int levels() { return LEVELS; }
+    static int wide() { return WIDE; }
+    static int reach() { return VIEW.reach(); }
+    int highest() { return highest; }
+    int floor() { return world.floor(); }
+
+    Map<String, Object> report() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("tiles", tiles.size());
+        m.put("nearMs", Math.round(nearMs)); m.put("roughMs", Math.round(roughMs)); m.put("fullMs", Math.round(fullMs));
+        m.put("megabytes", bytes() >> 20);
+        m.put("runsUsed", pool == null ? 0 : pool.used()); m.put("colours", colours.count()); m.put("chunksShown", mask.shown);
+        m.put("cpuMsAverage", cpuFrames == 0 ? 0 : Math.round(cpuMsSum / cpuFrames * 1000) / 1000.0); m.put("cpuMsMax", Math.round(cpuMsMax * 1000) / 1000.0);
+        m.put("uploaded", uploaded); m.put("waiting", missing);
+        return m;
+    }
+
+    void resetStats() { cpuMsMax = cpuMsSum = 0; cpuFrames = uploaded = 0; }
+
+    private long bytes() {
+        return tableBuf == null ? 0 : (long) TILES * TILE_BYTES + pool.size() * 4L + FarColours.MOST * 4L + TABLE_WORDS * 4L + (long) frames * STAGING;
+    }
+
+    // ---- life
+    private static final int USE = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    private static long[] onCard(long bytes) { return createBuffer(Vulkan.getAllocator(), bytes, USE, false); }
+
+    private void create() {
+        tableBuf = onCard(TABLE_WORDS * 4L);
+        heightBuf = onCard((long) TILES * FarLayout.HEIGHT_WORDS * 4);
+        columnBuf = onCard((long) TILES * FarLayout.COLUMNS * 4);
+        baseBuf = onCard(TILES * 4L);
+        colourBuf = onCard(FarColours.MOST * 4L);
+        pool = new RunPool(14 << 20);
+        runBuf = onCard(pool.size() * 4L);
+        for (int i = 0; i < frames; i++) staging[i] = createBuffer(Vulkan.getAllocator(), STAGING, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
+        for (int i = 1; i < TILES; i++) freeNumbers.add(i);
+        tableNew = fresh = true;
+    }
+
+    /** Tile 0 has no blocks: rays pass wherever no tile is loaded. */
+    private void clearTile0(VkCommandBuffer cb) {
+        vkCmdFillBuffer(cb, heightBuf[0], 0, FarLayout.HEIGHT_WORDS * 4L, 0);
+        vkCmdFillBuffer(cb, columnBuf[0], 0, FarLayout.COLUMNS * 4L, 0);
+        vkCmdFillBuffer(cb, baseBuf[0], 0, 4, 0);
+    }
+
+    /** Everything goes: another world, or the textures changed. */
+    void forget() {
+        round++;
+        inbox.clear();
+        for (Tile t : tiles.values()) release(t);
+        tiles.clear();
+        wanted = drawn = Set.of();
+        wantedAt = drawnAt = null;
+        missing = 0;
+        nearMs = roughMs = fullMs = -1;
+        askedAt = 0;
+        colours = new FarColours();
+        coloursUp = 0;
+        Arrays.fill(table, 0, MASK_AT, 0);
+        tableNew = true;
+    }
+
+    static void texturesChanged() { if (land != null) land.forget(); }
+
+    private static void begin(VkCommandBuffer cb, MemoryStack stack) {
+        barrier(cb, stack, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+    }
+
+    private static void end(VkCommandBuffer cb, MemoryStack stack) {
+        barrier(cb, stack, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+    }
+
+    private static void barrier(VkCommandBuffer cb, MemoryStack outer, int from, int fromAccess, int to, int toAccess) {
+        try (MemoryStack stack = outer.push()) {
+            vkCmdPipelineBarrier(cb, from, to, 0, VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(fromAccess).dstAccessMask(toAccess), null, null);
+        }
+    }
+
+    private static void free(long[] b) { Vma.vmaDestroyBuffer(Vulkan.getAllocator(), b[0], b[1]); }
+
+    static void close() {
+        if (land == null || land.tableBuf == null) return;
+        for (long[] b : new long[][]{land.tableBuf, land.heightBuf, land.columnBuf, land.baseBuf, land.runBuf, land.colourBuf}) free(b);
+        for (long[] b : land.staging) free(b);
+        for (Old o : land.old) free(o.buffer);
+        land.round++;
+        land = null;
+    }
+}

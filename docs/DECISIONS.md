@@ -74,3 +74,5 @@
 - 2026-12-22: radiance cache per block face in a hash table (5.8), On/Off setting, on by default (user). It also carries lamps beyond the ray reach, soft and per block; the reference view then has no lamp limit.
 - 2026-12-23: ReSTIR (5.6, 5.9) moves to M8, near the end of version 1 (user). Measured first: reuse alone saves no time here, so it is planned together with lighting fewer pixels.
 - 2026-12-23: moonlight a third as bright once more, 1/540 of the sun (user); a jump of the time of day clears sun and sky light from the radiance cache (user).
+- 2026-12-23: far terrain is walked as columns in the shader, not traced as triangles: 88 MB against 1.7 GB, 1.1 ms against 0.4 (`Farfield/docs/drawing-test.md`). M6 and M7 are built together, so mistakes in far land show in the game first (user).
+- 2026-12-23: far land gets traced sun shadows up to a quarter of its reach, beyond it only its sides' own shade; all its other light comes from a table of the sky (user). It is drawn after the denoiser (`plans/M7/far-land.md`).

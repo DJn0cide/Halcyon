@@ -147,6 +147,7 @@ public final class PrimaryPass {
         LightList.resetStats();
         LightCells.resetStats();
         SkyPass.resetStats();
+        FarPass.resetStats();
         UpscalePass.resetStats();
         DenoisePass.resetStats();
     }
@@ -400,6 +401,9 @@ public final class PrimaryPass {
                                 jitterX, jitterY, prevJitterX, prevJitterY, upscaleReset || !hasPrev[0], ShadePass.cameraInWater())));
                 AccelFrame.stamp(cb, slot, 13);
             }
+            FarPass.newRecord();
+            if (up && ShadePass.dispatchedLastRecord())
+                FarPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), invViewProj, prevViewProj, cam, hasPrev[0], eye, jitterX, jitterY);
             if (up && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 9);
                 UpscalePass.record(cb, slot, stack, gbuffer, proj, jitterX, jitterY, upscaleReset);
@@ -429,6 +433,13 @@ public final class PrimaryPass {
     /** Hits without vertices (drawn grey) and with another chunk's vertices (scrambled), percent of the picture in the worst frame. Both must be 0. */
     private static final double[] worstLost = new double[2];
     private static boolean depthFrameDone;
+
+    /** Far land is loaded in full, or there is none (the bench waits for it). */
+    public static boolean farSettled() { return FarPass.settled(); }
+    /** Bench scenes: FarPass.mode. */
+    public static void farMode(int mode) { FarPass.mode = mode; }
+    /** The block textures changed: far land takes its colours from them. */
+    public static void texturesChanged() { if (FarPass.MOD) FarLand.texturesChanged(); }
 
     /** A new world render starts: the next captureDepth() may copy again. */
     public static void newFrame() { depthFrameDone = false; }
@@ -674,6 +685,11 @@ public final class PrimaryPass {
                 m.put("upscaleGpuMsPerFrame", Math.round(UpscalePass.gpuMsPerFrame() * 1000) / 1000.0);   // the upscaler and the tonemap pass
                 m.put("renderSize", gbuffer == null ? "" : gbuffer.width + "x" + gbuffer.height + " -> " + gbuffer.displayWidth + "x" + gbuffer.displayHeight);
             }
+            if (FarPass.MOD) {
+                m.put("farGpuMsPerFrame", Math.round(FarPass.gpuMsPerFrame() * 1000) / 1000.0);
+                m.put("farGpuMsMax", Math.round(FarPass.gpuMsMax() * 1000) / 1000.0);
+                m.put("far", FarLand.get().report());
+            }
             m.put("skyGpuMsMax", Math.round(SkyPass.gpuMsMax() * 1000) / 1000.0);
             if (RadianceCache.STATS) m.put("cacheStats", RadianceCache.stats());
             m.put("lightsUsed", LightList.used());
@@ -697,6 +713,7 @@ public final class PrimaryPass {
         ShadePass.shutdown();
         DenoisePass.close();
         SkyPass.shutdown();
+        FarPass.close();
         if (gbuffer != null) gbuffer.close();
         gbuffer = null;
         if (sets == null) return;

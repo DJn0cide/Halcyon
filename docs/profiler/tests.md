@@ -56,3 +56,7 @@ sat one column outside and showed up in three scenes). Check the cleanup box cov
 
 **Window size:** test windows have no title bar (`WindowMixin.BENCH`). With one, Windows cuts a window as large as the screen to 2560x1421, and pictures of two sizes cannot be compared
 (`captures.py compare` says so in its last line; `reveal.py` and the scratch scripts do not notice).
+
+**Far land:** every launch of `tests.py` runs with `-PhalcyonFar=false`, so pictures stay comparable, except
+one (`<label>-far`): coast, mountain, flight and the pictures the player sees. After a change to `farwalk.glsl` or `FarLand` add `PICTURES` to that launch (8 minutes): only that long a run found a lost card.
+`@far=0/1/2` in a scene name: none, as in the game, over the loaded chunks too. The scenes `far-*` wait until every tile is there (10 to 20 s).

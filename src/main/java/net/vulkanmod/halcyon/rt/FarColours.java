@@ -1,0 +1,129 @@
+package net.vulkanmod.halcyon.rt;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BiomeColors;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.ColorResolver;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.lighting.LevelLightEngine;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+
+import java.util.Arrays;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * The colours of far land: the mean of the texture on a block's top, with the biome's tint, as sRGB in 24 bits; the highest byte says what it is.
+ * Asked by the threads that make the tiles; the render thread uploads what is new.
+ */
+final class FarColours implements FarLayout.Look {
+    static final int WATER = 1, GLOWS = 2, LEAVES = 4, GRASS = 8;
+    static final int MOST = 1 << 16;
+
+    /** tint: 0 none, 1 grass, 2 foliage, 3 water; the mean colour in linear light. */
+    private record Block_(float r, float g, float b, int tint, int kind) {}
+
+    private final ConcurrentHashMap<Integer, Block_> blocks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Integer, Integer> numbers = new ConcurrentHashMap<>();
+    private final int[] table = new int[MOST];
+    private volatile int count = 1;           // 0 is air; raised after the entry is written, so the render thread needs no lock
+
+    @Override public boolean clear(int colour) { return (table[colour] >>> 24 & WATER) != 0; }
+    int count() { return count; }
+    int[] range(int from, int to) { return Arrays.copyOfRange(table, from, to); }
+
+    @Override public int colour(int state, int[] tints) {
+        Block_ b = blocks.computeIfAbsent(state, FarColours::look);
+        int t = b.tint == 0 ? 0xFFFFFF : tints[b.tint - 1];
+        int c = code(b.r * linear(t >> 16 & 255)) << 16 | code(b.g * linear(t >> 8 & 255)) << 8 | code(b.b * linear(t & 255)) | b.kind << 24;
+        return numbers.computeIfAbsent(c, this::add);
+    }
+
+    private synchronized int add(int c) {
+        if (count == MOST) return MOST - 1;    // never seen: a view has some thousand
+        int n = count;
+        table[n] = c;
+        count = n + 1;
+        return n;
+    }
+
+    private static final int ASK_GRASS = 0x010203, ASK_FOLIAGE = 0x010204, ASK_WATER = 0x010205;
+    /** A world of air that answers with which of the biome's colours was asked for: spruces, birches and other mods' trees have their own. */
+    private static final BlockAndTintGetter ASK = new BlockAndTintGetter() {
+        @Override public int getBlockTint(BlockPos pos, ColorResolver r) {
+            return r == BiomeColors.GRASS_COLOR_RESOLVER ? ASK_GRASS : r == BiomeColors.WATER_COLOR_RESOLVER ? ASK_WATER : ASK_FOLIAGE;
+        }
+        @Override public float getShade(Direction d, boolean shade) { return 1; }
+        @Override public LevelLightEngine getLightEngine() { throw new UnsupportedOperationException(); }
+        @Override public BlockEntity getBlockEntity(BlockPos pos) { return null; }
+        @Override public BlockState getBlockState(BlockPos pos) { return Blocks.AIR.defaultBlockState(); }
+        @Override public FluidState getFluidState(BlockPos pos) { return Fluids.EMPTY.defaultFluidState(); }
+        @Override public int getHeight() { return EmptyBlockGetter.INSTANCE.getHeight(); }
+        @Override public int getMinBuildHeight() { return EmptyBlockGetter.INSTANCE.getMinBuildHeight(); }
+    };
+
+    private static Block_ look(int id) {
+        BlockState s = Block.stateById(id);
+        if (s.getFluidState().is(Fluids.WATER) && s.is(Blocks.WATER)) return new Block_(1, 1, 1, 3, WATER);
+        float[] c = {0, 0, 0};
+        int tint = 0, kind = s.getLightEmission() > 0 ? GLOWS : s.getBlock() instanceof LeavesBlock ? LEAVES : s.is(Blocks.GRASS_BLOCK) ? GRASS : 0;
+        try {
+            var model = Minecraft.getInstance().getBlockRenderer().getBlockModelShaper().getBlockModel(s);
+            TextureAtlasSprite sprite = model.getParticleIcon();
+            boolean tinted = false;
+            for (Direction side : new Direction[]{Direction.UP, null}) {
+                var quads = model.getQuads(s, side, RandomSource.create(42));
+                if (quads.isEmpty()) continue;
+                sprite = quads.getFirst().getSprite();
+                tinted = quads.getFirst().isTinted();
+                break;
+            }
+            float filled = mean(sprite, c);
+            if (kind == LEAVES) for (int i = 0; i < 3; i++) c[i] *= filled * filled;       // light that falls through a hole is lost inside the crown
+            if (tinted) {
+                int own = Minecraft.getInstance().getBlockColors().getColor(s, ASK, BlockPos.ZERO, 0) & 0xFFFFFF;
+                if (own == ASK_GRASS) tint = 1;
+                else if (own == ASK_FOLIAGE) tint = 2;
+                else if (own == ASK_WATER) tint = 3;
+                else { c[0] *= linear(own >> 16 & 255); c[1] *= linear(own >> 8 & 255); c[2] *= linear(own & 255); }
+            }
+        } catch (RuntimeException e) {         // a model that wants a real world: the map's colour will do
+            int m = s.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col;
+            c[0] = linear(m >> 16 & 255); c[1] = linear(m >> 8 & 255); c[2] = linear(m & 255);
+        }
+        return new Block_(c[0], c[1], c[2], tint, kind);
+    }
+
+    /** Mean colour in linear light; returns how much of the picture is not a hole. */
+    private static float mean(TextureAtlasSprite sprite, float[] out) {
+        var image = sprite.contents().originalImage;
+        int w = sprite.contents().width(), h = Math.min(sprite.contents().height(), image.getHeight());
+        double r = 0, g = 0, b = 0, a = 0;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int p = image.getPixelRGBA(x, y), alpha = p >>> 24;
+            r += alpha * linear(p & 255); g += alpha * linear(p >> 8 & 255); b += alpha * linear(p >> 16 & 255); a += alpha;
+        }
+        if (a == 0) return 0;
+        out[0] = (float) (r / a); out[1] = (float) (g / a); out[2] = (float) (b / a);
+        return (float) (a / (255.0 * w * h));
+    }
+
+    static float linear(int code) {
+        float v = code / 255f;
+        return v <= 0.04045f ? v / 12.92f : (float) Math.pow((v + 0.055f) / 1.055f, 2.4);
+    }
+
+    static int code(float v) {
+        v = v <= 0.0031308f ? v * 12.92f : 1.055f * (float) Math.pow(v, 1 / 2.4) - 0.055f;
+        return Math.clamp(Math.round(v * 255), 0, 255);
+    }
+}

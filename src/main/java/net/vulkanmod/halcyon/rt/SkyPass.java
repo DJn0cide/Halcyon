@@ -49,6 +49,7 @@ final class SkyPass {
 
     static long skyViewView() { return imgView[2]; }
     static long transView() { return imgView[0]; }
+    static long scatterView() { return imgView[1]; }
     static long sampler() { return sampler; }
     static long ubo(int slot) { return uboBuf[slot]; }
     static boolean ready() { return initialized && imagesReady && !failed; }
