@@ -42,11 +42,12 @@ with its "done" test and what it won't do.
 - Done 2026-12-22: 5.7 repairs from the user's cave pictures (`plans/M5/repairs.md`).
 - Done 2026-12-22: 5.1 light tree (`plans/M5/lights.md`): no cap on the count; a lamp still fades out at 2.4 blocks per light level (`light-reach`; before 16 blocks for a torch). Lamp reach is a setting (34 or 16 blocks).
 - Done 2026-12-22: 5.8 radiance cache (`plans/M5/radiance-cache.md`): bounced light kept in the world, no limit on how far lamps shine.
-- **Next:** 5.6 light reuse (ReSTIR) as a speed setting: light for half or a quarter of the pixels, reuse fills the rest (user, 2026-12-23; `plans/M5/restir.md`).
-- 5.9 Reuse of bounced light (ReSTIR GI) and of whole paths (ReSTIR PT): **an optional setting**, off on the presets weaker cards use (user, 2026-12-22). After 5.6, whose buffers it shares.
+- 5.6 Light reuse (ReSTIR) as a speed setting: planned, **moved to M8** (user, 2026-12-23; `plans/M5/restir.md`).
+- 5.9 Reuse of bounced light (ReSTIR GI) and of whole paths (ReSTIR PT): **an optional setting**, off on the presets weaker cards use (user, 2026-12-22). After 5.6, whose buffers it shares; moves to M8 with it.
 - 5.10 Rays where the noise is: more samples for new and noisy pixels, fewer on settled ones. After 5.8 (the cache changes where noise is).
 - 5.11 GPU efficiency: the denoiser's round is done (`plans/M5/optimisation.md`). So is the shading pass's (full sweep 2026-12-23: sun and leftover bounces apart, 187 -> 96 registers). Open, each confirmed by a measurement or dropped: async compute overlap, packed history, a rasterised first hit (BACKLOG).
-- Order: 5.7, 5.1, 5.8, 5.6, 5.5, 5.10, 5.11, 5.9.
+- 5.12 Mobs off screen in shadows, reflections and bounced light (BACKLOG 2026-12-19). **Proposed next**, awaits the user.
+- Order: 5.7, 5.1, 5.8, 5.12, then what 5.5, 5.10 and 5.11 still need by measurement. 5.10 in doubt: 16 times the lamp rays changed nearly nothing after the denoiser (`debug/restir/profile.md`).
 - Done: within budget and an agreed error against the reference; thousands of lights in view at flat cost. Leave frame time free for far terrain.
 
 ## M5b Materials from resource packs (branch from `main`)
@@ -62,6 +63,7 @@ with its "done" test and what it won't do.
 - Draw Farfield's tiles, with the planet curve and haze.
 
 ## M8 Stability, performance, release
+- 8.1 Light reuse (ReSTIR) as a speed setting (was 5.6; `plans/M5/restir.md`), then 5.9 on its buffers.
 - Done: every "finished means" line in `VERSION-1.md`.
 
 ## After version 1 (order to be decided)

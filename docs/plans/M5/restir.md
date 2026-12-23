@@ -2,6 +2,14 @@
 
 Asked by the user (2026-12-23): ReSTIR in the options, for weaker PCs and for more FPS. Numbers behind this plan: `debug/restir/profile.md`.
 
+**When:** M8, near the end of version 1 (user, 2026-12-23). By then materials (M5b) and far terrain (M7) are in, so its gain is measured on the final frame.
+
+**Until then, so that it stays easy to add:**
+- Light and texture colour leave the shading pass apart, as now; sun and leftover bounces keep passes of their own.
+- With normal maps (M5b) neighbours differ in normal: a kept sample stores where its light comes from, not the finished light, so each pixel applies its own normal.
+- About 80 MB of video memory stay free for it in the budget of M7.
+- Measure R0 anew then: the numbers below are from before M5b and M7.
+
 ## The idea
 ReSTIR on its own does not make a frame faster here: it adds work, and lamps are 0.2 ms (forest) to 1.5 ms (berry cave) of a frame. What saves time is **shading fewer pixels**; what
 makes that look right is **pixels handing each other their light samples**. So: light is worked out for every second or fourth pixel, and reuse (ReSTIR) fills the rest.
