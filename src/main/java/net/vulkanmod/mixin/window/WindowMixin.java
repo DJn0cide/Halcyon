@@ -19,6 +19,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -80,7 +81,7 @@ public abstract class WindowMixin {
 
         //Fix Gnome Client-Side Decorators
         boolean b = (Platform.isGnome() | Platform.isWeston() | Platform.isGeneric()) && Platform.isWayLand();
-        GLFW.glfwWindowHint(GLFW_DECORATED, (b ? GLFW_FALSE : GLFW_TRUE));
+        GLFW.glfwWindowHint(GLFW_DECORATED, (b || BENCH ? GLFW_FALSE : GLFW_TRUE));
     }
 
     @Inject(method = "<init>", at = @At(value = "RETURN"))
@@ -120,6 +121,8 @@ public abstract class WindowMixin {
     }
 
     private boolean wasOnFullscreen = false;
+    /** Test runs go without a title bar: with one, Windows cuts a window as large as the screen (1421 rows instead of 1440). */
+    @Unique private static final boolean BENCH = System.getProperty("halcyon.bench.scene") != null;
 
     /**
      * @author
@@ -190,7 +193,7 @@ public abstract class WindowMixin {
             this.height = this.windowedHeight;
 
             GLFW.glfwSetWindowMonitor(this.window, 0L, this.x, this.y, this.width, this.height, -1);
-            GLFW.glfwSetWindowAttrib(this.window, GLFW_DECORATED, GLFW_TRUE);
+            GLFW.glfwSetWindowAttrib(this.window, GLFW_DECORATED, BENCH ? GLFW_FALSE : GLFW_TRUE);
 
             this.wasOnFullscreen = false;
         }

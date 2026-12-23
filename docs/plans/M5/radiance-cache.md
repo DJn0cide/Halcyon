@@ -43,6 +43,7 @@ Numbers in `debug/radiance-cache/profile.md`. 1440p, FSR Quality, bounces Full:
 - Lamp off (frames 4 / 8 / 20): 1.67 / 1.28 / 1.02; without the cache 1.74 / 1.34 / 1.05.
 - Flying through the caves: error 3.7-3.8 %, no patches (before 2026-12-23: 12.4 and 5.8 %).
 - Just come into view while turning: light 0.99, error 11.0 % (14.2 without the cache, against its own reference).
+- **Found 2026-12-23:** most of the missing light in the berry cave was not the cache's: light rays took the gaps between leaves and vines for solid. `cave-berry` 0.864 -> 0.939 of the reference.
 - Light scenes cost no more than without the cache (`lights-rig`, `m4-up-night`).
 
 ## Gotchas
@@ -66,7 +67,7 @@ Numbers in `debug/radiance-cache/profile.md`. 1440p, FSR Quality, bounces Full:
 - A plant's diagonal normal falls on either of two axes: `rcPlace` has a margin, and plants read their own cell only. Without it plants flickered 3.2 %.
 - Reading the same cells for far lamps from a point off the surface shows steps: `vo - (vn + V) * gPad`.
 - One factor of "forget by share" too weak and a lamp that went out lingers: 1.14 instead of 1.05 after 20 frames.
-- The opaque shading variant uses 200 registers (limit for one more wave: 192). Asking for far light first did not lower it. ROADMAP 5.11.
+- The opaque shading variant uses 200 registers (limit for one more wave: 192). Asking for far light first did not lower it. ROADMAP 5.11. Solved 2026-12-23 (96): the sun and the leftover bounces have passes of their own (`optimisation.md`).
 
 ## Tried and dropped
 - Registers of the opaque variant: 195 even without the far light, so taking it apart does not get under 192.

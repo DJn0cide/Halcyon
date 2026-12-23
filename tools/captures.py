@@ -108,9 +108,13 @@ def metrics(pa, pb):
 def compare(la, lb):
     names = sorted(p.name for p in (OUT / la).glob("*.png") if (OUT / lb / p.name).exists())
     print(f"{'image':36} {'MAE':>7} {'RMSE':>7} {'PSNR dB':>8} {'SSIM':>6}")
+    skipped = 0
     for nme in names:
         m = metrics(OUT / la / nme, OUT / lb / nme)
         print(f"{nme[:-4]:36} " + ("size differs" if m is None else f"{m[0]:7.3f} {m[1]:7.3f} {m[2]:8.2f} {m[3]:6.4f}"))
+        skipped += m is None
+    if skipped or not names:
+        print(f"!! {skipped} of {len(names)} pictures NOT compared (another size): the runs had different windows")
 
 
 if __name__ == "__main__":

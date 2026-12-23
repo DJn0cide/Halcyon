@@ -48,3 +48,6 @@ sat one column outside and showed up in three scenes). Check the cleanup box cov
 - A result file has `frameSeries`: every recorded frame in ms. The cave alone and the cave after the forest differ (3.64 / 3.01): compare
   runs with the same scene list only.
 - Register pressure of the shaders: `-PhalcyonPipelineStats` on a run (any `tests.capture` with props `{"halcyonPipelineStats": "true"}`) logs the compiler's `numUsedVgprs` and `scratchMemUsageInBytes` per pipeline.
+
+**Window size:** test windows have no title bar (`WindowMixin.BENCH`). With one, Windows cuts a window as large as the screen to 2560x1421, and pictures of two sizes cannot be compared
+(`captures.py compare` says so in its last line; `reveal.py` and the scratch scripts do not notice).

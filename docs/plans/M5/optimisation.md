@@ -37,4 +37,16 @@ swimming mobs 1.83 / 1.84. PSNR and SSIM within 0.1 dB and 0.0005.
 
 ## What is left
 The temporal pass is half of the cost and mostly memory traffic (removing 9 of its 26 reads changed nothing; bytes do). Keeping the history itself packed could save up to an estimated
-0.1 ms, at the risk of flicker from rounding. The shading pass still needs 192 registers (188 without a denoiser).
+0.1 ms, at the risk of flicker from rounding. The shading pass's registers were settled by the full sweep, below.
+
+# Full sweep (2026-12-23)
+All numbers and what was tried: `debug/full-sweep/profile.md`. How shading runs now, each its own dispatch of `shade.comp`:
+1. **Shading** (opaque / water and glass variants). It writes down the sun's ray and any bounce the radiance cache cannot answer instead of tracing them there.
+2. **`SUN_PASS`**: the sun's rays, with the loops through leaves and water. A ray that starts below ground asks `rockAbove` first: solid rock alone settles most.
+3. **`REST_PASS`** (`REST_SPLIT`): the leftover bounces from the list (24 bytes a pixel), 0.07 to 0.5 % of them.
+
+Why apart: code that is never run still takes registers, and above 96 the card runs fewer pixels at once. Opaque shading went from 187 to 96, water and glass from 212 to 168.
+**Before adding code to the first pass, look at its register count**; rare work belongs in a pass of its own.
+- The raster no longer draws terrain under the traced picture (`PrimaryPass.coversTerrain()`), except with a screen open or for the depth comparison.
+- Light rays read leaves and plants at full size: with the half size texture grass, cane and glass threw solid shadows.
+- CPU: only structures with foliage are looked at for the wind (`AccelScheduler.foliageBlases`), not all of the world's.

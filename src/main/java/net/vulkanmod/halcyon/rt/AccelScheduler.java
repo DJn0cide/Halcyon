@@ -105,6 +105,8 @@ public final class AccelScheduler implements AccelSource {
     @SuppressWarnings("unchecked")
     private final List<Copy>[] pendingCopies = new List[8];
     private long frameIndex;
+    /** The structures that can sway, so a frame need not look through all of them. */
+    private final Set<Blas> foliageBlases = new LinkedHashSet<>();
     private boolean initialized, tlasDirty;
     private int nextCustom;
 
@@ -277,6 +279,7 @@ public final class AccelScheduler implements AccelSource {
             b.current = null;   // a compaction still under way must not retire it a second time
         }
         blases.clear();
+        foliageBlases.clear();
         dirty.clear();
         infos.clear();
         tlasDirty = true;
@@ -294,6 +297,7 @@ public final class AccelScheduler implements AccelSource {
             if (newKey != NONE) {
                 Blas b = blases.computeIfAbsent(newKey, k -> new Blas(k, water, (k & 1L) != 0));
                 b.foliage = (newKey & FOLIAGE_KEY) != 0;
+                if (b.foliage) foliageBlases.add(b);
                 if (!b.members.contains(s)) b.members.add(s);
                 recenter(b);
                 markDirty(b);
@@ -647,6 +651,7 @@ public final class AccelScheduler implements AccelSource {
 
     private void removeBlas(Blas b) {
         blases.remove(b.key);
+        foliageBlases.remove(b);
         if (b.current != null) {
             retire(b.current);
             b.current = null;
@@ -694,7 +699,7 @@ public final class AccelScheduler implements AccelSource {
     /** Moves the foliage near the camera (after this frame's builds, before the top level). */
     private void recordSway(VkCommandBuffer cb, double camX, double camY, double camZ) {
         List<FoliageSway.Source> sources = new ArrayList<>();
-        for (Blas b : blases.values()) if (b.foliage && b.current != null && b.current.source != null) sources.add(b.current.source);
+        for (Blas b : foliageBlases) if (b.current != null && b.current.source != null) sources.add(b.current.source);
         IndexBuffer index = Renderer.getDrawer().getQuadsIndexBuffer().getIndexBuffer();
         sway.record(cb, sources, camX, camY, camZ, bufferAddress(dev, index.getId()), index.indexType.value);
         if (sway.consumeMembership()) tlasDirty = true;
@@ -713,6 +718,7 @@ public final class AccelScheduler implements AccelSource {
         }
         while (!retiring.isEmpty()) destroy(retiring.poll());
         blases.clear();
+        foliageBlases.clear();
         dirty.clear();
         infos.clear();
         for (int s = 0; s < frames; s++) {

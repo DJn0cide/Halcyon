@@ -45,7 +45,7 @@ with its "done" test and what it won't do.
 - 5.6 Light reuse (ReSTIR DI, only if the numbers after 5.8 ask for it).
 - 5.9 Reuse of bounced light (ReSTIR GI) and of whole paths (ReSTIR PT): **an optional setting**, off on the presets weaker cards use (user, 2026-12-22). After 5.6, whose buffers it shares.
 - 5.10 Rays where the noise is: more samples for new and noisy pixels, fewer on settled ones. After 5.8 (the cache changes where noise is).
-- 5.11 GPU efficiency: the denoiser's round is done (`plans/M5/optimisation.md`). Open, each confirmed by a measurement or dropped: async compute overlap, registers of the shading pass, packed history.
+- 5.11 GPU efficiency: the denoiser's round is done (`plans/M5/optimisation.md`). So is the shading pass's (full sweep 2026-12-23: sun and leftover bounces apart, 187 -> 96 registers). Open, each confirmed by a measurement or dropped: async compute overlap, packed history, a rasterised first hit (BACKLOG).
 - Order: 5.7, 5.1, 5.8, 5.6, 5.5, 5.10, 5.11, 5.9.
 - Done: within budget and an agreed error against the reference; thousands of lights in view at flat cost. Leave frame time free for far terrain.
 
