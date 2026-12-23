@@ -1,0 +1,58 @@
+{
+ "name": "pbr-lamps-live",
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "views": [
+  {
+   "name": "row",
+   "yaw": 0,
+   "pitch": 2
+  }
+ ],
+ "position": [
+  3910.5,
+  202,
+  -1724,
+  0,
+  2
+ ],
+ "time": 18000,
+ "hideGui": true,
+ "warmupSeconds": 6,
+ "recordSeconds": 3,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "fill 3896 200 -1708 3924 207 -1708 white_concrete",
+  "fill 3896 203 -1711 3924 203 -1709 white_concrete",
+  "fill 3896 207 -1711 3924 207 -1709 white_concrete",
+  "fill 3896 200 -1711 3896 207 -1709 white_concrete",
+  "fill 3900 200 -1711 3900 207 -1709 white_concrete",
+  "fill 3904 200 -1711 3904 207 -1709 white_concrete",
+  "fill 3908 200 -1711 3908 207 -1709 white_concrete",
+  "fill 3912 200 -1711 3912 207 -1709 white_concrete",
+  "fill 3916 200 -1711 3916 207 -1709 white_concrete",
+  "fill 3920 200 -1711 3920 207 -1709 white_concrete",
+  "fill 3924 200 -1711 3924 207 -1709 white_concrete",
+  "setblock 3898 200 -1709 torch",
+  "setblock 3898 204 -1709 redstone_torch",
+  "setblock 3902 200 -1709 lantern",
+  "setblock 3902 204 -1709 crying_obsidian",
+  "setblock 3906 200 -1709 soul_lantern",
+  "setblock 3906 204 -1709 amethyst_cluster",
+  "setblock 3910 200 -1709 glowstone",
+  "setblock 3910 204 -1709 ochre_froglight",
+  "setblock 3914 200 -1709 sea_lantern",
+  "setblock 3914 204 -1709 verdant_froglight",
+  "setblock 3918 200 -1709 shroomlight",
+  "setblock 3918 204 -1709 magma_block",
+  "setblock 3922 199 -1709 lava",
+  "setblock 3922 204 -1709 redstone_lamp[lit=true]",
+  "tp @p 3910 203 -1724 0 2",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ]
+}

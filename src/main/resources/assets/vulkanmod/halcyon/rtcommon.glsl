@@ -69,6 +69,17 @@ float coneLodOf(float worldArea, float texArea, float t) {
 float gConeDist = -1.0;
 // A pack's material texel (PbrAtlas.java): roughness, metal, emission, F0; a = 0: the pack says nothing about this texture.
 float packF0(float a) { return a <= 0.0 ? 0.04 : pow((a * 255.0 - 1.0) / 254.0, 2.0); }
+// A texel of a pack's normal map (PbrAtlas.java) as a tilt along the texture's two directions in the world: d1, d2 are two edges of the triangle, e1, e2 the same in
+// texels. To be added to the normal on the outside of the block times sqrt(1 - its length squared).
+vec3 packTilt(vec2 texel, float strength, vec3 d1, vec3 d2, vec2 e1, vec2 e2) {
+    vec3 u = d1 * e2.y - d2 * e1.y, v = d2 * e1.x - d1 * e2.x;   // along +u and +v, both times the same factor
+    if (dot(u, u) == 0.0 || dot(v, v) == 0.0) return vec3(0.0);
+    vec2 xy = texel * 2.0 - 1.0;
+    xy *= vec2(greaterThan(abs(xy), vec2(0.006))) * strength;   // 8 bits have no exact middle
+    xy *= min(1.0, 0.95 / max(length(xy), 1e-4));
+    float turn = e1.x * e2.y - e1.y * e2.x < 0.0 ? -1.0 : 1.0;
+    return normalize(u) * (xy.x * turn) + normalize(v) * (xy.y * turn);
+}
 // How much a texel glows (0..1, squared later): level is the block's own light. A texture without glowing texels glows as a whole, as without a pack.
 float packGlow(float b, float level) { return b <= 0.0 ? level : (level > 0.0 ? level : 0.4) * sqrt((b * 255.0 - 1.0) / 254.0); }
 const uint FROST_BITS = 28u;   // of a row's second word: frosted ice (Material.FROST_SHIFT)

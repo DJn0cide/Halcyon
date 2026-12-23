@@ -35,6 +35,14 @@ the water/glass walk (`transparentWalk`), shading normal = geometry normal, refr
 - **Found on the way:** the denoiser's limit on rare bright sheen measured metals against light they do not have (smooth metal went black): metals are exempt. What a mirror
   shows got direct light only when the cache was on, so everything in the shade was black in it: REST_PASS now adds one ray and the cache's answer. A bump may face the part
   of the sun that is below its own surface: no sun there (`gFace`), in the reference too.
+- **Lamps** (`LampColour`, branch `pbr-glow`): the light a block casts has the colour of the glowing texels of its textures (first frame, all quads of its model, tint
+  included) times how strongly they glow (sum of e^2 / sum of e), times the square of its light level. The size of the glowing part does not count, or a torch would light
+  nothing. What is seen on the block: colour x emission x level^2. No emission map: the list of names (`Materials.emissionColour`), as without a pack. Blocks of light level 0
+  whose texture glows (redstone ore) are seen glowing but light nothing around them.
+- **Glass and ice bend light at their relief** (`gClearN` in `shade.comp`, both walks; Fresnel, reflection and refraction). Packs draw the relief of ice for its sheen, about a
+  degree deep; it counts `CLEAR_RELIEF` = 4 times for refraction. The denoiser mixes a frosted view only between pixels whose bent normals agree (`onIce`).
+- **Settings** (World page): "PBR resource packs" (off gives the two images back, switches while playing: `PbrAtlas.switched`), "Relief strength" 0 to 200 %. In test scenes:
+  `@pbr=false`, `@relief=2`.
 - **Cost:** +0.04 ms in the forest, +0.06 ms in the berry cave, about 140 MB; without packs as before. `debug/pbr-packs/profile.md`.
 - **Not in it:** mobs, held items, the AO channel, porosity.
 

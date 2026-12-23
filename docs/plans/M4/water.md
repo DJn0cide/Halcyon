@@ -34,6 +34,7 @@ Dev flag: `-PhalcyonWaterLayers=<n>` (default 4; 0 = water and glass act as opaq
 - From level 3 on the ice is milky: part of the light (packed 0.30, blue 0.55) stops at the surface and shows its lit texture, or an iceberg would be black inside.
 - Packed and blue ice: solid blocks to the game. Their faces go to the layer whose faces are asked about one by one (`BlockRenderer`), blocks beside them keep their faces
   (`AbstractBlockRenderContext`), the sun goes through as through leaves (`alphaPassSlim`, `gPlant`). A sun ray that met ice is traced again along the wider disc.
+- With a resource pack the relief of the ice bends the ray first (`../M5/pbr.md`, `gClearN`), then it is scattered.
 - For the denoiser a frosted view is light lying **on** the ice (normal and distance of its surface), under its texture (`End.skin`).
 
 ## Slime (2026-12-23)

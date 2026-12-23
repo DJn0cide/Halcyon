@@ -8,6 +8,7 @@ import net.vulkanmod.config.option.Option;
 import net.vulkanmod.config.option.OptionPage;
 import net.vulkanmod.config.option.RangeOption;
 import net.vulkanmod.config.option.SwitchOption;
+import net.vulkanmod.halcyon.material.PbrAtlas;
 import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.AccelFrame;
 import net.vulkanmod.halcyon.rt.ExposurePass;
@@ -55,6 +56,9 @@ public final class HalcyonPages {
 
     /** Mobs out of view, full against off, with 135 of them behind the camera (docs/plans/M5/offview-mobs.md). */
     static final double MOBS_COST_MS = 0.1;
+
+    /** Material maps of a resource pack, on against off (debug/pbr-packs/profile.md). */
+    static final double PACKS_COST_MS = 0.04;
 
     private HalcyonPages() {}
 
@@ -147,7 +151,24 @@ public final class HalcyonPages {
         sway.setTooltip(tooltip("Leaves, grass and plants move in the wind out to this distance from you, fading out towards the edge; their shadows "
                 + "move with them. Farther foliage stands still. Cost grows with the distance.", SWAY_COST_MS, "forest, 1440p without upscaling, 96 blocks against off; 48 blocks 0.9"));
         grey(sway, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{sway})};
+        CyclingOption<String> packs = new CyclingOption<>(Component.literal("PBR resource packs"), new String[]{"On", "Off"},
+                v -> {
+                    boolean on = "On".equals(v);
+                    if (on != TraceQuality.pbrPacks) { TraceQuality.pbrPacks = on; PbrAtlas.switched(); }
+                    HalcyonSettings.save();
+                }, () -> TraceQuality.pbrPacks ? "On" : "Off");
+        packs.setTranslator(Component::literal);
+        packs.setTooltip(tooltip("Uses the material maps of resource packs made for them (LabPBR): smoothness, metal, relief, and glow, which also sets the colour and "
+                + "strength of the light a lamp casts. Off gives about 130 MB of video memory back and keeps the pack's ordinary textures. "
+                + "Does nothing without such a pack.", PACKS_COST_MS, "on against off, forest, FSR Quality"));
+        grey(packs, unavailable());
+        RangeOption relief = new RangeOption(Component.literal("Relief strength"), 0, 8, 1,
+                i -> Component.literal(i == 0 ? "Off" : i * 25 + " %"),
+                i -> { TraceQuality.relief = i / 4f; HalcyonSettings.save(); }, () -> Math.max(0, Math.min(8, Math.round(TraceQuality.relief * 4))));
+        relief.setTooltip(tooltip("How deep the bumps of a PBR resource pack look, and how much ice and glass bend what is seen through them. 100 % is what the pack's "
+                + "maker set. Needs a pack with normal maps. Cost: none.", 0.0, "one multiplication"));
+        grey(relief, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{sway}), new OptionBlock("", new Option<?>[]{packs, relief})};
     }
 
     private static OptionBlock[] performance() {

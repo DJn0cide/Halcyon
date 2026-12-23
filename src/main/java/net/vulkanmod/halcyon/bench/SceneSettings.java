@@ -18,7 +18,8 @@ final class SceneSettings {
     private static float lightReach;
     private static boolean radianceCache;
     private static int sway;
-    private static float leafLight, leafScatter;
+    private static boolean pbr;
+    private static float leafLight, leafScatter, relief;
     private static UpscalePass.Kind upscaler;
     private static UpscaleQuality quality;
     private static DenoisePass.Kind denoiser;
@@ -50,10 +51,15 @@ final class SceneSettings {
             leafLight = TraceQuality.leafLight;
             leafScatter = TraceQuality.leafScatter;
             sway = SwayClock.distance;
+            pbr = TraceQuality.pbrPacks;
+            relief = TraceQuality.relief;
             upscaler = UpscalePass.kind;
             quality = UpscalePass.quality;
             denoiser = DenoisePass.kind;
         }
+        boolean packs = TraceQuality.pbrPacks;
+        TraceQuality.pbrPacks = pbr;
+        TraceQuality.relief = relief;
         DenoisePass.kind = denoiser;
         still = false;
         late = 0;
@@ -76,6 +82,8 @@ final class SceneSettings {
                 case "shortBounce" -> TraceQuality.shortBounce = Boolean.parseBoolean(value);
                 case "cache" -> TraceQuality.radianceCache = Boolean.parseBoolean(value);
                 case "mobs" -> OffViewMobs.range = OffViewMobs.Range.parse(value);
+                case "pbr" -> TraceQuality.pbrPacks = Boolean.parseBoolean(value);
+                case "relief" -> TraceQuality.relief = Float.parseFloat(value);
                 case "reach" -> TraceQuality.lightReach = Float.parseFloat(value);
                 case "solidFarLeaves" -> TraceQuality.solidFarLeaves = Boolean.parseBoolean(value);
                 case "leafScatter" -> TraceQuality.leafScatter = Float.parseFloat(value);
@@ -95,5 +103,6 @@ final class SceneSettings {
                 default -> throw new IllegalArgumentException("unknown scene setting " + key);
             }
         });
+        if (packs != TraceQuality.pbrPacks) net.vulkanmod.halcyon.material.PbrAtlas.switched();
     }
 }

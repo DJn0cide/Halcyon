@@ -23,6 +23,11 @@ public final class TraceQuality {
     /** Light where bounced rays land is kept in the world between frames (RadianceCache). */
     public static volatile boolean radianceCache = !"false".equals(System.getProperty("halcyon.rt.radianceCache"));
 
+    /** Material, glow and normal maps of resource packs are used (PbrAtlas; after a change call PbrAtlas.switched). */
+    public static volatile boolean pbrPacks = !"false".equals(System.getProperty("halcyon.rt.pbrPacks"));
+    /** How strongly their normal maps bend the light: 1 as the pack made them, 0 flat. */
+    public static volatile float relief = Float.parseFloat(System.getProperty("halcyon.rt.relief", "1"));
+
     /** The reach the rays use now. With the cache lamps have no limit (it carries what lies beyond), so the reference, which does without the cache, gets none. */
     static float reach() { return radianceCache && PrimaryPass.referenceView() ? 0 : lightReach; }
 

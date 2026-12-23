@@ -310,8 +310,8 @@ Scene file fields and loading.
 Per-scene runtime settings, so variants compare inside one game instance.
 <!-- auto -->
 - L16 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
-- L40 `SceneSettings()`
-- L42 `apply(Map<String, settings)`
+- L41 `SceneSettings()`
+- L43 `apply(Map<String, settings)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
@@ -333,6 +333,17 @@ Bench: meshed sections by what can reach them (surface, cave, sealed).
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/material/`
+
+### `src/main/java/net/vulkanmod/halcyon/material/LampColour.java`
+Colour and strength of the light a block casts, from the glowing texels of its textures (resource packs), else by name.
+<!-- auto -->
+- L16 class `LampColour` — The light a glowing block casts, packed 0xRRGGBB (linear): with a resource pack the colour of the glowing t...
+- L17 `LampColour()`
+- L19 `of(state)`
+- L32 `collect(state, sum)`
+- L47 `add(sum, sprite, tint)`
+- L58 `pack(sum)` — red, green, blue, emission, its square: the colour at full brightness times how strongly the glowing texels...
+<!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/material/Material.java`
 One row of the material table (roughness, metal, emission, medium, reserved fields).
@@ -376,29 +387,34 @@ Whether a quad texture has no transparent texel, so it can be meshed as opaque.
 Material and normal maps of the resource packs (LabPBR `_s`, `_n`) in two images laid out like the block atlas; reading, mips, upload.
 <!-- auto -->
 - L31 class `PbrAtlas` — Material and normal maps of the resource packs (LabPBR 1.3: <texture>_s.png, <texture>_n.png) in two images...
-- L38 `PbrAtlas()`
-- L41 `active()` — Some texture of the block atlas has a material or a normal map.
-- L43 `material()`
-- L44 `normal()`
-- L46 `ensure()`
-- L49 class `Maps` — One texture's maps, level 0 at the size of the sprite; averaged down level by level before anything is roun...
-- L55 `half()`
-- L65 `half(from, parts, tw, th)`
-- L77 `material(i)` — Relief too fine for this level makes the surface rougher instead (the averaged normal is shorter than 1).
-- L88 `normal(i)`
-- L94 `length(i)`
-- L100 `clamp(v)`
-- L101 `unorm(v)`
-- L104 `readMaterial(r, g, a, to, at)` — One texel of a _s map (r g b a, 0..255) into the four numbers kept.
-- L114 `readNormal(r, g, b, a, to, at)` — One texel of a _n map into normal, occlusion, height.
-- L127 `fit(img, w, h, material)` — The first frame of a map at the sprite's size: texels of a larger map are averaged, those of a smaller one ...
-- L144 `image(packs, sprite, suffix)`
-- L158 `read(packs, sprite)`
-- L179 `withoutMaps(Map<ResourceLocation, files, packs)` — The game puts every picture of the textures folders into its atlases, a pack's maps too: thousands, which d...
-- L192 `rebuild(packs, sprites, width, height, levels)` — The block atlas was (re)filled: do the same with the maps.
-- L201 record `Found`
-- L241 `replace(w, h, levels, mat, nrm)`
-- L250 `create(name, w, h, levels, data)`
+- L39 record `Glow` — What a texture sends out, from its emission map: the sum over its texels of the colour (linear, times the e...
+- L47 `PbrAtlas()`
+- L50 `active()` — Some texture of the block atlas has a material or a normal map.
+- L53 `glow(sprite)` — What the texture's emission map says, null without one.
+- L56 `switched()` — The setting "PBR resource packs" was switched (render thread): the maps are read again or given back.
+- L60 `material()`
+- L61 `normal()`
+- L63 `ensure()`
+- L66 class `Maps` — One texture's maps, level 0 at the size of the sprite; averaged down level by level before anything is roun...
+- L72 `half()`
+- L82 `half(from, parts, tw, th)`
+- L94 `material(i)` — Relief too fine for this level makes the surface rougher instead (the averaged normal is shorter than 1).
+- L105 `normal(i)`
+- L111 `length(i)`
+- L117 `clamp(v)`
+- L118 `unorm(v)`
+- L121 `readMaterial(r, g, a, to, at)` — One texel of a _s map (r g b a, 0..255) into the four numbers kept.
+- L131 `readNormal(r, g, b, a, to, at)` — One texel of a _n map into normal, occlusion, height.
+- L144 `fit(img, w, h, material)` — The first frame of a map at the sprite's size: texels of a larger map are averaged, those of a smaller one ...
+- L161 `image(packs, sprite, suffix)`
+- L175 `read(packs, sprite)`
+- L200 `withoutMaps(Map<ResourceLocation, files, packs)` — The game puts every picture of the textures folders into its atlases, a pack's maps too: thousands, which d...
+- L213 `glowOf(colour, w, h, s)` — Over the first frame of a texture; clear texels send nothing.
+- L225 `linear(v)`
+- L228 `rebuild(packs, sprites, width, height, levels)` — The block atlas was (re)filled: do the same with the maps.
+- L244 record `Found`
+- L284 `replace(w, h, levels, mat, nrm)`
+- L293 `create(name, w, h, levels, data)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/prof/`
@@ -883,34 +899,36 @@ Finds the glowing blocks of all loaded chunks, keeps them in the light tree, upl
 - L32 class `LightList` — The glowing blocks of every loaded chunk, kept in a LightTree for the shading pass (docs/plans/M5/lights.md...
 - L49 class `Column` — A chunk in the tree.
 - L52 `Column(chunk)`
-- L63 class `Slot`
-- L71 `LightList()`
-- L74 `blockChanged(x, y, z, before, after)` — A block changed: its section, and those it touches, are searched again before the next frame if light can c...
-- L90 `chunkLoaded(x, z)` — A chunk's blocks arrived, perhaps into a chunk object that was there before.
-- L96 `used()` — Glowing blocks in the tree.
-- L98 `entries()` — Entries the tree takes (16 bytes each).
-- L99 `rescans()`
-- L100 `scanMsPerFrame()`
-- L101 `scanMsMax()`
-- L102 `resetStats()`
-- L105 `update(slot, level, distance, camX, camZ, or...)` — Brings the tree and this frame slot's copy of it up to date.
-- L120 `version()`
-- L121 `buffer(slot)`
-- L122 `bytes(slot)`
-- L124 `upload(slot, originX, originY, originZ)`
-- L163 `wrap(v)`
-- L165 — finding the glowing blocks
-- L167 `search(level, distance, cx, cz, end)`
-- L222 `distance(key, cx, cz)`
-- L228 `column(level, key, r, cx, cz)` — Searches a chunk from top to bottom, or drops it when it is gone.
-- L244 `offsets(r)`
-- L253 `drop(key, c)`
-- L257 `section(level, c, sy)`
-- L284 `buried(level, c, section, idx, x, y, z)` — 1: a glowing or solid block on all six sides, so it can not be seen.
-- L305 `colour(s)`
-- L319 `forget()`
-- L327 `clear()`
-- L335 `opened(before, after)` — A door, trapdoor or gate opened or closed.
+- L65 class `Slot`
+- L73 `LightList()`
+- L76 `blockChanged(x, y, z, before, after)` — A block changed: its section, and those it touches, are searched again before the next frame if light can c...
+- L92 `chunkLoaded(x, z)` — A chunk's blocks arrived, perhaps into a chunk object that was there before.
+- L98 `used()` — Glowing blocks in the tree.
+- L100 `entries()` — Entries the tree takes (16 bytes each).
+- L101 `rescans()`
+- L102 `scanMsPerFrame()`
+- L103 `scanMsMax()`
+- L104 `resetStats()`
+- L107 `update(slot, level, distance, camX, camZ, or...)` — Brings the tree and this frame slot's copy of it up to date.
+- L130 `version()`
+- L131 `buffer(slot)`
+- L132 `bytes(slot)`
+- L134 `upload(slot, originX, originY, originZ)`
+- L173 `wrap(v)`
+- L175 — finding the glowing blocks
+- L177 `search(level, distance, cx, cz, end)`
+- L232 `distance(key, cx, cz)`
+- L238 `column(level, key, r, cx, cz)` — Searches a chunk from top to bottom, or drops it when it is gone.
+- L254 `offsets(r)`
+- L263 `drop(key, c)`
+- L267 `section(level, c, sy)`
+- L294 `buried(level, c, section, idx, x, y, z)` — 1: a glowing or solid block on all six sides, so it can not be seen.
+- L315 `colour(s)`
+- L331 `nearest(rgb)`
+- L341 `recolour()` — What lamps look like may have changed (resource packs): every chunk is searched again.
+- L343 `forget()`
+- L351 `clear()`
+- L359 `opened(before, after)` — A door, trapdoor or gate opened or closed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightTree.java`
@@ -1065,13 +1083,14 @@ Radiance cache (M5 5.8): GPU hash table of light on block faces; buffer, per-fra
 - L51 `RadianceCache()`
 - L53 `buffer()`
 - L62 `bytes()`
-- L65 `lampChanged(x, y, z, level)` — A lamp came or went: a cell forgets the more, the more of its light can have been that lamp's.
-- L67 `changed(x, y, z, radius, keep)` — A block changed: cells within radius blocks forget all but keep samples.
-- L69 `changed(x, y, z, radius, keep, level)`
-- L76 `forgets()` — The time of day jumped: this frame's update makes every cell forget all but the light of far lamps, and the...
-- L79 `begin(cb, stack, level)` — Records the frame's start: clears the list to fill, passes on what changed.
-- L133 `vkCmdUpdateBuffer(cb, buffer, 1)`
-- L142 `close()`
+- L65 `restart()` — Everything it knows is out of date.
+- L68 `lampChanged(x, y, z, level)` — A lamp came or went: a cell forgets the more, the more of its light can have been that lamp's.
+- L70 `changed(x, y, z, radius, keep)` — A block changed: cells within radius blocks forget all but keep samples.
+- L72 `changed(x, y, z, radius, keep, level)`
+- L79 `forgets()` — The time of day jumped: this frame's update makes every cell forget all but the light of far lamps, and the...
+- L82 `begin(cb, stack, level)` — Records the frame's start: clears the list to fill, passes on what changed.
+- L136 `vkCmdUpdateBuffer(cb, buffer, 1)`
+- L145 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -1158,7 +1177,7 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L200 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
 - L227 `freeAccum()`
 - L237 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L400 `shutdown()`
+- L401 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -1276,8 +1295,8 @@ Debug ray query compute pass: vertical grid rays per mask checked against the ga
 The two quality-for-speed settings of the Performance page.
 <!-- auto -->
 - L4 class `TraceQuality` — Settings that trade picture quality for trace time (Performance page; off is the full picture).
-- L27 `reach()` — The reach the rays use now.
-- L29 `TraceQuality()`
+- L32 `reach()` — The reach the rays use now.
+- L34 `TraceQuality()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/UpscalePass.java`
@@ -1394,18 +1413,18 @@ Cost levels (Negligible..Extreme) from measured ms, with colour and the written-
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPages.java`
 The pages of the Halcyon settings screen (Debug only at the end of M2), measured-cost tooltips, greying from the driver.
 <!-- auto -->
-- L34 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
-- L59 `HalcyonPages()`
-- L62 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
-- L66 `pages()`
-- L76 `available()`
-- L80 `upscaling()`
-- L125 `post()`
-- L142 `world()`
-- L153 `performance()`
-- L197 `debug()`
-- L216 `grey(option, reason)`
-- L221 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L35 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
+- L63 `HalcyonPages()`
+- L66 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
+- L70 `pages()`
+- L80 `available()`
+- L84 `upscaling()`
+- L129 `post()`
+- L146 `world()`
+- L174 `performance()`
+- L218 `debug()`
+- L237 `grey(option, reason)`
+- L242 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -1428,13 +1447,13 @@ Loads and saves the player's Halcyon settings in config/halcyon.json; dev proper
 - L30 `bench()`
 - L31 `file()`
 - L32 `overridden(key)`
-- L50 `load()` — At client start.
-- L60 `save()` — After a setting changed.
-- L72 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L82 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L91 `current()`
-- L110 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L140 `isString(o, key)`
+- L52 `load()` — At client start.
+- L62 `save()` — After a setting changed.
+- L74 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L84 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L93 `current()`
+- L114 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L150 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -3933,7 +3952,7 @@ Edge-stopping filter pass (FIRST / MIDDLE / LAST); the last one puts the lobe co
 - L59 `tapOn(k)` — A tap squeezed onto the pixel itself goes further along instead.
 - L66 `store(px, cls, i, d, s, v, flags)`
 - L85 `clearFilter(px, size, g, w0)` — Water and glass: two pictures, each filtered along the surfaces it shows (their normals and places as seen ...
-- L163 `main()`
+- L164 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/denoise_temporal.comp`
@@ -4046,7 +4065,7 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 - L120 `hash3(x)`
 - L125 `ramp(v)`
 - L134 `shade(id)`
-- L348 `main()`
+- L344 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/radcache.glsl`
@@ -4067,9 +4086,10 @@ Shared ray code of primary.comp and shade.comp: kinds, masks, triangle fetch fro
 - L23 `entityTexel(wd, v0, v1, v2, b)` — Its texture there (sRGB, alpha); lod 0: these textures have no mips worth reading.
 - L34 `geometryBase(instId, geom, addr, stride, mask)` — Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
 - L60 `coneLodOf(worldArea, texArea, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
-- L90 `alphaPassSlim(rq)`
-- L136 `sunVisibility(o, d, wide, tmax, leafLight, scattere...)` — The sun's visibility ray: how much of the sun gets from o, as a colour.
-- L202 `visibility(o, d, tmax)`
+- L74 `packTilt(texel, strength, d1, d2, e1, e2)` — A texel of a pack's normal map (PbrAtlas.java) as a tilt along the texture's two directions in the world: d...
+- L101 `alphaPassSlim(rq)`
+- L147 `sunVisibility(o, d, wide, tmax, leafLight, scattere...)` — The sun's visibility ray: how much of the sun gets from o, as a colour.
+- L213 `visibility(o, d, tmax)`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/shade.comp`
@@ -4087,64 +4107,65 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L42 binding 9: image2D `gMaterial`
 - L43 binding 10: uimage2D `gIds`
 - L44 binding 27: sampler2D `packMaterial`
-- L45 binding 28: image2D `gShadeNormal`
-- L46 binding 11: image2D `accum`
-- L48 binding 12: image2D `gDebug`
-- L50 binding 12: image2D `gDebug`
-- L56 binding 17: uimage2D `sigLight`
-- L58 binding 17: uimage2D `sigLight`
-- L60 binding 18: uimage2D `sigDirect`
-- L61 binding 19: uimage2D `sigExtra`
-- L62 binding 20: uimage2D `sigColours`
-- L64 binding 13: uniform `SkyParams`
-- L65 binding 14: sampler2D `skyViewLut`
-- L66 binding 15: sampler2D `transLut`
-- L68 include lighttree.glsl
-- L69 binding 25: buffer `Cells`
-- L70 push constants
-- L71 binding 23: buffer `Ground`
-- L77 binding 22: buffer `Rest`
-- L89 include packlight.glsl
-- L90 include tonemap.glsl
-- L92 include rtcommon.glsl
-- L93 include skycommon.glsl
-- L94 include skylookup.glsl
-- L96 `octDecode(e)`
-- L102 `octEncode(n)`
-- L107 `pcg(v)`
-- L117 `basis(n, t, b)`
-- L126 include radcache.glsl
-- L167 `lightWeight(v, h, n, level, power)`
-- L179 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
-- L195 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L205 `viewKey(area, e)` — Most far lamps are behind rock.
-- L210 `viewShare(area, e)`
-- L227 `blockLight(o, n)`
-- L299 `aboveGround(e)` — Does a ray that found nothing end in the open?
-- L307 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
-- L315 `openSky(o, d, len)`
-- L333 `traceHit(o, d, mask, tmax, h)`
-- L423 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L431 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L444 — water and glass (docs/plans/M4/water.md)
-- L449 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L473 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
-- L499 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L525 `sunRay(lightDir, L, Lw)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
-- L537 binding 21: uimage2D `gSun`
-- L544 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L624 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
-- L635 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L778 `transparentWalk(o, d, inM)`
-- L863 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L872 `splitWalk(o, d, inM, tFirst)`
-- L1003 `farWeight(e, o, n)`
-- L1010 `farLamp(o, n, level)`
-- L1054 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
-- L1058 `main()`
-- L1210 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
-- L1250 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L1280 `main()`
+- L45 binding 29: sampler2D `packRelief`
+- L46 binding 28: image2D `gShadeNormal`
+- L47 binding 11: image2D `accum`
+- L49 binding 12: image2D `gDebug`
+- L51 binding 12: image2D `gDebug`
+- L57 binding 17: uimage2D `sigLight`
+- L59 binding 17: uimage2D `sigLight`
+- L61 binding 18: uimage2D `sigDirect`
+- L62 binding 19: uimage2D `sigExtra`
+- L63 binding 20: uimage2D `sigColours`
+- L65 binding 13: uniform `SkyParams`
+- L66 binding 14: sampler2D `skyViewLut`
+- L67 binding 15: sampler2D `transLut`
+- L69 include lighttree.glsl
+- L70 binding 25: buffer `Cells`
+- L71 push constants
+- L72 binding 23: buffer `Ground`
+- L78 binding 22: buffer `Rest`
+- L90 include packlight.glsl
+- L91 include tonemap.glsl
+- L93 include rtcommon.glsl
+- L94 include skycommon.glsl
+- L95 include skylookup.glsl
+- L97 `octDecode(e)`
+- L103 `octEncode(n)`
+- L108 `pcg(v)`
+- L118 `basis(n, t, b)`
+- L127 include radcache.glsl
+- L168 `lightWeight(v, h, n, level, power)`
+- L180 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
+- L196 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L206 `viewKey(area, e)` — Most far lamps are behind rock.
+- L211 `viewShare(area, e)`
+- L228 `blockLight(o, n)`
+- L300 `aboveGround(e)` — Does a ray that found nothing end in the open?
+- L308 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
+- L316 `openSky(o, d, len)`
+- L341 `traceHit(o, d, mask, tmax, h)`
+- L444 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L452 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L465 — water and glass (docs/plans/M4/water.md)
+- L470 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L494 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
+- L520 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L546 `sunRay(lightDir, L, Lw)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
+- L558 binding 21: uimage2D `gSun`
+- L565 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L645 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
+- L656 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L799 `transparentWalk(o, d, inM)`
+- L887 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L896 `splitWalk(o, d, inM, tFirst)`
+- L1032 `farWeight(e, o, n)`
+- L1039 `farLamp(o, n, level)`
+- L1083 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
+- L1087 `main()`
+- L1239 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
+- L1279 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
+- L1309 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -5363,6 +5384,14 @@ Unit tests of the air flood.
 
 ## `src/test/java/net/vulkanmod/halcyon/material/`
 
+### `src/test/java/net/vulkanmod/halcyon/material/LampColourTest.java`
+The lamp colour's strength and hue.
+<!-- auto -->
+- L7 class `LampColourTest`
+- L9 `strengthIsThatOfTheGlowingTexels()`
+- L18 `darkColoursKeepTheirHue()`
+<!-- /auto -->
+
 ### `src/test/java/net/vulkanmod/halcyon/material/MaterialsTest.java`
 Unit tests of the material table (row dedup, block/fluid words, reserved fields).
 <!-- auto -->
@@ -5374,7 +5403,7 @@ Unit tests of the material table (row dedup, block/fluid words, reserved fields)
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/material/PbrAtlasTest.java`
-TODO: summary.
+Reading LabPBR texels and their mips.
 <!-- auto -->
 - L8 class `PbrAtlasTest` — LabPBR texels into the packed maps, and what averaging does to them.
 - L9 `maps(w, h)`
@@ -5519,8 +5548,9 @@ Settings round trip and broken-file handling.
 - L14 `savedValuesComeBack()`
 - L32 `mobsOutOfViewAreKeptByName()`
 - L44 `lampReachIsKeptByName()`
-- L56 `radianceCacheComesBack()`
-- L68 `brokenOrWrongValuesKeepTheCurrentOnes()`
+- L56 `packSettingsComeBack()`
+- L75 `radianceCacheComesBack()`
+- L87 `brokenOrWrongValuesKeepTheCurrentOnes()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/ui/SettingsModelTest.java`

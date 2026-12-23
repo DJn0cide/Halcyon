@@ -61,6 +61,9 @@ final class RadianceCache {
     }
     static long bytes() { return buffer == 0 ? 0 : BYTES; }
 
+    /** Everything it knows is out of date. */
+    static void restart() { fresh = true; }
+
     /** A lamp came or went: a cell forgets the more, the more of its light can have been that lamp's. */
     static void lampChanged(int x, int y, int z, int level) { changed(x, y, z, 0, 0, level); }
     /** A block changed: cells within radius blocks forget all but {@code keep} samples. */

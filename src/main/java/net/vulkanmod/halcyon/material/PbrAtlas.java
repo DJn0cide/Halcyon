@@ -35,10 +35,27 @@ public final class PbrAtlas {
     private static VulkanImage material, normal;
     private static boolean any;
 
+    /** What a texture sends out, from its emission map: the sum over its texels of the colour (linear, times the emission), of the emission and of its square, per texel of the texture. */
+    public record Glow(float r, float g, float b, float sum, float squares) {}
+    private static final Map<ResourceLocation, Glow> GLOW = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The atlas last filled, for turning the maps on again without a reload of every resource. */
+    private static ResourceManager lastPacks;
+    private static Collection<TextureAtlasSprite> lastSprites;
+    private static int lastWidth, lastHeight, lastLevels;
+
     private PbrAtlas() {}
 
     /** Some texture of the block atlas has a material or a normal map. */
     public static boolean active() { return any; }
+
+    /** What the texture's emission map says, null without one. */
+    public static Glow glow(ResourceLocation sprite) { return GLOW.get(sprite); }
+
+    /** The setting "PBR resource packs" was switched (render thread): the maps are read again or given back. */
+    public static void switched() {
+        if (lastSprites != null) rebuild(lastPacks, lastSprites, lastWidth, lastHeight, lastLevels);
+    }
 
     public static VulkanImage material() { ensure(); return material; }
     public static VulkanImage normal() { ensure(); return normal; }
@@ -168,6 +185,10 @@ public final class PbrAtlas {
         }
         if (m.s == null && m.n == null) return null;
         if (m.s != null) for (int i = 2; i < m.s.length; i += 4) m.glows |= m.s[i] > 0f;
+        if (m.glows) {
+            Glow g = glowOf(c.originalImage, m.w, m.h, m.s);
+            if (g.sum > 0f) GLOW.put(c.name(), g);
+        }
         return m;
     }
 
@@ -188,11 +209,33 @@ public final class PbrAtlas {
         return kept;
     }
 
+    /** Over the first frame of a texture; clear texels send nothing. {@code s}: four numbers a texel, the third its emission. */
+    private static Glow glowOf(NativeImage colour, int w, int h, float[] s) {
+        float r = 0, g = 0, b = 0, sum = 0, squares = 0, k = 1f / (w * h);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int c = colour.getPixelRGBA(x, y);
+            float e = s[(y * w + x) * 4 + 2];
+            if (e <= 0f || (c >>> 24) < 26) continue;
+            r += e * linear(c & 255); g += e * linear(c >> 8 & 255); b += e * linear(c >> 16 & 255);
+            sum += e; squares += e * e;
+        }
+        return new Glow(r * k, g * k, b * k, sum * k, squares * k);
+    }
+
+    static float linear(int v) { return v <= 10 ? v / 255f / 12.92f : (float) Math.pow((v / 255.0 + 0.055) / 1.055, 2.4); }
+
     /** The block atlas was (re)filled: do the same with the maps. Render thread. */
     public static void rebuild(ResourceManager packs, Collection<TextureAtlasSprite> sprites, int width, int height, int levels) {
         if (!AccelFrame.ENABLED) return;
         long t0 = System.nanoTime();
         any = false;
+        GLOW.clear();
+        lastPacks = packs; lastSprites = sprites; lastWidth = width; lastHeight = height; lastLevels = levels;
+        net.vulkanmod.halcyon.rt.LightList.recolour();
+        if (!net.vulkanmod.halcyon.rt.TraceQuality.pbrPacks) {
+            replace(1, 1, 1, null, null);
+            return;
+        }
         if (width > MOST || height > MOST) {
             Initializer.LOGGER.warn("Halcyon: the block atlas is {} x {}, too large for material maps", width, height);
             replace(1, 1, 1, null, null);
