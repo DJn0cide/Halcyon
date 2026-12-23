@@ -1,0 +1,45 @@
+{
+ "name": "m5-offview-mirror",
+ "position": [
+  3972,
+  232.7,
+  -1717.5,
+  90,
+  0
+ ],
+ "time": 10800,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "rig": [
+  "weather clear",
+  "fill 3950 230 -1725 4029 245 -1710 air",
+  "fill 3950 230 -1725 4015 230 -1710 smooth_quartz",
+  "fill 3965 231 -1723 3965 235 -1712 black_concrete",
+  "fill 3966 231 -1717 3966 235 -1712 iron_block",
+  "fill 3966 231 -1723 3966 235 -1718 glass",
+  "summon cow 3986.0 231 -1721.0 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f]}",
+  "summon zombie 3985.0 231 -1718.0 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f],ArmorItems:[{},{},{id:\"minecraft:diamond_chestplate\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}",
+  "summon sheep 3987.0 231 -1714.0 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f]}",
+  "summon villager 3990.0 231 -1719.0 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f]}",
+  "summon horse 3991.0 231 -1715.5 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f]}",
+  "summon iron_golem 3989.0 231 -1722.5 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f]}",
+  "summon chicken 3985.0 231 -1716.0 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f]}",
+  "tp @p 3972 232.7 -1717.5 90 0",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "kill @e[tag=halcyon]",
+  "kill @e[type=item,x=3940,y=220,z=-1735,dx=100,dy=40,dz=40]",
+  "fill 3950 230 -1725 4029 245 -1710 air"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 90,
+   "pitch": 0
+  }
+ ]
+}

@@ -72,3 +72,5 @@
 - 2026-12-22: 5.1 is a tree over every glowing block of the loaded chunks plus short lists per cell made on the GPU; a walk from the root alone picked hidden lava. Reach stays at level + 2 blocks until 5.8/5.6 (awaits the user).
 - 2026-12-22: lamps reach 2.4 blocks per light level (torch 34, before 16), all stopping at the same brightness (user asked for 2-3 x); savings only where a bounce lands, on the surface seen they flicker.
 - 2026-12-22: radiance cache per block face in a hash table (5.8), On/Off setting, on by default (user). It also carries lamps beyond the ray reach, soft and per block; the reference view then has no lamp limit.
+- 2026-12-23: ReSTIR (5.6, 5.9) moves to M8, near the end of version 1 (user). Measured first: reuse alone saves no time here, so it is planned together with lighting fewer pixels.
+- 2026-12-23: moonlight a third as bright once more, 1/540 of the sun (user); a jump of the time of day clears sun and sky light from the radiance cache (user).

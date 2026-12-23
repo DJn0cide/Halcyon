@@ -1,0 +1,29 @@
+{
+ "name": "time-jump-cave",
+ "position": [
+  3924,
+  -190,
+  -1722,
+  0,
+  20
+ ],
+ "debugView": "shaded",
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 1,
+ "shotFrames": 300,
+ "views": [
+  {
+   "name": "n",
+   "yaw": 0,
+   "pitch": 22
+  }
+ ],
+ "rig": [
+  "gamemode creative @p"
+ ],
+ "shotCommands": [
+  "time set 18000"
+ ]
+}

@@ -986,6 +986,16 @@ vec3 rcStep(vec3 now, vec3 mean, float n, float about) {
 }
 void main() {
     uint now = rc.now & 0xFFFFu, was = (now - 1u) & 1u, i = gl_GlobalInvocationID.x;
+    if (rc.sunJumped != 0u) {   // no new samples this frame: all cells forget the light that may have been the sun's or the sky's. Cells light each other: daylight went round among them for over 600 frames
+        for (uint c = i; c < RC_CELLS; c += rc.budget) {
+            if (rc.hot[c].key == 0u) continue;
+            rc.hot[c].show = 0u;   // not known: bounces cast their own rays until there are new samples
+            rc.cold[c].n &= 0xFFFFFF00u;
+            rc.cold[c].r = rc.cold[c].g = rc.cold[c].b = rc.cold[c].fr = rc.cold[c].fg = rc.cold[c].fb = rc.cold[c].m2 = 0.0;
+            atomicAnd(rc.hot[c].asked, ~RC_SETTLED);
+        }
+        return;
+    }
     // cells with much to learn first, settled ones in what is left (a quarter to a half of all); if they are more than fit, evenly spread random ones
     uint young = min(rc.count[was], RC_LIST), old = min(rc.settled[was], RC_LIST - young);
     uint doYoung = min(young, rc.budget - min(old, rc.budget / 4u)), doOld = min(old, min(rc.budget - doYoung, rc.budget / 2u));
@@ -1011,7 +1021,7 @@ void main() {
     float have = float(k.n & 0xFFu), farHave = 2.0 * float((k.n >> 8u) & 0xFFu), m2 = k.m2;
     uint last = k.n >> 16u, changed = 0xFFFFu;   // changed: frames since the last change anywhere
     float had = have, farHad = farHave;   // before anything is forgotten: what this place was like still tells a stray ray from the usual light
-    if (have > 0.0) {
+    if (have + farHave > 0.0) {
         if (((now - last) & 0xFFFFu) > 200u) have = min(have, 24.0), farHave = min(farHave, 128.0);   // nobody looked for a while: what it knows may be old
         for (uint e = 0u; e < RC_EVENTS; e++) {
             float r = rc.event[e].w, keep = float(rc.eventInfo[e].y), lamp = float(rc.eventInfo[e].z);

@@ -6,12 +6,12 @@
 | `tests.py milestone <label> [--against <label>]` | ~9.5-10 min | 32 picture scenes with validation, 3 of them denoised and upscaled as played (`SEEN`); a check that the sun is white and nothing under water black; 9 cost scenes once (underwater added) + 20 s flight; white furnace (+ geometry probe); comparison |
 
 `--samples N` sets the samples per pixel of reference pictures (default 256, was 400). 2048 for a ground truth worth keeping; it
-breaks the time limit. Only compare pictures taken with the same count. Current baseline: `rad-cache2`.
+breaks the time limit. Only compare pictures taken with the same count. Current baseline: `offview`.
 
 **Denoiser quality:** `python tools/denoise.py <label> [--refs <label>] [scene ...]` (raw, denoised and reference pictures; PSNR, SSIM, light kept). A scene with
 `@still=true` is photographed at the last pose of its movement without moving. `@denoiser=off`, `@view=reference` and `@upscaler=fsr4` combine.
 Scene group `hall` = the dark hall scenes `m5-hall-*` (plans/M5/repairs.md); `--fsr`, `--samples N`, `--heat` (error picture), `--validate`. It also prints specks, flicker (`@burst=6`) and
-lag (`@late=N`, counted from the frame the client sees the block change). `m5-mobs`: many mobs, a chest and a sign.
+lag (`@late=N`, counted from the frame the client sees the block change or the time jump). `time-jump`, `time-jump-cave`: noon, then midnight; `night-forest`: what it should become. `m5-mobs`: many mobs, a chest and a sign.
 
 **Noise per surface:** `python -W ignore tools/surfaces.py <label> [--refs p0] cave-berry` (a minute with `--refs`): flicker, dots and error on water, plants, flat angles and the rest,
 standing still and with plants waving. `--native`: without FSR. **What just came into view:** `python tools/reveal.py <label> [--refs <label>] [scene]`: light and error by frames in view while

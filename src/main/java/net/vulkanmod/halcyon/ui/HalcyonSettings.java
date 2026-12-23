@@ -7,6 +7,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.vulkanmod.Initializer;
 import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.ExposurePass;
+import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.DenoisePass;
@@ -22,7 +23,7 @@ import java.nio.file.Path;
  * captures do not depend on what was last clicked. The Debug page is not saved.
  */
 public final class HalcyonSettings {
-    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", DENOISER = "denoiser";
+    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser";
 
     private HalcyonSettings() {}
 
@@ -39,6 +40,7 @@ public final class HalcyonSettings {
             case FAR_LEAVES -> System.getProperty("halcyon.rt.solidFarLeaves") != null;
             case LEAF_LIGHT -> System.getProperty("halcyon.rt.leafLight") != null;
             case CACHE -> System.getProperty("halcyon.rt.radianceCache") != null;
+            case MOBS -> System.getProperty("halcyon.rt.offViewMobs") != null;
             case LAMP_REACH -> System.getProperty("halcyon.rt.lightReach") != null;
             default -> System.getProperty("halcyon.exposure") != null || System.getProperty("halcyon.exposureBias") != null;
         };
@@ -99,6 +101,7 @@ public final class HalcyonSettings {
         o.addProperty(FAR_LEAVES, TraceQuality.solidFarLeaves);
         o.addProperty(LEAF_LIGHT, TraceQuality.leafLight > 0);
         o.addProperty(CACHE, TraceQuality.radianceCache);
+        o.addProperty(MOBS, OffViewMobs.range.name());
         o.addProperty(LAMP_REACH, TraceQuality.lightReach == TraceQuality.REACH_NEAR ? "NEAR" : "FAR");
         return o;
     }
@@ -114,6 +117,7 @@ public final class HalcyonSettings {
             Prof.on = o.get(PROFILER).getAsBoolean();
         if (!overridden(SHORT_BOUNCE) && o.has(SHORT_BOUNCE) && o.get(SHORT_BOUNCE).isJsonPrimitive() && o.getAsJsonPrimitive(SHORT_BOUNCE).isBoolean())
             TraceQuality.shortBounce = o.get(SHORT_BOUNCE).getAsBoolean();
+        if (!overridden(MOBS) && isString(o, MOBS)) OffViewMobs.range = OffViewMobs.Range.parse(o.get(MOBS).getAsString());
         if (!overridden(FAR_LEAVES) && o.has(FAR_LEAVES) && o.get(FAR_LEAVES).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_LEAVES).isBoolean())
             TraceQuality.solidFarLeaves = o.get(FAR_LEAVES).getAsBoolean();
         if (!overridden(LEAF_LIGHT) && o.has(LEAF_LIGHT) && o.get(LEAF_LIGHT).isJsonPrimitive() && o.getAsJsonPrimitive(LEAF_LIGHT).isBoolean())

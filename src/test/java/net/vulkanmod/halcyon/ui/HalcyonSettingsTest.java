@@ -1,6 +1,7 @@
 package net.vulkanmod.halcyon.ui;
 
 import net.vulkanmod.halcyon.rt.ExposurePass;
+import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
@@ -25,6 +26,18 @@ class HalcyonSettingsTest {
         assertEquals(UpscaleQuality.PERFORMANCE, UpscalePass.quality);
         assertTrue(ExposurePass.manual);
         assertEquals(-1.25f, ExposurePass.compensation);
+    }
+
+    @Test
+    void mobsOutOfViewAreKeptByName() {
+        OffViewMobs.range = OffViewMobs.Range.HALF;
+        var kept = HalcyonSettings.current();
+        OffViewMobs.range = OffViewMobs.Range.OFF;
+        HalcyonSettings.apply(kept);
+        assertEquals(OffViewMobs.Range.HALF, OffViewMobs.range);
+        HalcyonSettings.apply(HalcyonSettings.read("{\"offViewMobs\": 3}"));   // a wrong type changes nothing
+        assertEquals(OffViewMobs.Range.HALF, OffViewMobs.range);
+        OffViewMobs.range = OffViewMobs.Range.FULL;
     }
 
     @Test

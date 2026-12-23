@@ -244,6 +244,8 @@ final class LiveAccelProbe {
         e.put("overCap", es.overCap);
         e.put("skippedDetail", es.skipped);
         e.put("captureCpuMsPerFrame", es.frames == 0 ? 0 : round(es.cpuCaptureMsSum / es.frames));
+        e.put("offViewMobsPerFrame", es.frames == 0 ? 0 : round((double) es.offViewMobs / es.frames));
+        e.put("offViewCpuUsPerMob", es.offViewMobs == 0 ? 0 : round(es.offViewMsSum * 1000 / es.offViewMobs));
         e.put("buildCpuMsAvg", es.frames == 0 ? 0 : round(es.cpuBuildMsSum / es.frames));
         e.put("buildCpuMsMax", round(es.cpuBuildMsMax));
         e.put("lateGpuMsAvg", es.gpuSamples == 0 ? 0 : round(es.gpuMsSum / es.gpuSamples));

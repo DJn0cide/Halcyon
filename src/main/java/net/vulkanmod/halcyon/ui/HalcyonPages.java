@@ -11,6 +11,7 @@ import net.vulkanmod.config.option.SwitchOption;
 import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.AccelFrame;
 import net.vulkanmod.halcyon.rt.ExposurePass;
+import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.PrimaryPass;
@@ -51,6 +52,9 @@ public final class HalcyonPages {
 
     /** The radiance cache on against off (docs/plans/M5/radiance-cache.md): a gain. */
     static final double CACHE_COST_MS = -0.1;
+
+    /** Mobs out of view, full against off, with 135 of them behind the camera (docs/plans/M5/offview-mobs.md). */
+    static final double MOBS_COST_MS = 0.1;
 
     private HalcyonPages() {}
 
@@ -179,7 +183,15 @@ public final class HalcyonPages {
                 + "cache carries the light, softer. With the cache off it ends there, at 16 blocks in a visible edge. The saving is the frame time named below; in caves full of glow berries it is about 1.2 ms.",
                 REACH_COST_MS, "34 blocks against 16, forest, FSR Quality"));
         grey(reach, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{cache, through, reach, distance, leaves})};
+        CyclingOption<String> mobs = new CyclingOption<>(Component.literal("Mobs out of view"), new String[]{"Off", "Half distance", "Full"},
+                v -> { OffViewMobs.range = "Off".equals(v) ? OffViewMobs.Range.OFF : "Full".equals(v) ? OffViewMobs.Range.FULL : OffViewMobs.Range.HALF; HalcyonSettings.save(); },
+                () -> switch (OffViewMobs.range) { case OFF -> "Off"; case HALF -> "Half distance"; case FULL -> "Full"; });
+        mobs.setTranslator(Component::literal);
+        mobs.setTooltip(tooltip("Mobs behind you or off screen still cast shadows and show in mirrors, water and bounced light. Full: every mob the game would draw if "
+                + "you turned round. Half distance: only those within half the simulation distance. The work is on the processor, about 0.5 ms for every 100 such mobs; "
+                + "where the graphics card is the slower one, frames get less long than that.", MOBS_COST_MS, "full against off, 135 mobs behind the camera, FSR Quality"));
+        grey(mobs, unavailable());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{cache, through, reach, distance, leaves, mobs})};
     }
 
     private static OptionBlock[] debug() {

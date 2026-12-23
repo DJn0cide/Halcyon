@@ -1,0 +1,29 @@
+{
+ "name": "time-jump",
+ "time": 6000,
+ "shotFrames": 700,
+ "shotCommands": [
+  "time set 18000"
+ ],
+ "position": [
+  -96,
+  105,
+  32,
+  0,
+  30
+ ],
+ "hideGui": true,
+ "warmupSeconds": 10,
+ "recordSeconds": 1,
+ "debugView": "shaded",
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 30
+  }
+ ],
+ "rig": [
+  "weather clear"
+ ]
+}

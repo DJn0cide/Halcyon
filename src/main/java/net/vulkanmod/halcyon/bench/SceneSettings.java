@@ -3,6 +3,7 @@ package net.vulkanmod.halcyon.bench;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.DenoisePass;
+import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
 
@@ -33,6 +34,7 @@ final class SceneSettings {
     static boolean alive;
     /** Plants wave on a clock that counts frames and stands at -Dhalcyon.swayTime in the photograph: the pose the reference is taken in. */
     static boolean wind;
+    private static OffViewMobs.Range offView;
     private static boolean saved;
 
     private SceneSettings() {}
@@ -43,6 +45,7 @@ final class SceneSettings {
             shortBounce = TraceQuality.shortBounce;
             lightReach = TraceQuality.lightReach;
             radianceCache = TraceQuality.radianceCache;
+            offView = OffViewMobs.range;
             solidFarLeaves = TraceQuality.solidFarLeaves;
             leafLight = TraceQuality.leafLight;
             leafScatter = TraceQuality.leafScatter;
@@ -61,6 +64,7 @@ final class SceneSettings {
         TraceQuality.shortBounce = shortBounce;
         TraceQuality.lightReach = lightReach;
         TraceQuality.radianceCache = radianceCache;
+        OffViewMobs.range = offView;
         TraceQuality.solidFarLeaves = solidFarLeaves;
         TraceQuality.leafLight = leafLight;
         TraceQuality.leafScatter = leafScatter;
@@ -71,6 +75,7 @@ final class SceneSettings {
             switch (key) {
                 case "shortBounce" -> TraceQuality.shortBounce = Boolean.parseBoolean(value);
                 case "cache" -> TraceQuality.radianceCache = Boolean.parseBoolean(value);
+                case "mobs" -> OffViewMobs.range = OffViewMobs.Range.parse(value);
                 case "reach" -> TraceQuality.lightReach = Float.parseFloat(value);
                 case "solidFarLeaves" -> TraceQuality.solidFarLeaves = Boolean.parseBoolean(value);
                 case "leafScatter" -> TraceQuality.leafScatter = Float.parseFloat(value);

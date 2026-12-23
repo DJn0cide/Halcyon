@@ -78,6 +78,8 @@ CPU 0.005 ms a frame standing still, 0.09 while flying with edits (worst frame 2
 - `edit-flight` without `@view=shaded` draws without rays: it says nothing about lights.
 
 ## 5.6 Light reuse, ReSTIR DI (option C), conditional
+**Replaced by `restir.md` (2026-12-23).** Kept for the reasoning.
+
 Built only if, after 5.1-5.5, the denoised frame misses the M5 error target because of light noise (the go/no-go reads the numbers). Shares the temporal
 (5.2) and spatial (5.3) machinery of the denoiser.
 - Per pixel one reservoir (light member, weight, sample count: 16 bytes, two copies for history; at 1707x960 about 52 MB, counted in the VRAM budget).

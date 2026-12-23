@@ -12,7 +12,7 @@
   blocks), surface at y 63. The LUT maths stays in Earth kilometres; one block is `6360 / radius` km, so the whole Earth-sized
   atmosphere is squeezed onto the smaller planet and the published coefficients stay valid.
 - Sun direction from the game clock: `(-sin a, cos a, 0)` with `a = level.getTimeOfDay() * 2 pi` (the game's own nonlinear day:
-  tick 11800 is a sun 13 degrees up, not 3). Moon opposite, brightness by the game's moon phase, 1/180 of the sun (1/60 until 2026-12-23, user's wish) (a game choice,
+  tick 11800 is a sun 13 degrees up, not 3). Moon opposite, brightness by the game's moon phase, 1/540 of the sun (1/60, then 1/180 until 2026-12-23, user's wish; automatic exposure is at its limit at night and does not make up for it) (a game choice,
   the real 1/400000 would be black). Stars fixed on a sphere that turns with the sun. Few bright, many faint ones; how many show depends on how far the eye
   is used to the dark (`../M4/exposure.md`): none with a lamp in view. Scenes `night-stars`, `night-lamps`. Own GPU span: stamps 7 and 8.
 - Sun and moon discs are 1.5x the real size (radius 0.40 degrees) so they read against the stars; stars are 3 px dots at 1440p.
