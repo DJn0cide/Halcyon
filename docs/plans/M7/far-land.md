@@ -1,14 +1,14 @@
-# Far land: how it is drawn (T1, 2026-12-23)
+# Far land: how it is drawn (T2, 2026-12-23)
 Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangles: `Farfield/docs/drawing-test.md`. Farfield makes the tiles, Halcyon only asks for them through
 `src/farfieldApi` (compile-only copies of `FarWorld`, `FarTile`, `FarView`: keep identical to Farfield's). Without the mod nothing of it is loaded (`FarPass.MOD`).
 
 ## Files (`src/main/java/net/vulkanmod/halcyon/rt/`, shaders in `assets/vulkanmod/halcyon/`)
 | File | What it does |
 |---|---|
-| `FarPass` | the pass: after the denoiser, before the upscaler, only pixels whose ray hit nothing. Writes colour, depth and motion. Off under water. `mode` is for test scenes (`@far=0/1/2`; 2 draws far land over the loaded chunks too, to compare the two) |
+| `FarPass` | the pass: after the denoiser, before the upscaler, only pixels whose ray hit nothing. Writes colour, depth and motion. Off under water. `mode` is for test scenes (`@far=0/1/2`; 2 draws far land over the loaded chunks too, to compare the two; 3 lays the squares out as for someone 20 blocks on: scenes `far-step-*` stand 20 blocks before a level change) |
 | `FarLand` | which tiles are wanted, uploads (3 MB or 0.7 ms a frame), the table of tiles, `report()` for the bench |
 | `FarLayout` | one tile as arrays for the shader; layers nobody can look into are left out, the bed under water is kept |
-| `FarColours` | a block's one colour: mean of its top texture times its own tint. Asks the block's colour rule through a fake world (`ASK`), so other mods' trees are right; leaves are darkened by their holes |
+| `FarColours` | a block's one colour: mean of its top texture times its own tint. Asks the block's colour rule through a fake world (`ASK`), so other mods' trees are right; leaves are darkened by their holes. The top byte: water (ice too: loaded ice is as clear), packed ice, leaves, grass, and how strongly it glows (light level times the pack's emission map) |
 | `NearMask` | one bit per chunk: does it stand in the ray tracing scene? Only then far land is left out there |
 | `RunPool` | places in the buffer of runs |
 | `far_air.comp` | table of the haze (32 x 32 directions, 32 distances) and of the sky's light on a block's six sides |
@@ -24,7 +24,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 
 ## Changing over
 - A new view is drawn once all of its tiles are there; until then the old one stays. After a teleport (less than half kept) tiles show as they come.
-- First every missing tile roughly (a sample every 8 blocks or more), nearest first, then the real ones.
+- First every missing tile roughly (a sample every 8 blocks or more), nearest first, then the real ones, then the structures up to level 4 (`Tile.stage`).
 - Tile 0 is an empty tile, for places without one.
 
 ## Numbers (RX 9070 XT, 1440p, FSR Quality)
@@ -39,10 +39,10 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | `far-flight` (100 blocks a second) | 2.16 to 2.26 | 3.33 to 3.34 | 1.03 / 1.54 |
 
 - 124 MB of video memory reserved. Processor: 0.05 to 0.08 ms a frame standing, 0.19 in flight.
-- Loading, 6 threads: first 512 blocks 0.2 to 1.1 s, everything roughly 2.5 to 7.3 s (goal 5), everything in full 8 to 19 s.
+- Loading, 6 threads: first 512 blocks 0.2 to 1.1 s, everything roughly 2.5 to 7.3 s (goal 5), everything in full 8 to 19 s. T2: all land 7 to 11 s, with structures 9 to 15 s, first view after the start of the game 15 to 16 s (goal 15).
 
 ## Left for later
-- T2: rivers, structures (left out: `LodColumns.structures`). T3: far land through water and glass (until then a thin grey rim shows where loaded water ends), in reflections, shadows of far
+- T4: trees where the real ones stand. T3: far land through water and glass (until then a thin grey rim shows where loaded water ends), in reflections, shadows of far
   mountains on near land, lamps at night. T6: settings; until then `-PhalcyonFar=false` (developer switch) turns it off.
 
 ## Gotchas

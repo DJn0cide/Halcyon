@@ -765,25 +765,25 @@ Test-only far tile (one flat square, own BLAS, mask FAR) proving the scene accep
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarColours.java`
 One colour a block for far land: mean of its top texture times its own tint, and whether it is water, glows, is leaves or grass.
 <!-- auto -->
-- L28 class `FarColours` — The colours of far land: the mean of the texture on a block's top, with the biome's tint, as sRGB in 24 bit...
-- L33 record `Block_` — tint: 0 none, 1 grass, 2 foliage, 3 water; the mean colour in linear light.
-- L40 `clear(colour)`
-- L41 `count()`
-- L42 `range(from, to)`
-- L44 `colour(state, tints)`
-- L51 `add(c)`
-- L62 `getBlockTint(pos, r)`
-- L65 `getShade(d, shade)`
-- L66 `getLightEngine()`
-- L67 `getBlockEntity(pos)`
-- L68 `getBlockState(pos)`
-- L69 `getFluidState(pos)`
-- L70 `getHeight()`
-- L71 `getMinBuildHeight()`
-- L74 `look(id)`
-- L107 `mean(sprite, out)` — Mean colour in linear light; returns how much of the picture is not a hole.
-- L120 `linear(code)`
-- L125 `code(v)`
+- L30 class `FarColours` — The colours of far land: the mean of the texture on a block's top, with the biome's tint, as sRGB in 24 bit...
+- L36 record `Block_` — tint: 0 none, 1 grass, 2 foliage, 3 water; the mean colour in linear light.
+- L43 `clear(colour)`
+- L44 `count()`
+- L45 `range(from, to)`
+- L47 `colour(state, tints)`
+- L54 `add(c)`
+- L65 `getBlockTint(pos, r)`
+- L68 `getShade(d, shade)`
+- L69 `getLightEngine()`
+- L70 `getBlockEntity(pos)`
+- L71 `getBlockState(pos)`
+- L72 `getFluidState(pos)`
+- L73 `getHeight()`
+- L74 `getMinBuildHeight()`
+- L77 `look(id)`
+- L114 `mean(sprite, out)` — Mean colour in linear light; returns how much of the picture is not a hole.
+- L127 `linear(code)`
+- L132 `code(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLand.java`
@@ -795,46 +795,47 @@ Far land's tiles on the card: which are wanted, uploads per frame, the table the
 - L34 — sizes
 - L46 class `Tile`
 - L51 `Tile(p)`
-- L53 record `Arrived`
-- L73 — memory on the card: {buffer, allocation, pointer}, addresses
-- L76 record `Old`
-- L80 — what the bench asks
-- L86 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
-- L118 — which tiles
-- L119 `follow(x, z)` — ---- which tiles
-- L144 `same(at, x, z)`
-- L150 `show()` — Draw the wanted view from now on.
-- L157 `drop()`
-- L166 `release(t)`
-- L172 `settle()` — Is everything asked for there?
-- L177 `settled()`
-- L179 — uploads
-- L180 `take(cb, slot, stack)` — ---- uploads
-- L228 `copy(cb, outer, from, at, words, to, toAt)`
-- L237 `grow(cb, outer, need)` — More room for runs: a larger buffer, the old one copied over and freed when no frame reads it any more.
-- L250 `rebuildTable()`
-- L273 `measure()`
-- L287 — the pass's parameters
-- L289 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
-- L303 `levels()`
-- L304 `wide()`
-- L305 `reach()`
-- L306 `highest()`
-- L307 `floor()`
-- L309 `report()`
-- L320 `resetStats()`
-- L322 `bytes()`
-- L326 — life
-- L328 `onCard(bytes)`
-- L330 `create()`
-- L344 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
-- L351 `forget()` — Everything goes: another world, or the textures changed.
-- L367 `texturesChanged()`
-- L369 `begin(cb, stack)`
-- L373 `end(cb, stack)`
-- L377 `barrier(cb, outer, from, fromAccess, to, toAc...)`
-- L383 `free(b)`
-- L385 `close()`
+- L54 record `Arrived` — A tile, or only the word that a place's tile lacks nothing (layout null).
+- L74 — memory on the card: {buffer, allocation, pointer}, addresses
+- L77 record `Old`
+- L81 — what the bench asks
+- L87 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
+- L96 `follow((int)`
+- L119 — which tiles
+- L120 `follow(x, z)` — ---- which tiles
+- L149 `same(at, x, z)`
+- L155 `show()` — Draw the wanted view from now on.
+- L162 `drop()`
+- L171 `release(t)`
+- L177 `settle()` — Is everything asked for there?
+- L182 `settled()`
+- L184 — uploads
+- L185 `take(cb, slot, stack)` — ---- uploads
+- L239 `copy(cb, outer, from, at, words, to, toAt)`
+- L248 `grow(cb, outer, need)` — More room for runs: a larger buffer, the old one copied over and freed when no frame reads it any more.
+- L261 `rebuildTable()`
+- L284 `measure()`
+- L302 — the pass's parameters
+- L304 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
+- L318 `levels()`
+- L319 `wide()`
+- L320 `reach()`
+- L321 `highest()`
+- L322 `floor()`
+- L324 `report()`
+- L335 `resetStats()`
+- L337 `bytes()`
+- L341 — life
+- L343 `onCard(bytes)`
+- L345 `create()`
+- L359 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
+- L366 `forget()` — Everything goes: another world, or the textures changed.
+- L382 `texturesChanged()`
+- L384 `begin(cb, stack)`
+- L388 `end(cb, stack)`
+- L392 `barrier(cb, outer, from, fromAccess, to, toAc...)`
+- L398 `free(b)`
+- L400 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLayout.java`
@@ -844,8 +845,8 @@ One far tile as arrays for farwalk.glsl; layers nobody can see are left out.
 - L17 interface `Look` — Which colour a block with these tints (grass, foliage, water) has: a number above 0, below 2^20.
 - L20 `clear(colour)` — Water: what lies under it is seen.
 - L33 `FarLayout(f, floor, look)` — @param floor world height of the lowest block
-- L74 `morton(x, z)`
-- L76 `spread(v)`
+- L77 `morton(x, z)`
+- L79 `spread(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarPass.java`
@@ -4163,8 +4164,8 @@ Far land behind the loaded chunks: hit, sun shadow up to a quarter of the reach,
 - L13 include skycommon.glsl
 - L14 include skylookup.glsl
 - L15 include farwalk.glsl
-- L25 `airTo(uv, t)`
-- L36 `main()`
+- L26 `airTo(uv, t)`
+- L37 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/far_air.comp`

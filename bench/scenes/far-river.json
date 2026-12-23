@@ -1,0 +1,43 @@
+{
+ "name": "far-river",
+ "position": [
+  10000,
+  190,
+  -4300,
+  0,
+  20
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode creative @p",
+  "tp @p 10000 190 -4300 0 20"
+ ],
+ "views": [
+  {
+   "name": "y0",
+   "yaw": 0,
+   "pitch": 20
+  },
+  {
+   "name": "y90",
+   "yaw": 90,
+   "pitch": 20
+  },
+  {
+   "name": "y180",
+   "yaw": 180,
+   "pitch": 20
+  },
+  {
+   "name": "y270",
+   "yaw": 270,
+   "pitch": 20
+  }
+ ]
+}

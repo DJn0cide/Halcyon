@@ -10,20 +10,30 @@ import java.util.List;
  * Every method may be called from any thread.
  */
 public interface FarWorld {
+    /** How far a tile is: a rough look, the land without the structures nobody has built yet, everything. */
+    int ROUGH = 0, LAND = 1, DONE = 2;
+    /** Tiles of coarser levels have no structures. */
+    int LAST_WITH_STRUCTURES = 4;
+
     /** The planet's radius in blocks: at a distance d the land lies d * d / (2 * radius) lower. */
     double planetRadius();
 
     /** World height of the lowest block. */
     int floor();
 
-    /** Takes a finished tile, on a worker thread. */
-    interface Ready { void tile(FarTile tile, boolean rough); }
+    /** Takes what is finished, on a worker thread. */
+    interface Ready {
+        void tile(FarTile tile, int stage);
+        /** The place's LAND tile lacks nothing. */
+        void done(FarView.Place place);
+    }
 
     /**
-     * Makes tiles: first a rough version of every place in {@code quick} (a few milliseconds each), then the real one of those in {@code full},
-     * each list in its order. Whatever was asked for before and has not been started is dropped. A tile that could not be made comes empty.
+     * Makes tiles: first a rough version of every place in {@code quick} (a few milliseconds each), then the land of those in {@code full}, then the structures of
+     * those in {@code built} (seconds), each list in its order. A place may be in several. Whatever was asked for before and has not been started is dropped.
+     * A tile that could not be made comes empty.
      */
-    void request(List<FarView.Place> quick, List<FarView.Place> full, Ready ready);
+    void request(List<FarView.Place> quick, List<FarView.Place> full, List<FarView.Place> built, Ready ready);
 
     static FarWorld current() { return Current.world; }
 

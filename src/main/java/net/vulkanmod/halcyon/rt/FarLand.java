@@ -46,11 +46,12 @@ final class FarLand {
     private static final class Tile {
         final FarView.Place place;
         int number, runAt, runs, highest;
-        boolean rough;
+        int stage;                 // FarWorld.ROUGH, LAND, DONE
         long writtenIn;
         Tile(FarView.Place p) { place = p; }
     }
-    private record Arrived(FarLayout layout, boolean rough, int round) {}
+    /** A tile, or only the word that a place's tile lacks nothing (layout null). */
+    private record Arrived(FarLayout layout, FarView.Place place, int stage, int round) {}
 
     private final int frames = Math.max(1, Renderer.getFramesNum());
     private final ConcurrentLinkedQueue<Arrived> inbox = new ConcurrentLinkedQueue<>();
@@ -79,7 +80,7 @@ final class FarLand {
 
     // ---- what the bench asks
     private long askedAt;
-    double nearMs = -1, roughMs = -1, fullMs = -1, cpuMsMax, cpuMsSum;
+    double nearMs = -1, roughMs = -1, fullMs = -1, builtMs = -1, cpuMsMax, cpuMsSum;
     long cpuFrames, uploaded;
 
     /** Once per frame before the far pass: true when there is land to draw. */
@@ -92,7 +93,7 @@ final class FarLand {
         if (now != world) { forget(); world = now; }
         if (world == null) return false;
         if (tableBuf == null) create();
-        follow((int) Math.floor(x), (int) Math.floor(z));
+        follow((int) Math.floor(x) + (FarPass.mode == 3 ? 20 : 0), (int) Math.floor(z));      // 3: the squares as they lie for someone 20 blocks on, to see what changes with them
         begin(cb, stack);
         if (fresh) clearTile0(cb);
         fresh = false;
@@ -125,18 +126,22 @@ final class FarLand {
         for (var p : all) if (drawn.contains(p)) kept++;
         if (drawnAt == null || kept < all.size() / 2) show();       // another part of the world: fill it as it comes
         drop();
-        List<FarView.Place> none = new ArrayList<>(), full = new ArrayList<>();
+        List<FarView.Place> none = new ArrayList<>(), full = new ArrayList<>(), built = new ArrayList<>();
         for (var p : all) {
             Tile t = tiles.get(p);
             if (t == null) none.add(p);
-            if (t == null || t.rough) full.add(p);
+            if (t == null || t.stage < FarWorld.LAND) full.add(p);
+            if (p.level() <= FarWorld.LAST_WITH_STRUCTURES && (t == null || t.stage < FarWorld.DONE)) built.add(p);
         }
         missing = none.size();
-        if (missing > MANY) { askedAt = System.nanoTime(); nearMs = roughMs = fullMs = -1; }
+        if (missing > MANY) { askedAt = System.nanoTime(); nearMs = roughMs = fullMs = builtMs = -1; }
         int mine = round, floor = world.floor();
         FarColours look = colours;
-        world.request(missing > MANY ? none : List.of(), full, (FarTile tile, boolean rough) -> {
-            if (mine == round) inbox.add(new Arrived(new FarLayout(tile, floor, look), rough, mine));
+        world.request(missing > MANY ? none : List.of(), full, built, new FarWorld.Ready() {
+            @Override public void tile(FarTile t, int stage) {
+                if (mine == round) inbox.add(new Arrived(new FarLayout(t, floor, look), new FarView.Place(t.level, t.x, t.z), stage, mine));
+            }
+            @Override public void done(FarView.Place p) { inbox.add(new Arrived(null, p, FarWorld.DONE, mine)); }
         });
         if (missing == 0) show();
     }
@@ -174,7 +179,7 @@ final class FarLand {
         show();
     }
 
-    boolean settled() { return world == null || drawnAt != null && fullMs >= 0 && inbox.isEmpty(); }
+    boolean settled() { return world == null || drawnAt != null && drawnAt == wantedAt && builtMs >= 0 && inbox.isEmpty(); }
 
     // ---- uploads
     private void take(VkCommandBuffer cb, int slot, MemoryStack stack) {
@@ -182,14 +187,20 @@ final class FarLand {
         boolean anyDrawn = false;
         for (Arrived a; (a = inbox.peek()) != null; ) {
             FarLayout f = a.layout;
+            if (f == null) {
+                inbox.poll();
+                Tile t = a.round == round ? tiles.get(a.place) : null;
+                if (t != null && t.stage == FarWorld.LAND) t.stage = FarWorld.DONE;
+                continue;
+            }
             long need = TILE_BYTES + f.runs.length * 4L;
             if (at > 0 && (at + need > STAGING || System.nanoTime() - t0 > 700_000)) break;      // a part of the frame's 2 ms
-            var place = new FarView.Place(f.level, f.x, f.z);
+            var place = a.place;
             Tile t = tiles.get(place);
             if (t != null && t.writtenIn == frame) break;       // never two copies to one place in a frame
             inbox.poll();
             if (a.round != round) continue;
-            if (!wanted.contains(place) && !drawn.contains(place) || t != null && a.rough) continue;     // no longer wanted, or older than what is there
+            if (!wanted.contains(place) && !drawn.contains(place) || t != null && a.stage <= t.stage) continue;     // no longer wanted, or older than what is there
             if (need > STAGING) { System.out.println("[Halcyon] far tile left out: " + f.runs.length + " runs"); continue; }
             if (t == null) {
                 if (freeNumbers.isEmpty()) continue;
@@ -201,7 +212,7 @@ final class FarLand {
             t.runs = f.runs.length;
             t.runAt = pool.take(t.runs);
             if (t.runAt < 0) { grow(cb, stack, t.runs); t.runAt = pool.take(t.runs); }
-            t.rough = a.rough;
+            t.stage = a.stage;
             t.writtenIn = frame;
             t.highest = f.highest;
             long[] s = staging[slot];
@@ -271,17 +282,21 @@ final class FarLand {
     }
 
     private void measure() {
-        if (askedAt == 0 || fullMs >= 0) return;
+        if (askedAt == 0 || builtMs >= 0) return;
         double ms = (System.nanoTime() - askedAt) * 1e-6;
-        boolean near = true, all = missing == 0, full = all;
+        boolean near = true, all = missing == 0, full = all, built = all;
         for (var p : wanted) {
             Tile t = tiles.get(p);
             if (t == null) { if (p.level() == 0) { near = false; break; } }
-            else if (t.rough) full = false;
+            else {
+                if (t.stage < FarWorld.LAND) full = false;
+                if (t.stage < FarWorld.DONE && p.level() <= FarWorld.LAST_WITH_STRUCTURES) built = false;
+            }
         }
         if (near && nearMs < 0) nearMs = ms;
         if (all && roughMs < 0) roughMs = ms;
-        if (full && all) fullMs = ms;
+        if (full && all && fullMs < 0) fullMs = ms;
+        if (built && full && all) builtMs = ms;
     }
 
     // ---- the pass's parameters
@@ -309,7 +324,7 @@ final class FarLand {
     Map<String, Object> report() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("tiles", tiles.size());
-        m.put("nearMs", Math.round(nearMs)); m.put("roughMs", Math.round(roughMs)); m.put("fullMs", Math.round(fullMs));
+        m.put("nearMs", Math.round(nearMs)); m.put("roughMs", Math.round(roughMs)); m.put("fullMs", Math.round(fullMs)); m.put("builtMs", Math.round(builtMs));
         m.put("megabytes", bytes() >> 20);
         m.put("runsUsed", pool == null ? 0 : pool.used()); m.put("colours", colours.count()); m.put("chunksShown", mask.shown);
         m.put("cpuMsAverage", cpuFrames == 0 ? 0 : Math.round(cpuMsSum / cpuFrames * 1000) / 1000.0); m.put("cpuMsMax", Math.round(cpuMsMax * 1000) / 1000.0);
@@ -356,7 +371,7 @@ final class FarLand {
         wanted = drawn = Set.of();
         wantedAt = drawnAt = null;
         missing = 0;
-        nearMs = roughMs = fullMs = -1;
+        nearMs = roughMs = fullMs = builtMs = -1;
         askedAt = 0;
         colours = new FarColours();
         coloursUp = 0;
