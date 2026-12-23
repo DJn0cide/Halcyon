@@ -1,9 +1,8 @@
 package net.vulkanmod.halcyon.rt;
 
 /**
- * The planet the sky is drawn for. A stand-in for Farfield's world interface (docs/VERSION-1.md, "Planet curve and Geoforge"):
- * the radius is never hard-coded in the passes, they ask here, and only this class changes when Farfield provides it.
- * Dev value: -Dhalcyon.rt.planetRadius=<blocks>, default 398,000 (Geoforge's default world scale).
+ * The planet the sky and the far land are drawn for: Farfield's (docs/VERSION-1.md, "Planet curve and Geoforge"), or without it one of
+ * 398,000 blocks (Geoforge's default world scale). Dev value: -Dhalcyon.rt.planetRadius=<blocks>.
  */
 public final class PlanetModel {
     /** The Earth radius the atmosphere LUTs are written in (km). */
@@ -13,7 +12,13 @@ public final class PlanetModel {
 
     private PlanetModel() {}
 
-    public static double radiusBlocks() { return Double.parseDouble(System.getProperty("halcyon.rt.planetRadius", "398000")); }
+    private static final double FIXED = Double.parseDouble(System.getProperty("halcyon.rt.planetRadius", "0"));
+
+    public static double radiusBlocks() {
+        if (FIXED > 0) return FIXED;
+        double far = FarPass.planetRadius();
+        return far > 0 ? far : 398_000;
+    }
 
     /** Earth kilometres one block stands for: the world is a scaled-down Earth, so the Earth-sized atmosphere shrinks with it. */
     public static double blockKm() { return EARTH_RADIUS_KM / radiusBlocks(); }

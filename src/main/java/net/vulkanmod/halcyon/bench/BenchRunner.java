@@ -206,7 +206,7 @@ public final class BenchRunner {
         if (net.vulkanmod.halcyon.rt.AccelFrame.ENABLED) {
             var scheduler = net.vulkanmod.halcyon.rt.AccelFrame.scheduler();
             var structures = net.vulkanmod.halcyon.rt.AccelFrame.scene();
-            idle &= scheduler != null && structures != null && scheduler.idle() && structures.liveReady();
+            idle &= scheduler != null && structures != null && scheduler.idle() && structures.liveReady() && net.vulkanmod.halcyon.rt.PrimaryPass.farSettled();
         }
         readyFrames = idle ? readyFrames + 1 : 0;
         return readyFrames >= READY_FRAMES;

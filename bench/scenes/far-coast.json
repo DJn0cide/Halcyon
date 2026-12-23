@@ -1,0 +1,43 @@
+{
+ "name": "far-coast",
+ "position": [
+  3500,
+  150,
+  4500,
+  0,
+  6
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 3500 150 4500 0 6"
+ ],
+ "views": [
+  {
+   "name": "y0",
+   "yaw": 0,
+   "pitch": 4
+  },
+  {
+   "name": "y90",
+   "yaw": 90,
+   "pitch": 4
+  },
+  {
+   "name": "y180",
+   "yaw": 180,
+   "pitch": 4
+  },
+  {
+   "name": "y270",
+   "yaw": 270,
+   "pitch": 4
+  }
+ ]
+}

@@ -23,12 +23,14 @@ COST = [FOREST, "m4-up-water@upscaler=fsr4", "m4-cost-under@upscaler=fsr4", "m4-
         "m46-cave2@upscaler=fsr4", "lights-many@upscaler=fsr4", "lights-rig@upscaler=fsr4", "m4-cost-f"]
 # what the player sees, denoised and upscaled: the sun, the water's surface from below, a cave lit by glow berries
 SEEN = [s + "@upscaler=fsr4@denoiser=halcyon@view=shaded" for s in ("sun-disc", "under-up", "cave-berry", "m5-offview", "m5-offview-mirror", "night-forest", "time-jump@late=20")]
+# far land (docs/plans/M7/far-land.md) in launches of its own: everything else runs without it, so pictures stay comparable and nothing waits for tiles
+FAR = [s + "@upscaler=fsr4@denoiser=halcyon" for s in ("far-coast", "far-mountain", "far-flight")]
 FURNACE = ["furnace-box", "pbr-rig", "reference-forest"]
 
 
 def capture(label, scenes, props, samples, validate=False):
     start = time.time()
-    all_props = {"halcyonSwayTime": "10", "halcyonBenchSamples": str(samples), "halcyonBenchRecord": "3", "halcyonBenchFlight": "20", **props}
+    all_props = {"halcyonSwayTime": "10", "halcyonBenchSamples": str(samples), "halcyonBenchRecord": "3", "halcyonBenchFlight": "20", "halcyonFar": "false", **props}
     if FSR.is_dir():
         all_props.setdefault("halcyonFsrDir", FSR.as_posix())
     env = dict(os.environ, CAPTURE_PROPS=",".join(f"{k}={v}" for k, v in all_props.items()))
@@ -73,6 +75,7 @@ def main():
         label = args[1]
         capture(label, PICTURES + SEEN, {"halcyonBenchRecord": "1"}, samples, validate=True)
         capture(label + "-cost", COST + ["walk-away"], {}, samples)
+        capture(label + "-far", FAR + SEEN, {"halcyonFar": "true"}, samples, validate=True)   # after a change to farwalk.glsl or FarLand add PICTURES: only that long run lost the card (2026-12-23)
         compare = None   # alongside the furnace launch, which is not timed
         if "--against" in args:
             compare = subprocess.Popen([sys.executable, str(ROOT / "tools/captures.py"), "compare", args[args.index("--against") + 1], label],
@@ -80,6 +83,7 @@ def main():
         capture(label + "-furnace", FURNACE, {"halcyonFurnace": "true", "halcyonRefBounces": "32", "halcyonBenchProbe": "true"}, min(samples, 128))   # only averages are read
         black(label)
         costs(label + "-cost")
+        costs(label + "-far")
         for png in sorted((ROOT / "debug/lighting/reference" / f"{label}-furnace").glob("*.png")):
             subprocess.run([sys.executable, "-W", "ignore", str(ROOT / "tools/furnace.py"), str(png)], cwd=ROOT)
         if compare:

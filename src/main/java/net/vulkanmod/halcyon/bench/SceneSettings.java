@@ -64,6 +64,7 @@ final class SceneSettings {
         TraceQuality.relief = relief;
         TraceQuality.parallax = parallax;
         DenoisePass.kind = denoiser;
+        net.vulkanmod.halcyon.rt.PrimaryPass.farMode(1);
         still = false;
         late = 0;
         burst = gap = 1;
@@ -97,6 +98,7 @@ final class SceneSettings {
                 case "quality" -> UpscalePass.quality = UpscaleQuality.parse(value);
                 case "denoiser" -> DenoisePass.kind = DenoisePass.Kind.parse(value);
                 case "view" -> net.vulkanmod.halcyon.rt.PrimaryPass.debugView = net.vulkanmod.halcyon.rt.PrimaryPass.parseView(value);
+                case "far" -> net.vulkanmod.halcyon.rt.PrimaryPass.farMode(Integer.parseInt(value));
                 case "still" -> still = Boolean.parseBoolean(value);
                 case "late" -> late = Integer.parseInt(value);
                 case "burst" -> burst = Integer.parseInt(value);

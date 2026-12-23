@@ -1,0 +1,43 @@
+{
+ "name": "far-night",
+ "position": [
+  0,
+  220,
+  0,
+  0,
+  4
+ ],
+ "time": 18000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode creative @p",
+  "tp @p 0 220 0 0 4"
+ ],
+ "views": [
+  {
+   "name": "y0",
+   "yaw": 0,
+   "pitch": 4
+  },
+  {
+   "name": "y90",
+   "yaw": 90,
+   "pitch": 4
+  },
+  {
+   "name": "y180",
+   "yaw": 180,
+   "pitch": 4
+  },
+  {
+   "name": "y270",
+   "yaw": 270,
+   "pitch": 4
+  }
+ ]
+}

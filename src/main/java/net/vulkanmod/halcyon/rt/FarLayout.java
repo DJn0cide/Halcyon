@@ -1,0 +1,77 @@
+package net.vulkanmod.halcyon.rt;
+
+import com.farfield.core.FarTile;
+
+import java.util.Arrays;
+
+/**
+ * A far tile as farwalk.glsl reads it. Columns in Morton order, each a list of runs from the top down with air as runs of colour 0; above them
+ * the highest block of ever larger squares, so a ray crosses empty air in big steps. Layers no neighbour can look into are left out, but not the bed under water.
+ */
+final class FarLayout {
+    static final int N = FarTile.N, COLUMNS = N * N;
+    /** Highest blocks of squares of 1, 2, 4 .. 32 columns, two numbers a word. */
+    static final int HEIGHTS = 5460, HEIGHT_WORDS = HEIGHTS / 2;
+
+    /** Which colour a block with these tints (grass, foliage, water) has: a number above 0, below 2^20. */
+    interface Look {
+        int colour(int state, int[] tints);
+        /** Water: what lies under it is seen. */
+        default boolean clear(int colour) { return false; }
+    }
+
+    final int level, x, z;
+    /** First run (20 bits) and number of runs. */
+    final int[] columns = new int[COLUMNS];
+    final int[] heights = new int[HEIGHT_WORDS];
+    /** Top above the world's floor (12 bits), colour (20 bits). */
+    final int[] runs;
+    /** Highest of the tile's four quarters, above the floor. */
+    final int highest;
+
+    /** @param floor world height of the lowest block */
+    FarLayout(FarTile f, int floor, Look look) {
+        level = f.level; x = f.x; z = f.z;
+        int[] start = new int[COLUMNS + 1], run = new int[f.runs() * 2 + 1], solid = new int[COLUMNS];
+        int n = 0;
+        for (int c = 0; c < COLUMNS; c++) {
+            start[c] = n;
+            int above = -1;                   // where the run above ends; -1 for none
+            for (int i = f.start[c + 1] - 1; i >= f.start[c]; i--) {
+                int top = f.top[i] - floor, colour = look.colour(f.palette[f.block[i] & 0xFFFF], f.tints[f.tint[c] & 0xFFFF]);
+                if (above >= 0 && above != top) run[n++] = above;                      // air between
+                if (n == start[c] || run[n - 1] >>> 12 != colour) run[n++] = top | colour << 12;
+                above = f.bottom[i] - floor;
+            }
+            if (above > 0) run[n++] = above;  // air down to the floor
+            for (int k = n - 1; k >= start[c] && run[k] >>> 12 != 0; k--) solid[c] = run[k] & 4095;     // top of the ground that is solid all the way down
+        }
+        start[COLUMNS] = n;
+        int[] high = new int[HEIGHTS], out = new int[n + 1];
+        n = 0;
+        int most = 0;
+        for (int c = 0; c < COLUMNS; c++) {
+            int cx = c & 63, cz = c >> 6, seen = 0, from = n;                          // at the tile's edge the neighbour is unknown: all is kept
+            if (cx > 0 && cx < 63 && cz > 0 && cz < 63)
+                seen = Math.min(Math.min(solid[c - 1], solid[c + 1]), Math.min(solid[c - N], solid[c + N]));
+            for (int k = start[c]; k < start[c + 1]; k++) {
+                out[n++] = run[k];
+                if ((run[k] & 4095) <= solid[c] && !look.clear(run[k] >>> 12) && (k + 1 >= start[c + 1] || (run[k + 1] & 4095) <= seen)) break;
+            }
+            if (n - from > 4095) throw new IllegalStateException("column of " + (n - from) + " runs");
+            int m = morton(cx, cz);
+            columns[m] = from | n - from << 20;
+            high[m] = n == from ? 0 : out[from] & 4095;
+            most = Math.max(most, high[m]);
+        }
+        highest = most;
+        runs = Arrays.copyOf(out, Math.max(n, 1));
+        for (int size = COLUMNS / 4, from = 0, at = COLUMNS; size >= 4; from = at, at += size, size /= 4)
+            for (int c = 0; c < size; c++) for (int j = 0; j < 4; j++) high[at + c] = Math.max(high[at + c], high[from + c * 4 + j]);
+        for (int i = 0; i < HEIGHT_WORDS; i++) heights[i] = high[2 * i] | high[2 * i + 1] << 16;
+    }
+
+    static int morton(int x, int z) { return spread(x) | spread(z) << 1; }
+
+    private static int spread(int v) { v = (v | v << 4) & 0x0F0F; v = (v | v << 2) & 0x3333; return (v | v << 1) & 0x5555; }
+}

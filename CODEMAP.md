@@ -490,25 +490,25 @@ The paged on-screen profiler panel, its keys and budgets (docs/profiler/overlay.
 The acceleration structures in the frame: record() hook before the main pass, meshChanged() events, shutdown; off unless -PhalcyonAccel.
 <!-- auto -->
 - L29 class `AccelFrame` — The acceleration structures' place in the frame (docs/plans/M2, 2.4 and 2.5).
-- L45 `AccelFrame()`
-- L47 `gcMillis()`
-- L53 `ready()`
-- L60 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
-- L87 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
-- L140 `fail(t)`
-- L147 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L148 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L206 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass, 7 and 8 the sky tables); no-op before th...
-- L210 `stampEnd(cb, slot)`
-- L215 `meshChanged(section)`
-- L221 `sectionsDiscarded()` — The game discards every section at once (SectionGrid.freeAllBuffers): their structures go with them.
-- L227 `needsVertices(area, byteOffset)` — A freed vertex segment that a structure still reads must not be handed out yet (MemoryManager.freeSegments).
-- L232 `scheduler()`
-- L233 `scene()`
-- L234 `failed()`
-- L235 `error()`
-- L238 `shutdown()` — Frees the structures; the device is destroyed right after.
-- L254 `resetStats()`
+- L46 `AccelFrame()`
+- L48 `gcMillis()`
+- L54 `ready()`
+- L61 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
+- L88 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
+- L146 `fail(t)`
+- L153 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L154 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L217 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass, 7 and 8 the sky tables); no-op before th...
+- L221 `stampEnd(cb, slot)`
+- L226 `meshChanged(section)`
+- L232 `sectionsDiscarded()` — The game discards every section at once (SectionGrid.freeAllBuffers): their structures go with them.
+- L238 `needsVertices(area, byteOffset)` — A freed vertex segment that a structure still reads must not be handed out yet (MemoryManager.freeSegments).
+- L243 `scheduler()`
+- L244 `scene()`
+- L245 `failed()`
+- L246 `error()`
+- L249 `shutdown()` — Frees the structures; the device is destroyed right after.
+- L265 `resetStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
@@ -542,39 +542,41 @@ Keeps the chunk BLAS up to date: bucketed keys, nearest-first batched builds und
 - L183 `backlog()`
 - L184 `scratchTotalBytes()`
 - L187 `idle()` — True when nothing is waiting: no dirty keys and no compaction work in flight.
-- L193 — AccelSource
-- L195 `name()` — ---- AccelSource
-- L198 `consumeDirty()`
-- L208 `needsVertices(area, byteOffset)` — May this freed vertex segment go to another section?
-- L211 `collect(out, rx, ry, rz)`
-- L224 `moved()`
-- L226 — section events (main thread)
-- L227 `key(cx, cz, idx, water, own)` — ---- section events (main thread)
-- L232 `keyFor(s, tris, water, foliage)`
-- L241 `meshChanged(section)` — Called after a section's mesh was uploaded, replaced or freed.
-- L276 `discardAll()` — The game throws all its sections away (render distance, settings, another dimension): so do we.
-- L288 `refile(s, oldKey, newKey, water)`
-- L312 `markDirty(b)`
-- L316 `recenter(b)`
-- L343 `swayNear(s, already)` — Enters at the sway distance plus 8 blocks, leaves at plus 24, so a section on the edge is not rebuilt back ...
-- L353 `updateSplit(camX, camY, camZ)` — When the camera has moved a few blocks or the sway distance changed, re-files the sections that crossed the...
-- L364 — the frame
-- L366 `record(cb, slot, camX, camY, camZ)` — ---- the frame Records this frame's acceleration structure work into the command buffer; call outside any r...
-- L408 `finishCopies(slot)`
-- L421 `readQueries(slot)`
-- L446 `createVersion(bytes, compacted)`
-- L461 `retire(v)`
-- L467 `retireDue()`
-- L472 `destroy(v)`
-- L480 `recordBuilds(cb, slot, camX, camY, camZ, t0)`
-- L645 `buildFlags()`
-- L650 `sq(v)`
-- L652 `removeBlas(b)`
-- L662 `gather(b, indexBuffer)`
-- L683 `source(b, recs, geom)`
-- L700 `recordSway(cb, camX, camY, camZ)` — Moves the foliage near the camera (after this frame's builds, before the top level).
-- L709 `swayReport()` — The moving foliage, for the bench report.
-- L712 `close()` — Frees everything.
+- L194 `waiting(section)` — True while a section's newest mesh is not in its structure yet.
+- L199 `waiting(key)`
+- L205 — AccelSource
+- L207 `name()` — ---- AccelSource
+- L210 `consumeDirty()`
+- L220 `needsVertices(area, byteOffset)` — May this freed vertex segment go to another section?
+- L223 `collect(out, rx, ry, rz)`
+- L236 `moved()`
+- L238 — section events (main thread)
+- L239 `key(cx, cz, idx, water, own)` — ---- section events (main thread)
+- L244 `keyFor(s, tris, water, foliage)`
+- L253 `meshChanged(section)` — Called after a section's mesh was uploaded, replaced or freed.
+- L288 `discardAll()` — The game throws all its sections away (render distance, settings, another dimension): so do we.
+- L300 `refile(s, oldKey, newKey, water)`
+- L324 `markDirty(b)`
+- L328 `recenter(b)`
+- L355 `swayNear(s, already)` — Enters at the sway distance plus 8 blocks, leaves at plus 24, so a section on the edge is not rebuilt back ...
+- L365 `updateSplit(camX, camY, camZ)` — When the camera has moved a few blocks or the sway distance changed, re-files the sections that crossed the...
+- L376 — the frame
+- L378 `record(cb, slot, camX, camY, camZ)` — ---- the frame Records this frame's acceleration structure work into the command buffer; call outside any r...
+- L420 `finishCopies(slot)`
+- L433 `readQueries(slot)`
+- L458 `createVersion(bytes, compacted)`
+- L473 `retire(v)`
+- L479 `retireDue()`
+- L484 `destroy(v)`
+- L492 `recordBuilds(cb, slot, camX, camY, camZ, t0)`
+- L657 `buildFlags()`
+- L662 `sq(v)`
+- L664 `removeBlas(b)`
+- L674 `gather(b, indexBuffer)`
+- L695 `source(b, recs, geom)`
+- L712 `recordSway(cb, camX, camY, camZ)` — Moves the foliage near the camera (after this frame's builds, before the top level).
+- L721 `swayReport()` — The moving foliage, for the bench report.
+- L724 `close()` — Frees everything.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelSource.java`
@@ -758,6 +760,110 @@ Test-only far tile (one flat square, own BLAS, mask FAR) proving the scene accep
 - L93 `name()`
 - L96 `collect(out, rx, ry, rz)`
 - L102 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FarColours.java`
+One colour a block for far land: mean of its top texture times its own tint, and whether it is water, glows, is leaves or grass.
+<!-- auto -->
+- L28 class `FarColours` — The colours of far land: the mean of the texture on a block's top, with the biome's tint, as sRGB in 24 bit...
+- L33 record `Block_` — tint: 0 none, 1 grass, 2 foliage, 3 water; the mean colour in linear light.
+- L40 `clear(colour)`
+- L41 `count()`
+- L42 `range(from, to)`
+- L44 `colour(state, tints)`
+- L51 `add(c)`
+- L62 `getBlockTint(pos, r)`
+- L65 `getShade(d, shade)`
+- L66 `getLightEngine()`
+- L67 `getBlockEntity(pos)`
+- L68 `getBlockState(pos)`
+- L69 `getFluidState(pos)`
+- L70 `getHeight()`
+- L71 `getMinBuildHeight()`
+- L74 `look(id)`
+- L107 `mean(sprite, out)` — Mean colour in linear light; returns how much of the picture is not a hole.
+- L120 `linear(code)`
+- L125 `code(v)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FarLand.java`
+Far land's tiles on the card: which are wanted, uploads per frame, the table the shader finds them by, changing over between views.
+<!-- auto -->
+- L28 class `FarLand` — The far land on the graphics card: asks Farfield for the tiles around the camera, uploads what arrives, and...
+- L31 `get()`
+- L32 `planetRadius()`
+- L34 — sizes
+- L46 class `Tile`
+- L51 `Tile(p)`
+- L53 record `Arrived`
+- L73 — memory on the card: {buffer, allocation, pointer}, addresses
+- L76 record `Old`
+- L80 — what the bench asks
+- L86 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
+- L118 — which tiles
+- L119 `follow(x, z)` — ---- which tiles
+- L144 `same(at, x, z)`
+- L150 `show()` — Draw the wanted view from now on.
+- L157 `drop()`
+- L166 `release(t)`
+- L172 `settle()` — Is everything asked for there?
+- L177 `settled()`
+- L179 — uploads
+- L180 `take(cb, slot, stack)` — ---- uploads
+- L228 `copy(cb, outer, from, at, words, to, toAt)`
+- L237 `grow(cb, outer, need)` — More room for runs: a larger buffer, the old one copied over and freed when no frame reads it any more.
+- L250 `rebuildTable()`
+- L273 `measure()`
+- L287 — the pass's parameters
+- L289 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
+- L303 `levels()`
+- L304 `wide()`
+- L305 `reach()`
+- L306 `highest()`
+- L307 `floor()`
+- L309 `report()`
+- L320 `resetStats()`
+- L322 `bytes()`
+- L326 — life
+- L328 `onCard(bytes)`
+- L330 `create()`
+- L344 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
+- L351 `forget()` — Everything goes: another world, or the textures changed.
+- L367 `texturesChanged()`
+- L369 `begin(cb, stack)`
+- L373 `end(cb, stack)`
+- L377 `barrier(cb, outer, from, fromAccess, to, toAc...)`
+- L383 `free(b)`
+- L385 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FarLayout.java`
+One far tile as arrays for farwalk.glsl; layers nobody can see are left out.
+<!-- auto -->
+- L11 class `FarLayout` — A far tile as farwalk.glsl reads it.
+- L17 interface `Look` — Which colour a block with these tints (grass, foliage, water) has: a number above 0, below 2^20.
+- L20 `clear(colour)` — Water: what lies under it is seen.
+- L33 `FarLayout(f, floor, look)` — @param floor world height of the lowest block
+- L74 `morton(x, z)`
+- L76 `spread(v)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FarPass.java`
+The far land pass (after the denoiser, before the upscaler) and its parameters; does nothing without the Farfield mod.
+<!-- auto -->
+- L24 class `FarPass` — Draws far land behind the loaded chunks (docs/plans/M7/far-land.md): after the denoiser, before the upscale...
+- L27 `planetRadius()`
+- L40 `FarPass()`
+- L42 `ranLastRecord()`
+- L43 `newRecord()`
+- L44 `addGpuMs(ms)`
+- L45 `gpuMsPerFrame()`
+- L46 `gpuMsMax()`
+- L47 `resetStats()`
+- L48 `settled()`
+- L50 `init()`
+- L76 `record(cb, slot, outer, g, colourView, invVi...)` — cam: position, then the way since the last frame; eye: from the camera position (view bobbing).
+- L124 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FfxRuntime.java`
@@ -966,6 +1072,16 @@ Tree over all glowing blocks of the loaded chunks, packed for the GPU; pure, sec
 - L323 `size()` — Words in use, whole pages.
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/NearMask.java`
+One bit per chunk: does it stand in the ray tracing scene, so far land is left out there.
+<!-- auto -->
+- L15 class `NearMask` — Which chunks around the camera really stand in the ray tracing scene, one bit each: far land is drawn in al...
+- L26 `update(level, renderDistance, camX, camZ, st...)` — Once per frame.
+- L58 `set(i, now)`
+- L65 `slot(x, z)`
+- L67 `inScene(level, grid, x, z, i, structures)`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
 Meshes sections the camera cannot see, for ray tracing.
 <!-- auto -->
@@ -1019,11 +1135,11 @@ Dev tool: logs the driver compiler's registers, spills and LDS of the primary an
 ### `src/main/java/net/vulkanmod/halcyon/rt/PlanetModel.java`
 Stand-in for Farfield's planet interface: radius (dev property), surface height, block to Earth-km scale, camera radius.
 <!-- auto -->
-- L8 class `PlanetModel` — The planet the sky is drawn for.
-- L14 `PlanetModel()`
-- L16 `radiusBlocks()`
-- L19 `blockKm()` — Earth kilometres one block stands for: the world is a scaled-down Earth, so the Earth-sized atmosphere shri...
-- L22 `cameraRadiusKm(y)` — Camera distance from the planet's centre in LUT kilometres, for a camera at world height y.
+- L7 class `PlanetModel` — The planet the sky and the far land are drawn for: Farfield's (docs/VERSION-1.md, "Planet curve and Geoforg...
+- L13 `PlanetModel()`
+- L17 `radiusBlocks()`
+- L24 `blockKm()` — Earth kilometres one block stands for: the world is a scaled-down Earth, so the Earth-sized atmosphere shri...
+- L27 `cameraRadiusKm(y)` — Camera distance from the planet's centre in LUT kilometres, for a camera at world height y.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/PrimaryPass.java`
@@ -1050,33 +1166,36 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L136 `stats()`
 - L137 `failed()`
 - L139 `resetStats()`
-- L155 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
-- L161 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
-- L188 `init()`
-- L261 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
-- L282 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L340 — descriptors
-- L366 — commands
-- L434 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L437 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
-- L443 `coversTerrain()` — The traced picture will cover this frame's raster one, so terrain need not be drawn twice.
-- L453 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
-- L459 `reliefPipeline()` — primary.comp with parallax (relief.glsl), built when first wanted.
-- L464 `variant(define)`
-- L482 `captureDepth()`
-- L542 `atlasSampler(atlas)` — The rays' own sampler for the block atlas: sharp texels, all mip levels.
-- L546 `atlas()`
-- L555 `buffer(w, set, binding, type, buf, range, stack)`
-- L560 `sampled(w, set, binding, view, samp, stack)`
-- L568 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L574 `storageImage(w, set, binding, view, stack)`
-- L579 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L590 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L603 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
-- L607 `readCounters(slot)`
-- L620 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L689 `byKind(c, base, frames)`
-- L695 `shutdown()`
+- L156 `eyeOffset(invViewProj)` — Where the eye is, relative to the camera position, from the inverse of projection * view (bobbing included).
+- L162 `matrices(view, proj, prevViewProj, cam, hasPrev)` — The viewing matrices of the frame: the game's, or the debug camera's (no previous frame then).
+- L189 `init()`
+- L262 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
+- L283 — per frame data: camera, materials, where each chunk area's vertex buffer is now
+- L341 — descriptors
+- L367 — commands
+- L438 `farSettled()` — Far land is loaded in full, or there is none (the bench waits for it).
+- L440 `farMode(mode)` — Bench scenes: FarPass.mode.
+- L442 `texturesChanged()` — The block textures changed: far land takes its colours from them.
+- L445 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L448 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
+- L454 `coversTerrain()` — The traced picture will cover this frame's raster one, so terrain need not be drawn twice.
+- L464 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
+- L470 `reliefPipeline()` — primary.comp with parallax (relief.glsl), built when first wanted.
+- L475 `variant(define)`
+- L493 `captureDepth()`
+- L553 `atlasSampler(atlas)` — The rays' own sampler for the block atlas: sharp texels, all mip levels.
+- L557 `atlas()`
+- L566 `buffer(w, set, binding, type, buf, range, stack)`
+- L571 `sampled(w, set, binding, view, samp, stack)`
+- L579 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L585 `storageImage(w, set, binding, view, stack)`
+- L590 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L601 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L614 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
+- L618 `readCounters(slot)`
+- L631 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L705 `byKind(c, base, frames)`
+- L711 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RadianceCache.java`
@@ -1116,6 +1235,19 @@ Can the card ray trace; extensions, features, buffer usage; fallback reason.
 - L99 `check(device)`
 - L172 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
 - L201 `off(why)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/RunPool.java`
+Free ranges in the buffer of far runs.
+<!-- auto -->
+- L7 class `RunPool` — Hands out ranges of one growing array: the first free one that fits, neighbours joined again when given back.
+- L11 `RunPool(size)`
+- L13 `size()`
+- L14 `used()`
+- L17 `take(n)` — Start of a range, or -1 when none fits.
+- L29 `give(at, n)`
+- L34 `grow(to)`
+- L40 `join(at, n)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SceneAccel.java`
@@ -1209,20 +1341,21 @@ The sky (M3 3.2, docs/plans/M3/sky.md): builds the Hillaire 2020 transmittance, 
 - L48 `SkyPass()`
 - L50 `skyViewView()`
 - L51 `transView()`
-- L52 `sampler()`
-- L53 `ubo(slot)`
-- L54 `ready()`
-- L55 `dispatchedLastRecord()`
-- L56 `newRecord()`
-- L58 `addGpuMs(ms)`
-- L64 `resetStats()`
-- L69 `gpuMsPerFrame()`
-- L70 `gpuMsMax()`
-- L72 `init()`
-- L146 `sunDirection(timeOfDay, out)` — The sun's direction in world space from the game's clock: noon straight up, turning about the east-west axis.
-- L157 `jumped()`
-- L160 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
-- L233 `shutdown()`
+- L52 `scatterView()`
+- L53 `sampler()`
+- L54 `ubo(slot)`
+- L55 `ready()`
+- L56 `dispatchedLastRecord()`
+- L57 `newRecord()`
+- L59 `addGpuMs(ms)`
+- L65 `resetStats()`
+- L70 `gpuMsPerFrame()`
+- L71 `gpuMsMax()`
+- L73 `init()`
+- L147 `sunDirection(timeOfDay, out)` — The sun's direction in world space from the game's clock: noon straight up, turning about the east-west axis.
+- L158 `jumped()`
+- L161 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
+- L234 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/StableArea.java`
@@ -4017,6 +4150,50 @@ Log2 luminance histogram and the smoothed exposure, written for the tone mapper 
 - L40 `main()`
 <!-- /auto -->
 
+### `src/main/resources/assets/vulkanmod/halcyon/far.comp`
+Far land behind the loaded chunks: hit, sun shadow up to a quarter of the reach, sky light from a table, water, haze.
+<!-- auto -->
+- L6 binding 0: sampler2D `skyViewLut`
+- L7 binding 1: sampler2D `transLut`
+- L8 binding 2: sampler2D `air`
+- L9 binding 3: image2D `gHitT`
+- L10 binding 4: image2D `gMotion`
+- L11 binding 5: image2D `colour`
+- L12 binding 6: uniform `SkyParams`
+- L13 include skycommon.glsl
+- L14 include skylookup.glsl
+- L15 include farwalk.glsl
+- L25 `airTo(uv, t)`
+- L36 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/far_air.comp`
+Tables for far.comp: haze by direction and distance, the sky's light on a block's six sides.
+<!-- auto -->
+- L6 binding 0: sampler2D `transLut`
+- L7 binding 1: sampler2D `msLut`
+- L8 binding 2: sampler2D `skyViewLut`
+- L9 binding 3: image2D `outAir`
+- L10 binding 4: uniform `SkyParams`
+- L11 include skycommon.glsl
+- L12 include skyintegrate.glsl
+- L13 include skylookup.glsl
+- L14 include farwalk.glsl
+- L18 `around(n)` — Mean of the sky a surface facing n sees, weighted as a matt one takes it.
+- L28 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/farwalk.glsl`
+The walk of a ray through far columns, and where it may look.
+<!-- auto -->
+- L23 push constants
+- L29 `farMorton(c)`
+- L37 `farColumn(tile, code, y0, y1, entered, y, side,...)` — Where a ray that is at height y0 when it comes into the column and y1 when it leaves meets it.
+- L61 `farWalk(o, d, t, tmax, h)` — o: from the eye in x and z, world height in y.
+- L147 `farChunkShown(c)`
+- L153 `farSee(o, d, h, from)` — The camera's ray through far land: only where no chunk stands in the scene (NearMask.java).
+<!-- /auto -->
+
 ### `src/main/resources/assets/vulkanmod/halcyon/lightcells.comp`
 Fills the light list of every cell from the tree (at most 24 entries).
 <!-- auto -->
@@ -5495,6 +5672,19 @@ Shows that the view bobbing's eye shift swings a naively rebuilt ray by over 5 d
 - L17 `direction(view, proj, nx, ny, subtractEye)`
 - L26 `bobbingDoesNotSwingTheRay()`
 - L39 `eyeIsTheCameraWithoutBobbing()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/FarLayoutTest.java`
+What the shader reads of a far tile is the tile; ranges of RunPool never overlap.
+<!-- auto -->
+- L11 class `FarLayoutTest` — FarLayout and RunPool: what the shader reads of a far tile is the tile.
+- L14 `tile(r, top)`
+- L28 `at(f, x, z, y)` — The colour at a height as the shader finds it.
+- L34 `whatCanBeSeenIsKept()`
+- L52 `theBedUnderWaterIsKept()`
+- L63 `assertEquals(4, at(solid, 30, 30, 39)`
+- L66 `highestBlocksCoverTheirSquares()`
+- L81 `rangesNeverOverlapAndComeBack()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/JitterMotionTest.java`

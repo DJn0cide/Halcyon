@@ -36,11 +36,12 @@ public final class AccelFrame {
     private static boolean failed;
     private static String error;
     private static long[] stampPools;
-    private static boolean[] stampUsed, primaryStamped, shadeStamped, skyStamped, upscaleStamped, denoiseStamped;
+    private static boolean[] stampUsed, primaryStamped, shadeStamped, skyStamped, upscaleStamped, denoiseStamped, farStamped;
     private static double timestampPeriod;
 
-    /** Per slot: 0..2 entity and top level builds, 3..4 the whole primary pass record, 5..10 shade, sky, post, 11 primary rays done, 12..13 denoiser, 14.. after each of its passes but the last. */
-    private static final int QUERIES = 14 + DenoisePass.PASSES - 1;
+    /** Per slot: 0..2 entity and top level builds, 3..4 the whole primary pass record, 5..10 shade, sky, post, 11 primary rays done, 12..13 denoiser, 14.. after each of its passes but the last, then two around the far land. */
+    static final int FAR = 14 + DenoisePass.PASSES - 1;
+    private static final int QUERIES = FAR + 2;
 
     private AccelFrame() {}
 
@@ -114,7 +115,12 @@ public final class AccelFrame {
                 stamp(cb, slot, 12);
                 stamp(cb, slot, 13);
             }
-            if (!denoiseStamped[slot] || !DenoisePass.passStamps()) for (int i = 14; i < QUERIES; i++) stamp(cb, slot, i);
+            if (!denoiseStamped[slot] || !DenoisePass.passStamps()) for (int i = 14; i < FAR; i++) stamp(cb, slot, i);
+            farStamped[slot] = FarPass.ranLastRecord();
+            if (!farStamped[slot]) {
+                stamp(cb, slot, FAR);
+                stamp(cb, slot, FAR + 1);
+            }
             if (!primaryStamped[slot]) stamp(cb, slot, 11);
             if (!upscaleStamped[slot]) {
                 stamp(cb, slot, 9);
@@ -155,6 +161,7 @@ public final class AccelFrame {
             skyStamped = new boolean[frames];
             upscaleStamped = new boolean[frames];
             denoiseStamped = new boolean[frames];
+            farStamped = new boolean[frames];
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 LongBuffer p = stack.mallocLong(1);
                 for (int s = 0; s < frames; s++) {
@@ -187,6 +194,10 @@ public final class AccelFrame {
                         for (int i = 0; i < DenoisePass.PASSES; i++)
                             DenoisePass.passMs[i] += ((i == DenoisePass.PASSES - 1 ? r.get(13) : r.get(14 + i)) - (i == 0 ? r.get(12) : r.get(13 + i))) * tick;
                         Prof.add("gpu.denoise", (r.get(13) - r.get(12)) * tick);
+                    }
+                    if (farStamped[slot]) {
+                        FarPass.addGpuMs((r.get(FAR + 1) - r.get(FAR)) * tick);
+                        Prof.add("gpu.far", (r.get(FAR + 1) - r.get(FAR)) * tick);
                     }
                     if (upscaleStamped[slot]) Prof.add("gpu.post", (r.get(10) - r.get(9)) * tick);
                     var st0 = EntityCapture.get().stats();

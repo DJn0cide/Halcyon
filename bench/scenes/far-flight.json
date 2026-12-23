@@ -1,0 +1,27 @@
+{
+ "name": "far-flight",
+ "position": [
+  0,
+  260,
+  0,
+  0,
+  8
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 5,
+ "recordSeconds": 20,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 260 0 0 8"
+ ],
+ "pathTo": [
+  0,
+  260,
+  2000
+ ],
+ "views": []
+}

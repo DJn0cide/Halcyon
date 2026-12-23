@@ -190,6 +190,18 @@ public final class AccelScheduler implements AccelSource {
         return true;
     }
 
+    /** True while a section's newest mesh is not in its structure yet. */
+    boolean waiting(RenderSection section) {
+        Info i = infos.get(section);
+        return i != null && (waiting(i.solidKey) || waiting(i.waterKey) || waiting(i.foliageKey));
+    }
+
+    private boolean waiting(long key) {
+        if (key == NONE) return false;
+        Blas b = blases.get(key);
+        return b != null && (b.current == null || dirty.contains(b));
+    }
+
     // ---- AccelSource
     @Override
     public String name() { return "chunks"; }
