@@ -95,6 +95,12 @@ public class BlockRenderer extends AbstractBlockRenderContext {
                     || (quad.lightFace().getAxis() == net.minecraft.core.Direction.Axis.Y && OpaqueQuads.opaque(quad)))) {
                 terrainBuilder = this.resources.builderPack.builder(TerrainRenderType.SOLID);
                 terrainBuilder.setBlockAttributes(this.blockState);
+            } else if (own == TerrainRenderType.TRANSLUCENT && quad.cullFace() == null) {
+                int core = Materials.wordForCore(this.blockState);   // slime: the inner cube is solid to the rays, only the shell is clear
+                if (core >= 0) {
+                    terrainBuilder = this.resources.builderPack.builder(TerrainRenderType.SOLID);
+                    terrainBuilder.setCoreAttributes(core);
+                }
             }
         }
 
