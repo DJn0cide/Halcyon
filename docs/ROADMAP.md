@@ -51,11 +51,12 @@ with its "done" test and what it won't do.
 - Done: within budget and an agreed error against the reference; thousands of lights in view at flat cost. Leave frame time free for far terrain.
 
 ## M5b Materials from resource packs (branch from `main`)
-- Detail: `plans/M5/pbr.md`. 5b.1 per-texel material and normal maps (**done 2026-12-23**, with frosted ice). 5b.2 parallax with self-shadowing and silhouettes (**done 2026-12-23**). 5b.3 rough refraction and rough glass. 5b.4 pack runtime and settings.
+- Detail: `plans/M5/pbr.md`. 5b.1 per-texel material and normal maps (**done 2026-12-23**, with frosted ice). 5b.2 parallax with self-shadowing and silhouettes (**done 2026-12-23**). 5b.3 rough refraction: closed by the user 2026-12-23 (frosted ice, relief bends ice and glass, reflections take the pack's roughness). 5b.4 pack runtime and settings: done with 5b.1 and 5b.2.
 - Done: pack off is identical to M5; pack on within budget, denoiser error target met with the pack on, test room reference images right by hand check.
 
 ## M6 Farfield (its own mod; `ModCreation/docs/far-terrain-design.md`)
 - Built only now; until then M2's fake far tile stands in.
+- **Next.** Plan with milestones T0 to T6, waiting for approval: `ModCreation/docs/far-terrain-plan.md`. It proposes to build M6 and M7 together, data and drawing in turns.
 - Scope: the whole singleplayer pipeline (F0 to F4: tiers 0 to 2, edits, chunk saving, storage, caves).
 - Done: every F0 to F4 test passes. M7 does not start before.
 
