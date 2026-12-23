@@ -42,7 +42,7 @@ const float FAST = 5.0;                                                         
 
 // Is last frame's texel q the surface that stood at P (relative to last frame's camera)?
 bool same(uvec2 g, ivec2 q, uint cls, vec3 n, vec3 P, float z) {
-    if (guideClass(g) != cls) return false;
+    if (family(guideClass(g)) != family(cls)) return false;
     vec3 d = D.prevEye.xyz + prevRay(q) * guideDepth(g) - P;
     if (cls == ENTITY) return dot(d, d) < (0.15 + 0.01 * z) * (0.15 + 0.01 * z) && dot(guideNormal(g), n) > 0.8;   // its motion is known: no more than one frame's step
     if (cls == FOLIAGE) return dot(d, d) < (0.3 + 0.02 * z) * (0.3 + 0.02 * z) && dot(guideNormal(g), n) > 0.5;   // it moves
@@ -245,42 +245,52 @@ void pixel() {
     vec3 ind = min(unpackLight(light.x), vec3(4096.0)), spec = min(unpackLight(light.y), vec3(4096.0));
     if (cls == CLEAR) { clearPixel(px, size, z, d, oct, n, rough, ind, spec, sig); return; }
     vec3 dir = min(unpackLight(sig.x), vec3(4096.0));
+    if (cls == SOLID && (sig.y & 0x8000u) != 0u) cls = HOLLOW;
 
     // ---- where this surface was
     vec3 P = D.eye.xyz + d * z + D.moved.xyz;                     // relative to last frame's camera
     vec2 at = vec2(px) + texelFetch(motionTex, px, 0).rg * vec2(size);
     if (all(lessThan(abs(at - round(at)), vec2(0.02)))) at = round(at);      // standing still: no resampling
     vec4 hInd = vec4(0.0), hDir = vec4(0.0), hSpec = vec4(0.0), hMom = vec4(0.0);
-    float sum = 0.0;
+    float sum = 0.0, sumD = 0.0;   // of the weights; direct light only comes from texels whose relief is lit as ours is (HOLLOW)
     if (D.moved.w > 0.5 && all(greaterThan(at, vec2(-1.0))) && all(lessThan(at, vec2(size)))) {
         ivec2 q0 = ivec2(floor(at));
         vec2 f = at - vec2(q0);
         vec4 w4 = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-        int found = 0, wanted = f == vec2(0.0) ? 1 : 4;
+        int found = 0, alike = 0, wanted = f == vec2(0.0) ? 1 : 4;
+        vec4 own4 = vec4(0.0);
         for (int i = 0; i < wanted; i++) {
             ivec2 q = q0 + ivec2(i & 1, i >> 1);
-            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size)) || !same(texelFetch(oldGuide, q, 0).rg, q, cls, n, P, z)) w4[i] = 0.0;
-            else found++;
+            uvec2 g = any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size)) ? uvec2(0u) : texelFetch(oldGuide, q, 0).rg;
+            if (!same(g, q, cls, n, P, z)) { w4[i] = 0.0; continue; }
+            found++;
+            if (guideClass(g) == cls) { own4[i] = 1.0; alike++; }
         }
         sum = dot(w4, vec4(1.0));
-        if (found == 4) {   // the usual case when moving: one filtered read an image. Never with a stranger among the four: water keeps codes, not light, in these images
+        if (found == 4 && alike == 4) {   // the usual case when moving: one filtered read an image. Never with a stranger among the four: water keeps codes, not light, in these images
             vec2 uv = (at + 0.5) / vec2(size);
             hInd = textureLod(oldIndirect, uv, 0.0); hDir = textureLod(oldDirect, uv, 0.0); hSpec = textureLod(oldSpecular, uv, 0.0); hMom = textureLod(oldMoments, uv, 0.0);
-            sum = 1.0;
+            sum = sumD = 1.0;
         } else if (sum >= 0.05) for (int i = 0; i < 4; i++) {
             if (w4[i] < 1e-3) continue;
             ivec2 q = q0 + ivec2(i & 1, i >> 1);
-            hInd += w4[i] * texelFetch(oldIndirect, q, 0); hDir += w4[i] * texelFetch(oldDirect, q, 0);
+            hInd += w4[i] * texelFetch(oldIndirect, q, 0);
+            if (own4[i] > 0.0) { hDir += w4[i] * texelFetch(oldDirect, q, 0); sumD += w4[i]; }
             hSpec += w4[i] * texelFetch(oldSpecular, q, 0); hMom += w4[i] * texelFetch(oldMoments, q, 0);
         }
-        if (sum < 0.05) {   // an edge or a leaf the jitter stepped over: any neighbour of the same surface
-            hInd = hDir = hSpec = hMom = vec4(0.0); sum = 0.0;
+        if (sum < 0.05 || sumD < 0.02) {   // an edge or a leaf the jitter stepped over: any neighbour of the same surface
+            bool all3 = sum < 0.05;
+            if (all3) { hInd = hSpec = hMom = vec4(0.0); sum = 0.0; }
+            hDir = vec4(0.0); sumD = 0.0;
             ivec2 c = ivec2(round(at));
             for (int i = 0; i < 9; i++) {
                 ivec2 q = c + ivec2(i % 3 - 1, i / 3 - 1);
                 if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
-                if (!same(texelFetch(oldGuide, q, 0).rg, q, cls, n, P, z)) continue;
-                hInd += texelFetch(oldIndirect, q, 0); hDir += texelFetch(oldDirect, q, 0);
+                uvec2 g = texelFetch(oldGuide, q, 0).rg;
+                if (!same(g, q, cls, n, P, z)) continue;
+                if (guideClass(g) == cls) { hDir += texelFetch(oldDirect, q, 0); sumD += 1.0; }
+                if (!all3) continue;
+                hInd += texelFetch(oldIndirect, q, 0);
                 hSpec += texelFetch(oldSpecular, q, 0); hMom += texelFetch(oldMoments, q, 0);
                 sum += 1.0;
             }
@@ -294,11 +304,13 @@ void pixel() {
         for (int i = 0; i < LENDERS; i++) {
             float a = 2.3999632 * float(i) + float((px.x * 7 + px.y * 13) & 15) * 0.3926991, r = 2.5 + 2.0 * float(i);
             ivec2 q = clamp(c + ivec2(round(vec2(cos(a), sin(a)) * r)), ivec2(0), size - 1);
-            if (!same(texelFetch(oldGuide, q, 0).rg, q, cls, n, P, z)) continue;
+            uvec2 g = texelFetch(oldGuide, q, 0).rg;
+            if (!same(g, q, cls, n, P, z)) continue;
             vec4 i4 = texelFetch(oldIndirect, q, 0);
             float w = i4.a / (r * r);   // the longer averaged and the nearer, the more it counts: far ones wash out the edges of shadows
-            hInd += w * i4; hDir += w * texelFetch(oldDirect, q, 0); hSpec += w * texelFetch(oldSpecular, q, 0); hMom += w * texelFetch(oldMoments, q, 0);
+            hInd += w * i4; hSpec += w * texelFetch(oldSpecular, q, 0); hMom += w * texelFetch(oldMoments, q, 0);
             sum += w;
+            if (guideClass(g) == cls) { hDir += w * texelFetch(oldDirect, q, 0); sumD += w; }
         }
         lent = sum > 0.0;
         if (lent) hInd.a = min(hInd.a, LENT * sum);
@@ -327,7 +339,7 @@ void pixel() {
     float specM2 = lum(spec) * lum(spec);
     if (sum > 0.0) {
         float k = 1.0 / sum;
-        hInd *= k; hDir *= k; hSpec *= k; hMom *= k;
+        hInd *= k; hDir *= sumD > 0.0 ? 1.0 / sumD : 0.0; hSpec *= k; hMom *= k;
         // ---- light that changed
         vec2 factor, sure; float recent;
         changeAt(at, factor, sure, recent);
@@ -352,7 +364,7 @@ void pixel() {
         hInd.a = mix(hInd.a, min(hInd.a, any(greaterThan(factor, vec2(1.05))) ? 3.0 : CHANGED_FRAMES), max(max(sure.x, sure.y), smoothstep(0.2, 0.5, recent)));
 
         frames = min(hInd.a + 1.0, MAX_INDIRECT);
-        float a = 1.0 / frames, ad = lent ? 0.8 : max(a, 1.0 / MAX_DIRECT), as = lent && rough < 0.4 ? 1.0 : max(a, 1.0 / MAX_SPECULAR);
+        float a = 1.0 / frames, ad = sumD <= 0.0 ? 1.0 : lent ? 0.8 : max(a, 1.0 / MAX_DIRECT), as = lent && rough < 0.4 ? 1.0 : max(a, 1.0 / MAX_SPECULAR);
         ind = mix(hInd.rgb, ind, a);
         dir = mix(hDir.rgb, dir, ad);
         float af = max(a, 1.0 / FAST), am = max(a, 1.0 / 24.0);

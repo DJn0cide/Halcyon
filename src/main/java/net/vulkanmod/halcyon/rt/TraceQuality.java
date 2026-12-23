@@ -26,6 +26,7 @@ public final class TraceQuality {
     /** Material, glow and normal maps of resource packs are used (PbrAtlas; after a change call PbrAtlas.switched). */
     public static volatile boolean pbrPacks = !"false".equals(System.getProperty("halcyon.rt.pbrPacks"));
     /** How strongly their normal maps bend the light: 1 as the pack made them, 0 flat. */
+    public static volatile int parallax = Integer.getInteger("halcyon.rt.parallax", 0);
     public static volatile float relief = Float.parseFloat(System.getProperty("halcyon.rt.relief", "1"));
 
     /** The reach the rays use now. With the cache lamps have no limit (it carries what lies beyond), so the reference, which does without the cache, gets none. */

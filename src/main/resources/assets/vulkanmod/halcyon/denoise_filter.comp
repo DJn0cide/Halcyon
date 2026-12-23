@@ -223,13 +223,14 @@ void main() {
 #endif
     vec3 l0 = vec3(lum(i0), lum(d0), lum(s0));
     vec3 sharp = 1.0 / (vec3(SHARP_INDIRECT, SHARP_DIRECT, SHARP_SPECULAR) * sqrt(vm) + 1e-4 + 0.01 * l0);
-    float tol = cls == SOLID ? 1.0 / (0.01 + 0.002 * z) : 1.0 / (0.15 + 0.01 * z);
+    float tol = family(cls) == SOLID ? 1.0 / (0.01 + 0.002 * z) : 1.0 / (0.15 + 0.01 * z);
     vec3 si = i0, sd = d0, ss = s0, sw = vec3(1.0), sv = v0;
     for (int k = 0; k < TAPS; k++) {
         ivec2 q = px + tapOn(k);
         if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
         uvec2 gq = texelFetch(guide, q, 0).rg;
-        if (guideClass(gq) != cls) continue;
+        uint other = guideClass(gq);
+        if (family(other) != family(cls)) continue;
         float w = TAP_WEIGHT, off = abs((plane.x + dot(plane.yz, vec2(q))) * guideDepth(gq) - here) * tol;
         // A blade or a leaf is a pixel or two wide and its neighbours face any way: with its own plane alone it shares with nobody, and one ray that
         // found a lamp stays a bright dot. Bounced light and sheen are shared with every plant about as far away; brightness still keeps edges.
@@ -250,6 +251,7 @@ void main() {
         w *= exp(-off);
         vec3 ww = vec3(max(w, near), w, max(w, near)) * exp(-abs(vec3(lum(i), lum(d), lum(s)) - l0) * sharp);
         if (!filterSpec) ww.z = 0.0;
+        if (other != cls) ww.y = 0.0;
         si += ww.x * i; sd += ww.y * d; ss += ww.z * s; sw += ww; sv += ww * ww * unpackNoise(p.w);
     }
     vec3 k = 1.0 / sw;

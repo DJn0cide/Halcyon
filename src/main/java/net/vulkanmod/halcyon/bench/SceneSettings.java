@@ -19,6 +19,7 @@ final class SceneSettings {
     private static boolean radianceCache;
     private static int sway;
     private static boolean pbr;
+    private static int parallax;
     private static float leafLight, leafScatter, relief;
     private static UpscalePass.Kind upscaler;
     private static UpscaleQuality quality;
@@ -53,6 +54,7 @@ final class SceneSettings {
             sway = SwayClock.distance;
             pbr = TraceQuality.pbrPacks;
             relief = TraceQuality.relief;
+            parallax = TraceQuality.parallax;
             upscaler = UpscalePass.kind;
             quality = UpscalePass.quality;
             denoiser = DenoisePass.kind;
@@ -60,6 +62,7 @@ final class SceneSettings {
         boolean packs = TraceQuality.pbrPacks;
         TraceQuality.pbrPacks = pbr;
         TraceQuality.relief = relief;
+        TraceQuality.parallax = parallax;
         DenoisePass.kind = denoiser;
         still = false;
         late = 0;
@@ -84,6 +87,7 @@ final class SceneSettings {
                 case "mobs" -> OffViewMobs.range = OffViewMobs.Range.parse(value);
                 case "pbr" -> TraceQuality.pbrPacks = Boolean.parseBoolean(value);
                 case "relief" -> TraceQuality.relief = Float.parseFloat(value);
+                case "parallax" -> TraceQuality.parallax = Integer.parseInt(value);
                 case "reach" -> TraceQuality.lightReach = Float.parseFloat(value);
                 case "solidFarLeaves" -> TraceQuality.solidFarLeaves = Boolean.parseBoolean(value);
                 case "leafScatter" -> TraceQuality.leafScatter = Float.parseFloat(value);

@@ -26,7 +26,8 @@ import static org.lwjgl.vulkan.VK10.VK_FORMAT_R8G8B8A8_UNORM;
  * block atlas, so one uv reads all three (docs/plans/M5/pbr.md). Filled when the block atlas is (AtlasM); without such maps both are one texel of 0.
  *
  * <p>MATERIAL: r roughness (alpha = r squared), g metal, b 0 no emission in this texture, else (1 + 254 e) / 255, a 0 no data, else (1 + 254 sqrt F0) / 255.
- * NORMAL: rg the normal along +u and +v (v runs down the texture), b ambient occlusion, a height, 0 = no data.
+ * NORMAL: rg the normal along +u and +v (v runs down the texture), b ambient occlusion (5 bits) and, below it, the size of the texture for parallax
+ * (0: no relief to walk through, else 8 << code; relief.glsl), a height, 0 = no data.
  */
 public final class PbrAtlas {
     private static final int MOST = 8192;   // an atlas larger than this gets no maps (one level would not fit one upload)
@@ -68,12 +69,14 @@ public final class PbrAtlas {
         /** Per texel: alpha squared, metal, emission, sqrt F0 | normal x, y, z, occlusion, height. */
         float[] s, n;
         boolean glows;
+        int size;
 
         Maps half() {
             Maps m = new Maps();
             m.w = Math.max(1, w / 2);
             m.h = Math.max(1, h / 2);
             m.glows = glows;
+            m.size = size;
             m.s = s == null ? null : half(s, 4, m.w, m.h);
             m.n = n == null ? null : half(n, 5, m.w, m.h);
             return m;
@@ -105,7 +108,7 @@ public final class PbrAtlas {
         int normal(int i) {
             if (n == null) return 0;
             float len = Math.max(length(i), 1e-3f);
-            return unorm(n[i * 5] / len * 0.5f + 0.5f) | unorm(n[i * 5 + 1] / len * 0.5f + 0.5f) << 8 | unorm(n[i * 5 + 3]) << 16 | Math.max(1, unorm(n[i * 5 + 4])) << 24;
+            return unorm(n[i * 5] / len * 0.5f + 0.5f) | unorm(n[i * 5 + 1] / len * 0.5f + 0.5f) << 8 | (Math.round(31f * clamp(n[i * 5 + 3])) << 3 | size) << 16 | Math.max(1, unorm(n[i * 5 + 4])) << 24;
         }
 
         private float length(int i) {
@@ -116,6 +119,29 @@ public final class PbrAtlas {
 
     private static float clamp(float v) { return Math.max(0f, Math.min(1f, v)); }
     private static int unorm(float v) { return Math.round(255f * clamp(v)); }
+
+    /** The size of a texture whose relief a ray can walk through (relief.glsl): square, 16 to 64 texels (finer ones would take hundreds of steps a ray), at a multiple of its size in the atlas; as a power of two over 8, else 0. */
+    static int sizeCode(int w, int h, int x, int y) {
+        if (w != h || w < 16 || w > 64 || Integer.bitCount(w) != 1 || (x | y) % w != 0) return 0;
+        return Integer.numberOfTrailingZeros(w) - 3;
+    }
+
+    /** Lifts the heights so the highest texel is at the face, as packs that never reach it would sink whole blocks. False when they are all the same. */
+    static boolean level(float[] n) {
+        float low = 1f, high = 0f;
+        for (int i = 4; i < n.length; i += 5) {
+            low = Math.min(low, n[i]);
+            high = Math.max(high, n[i]);
+        }
+        if (high - low < 2.5f / 255f) return false;
+        for (int i = 4; i < n.length; i += 5) n[i] += 1f - high;
+        return true;
+    }
+
+    private static boolean holes(NativeImage colour) {
+        for (int y = 0; y < colour.getHeight(); y++) for (int x = 0; x < colour.getWidth(); x++) if ((colour.getPixelRGBA(x, y) >>> 24) < 250) return true;
+        return false;
+    }
 
     /** One texel of a _s map (r g b a, 0..255) into the four numbers kept. */
     static void readMaterial(int r, int g, int a, float[] to, int at) {
@@ -184,6 +210,8 @@ public final class PbrAtlas {
             if (n != null) m.n = fit(n, m.w, m.h, false);
         }
         if (m.s == null && m.n == null) return null;
+        m.size = sizeCode(m.w, m.h, sprite.getX(), sprite.getY());
+        if (m.n == null || c.originalImage.getWidth() != m.w || c.originalImage.getHeight() != m.h || !level(m.n) || holes(c.originalImage)) m.size = 0;   // moving pictures: their relief would stand still
         if (m.s != null) for (int i = 2; i < m.s.length; i += 4) m.glows |= m.s[i] > 0f;
         if (m.glows) {
             Glow g = glowOf(c.originalImage, m.w, m.h, m.s);
@@ -254,11 +282,12 @@ public final class PbrAtlas {
                 mat[l] = MemoryUtil.nmemCallocChecked(1, bytes);
                 nrm[l] = MemoryUtil.nmemCallocChecked(1, bytes);
             }
-            AtomicInteger materials = new AtomicInteger(), normals = new AtomicInteger();
+            AtomicInteger materials = new AtomicInteger(), normals = new AtomicInteger(), deep = new AtomicInteger();
             found.parallelStream().forEach(f -> {
                 Maps m = f.maps;
                 if (m.s != null) materials.incrementAndGet();
                 if (m.n != null) normals.incrementAndGet();
+                if (m.size != 0) deep.incrementAndGet();
                 for (int l = 0; l < levels; l++) {
                     int row = Math.max(1, width >> l), x0 = f.sprite.getX() >> l, y0 = f.sprite.getY() >> l;
                     for (int y = 0; y < m.h; y++) for (int x = 0; x < m.w; x++) {
@@ -271,8 +300,8 @@ public final class PbrAtlas {
             });
             replace(width, height, levels, mat, nrm);
             any = true;
-            Initializer.LOGGER.info("Halcyon: resource packs bring {} material and {} normal maps for {} block textures ({} ms)",
-                    materials.get(), normals.get(), sprites.size(), (System.nanoTime() - t0) / 1_000_000);
+            Initializer.LOGGER.info("Halcyon: resource packs bring {} material and {} normal maps ({} with relief to look into) for {} block textures ({} ms)",
+                    materials.get(), normals.get(), deep.get(), sprites.size(), (System.nanoTime() - t0) / 1_000_000);
         } finally {
             for (int l = 0; l < levels; l++) {
                 MemoryUtil.nmemFree(mat[l]);

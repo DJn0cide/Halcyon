@@ -1,0 +1,38 @@
+{
+ "name": "relief-tunnel-live",
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 8,
+   "pitch": 6
+  }
+ ],
+ "position": [
+  3910.5,
+  200.2,
+  -1727.5,
+  8,
+  6
+ ],
+ "time": 2000,
+ "hideGui": true,
+ "warmupSeconds": 6,
+ "recordSeconds": 4,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3907 199 -1729 3913 204 -1696 cobblestone",
+  "fill 3908 200 -1728 3912 203 -1697 air",
+  "fill 3910 204 -1720 3911 204 -1704 air",
+  "setblock 3908 202 -1722 glowstone",
+  "setblock 3912 202 -1714 glowstone",
+  "setblock 3908 202 -1706 glowstone",
+  "tp @p 3910.5 200.2 -1727.5 8 6",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ]
+}

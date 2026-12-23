@@ -17,6 +17,8 @@ Code: `Denoiser` (interface, inputs), `DenoisePass` (choice, fallback, timing), 
    - *New pixels* (R3, R12): one that found no light yet looks certain to be black, so its noise is taken from 12 places further out on the same surface, and below 8 frames their light too
      (not direct light for plants: it blurs them by day). The temporal pass starts a pixel without any history from the same surface nearby.
    - *Flat angles* (R10): below n.v 0.5 the taps lie along the surface instead of in a square.
+- **Parallax** (class HOLLOW): a pixel whose own relief keeps the sun off. Shares bounced light and sheen with SOLID, direct light only with its own kind, in the history as in
+  the filter (else gaps between stones go grey in motion). Marked by the sun's pass in `shade.comp`, from the sun's middle; `pbr.md` 5b.2.
 - **Water and glass** (class CLEAR, R5) are two pictures, what is seen through (INDIRECT) and what is reflected (SPECULAR). `shade.comp splitWalk` follows both to what
   they show every frame and lights one; each has its own history (counting only frames it was lit in), virtual distance (depth / index of refraction, or the mirrored path),
   normal and texture colour, so textures stay sharp and only light is filtered. Guides of the two travel in the direct image. Behind a second water surface the way is

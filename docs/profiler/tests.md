@@ -49,6 +49,8 @@ sat one column outside and showed up in three scenes). Check the cleanup box cov
   runs with the same scene list only.
 - Register pressure of the shaders: `-PhalcyonPipelineStats` on a run (any `tests.capture` with props `{"halcyonPipelineStats": "true"}`) logs the compiler's `numUsedVgprs` and `scratchMemUsageInBytes` per pipeline.
 
+- `relief*` (parallax; `@parallax=0/1/2`, 2 with silhouettes) need the packs: `-PhalcyonPacks="FPBR_Pack.zip;Vanilla Mashup 1.4.1b.zip"`. `relief` and `relief-tunnel` are references, `-live` the
+  same live, `relief-tunnel-move` walks past a sunlit wall (reference: `@view=reference@still=true`), `relief-edges` holds awkward neighbours (glass, ice, water, slabs, plants).
 - `ice-types*` never with `alive=1` (so not in `breathe.py`): the lantern behind the wall melts the ice and the water runs over the plaza. `breathe.py` also mixes the views of a scene that has several.
 - Resource packs: test runs start without any; `-PhalcyonPacks="a.zip;b.zip"` (files of `run/resourcepacks`, the last on top) starts with those.
 

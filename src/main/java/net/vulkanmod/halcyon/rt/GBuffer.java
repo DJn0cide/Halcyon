@@ -20,14 +20,15 @@ import static org.lwjgl.vulkan.VK10.*;
  * ray cone width (it is the camera's pixel spread times the hit distance, so it needs no storage until reflections).
  */
 public final class GBuffer implements AutoCloseable {
-    public static final int HIT_T = 0, BEHIND_T = 1, ALBEDO = 2, NORMAL = 3, MATERIAL = 4, IDS = 5, MOTION = 6, DEBUG = 7, SHADE_NORMAL = 8, COUNT = 9;
-    public static final String[] NAMES = {"hitT", "behindT", "albedo", "normal", "material", "ids", "motion", "debug", "shadeNormal"};
+    public static final int HIT_T = 0, BEHIND_T = 1, ALBEDO = 2, NORMAL = 3, MATERIAL = 4, IDS = 5, MOTION = 6, DEBUG = 7, SHADE_NORMAL = 8, RELIEF = 9, COUNT = 10;
+    public static final String[] NAMES = {"hitT", "behindT", "albedo", "normal", "material", "ids", "motion", "debug", "shadeNormal", "relief"};
     /** hit distance (-1 = sky), distance of the first opaque hit behind water or glass, demodulated albedo, octahedral
      *  geometric normal, roughness/metal/emission, kind + material row, motion in uv units, debug view output, normal
-     *  the light sees (a pack's normal map bends it; else the geometric one). */
+     *  the light sees (a pack's normal map bends it; else the geometric one), where in the relief the ray ended
+     *  (relief.glsl; one texel without parallax). */
     public static final int[] FORMATS = {VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32_SFLOAT, VK_FORMAT_R8G8B8A8_UNORM,
             VK_FORMAT_R16G16_SNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R32_UINT, VK_FORMAT_R16G16_SFLOAT,
-            VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SNORM};
+            VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R32G32_UINT};
     public static final int BYTES_PER_PIXEL = 4;
     /** Surface kinds stored in the low byte of the ids target. */
     public static final int KIND_SKY = 0, KIND_TERRAIN = 1, KIND_WATER = 2, KIND_GLASS = 3, KIND_ENTITY = 4, KIND_HAND = 5, KIND_FAR = 6;
@@ -38,15 +39,17 @@ public final class GBuffer implements AutoCloseable {
     /** Copy of the raster depth buffer taken when the world is finished (the game clears the original before the GUI). */
     public long rasterDepth, rasterDepthView, rasterDepthAllocation;
     public final int depthFormat;
+    public final boolean relief;
     private boolean initialized;
 
     /** Display size of the raster depth copy (the raster pass runs at the display size; the rays at width x height). */
     public final int displayWidth, displayHeight;
 
-    public GBuffer(int width, int height, int depthFormat) { this(width, height, depthFormat, width, height); }
+    public GBuffer(int width, int height, int depthFormat) { this(width, height, depthFormat, width, height, false); }
 
-    public GBuffer(int width, int height, int depthFormat, int displayWidth, int displayHeight) {
+    public GBuffer(int width, int height, int depthFormat, int displayWidth, int displayHeight, boolean relief) {
         this.width = width;
+        this.relief = relief;
         this.height = height;
         this.displayWidth = displayWidth;
         this.displayHeight = displayHeight;
@@ -55,8 +58,9 @@ public final class GBuffer implements AutoCloseable {
         VkDevice dev = net.vulkanmod.vulkan.Vulkan.getVkDevice();
         try (MemoryStack stack = MemoryStack.stackPush()) {
             for (int i = 0; i < COUNT; i++) {
+                int iw = i == RELIEF && !relief ? 1 : width, ih = i == RELIEF && !relief ? 1 : height;
                 var ii = VkImageCreateInfo.calloc(stack).sType$Default().imageType(VK_IMAGE_TYPE_2D).format(FORMATS[i])
-                        .extent(e -> e.width(width).height(height).depth(1)).mipLevels(1).arrayLayers(1)
+                        .extent(e -> e.width(iw).height(ih).depth(1)).mipLevels(1).arrayLayers(1)
                         .samples(VK_SAMPLE_COUNT_1_BIT).tiling(VK_IMAGE_TILING_OPTIMAL)
                         .usage(VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
                         .sharingMode(VK_SHARING_MODE_EXCLUSIVE).initialLayout(VK_IMAGE_LAYOUT_UNDEFINED);
@@ -92,7 +96,7 @@ public final class GBuffer implements AutoCloseable {
     }
 
     /** Video memory of all targets, bytes. */
-    public long bytes() { return (long) width * height * BYTES_PER_PIXEL * (COUNT + 1); }
+    public long bytes() { return (long) width * height * BYTES_PER_PIXEL * (COUNT + (relief ? 2 : 0)); }
 
     /** Moves every image from UNDEFINED to GENERAL, once. */
     public void recordInit(VkCommandBuffer cb) {

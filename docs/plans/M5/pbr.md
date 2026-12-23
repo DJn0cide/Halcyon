@@ -65,6 +65,21 @@ Real displaced geometry (displacement micromaps) is vendor specific; we use shad
 - **Go/no-go:** test room (bricks, cobble, bark, planks): hand check of depth, contact shadows moving with the sun, no light leaks at corners; cost: the march adds
   at most +0.7 ms in the forest and +1.2 ms in the worst room at High (budgeted by distance fade and step count; if over, steps drop first); validation 0.
 
+### Built (branch `parallax`)
+- **March:** every texel is a column with a flat top; the ray goes from texel to texel (`relief.glsl`, `reliefEnter` in `primary.comp`), so nothing is stepped over and edges are as
+  sharp as the texture. 32 steps at most. Heights are lifted until the highest texel is at the face (`PbrAtlas.level`). Depth: "Relief strength" x 0.25 block, fading
+  out before a texel is as small as a pixel (from about 21 blocks, gone at 38, 1440p FSR Quality). Steps lower than a pixel count as flat, or they draw dotted lines.
+- **Which textures:** solid, not animated, square, 16 to 64 texels, texture at its own scale on the face. Others keep their normal map: plants, water, glass, ice, animated blocks, 128+.
+- **Light:** sun, lamp and first bounce rays of the surface seen are followed through the same columns (`reliefBlocks`); place and axes travel in the G-buffer's `RELIEF` image.
+- **Silhouettes** (`@parallax=2`): where the ray leaves the texture's rectangle, one ray of 0.07 block (`openEdge`) asks whether the wall goes on; if not, the pixel is traced on from there (at
+  most twice). No bit from the mesher needed. They cost 0.02 ms on top.
+- **Denoiser:** it knows only the face's normal, so columns' shaded sides took sunlit history and gaps went grey in motion. Pixels whose own relief keeps the sun off are a class of
+  their own for direct light (`HOLLOW`, `denoise_common.glsl`; set by the sun's pass, sign of the bounce distance). Decided by the sun's middle; where the sun only grazes the face, not marked.
+- **Off costs nothing:** all of it is in shader variants (`RELIEF`), the image is 1 x 1 then. Registers with it: first hit 125 (82 without), opaque shading 96 (96).
+- **Cost, on:** forest +0.24 ms, berry cave +0.19 ms, cobble tunnel (all relief) +0.14 ms. `debug/parallax/profile.md`.
+- **Not in it:** what is seen through glass or water, in mirrors and in bounces stays flat; finer textures (a coarser level of their heights would do); lamp shadows inside the relief
+  are softer in motion than in the reference.
+
 ## 5b.3 Rough refraction and rough glass (user request)
 - A transparent surface's roughness (table row now; per texel from the pack's `_s` on the glass or ice texture) shapes **reflection and refraction**: in the walk,
   sample a microfacet normal h with the GGX visible-normal sampler (we have `sampleVndf`), take Fresnel at h, reflect or refract about h (Walter 2007), reject

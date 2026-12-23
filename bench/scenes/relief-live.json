@@ -1,0 +1,63 @@
+{
+ "name": "relief-live",
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "views": [
+  {
+   "name": "front",
+   "yaw": 0,
+   "pitch": 12
+  },
+  {
+   "name": "graze",
+   "x": 3906.2,
+   "y": 199.6,
+   "z": -1707.0,
+   "yaw": -82,
+   "pitch": 4
+  },
+  {
+   "name": "close",
+   "x": 3912.9,
+   "y": 200.0,
+   "z": -1712.6,
+   "yaw": 33,
+   "pitch": 10
+  }
+ ],
+ "position": [
+  3913.0,
+  202,
+  -1718,
+  0,
+  12
+ ],
+ "time": 2000,
+ "hideGui": true,
+ "warmupSeconds": 6,
+ "recordSeconds": 3,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 grass_block",
+  "fill 3905 199 -1716 3921 199 -1706 cobblestone",
+  "fill 3913 199 -1716 3916 199 -1706 stone_bricks",
+  "fill 3904 200 -1706 3922 203 -1706 bricks",
+  "fill 3904 200 -1715 3904 203 -1706 stone_bricks",
+  "fill 3908 200 -1711 3908 202 -1711 cobblestone",
+  "fill 3911 200 -1711 3911 202 -1711 bricks",
+  "fill 3914 200 -1711 3914 202 -1711 oak_log",
+  "fill 3917 200 -1711 3917 202 -1711 deepslate_bricks",
+  "fill 3920 200 -1711 3920 202 -1711 diamond_ore",
+  "setblock 3909 200 -1714 cobblestone_stairs[facing=south]",
+  "setblock 3911 200 -1714 stone_brick_slab",
+  "setblock 3913 200 -1714 glowstone",
+  "setblock 3916 200 -1714 torch",
+  "setblock 3918 200 -1714 oak_log[axis=x]",
+  "tp @p 3913 202 -1718 0 0",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ]
+}

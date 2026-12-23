@@ -58,6 +58,39 @@ class PbrAtlasTest {
     }
 
     @Test
+    void onlyTexturesARayCanWalkThroughGetASize() {
+        assertEquals(1, PbrAtlas.sizeCode(16, 16, 48, 32));
+        assertEquals(3, PbrAtlas.sizeCode(64, 64, 0, 128));
+        assertEquals(0, PbrAtlas.sizeCode(16, 32, 0, 0));    // not square: an animation's strip
+        assertEquals(0, PbrAtlas.sizeCode(24, 24, 0, 0));
+        assertEquals(0, PbrAtlas.sizeCode(8, 8, 0, 0));
+        assertEquals(0, PbrAtlas.sizeCode(128, 128, 0, 0));
+        assertEquals(0, PbrAtlas.sizeCode(16, 16, 8, 0));    // it could not repeat by its bits (relief.glsl reliefStep)
+    }
+
+    @Test
+    void heightsAreLiftedToTheFace() {
+        PbrAtlas.Maps m = maps(2, 1);
+        assertFalse(PbrAtlas.level(m.n));                    // all the same: nothing to look into
+        PbrAtlas.readNormal(128, 128, 255, 100, m.n, 0);
+        assertTrue(PbrAtlas.level(m.n));
+        assertEquals(255, m.normal(1) >>> 24);
+        assertEquals(155, m.normal(0) >>> 24, 1);
+    }
+
+    @Test
+    void theSizeSharesAByteWithTheOcclusion() {
+        PbrAtlas.Maps m = maps(1, 1);
+        int without = m.normal(0) >> 16 & 255;
+        m.size = 3;
+        int with = m.normal(0) >> 16 & 255;
+        assertEquals(0, without & 7);
+        assertEquals(3, with & 7);
+        assertEquals(without >> 3, with >> 3);
+        assertEquals(31, with >> 3);
+    }
+
+    @Test
     void aTextureWithoutMapsSaysNothing() {
         PbrAtlas.Maps m = maps(1, 1);
         m.s = null;
