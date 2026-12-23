@@ -17,7 +17,7 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class RadianceCache {
     /** As in radcache.glsl. */
-    private static final int CELLS = 1 << 18, LIST = 1 << 17, EVENTS = 16, HEADER = 32 + EVENTS * 32;
+    private static final int CELLS = 1 << 18, LIST = 1 << 17, EVENTS = 16, HEADER = 48 + EVENTS * 32;
     static final long BYTES = HEADER + CELLS * (16L + 52L + 4L) + 2L * LIST * 4;
     /** Cells given new samples per frame at most; -Dhalcyon.rt.cacheBudget. */
     static final int BUDGET = Integer.getInteger("halcyon.rt.cacheBudget", 1 << 14);
@@ -26,16 +26,16 @@ final class RadianceCache {
     /** -PhalcyonCacheStats: what bounce hits (one pixel in 64) got: the cache's light, own rays by rule, own rays because nothing was known; cells asked for. */
     static final boolean STATS = Boolean.getBoolean("halcyon.rt.cacheStats");
     private static long readback, readbackAlloc, readbackPtr;
-    private static final long[] sums = new long[5];
+    private static final long[] sums = new long[6];
 
     static void resetStats() { java.util.Arrays.fill(sums, 0); }
     static String stats() {
         long hits = Math.max(1, sums[0] + sums[1] + sums[2]);
-        return String.format(java.util.Locale.ROOT, "read %.1f%%, rays by rule %.1f%%, unknown %.2f%%, cells a frame %d", 100.0 * sums[0] / hits, 100.0 * sums[1] / hits, 100.0 * sums[2] / hits, sums[3] / Math.max(1, sums[4]));
+        return String.format(java.util.Locale.ROOT, "read %.1f%%, rays by rule %.1f%%, unknown %.2f%%, cells a frame %d, settled %.0f%%", 100.0 * sums[0] / hits, 100.0 * sums[1] / hits, 100.0 * sums[2] / hits, sums[3] / Math.max(1, sums[4]), 100.0 * sums[5] / Math.max(1, sums[3]));
     }
 
     private static long buffer, allocation;
-    private static boolean fresh;
+    private static volatile boolean fresh;
     private static Object world;
     /** The lamp reach the cells were made for: it parts near lamps from far ones. */
     private static float reach;
@@ -64,7 +64,7 @@ final class RadianceCache {
     static void changed(int x, int y, int z, float radius, int keep) { changed(x, y, z, radius, keep, 0); }
 
     private static void changed(int x, int y, int z, float radius, int keep, int level) {
-        if (!TraceQuality.radianceCache) return;
+        if (!TraceQuality.radianceCache) { fresh = true; return; }   // off: what it knows is out of date once it is on again
         synchronized (CHANGED) { if (CHANGED.size() < 4 * EVENTS) CHANGED.add(new float[]{x + 0.5f, y + 0.5f, z + 0.5f, radius, keep, level}); }
     }
 
@@ -89,11 +89,13 @@ final class RadianceCache {
                 readback = b[0]; readbackAlloc = b[1]; readbackPtr = b[2];
             }
             for (int i = 0; i < 3; i++) sums[i] += org.lwjgl.system.MemoryUtil.memGetInt(readbackPtr + 4L * i);
-            sums[3] += org.lwjgl.system.MemoryUtil.memGetInt(readbackPtr + 16);
+            sums[3] += org.lwjgl.system.MemoryUtil.memGetInt(readbackPtr + 16) + org.lwjgl.system.MemoryUtil.memGetInt(readbackPtr + 20);
+            sums[5] += org.lwjgl.system.MemoryUtil.memGetInt(readbackPtr + 20);
             sums[4]++;
-            var copy = org.lwjgl.vulkan.VkBufferCopy.calloc(2, stack);
+            var copy = org.lwjgl.vulkan.VkBufferCopy.calloc(3, stack);
             copy.get(0).srcOffset(HEADER - 16).dstOffset(0).size(16);
             copy.get(1).srcOffset(4L * (now & 1)).dstOffset(16).size(4);
+            copy.get(2).srcOffset(16 + 4L * (now & 1)).dstOffset(20).size(4);
             vkCmdCopyBuffer(cb, buffer, readback, copy);
             mem.srcAccessMask(VK_ACCESS_TRANSFER_READ_BIT).dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, mem, null, null);
@@ -114,11 +116,13 @@ final class RadianceCache {
         head.putInt(8, now).putInt(12, BUDGET);
         for (int i = 0; i < EVENTS; i++) {
             if ((now - infos[3 * i] & 0x7FFFFFFF) > 0x4000) events[4 * i + 3] = infos[3 * i + 2] = 0;   // older than the 16 bit frame number can tell
-            for (int a = 0; a < 4; a++) head.putFloat(16 + 16 * i + 4 * a, events[4 * i + a]);
-            for (int a = 0; a < 3; a++) head.putInt(16 + 16 * (EVENTS + i) + 4 * a, infos[3 * i + a]);
+            for (int a = 0; a < 4; a++) head.putFloat(32 + 16 * i + 4 * a, events[4 * i + a]);
+            for (int a = 0; a < 3; a++) head.putInt(32 + 16 * (EVENTS + i) + 4 * a, infos[3 * i + a]);
         }
         vkCmdUpdateBuffer(cb, buffer, 4L * (now & 1), head.slice(0, 4));   // only the list this frame fills
-        vkCmdUpdateBuffer(cb, buffer, 8, head.slice(8, HEADER - 8));
+        vkCmdUpdateBuffer(cb, buffer, 16 + 4L * (now & 1), head.slice(0, 4));
+        vkCmdUpdateBuffer(cb, buffer, 8, head.slice(8, 8));
+        vkCmdUpdateBuffer(cb, buffer, 32, head.slice(32, HEADER - 32));
         mem.srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
     }
