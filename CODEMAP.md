@@ -346,18 +346,19 @@ One row of the material table (roughness, metal, emission, medium, reserved fiel
 The material table, block state to row lookup, and the "baked shading" switch.
 <!-- auto -->
 - L34 class `Materials` — The material table and the block state to row lookup (docs/plans/M2/design.md).
-- L52 `Materials()`
-- L54 `pack(r, g, b)`
-- L59 `row(m)` — The table row for a material, adding it when new.
-- L73 `material(row)`
-- L79 `rowCount()`
-- L88 `swayBits(state)`
-- L99 `wordForBlock(state)` — The material word written into a vertex for a block (table row in bits 0..15, sway bits above).
-- L108 `wordForFluid(state, fluid)` — The word for the fluid part of a block (water gets its own medium; lava is a plain emitter).
-- L117 `bakedShading()` — True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing.
-- L125 `emissionColour(state)` — The colour of the light a glowing block casts, packed 0xRRGGBB (docs/plans/M3/lights.md).
-- L140 `isPlant(state)` — Plants thin enough for sunlight to come through from behind (FLAG_FOLIAGE; leaves have their own branch).
-- L149 `classify(state)`
+- L57 `Materials()`
+- L59 `pack(r, g, b)`
+- L64 `row(m)` — The table row for a material, adding it when new.
+- L78 `material(row)`
+- L84 `rowCount()`
+- L93 `swayBits(state)`
+- L104 `wordForBlock(state)` — The material word written into a vertex for a block (table row in bits 0..15, sway bits above).
+- L113 `wordForCore(state)` — The word for the solid cube inside a block with a clear shell (slime): the quads no neighbour can hide.
+- L118 `wordForFluid(state, fluid)` — The word for the fluid part of a block (water gets its own medium; lava is a plain emitter).
+- L127 `bakedShading()` — True when chunk meshes carry baked ambient occlusion and face shade: only without ray tracing.
+- L135 `emissionColour(state)` — The colour of the light a glowing block casts, packed 0xRRGGBB (docs/plans/M3/lights.md).
+- L150 `isPlant(state)` — Plants thin enough for sunlight to come through from behind (FLAG_FOLIAGE; leaves have their own branch).
+- L159 `classify(state)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/material/OpaqueQuads.java`
@@ -849,30 +850,31 @@ Finds the glowing blocks of all loaded chunks, keeps them in the light tree, upl
 - L63 class `Slot`
 - L71 `LightList()`
 - L74 `blockChanged(x, y, z, before, after)` — A block changed: its section, and those it touches, are searched again before the next frame if light can c...
-- L89 `chunkLoaded(x, z)` — A chunk's blocks arrived, perhaps into a chunk object that was there before.
-- L95 `used()` — Glowing blocks in the tree.
-- L97 `entries()` — Entries the tree takes (16 bytes each).
-- L98 `rescans()`
-- L99 `scanMsPerFrame()`
-- L100 `scanMsMax()`
-- L101 `resetStats()`
-- L104 `update(slot, level, distance, camX, camZ, or...)` — Brings the tree and this frame slot's copy of it up to date.
-- L119 `version()`
-- L120 `buffer(slot)`
-- L121 `bytes(slot)`
-- L123 `upload(slot, originX, originY, originZ)`
-- L162 `wrap(v)`
-- L164 — finding the glowing blocks
-- L166 `search(level, distance, cx, cz, end)`
-- L221 `distance(key, cx, cz)`
-- L227 `column(level, key, r, cx, cz)` — Searches a chunk from top to bottom, or drops it when it is gone.
-- L243 `offsets(r)`
-- L252 `drop(key, c)`
-- L256 `section(level, c, sy)`
-- L283 `buried(level, c, section, idx, x, y, z)` — 1: a glowing or solid block on all six sides, so it can not be seen.
-- L304 `colour(s)`
-- L318 `forget()`
-- L326 `clear()`
+- L90 `chunkLoaded(x, z)` — A chunk's blocks arrived, perhaps into a chunk object that was there before.
+- L96 `used()` — Glowing blocks in the tree.
+- L98 `entries()` — Entries the tree takes (16 bytes each).
+- L99 `rescans()`
+- L100 `scanMsPerFrame()`
+- L101 `scanMsMax()`
+- L102 `resetStats()`
+- L105 `update(slot, level, distance, camX, camZ, or...)` — Brings the tree and this frame slot's copy of it up to date.
+- L120 `version()`
+- L121 `buffer(slot)`
+- L122 `bytes(slot)`
+- L124 `upload(slot, originX, originY, originZ)`
+- L163 `wrap(v)`
+- L165 — finding the glowing blocks
+- L167 `search(level, distance, cx, cz, end)`
+- L222 `distance(key, cx, cz)`
+- L228 `column(level, key, r, cx, cz)` — Searches a chunk from top to bottom, or drops it when it is gone.
+- L244 `offsets(r)`
+- L253 `drop(key, c)`
+- L257 `section(level, c, sy)`
+- L284 `buried(level, c, section, idx, x, y, z)` — 1: a glowing or solid block on all six sides, so it can not be seen.
+- L305 `colour(s)`
+- L319 `forget()`
+- L327 `clear()`
+- L335 `opened(before, after)` — A door, trapdoor or gate opened or closed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightTree.java`
@@ -1005,8 +1007,8 @@ Radiance cache (M5 5.8): GPU hash table of light on block faces; buffer, per-fra
 - L64 `changed(x, y, z, radius, keep)` — A block changed: cells within radius blocks forget all but keep samples.
 - L66 `changed(x, y, z, radius, keep, level)`
 - L72 `begin(cb, stack, level)` — Records the frame's start: clears the list to fill, passes on what changed.
-- L120 `vkCmdUpdateBuffer(cb, buffer, 1)`
-- L126 `close()`
+- L122 `vkCmdUpdateBuffer(cb, buffer, 1)`
+- L130 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -2677,15 +2679,16 @@ Upstream VulkanMod.
 - L151 `reset()`
 - L158 `clear()`
 - L167 `setBlockAttributes(blockState)` — Sets the material word every vertex of this block gets (a table row from the material table).
-- L172 `setFluidAttributes(blockState, fluidState)` — The same for the fluid part of a block.
-- L179 `materialWord()` — The material word of the block being meshed (bit 16: it sways, bit 17: its foot stays still).
-- L181 `setMaterialWord(word)`
-- L186 record `DrawState`
-- L189 `indexBufferSize()`
-- L193 `indexCount()`
-- L197 `indexType()`
-- L201 `indexOnly()`
-- L205 `sequentialIndex()`
+- L172 `setCoreAttributes(word)` — The same for the solid cube inside a block with a clear shell (Materials.wordForCore).
+- L175 `setFluidAttributes(blockState, fluidState)` — The same for the fluid part of a block.
+- L182 `materialWord()` — The material word of the block being meshed (bit 16: it sways, bit 17: its foot stays still).
+- L184 `setMaterialWord(word)`
+- L189 record `DrawState`
+- L192 `indexBufferSize()`
+- L196 `indexCount()`
+- L200 `indexType()`
+- L204 `indexOnly()`
+- L208 `sequentialIndex()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/render/vertex/TerrainRenderType.java`
@@ -3956,10 +3959,11 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 TODO: summary.
 <!-- auto -->
 - L8 binding 26: buffer `Cache`
-- L20 `rcAsk(now, n)`
-- L27 `rcPlace(w, n, level, key)` — Where the cell of the point w (wrapped) with normal n is kept: first of its four places, check of its full key
-- L38 `rcRead(p, n, light)` — The light known for the surface point p (TLAS space) with normal n, and asks for its cell.
-- L78 `rcFar(p, n, u)` — Light of far lamps on a surface seen: its own cell is asked for, one a random step of up to half a cell awa...
+- L23 `rcAsk(now, n)`
+- L31 `rcPlace(w, n, level, key)` — Where the cell of the point w (wrapped) with normal n is kept: first of its four places, check of its full key
+- L40 `rcFind(w, n, level)` — The cell of that size at the place w, if there is one with light to show
+- L48 `rcRead(p, n, level, light)` — The light known for the surface point p (TLAS space) with normal n, and asks for its cell.
+- L89 `rcFar(p, n, u)` — Light of far lamps on a surface seen: its own cell is asked for, one a random step of up to half a cell awa...
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`
@@ -4031,8 +4035,8 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L699 `splitWalk(o, d, inM, tFirst)`
 - L808 `farWeight(e, o, n)`
 - L815 `farLamp(o, n)`
-- L846 `main()`
-- L926 `main()`
+- L847 `main()`
+- L967 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

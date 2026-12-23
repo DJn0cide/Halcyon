@@ -6,7 +6,7 @@
 | `tests.py milestone <label> [--against <label>]` | ~9.5-10 min | 32 picture scenes with validation, 3 of them denoised and upscaled as played (`SEEN`); a check that the sun is white and nothing under water black; 9 cost scenes once (underwater added) + 20 s flight; white furnace (+ geometry probe); comparison |
 
 `--samples N` sets the samples per pixel of reference pictures (default 256, was 400). 2048 for a ground truth worth keeping; it
-breaks the time limit. Only compare pictures taken with the same count. Current baseline: `rad-cache`.
+breaks the time limit. Only compare pictures taken with the same count. Current baseline: `rad-cache2`.
 
 **Denoiser quality:** `python tools/denoise.py <label> [--refs <label>] [scene ...]` (raw, denoised and reference pictures; PSNR, SSIM, light kept). A scene with
 `@still=true` is photographed at the last pose of its movement without moving. `@denoiser=off`, `@view=reference` and `@upscaler=fsr4` combine.
@@ -16,6 +16,8 @@ lag (`@late=N`, counted from the frame the client sees the block change). `m5-mo
 **Noise per surface:** `python -W ignore tools/surfaces.py <label> [--refs p0] cave-berry` (a minute with `--refs`): flicker, dots and error on water, plants, flat angles and the rest,
 standing still and with plants waving. `--native`: without FSR. **What just came into view:** `python tools/reveal.py <label> [--refs <label>] [scene]`: light and error by frames in view while
 turning (`cave-berry-turn` fast and dark, `cave-berry-move` slow and bright); `--again` only scores the pictures. Look at both: what helps the dark one can wash out the bright one.
+**Radiance cache while flying:** `python -W ignore tools/spots.py <label> [--refs <label>] [scene]` (half a minute with `--refs`): share of the picture in patches too bright or too dark at the
+end of a flight (`cave-dark-fly`, `cave-berry-fly`; `*-dash` over three times as fast). Moving scenes need `gamemode spectator`: else the player drifts in the reference.
 `surfaces.py`, `reveal.py` and `denoise.py` take 6-bounce references; extra `CAPTURE_PROPS` are passed on. **While the radiance cache is on the reference has no lamp limit**: references
 of lamp scenes older than `rad-cache` do not compare. Scene key `@cache=false`, view `cells`, `-PhalcyonCacheStats` (`plans/M5/radiance-cache.md`).
 Scene setting `wind=1`: plants wave by frame number, the same way every run, and end in the pose of the reference.
