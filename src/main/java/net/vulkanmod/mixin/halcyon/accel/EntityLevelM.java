@@ -5,9 +5,13 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.entity.Entity;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.vulkanmod.halcyon.rt.FrameCamera;
 import org.joml.Matrix4f;
 import net.vulkanmod.halcyon.rt.EntityCapture;
+import net.vulkanmod.halcyon.rt.OffViewMobs;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,6 +25,18 @@ public class EntityLevelM {
                                LightTexture light, Matrix4f view, Matrix4f projection, CallbackInfo ci) {
         EntityCapture.setPhase(EntityCapture.PHASE_WORLD);
         FrameCamera.capture(camera, view, projection);
+    }
+
+    @Inject(method = "renderEntity", at = @At("HEAD"))
+    private void halcyon$drawn(Entity entity, double x, double y, double z, float partial, PoseStack pose, MultiBufferSource buffers, CallbackInfo ci) {
+        OffViewMobs.drawn(entity);
+    }
+
+    /** After entities and block entities, while the world's model-view matrix is still set. */
+    @Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;checkPoseStack(Lcom/mojang/blaze3d/vertex/PoseStack;)V", ordinal = 1))
+    private void halcyon$offView(DeltaTracker deltaTracker, boolean outline, Camera camera, GameRenderer renderer,
+                                 LightTexture light, Matrix4f view, Matrix4f projection, CallbackInfo ci) {
+        OffViewMobs.capture(deltaTracker, camera);
     }
 
     @Inject(method = "renderLevel", at = @At("RETURN"))

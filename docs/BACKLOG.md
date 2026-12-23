@@ -3,7 +3,7 @@ Parked ideas, one line each (date, idea). Reviewed between milestones only (`../
 
 | Date | Idea |
 |---|---|
-| 2026-12-19 | Entities culled by the camera (behind you, off screen) are not in the ray tracing scene: reflections, shadows and bounce light miss them. Fix in M3/M4: draw or capture all entities in range, not only the visible ones |
+| 2026-12-23 | Block entities out of view (chests, signs) and your own body in first person are not in the ray tracing scene: no shadow, no reflection (mobs: done, `plans/M5/offview-mobs.md`) |
 | 2026-12-19 | Glowing entities draw twice (outline pass) and are skipped by shader name; particles are not in the scene (reserved mask) |
 | 2026-12-19 | Mesh caching with the chunk (saved structures or meshes) is parked: no evidence rebuilding is slow enough to matter (see 2.2 discussion) |
 | 2026-12-19 | Foliage depth mismatch (forest 1.0%, village 1.4% of pixels, target 0.5%): texel-level, ray hits a leaf or plant texel the raster discards or the reverse; thresholds and mip bias do not explain it. Next: dump the ray and raster alpha for one pixel, check vertex alpha and the per-layer AlphaCutout uniform (0.1 / 0.5) |

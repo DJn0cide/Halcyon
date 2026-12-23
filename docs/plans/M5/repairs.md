@@ -55,7 +55,7 @@ error 21 -> 16 %. **Waving plants** (`wind=1`): only 0.96 % of the pixels restar
 looking further along a strip of water for history (within the noise); lenders counted evenly (`cave-berry-move` washes out: error 7.0 -> 9.0 %).
 **Milestone `flat-water`** (607 s, against `berry-cave`): validation 0 of ours, furnace and references unchanged (`reference-cave_b` differs from the turned one of that run; 60 dB
 against `chunk-faults`). Forest 5.86 ms, cave 5.60, under water 4.57, native 9.81. Old and new in turn, three pairs: denoiser +0.11 / +0.04 / +0.10 ms (forest / cave / under water).
-**Not done:** a cave lit only from round the corner stays noisy at its darkest end: rare samples (5.1, 5.8). Mobs off screen are still missing in mirrors and shadows (backlog).
+**Not done:** a cave lit only from round the corner stays noisy at its darkest end: rare samples (5.1, 5.8). Mobs off screen in mirrors and shadows: done later, `offview-mobs.md`.
 
 **How:** R2 `rt/GroundMap.java` (ground height per column, 2 MB, binding 23; `shade.comp openSky`). R3 `denoise_filter.comp` (SPARSE). R4 `denoise_temporal.comp tile()`. R5 `shade.comp
 splitWalk`, `clearPixel`, `clearFilter`. R6 `rt/EntityCapture.java` (`follow`, `writeTextures`; 28 byte vertices), `rtcommon.glsl entityTexel`.

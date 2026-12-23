@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.Vulkan;
 import net.vulkanmod.vulkan.memory.buffer.IndexBuffer;
+import net.vulkanmod.vulkan.memory.buffer.index.AutoIndexBuffer;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.system.MemoryStack;
@@ -40,8 +41,9 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
  * Each frame slot keeps its own buffers, so the previous frame's positions stay readable in the other slot (M4 motion
  * vectors).
  *
- * <p><b>Known limits.</b> Entities culled by the camera frustum are never drawn, so they are not in the scene (off-view
- * mobs, M3/M4). Outline-pass draws of glowing entities are captured twice. Block entities and entities share the entity
+ * <p><b>Out of view.</b> Entities the game does not draw come from {@link OffViewMobs}, through the same hook, undrawn.
+ *
+ * <p><b>Known limits.</b> Block entities out of view (chests, signs) are not in the scene. Outline-pass draws of glowing entities are captured twice. Block entities and entities share the entity
  * mask.
  */
 public final class EntityCapture implements AccelSource {
@@ -66,7 +68,8 @@ public final class EntityCapture implements AccelSource {
         public long frames, framesWithEntities, framesWithHand, draws, vertices, skippedFormat, skippedMode, skippedShadowOutline, overCap,
                 prevCountMatches, buildsEntity, buildsHand, regrowths, refits;
         public double gpuEntityMsSum, cpuCaptureMsSum, cpuBuildMsSum, cpuBuildMsMax, gpuMsSum, gpuMsMax;
-        public long gpuSamples, maxVertices;
+        public long gpuSamples, maxVertices, offViewMobs;
+        public double offViewMsSum;
         /** What was skipped, by phase / shader / format size / mode (first 12 distinct, with counts). */
         public final java.util.Map<String, Long> skipped = new java.util.TreeMap<>();
         public double[] handCentroid = new double[3];
@@ -82,6 +85,7 @@ public final class EntityCapture implements AccelSource {
         int count;         // vertices written this frame
         int lastCount;     // vertices of this slot's previous use
         int sinceFull;     // refits since the last full build
+        long lastMembers;  // who was in it
         boolean built;     // the structure holds a valid build (so it can be refitted)
     }
 
@@ -97,6 +101,11 @@ public final class EntityCapture implements AccelSource {
     private final List<net.vulkanmod.vulkan.texture.VulkanImage> textures = new java.util.ArrayList<>();
     private final Buf[][] slots = new Buf[8][KINDS];
     private int phase = PHASE_NONE, curSlot;
+    private boolean offView;
+    /** 32-bit indices for crowds past 65,536 vertices, full size at once. Growing the game's shared index buffer here would free it under draws already recorded. */
+    private AutoIndexBuffer bigIndex;
+    /** Hash of the entities in this frame, in order: refitting a structure to other mobs of the same size would tangle it. */
+    private long members;
     private boolean cameraSet, presentNow;
     private double camX, camY, camZ;
     private final Matrix4f scratchMat = new Matrix4f();
@@ -117,6 +126,22 @@ public final class EntityCapture implements AccelSource {
         if (AccelFrame.ENABLED) INSTANCE.phase = phase;
     }
 
+    static boolean inWorld() { return INSTANCE.phase == PHASE_WORLD; }
+
+    static void member(int id) { INSTANCE.members = INSTANCE.members * 31 + id; }
+
+    /** While on, meshes are taken for the rays only: {@link #captureOnly} takes them before the draw. */
+    static void offView(boolean on) { INSTANCE.offView = on; }
+
+    /** True when the mesh was one for the rays only (taken and freed): the draw must not happen. */
+    public static boolean captureOnly(MeshData mesh) {
+        if (!INSTANCE.offView) return false;
+        try (mesh) {
+            capture(mesh);
+        }
+        return true;
+    }
+
     /** Start of a frame: forget last frame's capture. */
     void beginFrame() {
         for (int k = 0; k < KINDS; k++) {
@@ -131,6 +156,8 @@ public final class EntityCapture implements AccelSource {
         draws.clear();
         java.util.Arrays.fill(prevUsed, false);
         textures.clear();
+        members = 0;
+        OffViewMobs.beginFrame();
         prevCamX = camX; prevCamY = camY; prevCamZ = camZ;
         cameraSet = false;
         phase = PHASE_NONE;
@@ -230,7 +257,7 @@ public final class EntityCapture implements AccelSource {
             stats.handCentroidSamples++;
         }
         Draw draw = new Draw(kind, image, format, arenaVerts[kind], n);
-        follow(draw);
+        if (!offView) follow(draw);   // motion vectors are for what the camera sees
         draws.add(draw);
         arenaVerts[kind] += n;
         stats.draws++;
@@ -324,24 +351,19 @@ public final class EntityCapture implements AccelSource {
                 b.count = 0;
                 int n = arenaVerts[k] & ~3;
                 if (n < 4) continue;
-                if (index == null) {
-                    Renderer.getDrawer().getQuadsIndexBuffer().checkCapacity(n);
-                    index = Renderer.getDrawer().getQuadsIndexBuffer().getIndexBuffer();
-                    indexAddress = bufferAddress(dev, index.getId());
-                }
-                if (index.indexType == IndexBuffer.IndexType.UINT16 && n > 65536) {
-                    stats.overCap++;
-                    continue;
-                }
+                if (n > AutoIndexBuffer.U16_MAX_VERTEX_COUNT && bigIndex == null) bigIndex = new AutoIndexBuffer(MAX_VERTS, AutoIndexBuffer.DrawType.QUADS);
+                index = (n > AutoIndexBuffer.U16_MAX_VERTEX_COUNT ? bigIndex : Renderer.getDrawer().getQuadsIndexBuffer()).getIndexBuffer();
+                indexAddress = bufferAddress(dev, index.getId());
                 ensure(b, n);
                 MemoryUtil.memCopy(MemoryUtil.memAddress(arena[k]), b.vertexPtr, n * (long) VERTEX);
                 Vma.vmaFlushAllocation(Vulkan.getAllocator(), b.vertexAlloc, 0, n * (long) VERTEX);
                 boolean same = n == b.lastCount;
                 if (same) stats.prevCountMatches++;
-                boolean refit = REFIT && same && b.built && b.sinceFull < FULL_EVERY;
+                boolean refit = REFIT && same && b.lastMembers == members && b.built && b.sinceFull < FULL_EVERY;
                 b.sinceFull = refit ? b.sinceFull + 1 : 0;
                 b.built = true;
                 b.lastCount = n;
+                b.lastMembers = members;
                 b.count = n;
                 var g = VkAccelerationStructureGeometryKHR.calloc(1).sType$Default()
                         .geometryType(VK_GEOMETRY_TYPE_TRIANGLES_KHR).flags(0)   /* see-through texels are cut out by the shaders */;
@@ -464,12 +486,14 @@ public final class EntityCapture implements AccelSource {
         Stats s = stats;
         s.frames = s.framesWithEntities = s.framesWithHand = s.draws = s.vertices = s.skippedFormat = s.skippedMode = s.skippedShadowOutline =
                 s.overCap = s.prevCountMatches = s.buildsEntity = s.buildsHand = s.regrowths = s.refits = s.gpuSamples =
-                        s.maxVertices = s.handCentroidSamples = 0;
-        s.gpuEntityMsSum = s.cpuCaptureMsSum = s.cpuBuildMsSum = s.cpuBuildMsMax = s.gpuMsSum = s.gpuMsMax = 0;
+                        s.maxVertices = s.handCentroidSamples = s.offViewMobs = 0;
+        s.offViewMsSum = s.gpuEntityMsSum = s.cpuCaptureMsSum = s.cpuBuildMsSum = s.cpuBuildMsMax = s.gpuMsSum = s.gpuMsMax = 0;
         s.handCentroid = new double[3];
     }
 
     public void close() {
+        if (bigIndex != null) bigIndex.freeBuffer();
+        bigIndex = null;
         for (Buf[] set : slots)
             for (int k = 0; k < KINDS; k++)
                 if (set[k] != null && set[k].as != 0) free(set[k]);

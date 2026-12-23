@@ -24,6 +24,8 @@ public class VBO {
     private final MemoryType memoryType;
     private VertexBuffer vertexBuffer;
     private IndexBuffer indexBuffer;
+    /** The shared indices this mesh uses. Asked for its buffer at every draw: it is replaced and freed when it grows. */
+    private AutoIndexBuffer sharedIndices;
 
     private VertexFormat.Mode mode;
     private boolean autoIndexed = false;
@@ -90,10 +92,9 @@ public class VBO {
                 this.indexBuffer.scheduleFree();
             }
 
-            if (autoIndexBuffer != null) {
-                autoIndexBuffer.checkCapacity(this.vertexCount);
-                this.indexBuffer = autoIndexBuffer.getIndexBuffer();
-            }
+            if (autoIndexBuffer != null) autoIndexBuffer.checkCapacity(this.vertexCount);
+            this.sharedIndices = autoIndexBuffer;
+            this.indexBuffer = null;
 
             this.autoIndexed = true;
         }
@@ -102,9 +103,15 @@ public class VBO {
                 this.indexBuffer.scheduleFree();
             }
 
+            this.autoIndexed = false;
+            this.sharedIndices = null;
             this.indexBuffer = new IndexBuffer(data.remaining(), MemoryTypes.GPU_MEM);
             this.indexBuffer.copyBuffer(data, data.remaining());
         }
+    }
+
+    private IndexBuffer indices() {
+        return this.sharedIndices != null ? this.sharedIndices.getIndexBuffer() : this.indexBuffer;
     }
 
     public void drawWithShader(Matrix4f modelView, Matrix4f projection, ShaderInstance shaderInstance) {
@@ -119,8 +126,8 @@ public class VBO {
             shaderInstance.setDefaultUniforms(VertexFormat.Mode.QUADS, modelView, projection, Minecraft.getInstance().getWindow());
             shaderInstance.apply();
 
-            if (this.indexBuffer != null) {
-                Renderer.getDrawer().drawIndexed(this.vertexBuffer, this.indexBuffer, this.indexCount);
+            if (indices() != null) {
+                Renderer.getDrawer().drawIndexed(this.vertexBuffer, indices(), this.indexCount);
             }
             else {
                 Renderer.getDrawer().draw(this.vertexBuffer, this.vertexCount);
@@ -143,8 +150,8 @@ public class VBO {
             VTextureSelector.bindShaderTextures(pipeline);
             renderer.uploadAndBindUBOs(pipeline);
 
-            if (this.indexBuffer != null) {
-                Renderer.getDrawer().drawIndexed(this.vertexBuffer, this.indexBuffer, this.indexCount);
+            if (indices() != null) {
+                Renderer.getDrawer().drawIndexed(this.vertexBuffer, indices(), this.indexCount);
             }
             else {
                 Renderer.getDrawer().draw(this.vertexBuffer, this.vertexCount);
@@ -157,8 +164,8 @@ public class VBO {
 
     public void draw() {
         if (this.indexCount != 0) {
-            if (this.indexBuffer != null) {
-                Renderer.getDrawer().drawIndexed(this.vertexBuffer, this.indexBuffer, this.indexCount);
+            if (indices() != null) {
+                Renderer.getDrawer().drawIndexed(this.vertexBuffer, indices(), this.indexCount);
             }
             else {
                 Renderer.getDrawer().draw(this.vertexBuffer, this.vertexCount);

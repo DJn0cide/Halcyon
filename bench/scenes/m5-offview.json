@@ -1,0 +1,43 @@
+{
+ "name": "m5-offview",
+ "position": [
+  3972,
+  233.7,
+  -1717.5,
+  90,
+  16
+ ],
+ "time": 23750,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "rig": [
+  "weather clear",
+  "fill 3950 230 -1725 4029 245 -1710 air",
+  "fill 3950 230 -1725 4015 230 -1710 smooth_quartz",
+  "fill 3957 231 -1722 3957 236 -1713 gold_block",
+  "fill 3961 230 -1724 3966 230 -1721 water",
+  "fill 4002 231 -1724 4003 233 -1711 smooth_quartz",
+  "summon iron_golem 4002.5 234 -1721 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f]}",
+  "summon cow 4002.5 234 -1718.5 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f]}",
+  "summon enderman 4002.5 234 -1716.5 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f]}",
+  "summon horse 4002.5 234 -1714 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f]}",
+  "summon villager 4002.5 234 -1712 {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"halcyon\"],Rotation:[90f,0f]}",
+  "tp @p 3972 233.7 -1717.5 90 16",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "kill @e[tag=halcyon]",
+  "kill @e[type=item,x=3940,y=220,z=-1735,dx=100,dy=40,dz=40]",
+  "fill 3950 230 -1725 4029 245 -1710 air"
+ ],
+ "views": [
+  {
+   "name": "a",
+   "yaw": 90,
+   "pitch": 16
+  }
+ ]
+}

@@ -284,8 +284,8 @@ Bench driver for the live scheduler: waits for idle, probes the live top level (
 - L163 `result()`
 - L166 `report()` — Statistics of the recording window plus memory by role.
 - L204 `windowMap(sch, scene)` — Scheduler statistics since the last reset (the whole run for "fill", the recording window for "window").
-- L263 `mb(b)`
-- L264 `round(v)`
+- L265 `mb(b)`
+- L266 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/MemoryProbe.java`
@@ -309,9 +309,9 @@ Scene file fields and loading.
 ### `src/main/java/net/vulkanmod/halcyon/bench/SceneSettings.java`
 Per-scene runtime settings, so variants compare inside one game instance.
 <!-- auto -->
-- L15 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
-- L38 `SceneSettings()`
-- L40 `apply(Map<String, settings)`
+- L16 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
+- L40 `SceneSettings()`
+- L42 `apply(Map<String, settings)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
@@ -645,39 +645,43 @@ The interface every denoiser implements, with its inputs (signals, guides, camer
 ### `src/main/java/net/vulkanmod/halcyon/rt/EntityCapture.java`
 Entities, block entities and the held item as ray tracing geometry: draw-time capture, end-of-frame build/refit per frame slot, memory and statistics.
 <!-- auto -->
-- L47 class `EntityCapture` — Entities, block entities and the held item as ray tracing geometry (docs/plans/M2, 2.5).
-- L65 class `Stats` — Counters for the bench report.
-- L77 class `Buf` — One kind's buffers for one frame slot.
-- L93 record `Draw` — One captured mesh: what it was drawn with and where its vertices are in the arena.
-- L105 `EntityCapture()`
-- L112 `get()`
-- L114 `stats()`
-- L116 `setPhase(phase)`
-- L121 `beginFrame()` — Start of a frame: forget last frame's capture.
-- L140 `capture(mesh)` — Called by the draw hook with the mesh about to be drawn (render thread).
-- L147 `captureImpl(mesh)`
-- L242 `inward(v, opposite)` — 16 bits, rounded towards the opposite corner and one step further: rounded outwards, an edge shows texels o...
-- L248 `textureNumber(image)` — The number of a texture in this frame's list (from 1); 0 when there is none or the list is full.
-- L257 `writeTextures(w, set, binding, stack)` — This frame's texture list as descriptors for binding binding of a compute pass; unused places hold plain wh...
-- L271 `follow(d)` — Finds last frame's vertices of a mesh, for motion vectors.
-- L287 `link(now, was, quad, prevQuad, prevStart)`
-- L297 `note(why)`
-- L303 — build (end of frame)
-- L306 `recordLate(cb, slot)` — Uploads the capture into the slot and records the builds.
-- L400 `ensure(b, n)` — (Re)allocates a kind's buffers for n vertices; a regrowth frees the old ones (this slot's last use has fini...
-- L444 `free(b)`
-- L455 `bytes()` — Video memory held by the entity buffers, structures and scratch (all slots, bytes).
-- L463 `resetStats()`
-- L472 `close()`
-- L486 — AccelSource
-- L487 — history for motion vectors (M4 4.3b, docs/plans/M4/motion.md)
-- L493 `historyAddress(kind)` — Device address of last frame's vertices of a kind (allocated on first use; positions relative to last frame...
-- L505 `historyMatches()` — Bit k set when last frame's vertices of kind k are there (each vertex names its own, #follow).
-- L515 `prevCount(kind)`
-- L522 `recordHistory(cb, stack)` — After the pass that reads the history: keeps this frame's vertices for the next one.
-- L542 `name()`
-- L545 `dynamic()`
-- L548 `collect(out, rx, ry, rz)`
+- L49 class `EntityCapture` — Entities, block entities and the held item as ray tracing geometry (docs/plans/M2, 2.5).
+- L67 class `Stats` — Counters for the bench report.
+- L80 class `Buf` — One kind's buffers for one frame slot.
+- L97 record `Draw` — One captured mesh: what it was drawn with and where its vertices are in the arena.
+- L114 `EntityCapture()`
+- L121 `get()`
+- L123 `stats()`
+- L125 `setPhase(phase)`
+- L129 `inWorld()`
+- L131 `member(id)`
+- L134 `offView(on)` — While on, meshes are taken for the rays only: #captureOnly takes them before the draw.
+- L137 `captureOnly(mesh)` — True when the mesh was one for the rays only (taken and freed): the draw must not happen.
+- L146 `beginFrame()` — Start of a frame: forget last frame's capture.
+- L167 `capture(mesh)` — Called by the draw hook with the mesh about to be drawn (render thread).
+- L174 `captureImpl(mesh)`
+- L269 `inward(v, opposite)` — 16 bits, rounded towards the opposite corner and one step further: rounded outwards, an edge shows texels o...
+- L275 `textureNumber(image)` — The number of a texture in this frame's list (from 1); 0 when there is none or the list is full.
+- L284 `writeTextures(w, set, binding, stack)` — This frame's texture list as descriptors for binding binding of a compute pass; unused places hold plain wh...
+- L298 `follow(d)` — Finds last frame's vertices of a mesh, for motion vectors.
+- L314 `link(now, was, quad, prevQuad, prevStart)`
+- L324 `note(why)`
+- L330 — build (end of frame)
+- L333 `recordLate(cb, slot)` — Uploads the capture into the slot and records the builds.
+- L422 `ensure(b, n)` — (Re)allocates a kind's buffers for n vertices; a regrowth frees the old ones (this slot's last use has fini...
+- L466 `free(b)`
+- L477 `bytes()` — Video memory held by the entity buffers, structures and scratch (all slots, bytes).
+- L485 `resetStats()`
+- L494 `close()`
+- L510 — AccelSource
+- L511 — history for motion vectors (M4 4.3b, docs/plans/M4/motion.md)
+- L517 `historyAddress(kind)` — Device address of last frame's vertices of a kind (allocated on first use; positions relative to last frame...
+- L529 `historyMatches()` — Bit k set when last frame's vertices of kind k are there (each vertex names its own, #follow).
+- L539 `prevCount(kind)`
+- L546 `recordHistory(cb, stack)` — After the pass that reads the history: keeps this frame's vertices for the next one.
+- L566 `name()`
+- L569 `dynamic()`
+- L572 `collect(out, rx, ry, rz)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ExposurePass.java`
@@ -925,6 +929,29 @@ Meshes sections the camera cannot see, for ray tracing.
 - L182 `refill(allowance, seconds)`
 - L186 `restart()`
 - L193 `nearestFirst(radius)` — Chunk offsets of a square of the given radius, nearest first.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMobs.java`
+Renders the entities the game culled into its own buffers, for the ray tracing scene only; the Off / Half / Full setting (docs/plans/M5/offview-mobs.md).
+<!-- auto -->
+- L30 class `OffViewMobs` — Mobs (all entities) the camera does not see, for the ray tracing scene: they cast shadows and show in mirro...
+- L32 enum `Range` — FULL: every mob the game would draw if you turned round.
+- L36 `parse(s)` — The name in any case; anything else gives the default.
+- L47 `OffViewMobs()`
+- L49 `beginFrame()`
+- L52 `drawn(entity)` — The game draws this one itself.
+- L59 `limitSqr(range, renderChunks, simulationChunks)` — Blocks from the camera up to which mobs out of view are taken, squared; infinite: only the game's own rule ...
+- L66 `capture(delta, camera)` — After the game has issued its own entities, with its model-view matrix still set.
+- L101 class `Buffers` — One growing buffer per render type, so all mobs with one texture make one mesh; what rays cannot use is dro...
+- L106 `getBuffer(type)`
+- L116 `flush()`
+- L131 class `Nothing` — Text, lines, glint.
+- L132 `addVertex(x, y, z)`
+- L133 `setColor(r, g, b, a)`
+- L134 `setUv(u, v)`
+- L135 `setUv1(u, v)`
+- L136 `setUv2(u, v)`
+- L137 `setNormal(x, y, z)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/PipelineStats.java`
@@ -1333,18 +1360,18 @@ Cost levels (Negligible..Extreme) from measured ms, with colour and the written-
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPages.java`
 The pages of the Halcyon settings screen (Debug only at the end of M2), measured-cost tooltips, greying from the driver.
 <!-- auto -->
-- L33 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
-- L55 `HalcyonPages()`
-- L58 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
-- L62 `pages()`
-- L72 `available()`
-- L76 `upscaling()`
-- L121 `post()`
-- L138 `world()`
-- L149 `performance()`
-- L185 `debug()`
-- L204 `grey(option, reason)`
-- L209 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L34 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
+- L59 `HalcyonPages()`
+- L62 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
+- L66 `pages()`
+- L76 `available()`
+- L80 `upscaling()`
+- L125 `post()`
+- L142 `world()`
+- L153 `performance()`
+- L197 `debug()`
+- L216 `grey(option, reason)`
+- L221 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -1362,18 +1389,18 @@ Preset tables (Low..Ultra) and match() giving Custom on any difference; the sele
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonSettings.java`
 Loads and saves the player's Halcyon settings in config/halcyon.json; dev properties win, bench runs ignore the file.
 <!-- auto -->
-- L24 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
-- L27 `HalcyonSettings()`
-- L29 `bench()`
-- L30 `file()`
-- L31 `overridden(key)`
-- L48 `load()` — At client start.
-- L58 `save()` — After a setting changed.
-- L70 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L80 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L89 `current()`
-- L107 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L136 `isString(o, key)`
+- L25 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
+- L28 `HalcyonSettings()`
+- L30 `bench()`
+- L31 `file()`
+- L32 `overridden(key)`
+- L50 `load()` — At client start.
+- L60 `save()` — After a setting changed.
+- L72 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L82 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L91 `current()`
+- L110 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L140 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -1640,7 +1667,8 @@ Gives every area buffer a stable number and keeps AreaAddresses current on alloc
 Copies entity draws for ray tracing where the draw is issued (priority 1100 to inject after VulkanMod's overwrite).
 <!-- auto -->
 - L16 class `BufferUploaderAccelM` — The ray tracing copy of entity draws, taken where the draw is issued.
-- L19 `halcyon$capture(meshData, ci)`
+- L19 `halcyon$captureOnly(meshData, ci)` — Mobs out of view (OffViewMobs): only the rays get them.
+- L25 `halcyon$capture(meshData, ci)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/mixin/halcyon/accel/ChunkLoadedM.java`
@@ -1669,9 +1697,11 @@ Marks the held item render so EntityCapture knows which draws to copy.
 ### `src/main/java/net/vulkanmod/mixin/halcyon/accel/EntityLevelM.java`
 Marks the world render for EntityCapture and captures the frame camera.
 <!-- auto -->
-- L18 class `EntityLevelM` — Marks the world render, so EntityCapture copies entity draws (2.5), and captures the frame's camera (2.6).
-- L20 `halcyon$begin(deltaTracker, outline, camera, renderer)`
-- L27 `halcyon$end(ci)`
+- L22 class `EntityLevelM` — Marks the world render, so EntityCapture copies entity draws (2.5), and captures the frame's camera (2.6).
+- L24 `halcyon$begin(deltaTracker, outline, camera, renderer)`
+- L31 `halcyon$drawn(entity, x, y, z, partial, pose, buffe...)`
+- L37 `halcyon$offView(deltaTracker, outline, camera, renderer)` — After entities and block entities, while the world's model-view matrix is still set.
+- L43 `halcyon$end(ci)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/mixin/halcyon/accel/LevelBlockChangedM.java`
@@ -2118,14 +2148,15 @@ Upstream VulkanMod.
 Upstream VulkanMod.
 <!-- auto -->
 - L23 class `VBO`
-- L33 `VBO(usage)`
-- L37 `upload(meshData)`
-- L50 `uploadVertexBuffer(parameters, data)`
-- L61 `uploadIndexBuffer(data)`
-- L110 `drawWithShader(modelView, projection, shaderInstance)`
-- L134 `drawWithShader(modelView, projection, pipeline)`
-- L158 `draw()`
-- L169 `close()`
+- L35 `VBO(usage)`
+- L39 `upload(meshData)`
+- L52 `uploadVertexBuffer(parameters, data)`
+- L63 `uploadIndexBuffer(data)`
+- L113 `indices()`
+- L117 `drawWithShader(modelView, projection, shaderInstance)`
+- L141 `drawWithShader(modelView, projection, pipeline)`
+- L165 `draw()`
+- L176 `close()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/render/chunk/`
@@ -3257,28 +3288,28 @@ Upstream VulkanMod.
 - L20 `AutoIndexBuffer(vertexCount, type)`
 - L26 `createIndexBuffer(vertexCount)`
 - L60 `checkCapacity(vertexCount)`
-- L70 `getIndexBuffer()`
-- L72 `freeBuffer()`
-- L75 `getIndexCount(vertexCount)`
-- L79 `getIndexCount(drawType, vertexCount)`
-- L94 `maxVertexCount(drawType, maxIndexCount)`
-- L102 `genQuadIndices(vertexCount)`
-- L124 `genIntQuadIndices(vertexCount)`
-- L146 `genLinesIndices(vertexCount)`
-- L168 `genTriangleFanIndices(vertexCount)`
-- L185 `genTriangleStripIndices(vertexCount)`
-- L203 `genDebugLineStripIndices(vertexCount)`
-- L220 `roundUpToDivisible(n, d)`
-- L224 enum `DrawType`
-- L225 `QUADS(7)`
-- L226 `TRIANGLE_FAN(6)`
-- L227 `TRIANGLE_STRIP(5)`
-- L228 `DEBUG_LINE_STRIP(4)`
-- L229 `DEBUG_LINES(3)`
-- L230 `LINES(1)`
-- L234 `DrawType(n)`
-- L238 `getQuadIndexCount(vertexCount)`
-- L242 `getTriangleStripIndexCount(vertexCount)`
+- L71 `getIndexBuffer()`
+- L73 `freeBuffer()`
+- L76 `getIndexCount(vertexCount)`
+- L80 `getIndexCount(drawType, vertexCount)`
+- L95 `maxVertexCount(drawType, maxIndexCount)`
+- L103 `genQuadIndices(vertexCount)`
+- L125 `genIntQuadIndices(vertexCount)`
+- L147 `genLinesIndices(vertexCount)`
+- L169 `genTriangleFanIndices(vertexCount)`
+- L186 `genTriangleStripIndices(vertexCount)`
+- L204 `genDebugLineStripIndices(vertexCount)`
+- L221 `roundUpToDivisible(n, d)`
+- L225 enum `DrawType`
+- L226 `QUADS(7)`
+- L227 `TRIANGLE_FAN(6)`
+- L228 `TRIANGLE_STRIP(5)`
+- L229 `DEBUG_LINE_STRIP(4)`
+- L230 `DEBUG_LINES(3)`
+- L231 `LINES(1)`
+- L235 `DrawType(n)`
+- L239 `getQuadIndexCount(vertexCount)`
+- L243 `getTriangleStripIndexCount(vertexCount)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/pass/`
@@ -5369,6 +5400,15 @@ Unit test of the build order.
 - L31 `coversEveryColumnOnceNearestFirst()`
 <!-- /auto -->
 
+### `src/test/java/net/vulkanmod/halcyon/rt/OffViewMobsTest.java`
+Distance limit and names of the setting.
+<!-- auto -->
+- L7 class `OffViewMobsTest`
+- L9 `halfIsHalfTheSimulationDistance()`
+- L11 `assertEquals(48, OffViewMobs.limitSqr(OffViewMobs....)`
+- L16 `unknownNamesGiveTheDefault()`
+<!-- /auto -->
+
 ### `src/test/java/net/vulkanmod/halcyon/rt/RtSupportTest.java`
 Unit tests of the support decision.
 <!-- auto -->
@@ -5400,11 +5440,12 @@ Tests of the vertex pin counts, with an area number used again.
 ### `src/test/java/net/vulkanmod/halcyon/ui/HalcyonSettingsTest.java`
 Settings round trip and broken-file handling.
 <!-- auto -->
-- L11 class `HalcyonSettingsTest`
-- L13 `savedValuesComeBack()`
-- L31 `lampReachIsKeptByName()`
-- L43 `radianceCacheComesBack()`
-- L55 `brokenOrWrongValuesKeepTheCurrentOnes()`
+- L12 class `HalcyonSettingsTest`
+- L14 `savedValuesComeBack()`
+- L32 `mobsOutOfViewAreKeptByName()`
+- L44 `lampReachIsKeptByName()`
+- L56 `radianceCacheComesBack()`
+- L68 `brokenOrWrongValuesKeepTheCurrentOnes()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/ui/SettingsModelTest.java`

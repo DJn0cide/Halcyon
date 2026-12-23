@@ -14,6 +14,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(value = BufferUploader.class, priority = 1100)
 public class BufferUploaderAccelM {
+    /** Mobs out of view (OffViewMobs): only the rays get them. */
+    @Inject(method = "drawWithShader", at = @At("HEAD"), cancellable = true)
+    private static void halcyon$captureOnly(MeshData meshData, CallbackInfo ci) {
+        if (EntityCapture.captureOnly(meshData)) ci.cancel();
+    }
+
     @Inject(method = "drawWithShader", at = @At(value = "INVOKE",
             target = "Lnet/vulkanmod/vulkan/Drawer;draw(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;Lcom/mojang/blaze3d/vertex/VertexFormat;I)V"))
     private static void halcyon$capture(MeshData meshData, CallbackInfo ci) {
