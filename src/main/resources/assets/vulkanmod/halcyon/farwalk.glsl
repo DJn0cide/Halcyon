@@ -137,6 +137,7 @@ bool farChunkShown(ivec2 c) {
 
 // A ray through far land: only where no chunk stands in the scene (NearMask.java). o as in farWalk; from: where the stretch began in which it hit.
 bool farSee(vec3 o, vec3 d, out FarHit h, out float from) {
+    float over = d.y > 0.0 ? max(fp.bend.y - o.y, 0.0) / d.y : 1e9;       // from here on it is above all land (its bend only takes it higher)
     vec2 dh = mix(d.xz, vec2(1e-7), lessThan(abs(d.xz), vec2(1e-7))), id = 16.0 / abs(dh);
     vec2 at = (fp.jitter.zw + o.xz) / 16.0;
     ivec2 step_ = ivec2(sign(dh)), c = ivec2(floor(at));
@@ -145,10 +146,10 @@ bool farSee(vec3 o, vec3 d, out FarHit h, out float from) {
     from = 0.0;
     if (fp.near.w == 2) return farWalk(o, d, 0.0, fp.bend.w, h);
     bool open = false;
-    for (int i = 0; i < 160; i++) {
+    for (int i = 0; i < 160 && t < over; i++) {
         bool outside = max(abs(c.x), abs(c.y)) > fp.near.z, shown = !outside && farChunkShown(fp.near.xy + c);
         if (!open && !shown) { open = true; from = t; }
-        if (outside) return farWalk(o, d, from, fp.bend.w, h);
+        if (outside) return farWalk(o, d, from, min(over, fp.bend.w), h);
         if (open && shown) {
             if (farWalk(o, d, from, t, h)) return true;
             open = false;
@@ -156,5 +157,5 @@ bool farSee(vec3 o, vec3 d, out FarHit h, out float from) {
         t = min(next.x, next.y);
         if (next.x < next.y) { next.x += id.x; c.x += step_.x; } else { next.y += id.y; c.y += step_.y; }
     }
-    return false;
+    return open && over < 1e9 && farWalk(o, d, from, over, h);
 }

@@ -1,4 +1,4 @@
-# Far land: how it is drawn (T2, 2026-12-23)
+# Far land: how it is drawn (T3, 2026-12-24)
 Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangles: `Farfield/docs/drawing-test.md`. Farfield makes the tiles, Halcyon only asks for them through
 `src/farfieldApi` (compile-only copies of `FarWorld`, `FarTile`, `FarView`: keep identical to Farfield's). Without the mod nothing of it is loaded (`FarPass.MOD`).
 
@@ -11,14 +11,18 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | `FarColours` | a block's one colour: mean of its top texture times its own tint. Asks the block's colour rule through a fake world (`ASK`), so other mods' trees are right; leaves are darkened by their holes. The top byte: water (ice too: loaded ice is as clear), packed ice, leaves, grass, and how strongly it glows (light level times the pack's emission map) |
 | `NearMask` | one bit per chunk: does it stand in the ray tracing scene? Only then far land is left out there |
 | `RunPool` | places in the buffer of runs |
+| `FarLamps` | light of lamps on the columns around them, worked out on its own thread when a tile or its neighbour arrives |
+| `farparams.glsl`, `farlight.glsl` | what the shaders read; the light of a far hit, shared by `far.comp` and `shade.comp` |
+| `far_sun.comp` | table around the camera: from which height on the sun clears far land; read by `shade.comp` |
 | `far_air.comp` | table of the haze (32 x 32 directions, 32 distances) and of the sky's light on a block's six sides |
 | `farwalk.glsl` | the walk through the columns, and where it may look (`farSee`) |
-| `far.comp` | light of what was hit |
+| `far.comp` | the pass itself; also gives water and glass that show mostly far land that land's motion |
 
 ## Light
 - Sun or moon by a ray through the columns up to a quarter of the reach (16,384 blocks); beyond it only the side's own shade (user). Planet curve hides nearly all of what lies further.
 - All other light: the sky table, plus a guess of what the land around throws back. No bounce rays, so no noise, and the denoiser never sees it.
-- Water: mirror of the sky, below it the bed of its own column through as much water as lies on it (`shade.comp`'s absorption).
+- Lamps: `far-light.md`, S3. Steps of a slope thinner than a pixel show the mean light of their tops and sides (`farSteps`).
+- Water: mirror of far land and the sky, below it the bed of its own column through as much water as lies on it (`shade.comp`'s absorption).
 - Haze: the sky's own air, one block = 16 m. The loaded chunks have none, so it comes in gently: at distance t as much as at t² / (t + loaded distance).
 - `LEAF_*`, `GRASS_COVER` were matched by eye, near against far drawing of one place (`far-village@far=1` and `@far=2`).
 
@@ -38,12 +42,11 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | `far-mountain` | - | 2.89 | 1.02 / 1.29 |
 | `far-flight` (100 blocks a second) | 2.16 to 2.26 | 3.33 to 3.34 | 1.03 / 1.54 |
 
-- 124 MB of video memory reserved. Processor: 0.05 to 0.08 ms a frame standing, 0.19 in flight.
+- T3: `far-light.md`. 132 MB of video memory reserved (T2: 124). Processor: 0.05 to 0.08 ms a frame standing, 0.19 in flight.
 - Loading, 6 threads: first 512 blocks 0.2 to 1.1 s, everything roughly 2.5 to 7.3 s (goal 5), everything in full 8 to 19 s. T2: all land 7 to 11 s, with structures 9 to 15 s, first view after the start of the game 15 to 16 s (goal 15).
 
 ## Left for later
-- T4: trees where the real ones stand. T3: far land through water and glass (until then a thin grey rim shows where loaded water ends), in reflections, shadows of far
-  mountains on near land, lamps at night. T6: settings; until then `-PhalcyonFar=false` (developer switch) turns it off.
+- T4: trees where the real ones stand. Later: far land in polished metal. T6: settings; until then `-PhalcyonFar=false` (developer switch) turns it off.
 
 ## Gotchas
 - **Every index the shader reads through a buffer address must be valid: nothing checks it.** A ray that meets water a hair below its surface left `farUnder` unset, the colour table was read
