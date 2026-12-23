@@ -23,6 +23,8 @@ loom {
 				def res = (project.findProperty('halcyonRes') ?: '2560x1440').split('x')
 				programArgs "--width", res[0], "--height", res[1]
 			}
+			// -PhalcyonPacks="a.zip;b.zip": start with these files of run/resourcepacks (the last on top); a bench run without it has none
+			if (project.hasProperty('halcyonPacks')) vmArg "-Dhalcyon.packs=${project.property('halcyonPacks')}"
 			// -PhalcyonNoRt: try the plain-raster fallback on a card that can ray trace
 			if (project.hasProperty('halcyonNoRt')) vmArg "-Dhalcyon.rt.forceOff=true"
 			// -PhalcyonNoOffView: only mesh what the camera sees, as upstream does (to compare)

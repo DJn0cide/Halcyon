@@ -25,6 +25,19 @@ the water/glass walk (`transparentWalk`), shading normal = geometry normal, refr
 - **AO channel:** used only on indirect diffuse (bounce light into crevices), never on direct light (the tracer already computes occlusion); decided with numbers.
 - **Go/no-go:** pack off is bit-identical to today; pack on at most +0.3 ms primary and +0.3 ms shade (forest, 1707x960); furnace unchanged; validation 0.
 
+### Built (branch `pbr-packs`)
+- **Format:** LabPBR 1.3 confirmed on the user's packs; green of `_n` points down the texture (+v). Files: `PbrAtlas` (two RGBA8 images laid out like the block atlas,
+  own mips, Toksvig into roughness), `AtlasM` (filled when the block atlas is), `DirectoryListerM` (keeps the packs' `_s`/`_n` out of the game's atlases: they doubled the
+  block atlas), `BenchPacksM` (bench runs have no packs unless `-PhalcyonPacks="a.zip;b.zip"`).
+- **First hit:** roughness, metal, glow, F0 and normal per texel, written to the G-buffer (`primary.comp`; `gShadeNormal` is the ninth image). Light and lobes use that
+  normal; ray starts, the cache and the denoiser's guide keep the surface's own. Plants and water keep their own normals.
+- **Later hits:** roughness, metal, glow and F0, no normal map. Reflections off glass and ice take their roughness from the pack; under 0.1 they stay a mirror.
+- **Found on the way:** the denoiser's limit on rare bright sheen measured metals against light they do not have (smooth metal went black): metals are exempt. What a mirror
+  shows got direct light only when the cache was on, so everything in the shade was black in it: REST_PASS now adds one ray and the cache's answer. A bump may face the part
+  of the sun that is below its own surface: no sun there (`gFace`), in the reference too.
+- **Cost:** +0.04 ms in the forest, +0.06 ms in the berry cave, about 140 MB; without packs as before. `debug/pbr-packs/profile.md`.
+- **Not in it:** mobs, held items, the AO channel, porosity.
+
 ## 5b.2 Parallax with self-shadowing (user request)
 What other games do (not documented officially; community analysis): Crimson Desert's surface detail is identified by community developers as *silhouette
 parallax occlusion mapping* (SPOM), with tessellated displacement on some objects and visible stepping artefacts in places (sources in `docs/DECISIONS.md` entry).

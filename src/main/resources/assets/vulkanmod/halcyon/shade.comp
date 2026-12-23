@@ -30,7 +30,7 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     vec4 eye;           // xyz eye offset from the camera position (view bobbing), already part of camPos
     vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
     uvec4 histAddr;     // device addresses of last frame's entity (xy) and hand (zw) vertices, camera relative to last frame's camera
-    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there
+    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there; z: 1 with material maps
 } F;
 layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
 layout(set = 0, binding = 3) uniform sampler2D atlasTex;
@@ -41,6 +41,8 @@ layout(set = 0, binding = 7, rgba8) uniform readonly image2D gAlbedo;
 layout(set = 0, binding = 8, rg16_snorm) uniform readonly image2D gNormal;
 layout(set = 0, binding = 9, rgba8) uniform readonly image2D gMaterial;
 layout(set = 0, binding = 10, r32ui) uniform readonly uimage2D gIds;
+layout(set = 0, binding = 27) uniform sampler2D packMaterial;   // the resource packs' material maps, laid out like the atlas (PbrAtlas.java)
+layout(set = 0, binding = 28, rg16_snorm) uniform readonly image2D gShadeNormal;   // the normal the light sees: the geometric one, bent by a normal map
 layout(set = 0, binding = 11, rgba32f) uniform image2D accum;
 #ifdef UPSCALE
 layout(set = 0, binding = 12, rgba16f) uniform writeonly image2D gDebug;   // linear HDR colour at render size for the upscaler (4.5), not the 8 bit picture
@@ -159,6 +161,8 @@ const uint FAR_PICKS = 6u;         // far lamps and groups compared per point
 const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
 
 // What a light, or the lights in a box, can bring to a point: v leads to its centre, h is half its size, n the surface's normal. Never 0 where some arrives.
+vec3 gBump = vec3(0.0);   // the bent normal of the path's first point (0: as vn)
+vec3 gFace = vec3(0.0);   // with gBump: the surface's own normal
 bool gSeen = true;   // the shading point is the surface seen (the path's first), not one a bounce found
 float lightWeight(vec3 v, vec3 h, vec3 n, float level, float power) {
     float up = dot(n, v) + dot(abs(n), h) + EMITTER_R;   // the highest corner over the surface
@@ -322,7 +326,7 @@ float bounceLength() { return (pc.flags & 4u) != 0u || (devAblate() & 4u) != 0u 
 
 // What a ray found: its point, the facing normal, the surface colour, the material row, the distance, and for water and glass the
 // instance mask, the side it hit (front = from outside), the texture alpha and the vertex colour.
-struct Hit { vec3 p; vec3 n; vec3 albedo; uint row; float t; uint mask; bool front; float alpha; };
+struct Hit { vec3 p; vec3 n; vec3 albedo; uint row; float t; uint mask; bool front; float alpha; uint pack; };
 
 // Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test is the slim one.
 float gFrom = 0.0;   // how far along its way the ray starts (REST_PASS)
@@ -336,7 +340,7 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
         if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT
                 && (farSolid && rayQueryGetIntersectionTEXT(rq, false) > 10.0 || alphaPassSlim(rq))) rayQueryConfirmIntersectionEXT(rq);
     }
-    h.p = vec3(0.0); h.n = vec3(0.0, 1.0, 0.0); h.albedo = vec3(0.5); h.row = 0u; h.t = -1.0; h.mask = MASK_SOLID; h.front = true; h.alpha = 1.0;
+    h.p = vec3(0.0); h.n = vec3(0.0, 1.0, 0.0); h.albedo = vec3(0.5); h.row = 0u; h.t = -1.0; h.mask = MASK_SOLID; h.front = true; h.alpha = 1.0; h.pack = 0u;
     if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) return false;
     h.t = rayQueryGetIntersectionTEXT(rq, true);
     h.front = rayQueryGetIntersectionFrontFaceEXT(rq, true);
@@ -376,6 +380,7 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
         vec4 tex = textureLod(atlasTex, uv, lod);
         h.albedo = srgbToLinear(tex.rgb * col.rgb);
         h.alpha = tex.a * col.a;
+        if (F.histInfo.z != 0u && ((mats.rows[h.row].x >> 24) & 255u) != 1u) { vec4 pm = textureLod(packMaterial, uv, lod); h.pack = pm.a > 0.0 ? packUnorm4x8(pm) : 0u; }
     } else {
         h.albedo = srgbToLinear(entityTexel(wd, c0, c1, c2, bary).rgb);
         uint b0 = c0 * 7u, b1 = c1 * 7u, b2 = c2 * 7u;
@@ -390,14 +395,19 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
 }
 
 // The material of a surface point: from the table row (roughness, metal, emission level, leaves flag) and the colour found there.
-struct Surf { vec3 albedo; float rough; float metal; float emis; float transl; };
-Surf surfOf(uint row, vec3 albedo) {
+struct Surf { vec3 albedo; float rough; float metal; float emis; float transl; float f0; };
+Surf surfOf(uint row, vec3 albedo, uint pack) {   // pack: the texel of a resource pack's material map, 0 none
     uvec2 m = mats.rows[row];
     Surf s;
     s.albedo = furnace() ? vec3(1.0) : albedo;
     s.rough = float(m.x & 255u) / 255.0;
     s.metal = float((m.x >> 8) & 255u) / 255.0;
     s.emis = float((m.x >> 16) & 255u) / 15.0;
+    s.f0 = 0.04;
+    if (pack != 0u) {
+        vec4 pm = unpackUnorm4x8(pack);
+        s.rough = pm.r; s.metal = pm.g; s.emis = packGlow(pm.b, s.emis); s.f0 = packF0(pm.a);
+    }
     s.transl = (m.y & 3u) != 0u ? 1.0 : 0.0;   // plants (flag 1) and leaves (flag 2) let some sunlight through
     return s;
 }
@@ -447,7 +457,29 @@ float fresnelDielectric(float cosi, float eta) {
 vec3 sigmaOf(uint row) { uint y = mats.rows[row].y; return vec3(float(y >> 24), float((y >> 16) & 255u), float((y >> 8) & 255u)) / 255.0; }
 // Index of refraction of the medium a surface bounds: water 1.333, glass 1.52, ice 1.31, slime 1.4 (medium byte of the material row).
 float iorOf(uint row) { uint m = (mats.rows[row].x >> 24) & 255u; return m == 3u ? ICE_IOR : m == 2u ? GLASS_IOR : m == 4u ? SLIME_IOR : WATER_IOR; }
+// Ice is frosted: a ray that goes in turns by a random angle (spread: 0.02 x 2^level, Material.FROST_SHIFT). Its surface is smooth: reflections are not touched.
+float frostOf(uint row) { uint l = (mats.rows[row].y & FROST_BITS) >> 2u; return l == 0u ? 0.0 : 0.02 * exp2(float(l)); }
+// Packed and blue ice are milky, too: this share of the light goes no further than the surface and shows its texture.
+float milkOf(uint row) { uint l = (mats.rows[row].y & FROST_BITS) >> 2u; return l < 3u ? 0.0 : 0.25 * float(l) - 0.45; }
+vec3 frostTurn(vec3 d, vec3 n, float spread) {   // n: the side the ray came from; it stays on the other
+    vec3 t, b;
+    basis(d, t, b);
+    float r = spread * sqrt(-2.0 * log(1.0 - rnd())), a = 6.2831853 * rnd();
+    d += t * (r * cos(a)) + b * (r * sin(a));
+    return normalize(d - n * (2.0 * max(dot(d, n), 0.0)));
+}
 bool isWaterRow(uint row) { return ((mats.rows[row].x >> 24) & 255u) == 1u; }
+// The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a mirror when nearly so. Water keeps its mirror.
+vec3 offClear(vec3 d, vec3 n, uint row, uint pack) {
+    float rough = isWaterRow(row) ? 0.0 : pack != 0u ? unpackUnorm4x8(pack).r : float(mats.rows[row].x & 255u) / 255.0;
+    if (rough < 0.1) return reflect(d, n);
+    vec3 t, b;
+    basis(n, t, b);
+    vec3 h = sampleVndf(vec3(-dot(d, t), -dot(d, b), -dot(d, n)), rough * rough, rnd(), rnd()), s = reflect(d, t * h.x + b * h.y + n * h.z);
+    return dot(s, n) > 0.0 ? s : reflect(d, n);
+}
+bool clearSolid(uint row) { uint m = (mats.rows[row].x >> 24) & 255u; return m == 2u || m == 3u; }   // solid blocks of the game that are clear here: glass, packed ice
+bool glassFrame(uint row, uint mask, float alpha) { return mask != MASK_WATER && ((mats.rows[row].x >> 24) & 255u) == 2u && alpha > 0.5; }   // the opaque frame texels of a plain glass block stay a surface
 // A surface that bounds a refracting medium (water, glass, ice) exists everywhere its geometry does, whatever the texture's alpha says: the
 // clear middle of a glass pane still bends light. Translucent surfaces without a medium only tint by their alpha.
 bool hasMedium(uint row) { return ((mats.rows[row].x >> 24) & 255u) != 0u; }
@@ -515,7 +547,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
 #endif
     if (furnace()) return vec3(0.0);
     // the diffuse layer sits under the specular one: what Fresnel reflects does not reach it (energy stays <= 1; the furnace test)
-    vec3 f0s = mix(vec3(0.04), s.albedo, s.metal);
+    vec3 f0s = mix(vec3(s.f0), s.albedo, s.metal);
     vec2 ab = envAB(s.rough, max(dot(n, v), 1e-3));
     vec3 specAlbedo = f0s * ab.x + ab.y, comp = vec3(1.0) + f0s * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0);
     vec3 diffuse = s.albedo * (1.0 - s.metal) * (vec3(1.0) - specAlbedo);
@@ -543,7 +575,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     if ((skip & 2u) == 0u && lum(lightRad) > 1e-5) {
         bool far = distance(o, F.camPos.xyz) > 48.0;
         float leafShare = far ? 0.0 : pc.leafLight;   // far off, leaves cast solid shadows
-        if (nl > 0.0) {
+        if (nl > 0.0 && (!gSeen || dot(gFace, L) >= 0.0)) {   // a bump may face the part of the sun that is below the surface itself: north and south walls, where it only grazes
 #ifdef SUN_SPLIT
             // a bounce that landed where the cache knows nothing yet (a few frames in a new place) gets a plain ray: the leaves' and the water's part would cost the whole shader
             vec3 T = gSeen ? sunKnown() : vec3(visibility(o, L, F.atlas.w));
@@ -559,7 +591,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
             if (lum(T) > 0.0) {
                 vec3 h = normalize(L + v);
                 float nv = max(dot(n, v), 1e-3), a = max(s.rough * s.rough, 0.03), a2 = a * a;
-                vec3 f = fresnelSchlick(mix(vec3(0.04), s.albedo, s.metal), dot(v, h));
+                vec3 f = fresnelSchlick(mix(vec3(s.f0), s.albedo, s.metal), dot(v, h));
                 float g2 = 1.0 / (1.0 + ggxLambda(nv, a2) + ggxLambda(nl, a2));
                 vec3 spec = f * comp * (ggxD(max(dot(n, h), 0.0), a2) * g2 / (4.0 * nv));   // times nl, which cancels
                 sun = lightRad * T * (diffuse * nl + spec);
@@ -590,7 +622,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
 
 // What a rough surface sends on of the light that arrives, both lobes together: for light known without its direction (the radiance cache).
 vec3 wholeAlbedo(Surf s, float nv) {
-    vec3 f0 = mix(vec3(0.04), s.albedo, s.metal);
+    vec3 f0 = mix(vec3(s.f0), s.albedo, s.metal);
     vec2 ab = envAB(s.rough, max(nv, 1e-3));
     vec3 fv = f0 * ab.x + ab.y;
     return s.albedo * (1.0 - s.metal) * (vec3(1.0) - fv) + fv * (vec3(1.0) + f0 * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0));
@@ -603,22 +635,26 @@ vec3 wholeAlbedo(Surf s, float nv) {
 vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
     vec3 sum = vec3(0.0);
     bool specPrev = false;
+#if defined(RADCACHE) && !defined(REST_SPLIT)
+    bool inMirror = false;
+#endif
 #ifdef SIGNALS
     gLobeSpec = false; gSpecDist = gDiffDist = 0.0; gFirst = vec3(0.0);
 #endif
 #if defined(RADCACHE) && !defined(CACHE_UPDATE)
     uint farPacked = furnace() ? 0u : rcFar(vo - vn * gPad - V * (gPad - RC_OFF), vn, vec3(rnd(), rnd(), rnd()));   // lamps beyond the reach of the rays: known per block, soft. Asked first: little is held here
 #endif
+    vec3 sn = gBump == vec3(0.0) ? vn : gBump;   // the light and the lobes follow the bent normal, ray starts and the cache the surface
     for (uint b = 0u; ; b++) {
         if (b > 0u && specPrev) sum += throughput * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
         gSeen = b == 0u;
-        vec3 dl = directLight(vo, vn, V, cur, b == 0u ? 0u : devAblate());
+        vec3 dl = directLight(vo, sn, V, cur, b == 0u ? 0u : devAblate());
         vec3 farLight = vec3(0.0);
 #if defined(RADCACHE) && !defined(CACHE_UPDATE)
         if (b == 0u && !furnace()) {
             farLight = unpackLight(farPacked);
-            vec3 f0f = mix(vec3(0.04), cur.albedo, cur.metal);
-            vec2 abf = envAB(cur.rough, max(dot(vn, V), 1e-3));
+            vec3 f0f = mix(vec3(cur.f0), cur.albedo, cur.metal);
+            vec2 abf = envAB(cur.rough, max(dot(sn, V), 1e-3));
             dl += cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - f0f * abf.x - abf.y) * farLight;
         }
 #endif
@@ -626,8 +662,8 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 #ifdef SIGNALS
         if (b == 0u) {
             gFirst = dl;
-            vec3 f00 = mix(vec3(0.04), cur.albedo, cur.metal);
-            vec2 ab0 = envAB(cur.rough, max(dot(vn, V), 1e-3));
+            vec3 f00 = mix(vec3(cur.f0), cur.albedo, cur.metal);
+            vec2 ab0 = envAB(cur.rough, max(dot(sn, V), 1e-3));
             vec3 fv0 = f00 * ab0.x + ab0.y;
             gDC = max(cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - fv0), vec3(1e-4));
             gSC = max(fv0 * (vec3(1.0) + f00 * (1.0 / max(ab0.x + ab0.y, 1e-3) - 1.0)), vec3(1e-4));
@@ -636,28 +672,33 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 #endif
         gMedium = false;   // the sun ray's start medium is only known for the first vertex
 #ifdef RADCACHE
+#ifdef REST_SPLIT
         if (b >= min(gMaxB, 1u)) break;   // the cache has the bounces after the first
+#else
+        if (b >= min(gMaxB, 1u) + uint(inMirror)) break;   // ... and what a mirror shows is lit by one more of them
+        inMirror = false;
+#endif
 #else
         if (b >= gMaxB) break;
 #endif
-        vec3 f0 = mix(vec3(0.04), cur.albedo, cur.metal);
-        vec2 ab = envAB(cur.rough, max(dot(vn, V), 1e-3));
+        vec3 f0 = mix(vec3(cur.f0), cur.albedo, cur.metal);
+        vec2 ab = envAB(cur.rough, max(dot(sn, V), 1e-3));
         vec3 fv = f0 * ab.x + ab.y;   // what the specular lobe reflects in total
         vec3 comp = vec3(1.0) + f0 * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0);
         float ws = lum(fv * comp), wd = lum(cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - fv));
         float ps = wd < 1e-4 ? 1.0 : clamp(ws / (ws + wd), 0.05, 0.95);
         vec3 nt, nb;
-        basis(vn, nt, nb);
+        basis(sn, nt, nb);
         vec3 S, weight;
         if (rnd() < ps) {
             float a = max(cur.rough * cur.rough, 0.002), a2 = a * a;
-            vec3 ve = vec3(dot(V, nt), dot(V, nb), dot(V, vn));
+            vec3 ve = vec3(dot(V, nt), dot(V, nb), dot(V, sn));
             vec3 hl = sampleVndf(ve, a, rnd(), rnd());
-            vec3 H = nt * hl.x + nb * hl.y + vn * hl.z;
+            vec3 H = nt * hl.x + nb * hl.y + sn * hl.z;
             S = reflect(-V, H);
-            float nl = dot(vn, S);
+            float nl = dot(sn, S);
             if (nl <= 0.0) break;   // the reflection points into the surface: the path ends
-            float nv = max(dot(vn, V), 1e-3);
+            float nv = max(dot(sn, V), 1e-3);
             float g1 = 1.0 + ggxLambda(nv, a2), g2 = g1 + ggxLambda(nl, a2);
             weight = fresnelSchlick(f0, dot(V, H)) * comp * (g1 / g2) / ps;
             specPrev = true;
@@ -666,10 +707,11 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 #endif
         } else {
             float r = sqrt(rnd()), a = 6.2831853 * rnd();
-            S = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + vn * sqrt(max(0.0, 1.0 - r * r)));
+            S = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + sn * sqrt(max(0.0, 1.0 - r * r)));
             weight = cur.albedo * (1.0 - cur.metal) * (vec3(1.0) - fv) / (1.0 - ps);
             specPrev = false;
         }
+        S += vn * max(-2.0 * dot(S, vn), 0.0);   // never into the surface itself: turned back out, as light between the bumps is
         Hit h;
         gBounceRay = true;
         bool bounceHit = traceHit(vo, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, h);
@@ -688,7 +730,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
         // rough light from a block's face further off than the cell is large: the cache knows what arrives there. Mirrors show blocks: they get rays
         bool cached = !furnace() && h.mask == MASK_SOLID && h.t > RC_NEAR && !(specPrev && cur.rough < 0.35);
 #endif
-        cur = surfOf(h.row, h.albedo);
+        cur = surfOf(h.row, h.albedo, h.pack);
 #ifdef REST_SPLIT
         vec3 known;
         if (cached && rcRead(h.p - S * RC_OFF, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known))
@@ -715,7 +757,10 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
             break;
         }
 #endif
-        vn = h.n; vo = h.p + (h.n - S) * gPad; V = -S;
+#if defined(RADCACHE) && !defined(REST_SPLIT)
+        inMirror = b == 0u && specPrev;
+#endif
+        sn = vn = h.n; vo = h.p + (h.n - S) * gPad; V = -S;
     }
 #ifdef SIGNALS
     vec3 later = sum - gFirst;   // everything reached through the first bounce goes to the lobe that was sampled
@@ -752,13 +797,21 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         }
         if (inM && !furnace()) thr *= exp(-sig * h.t);
         dist += h.t;
-        // plain glass is a cutout block (instance mask solid) but still a dielectric
-        bool glassRow = ((mats.rows[h.row].x >> 24) & 255u) == 2u;
-        bool diel = h.mask == MASK_WATER || glassRow;
-        bool frame = h.mask != MASK_WATER && glassRow && h.alpha > 0.5;   // the opaque frame texels of a plain glass block stay a surface
-        if (diel && !frame && !(crossings < pc.layers || inM)) { o = h.p + d * 0.002; continue; }   // beyond the layer cap
-        if (!diel || frame) {
-            Surf cur = surfOf(h.row, h.albedo);
+        bool diel = h.mask == MASK_WATER || h.mask == MASK_SOLID && clearSolid(h.row), milky = false;
+        bool frame = glassFrame(h.row, h.mask, h.alpha);
+        if (diel && !frame && !(crossings < pc.layers || inM)) {   // beyond the layer cap: straight through, but milky ice is not to vanish
+            if (milkOf(h.row) > 0.0) milky = true; else { o = h.p + d * 0.002; continue; }
+        }
+        float cosi = abs(dot(h.n, d));
+        float eta = h.front ? 1.0 / iorOf(h.row) : iorOf(h.row);
+        bool back = false;
+        if (diel && !frame && !milky && hasMedium(h.row)) {
+            back = rnd() < fresnelDielectric(cosi, eta);
+            milky = !back && h.front && !furnace() && rnd() < milkOf(h.row);
+        }
+        if (!diel || frame || milky) {
+            Surf cur = surfOf(h.row, h.albedo, h.pack);
+            if (milky) { cur.rough = 1.0; cur.metal = 0.0; }
             gMedium = inM; gSigma = sig; gNoCull = gNoCull || inM;
             gPad = 0.01 + 0.002 * dist;
             gMaxB = crossings >= DEEP_WALK && pc.mode != 1u && !furnace() ? 0u : pc.bounces;   // never in the reference or the furnace test
@@ -776,15 +829,15 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
             o = h.p + d * 0.002;
             continue;
         }
-        float cosi = abs(dot(h.n, d));
-        float eta = h.front ? 1.0 / iorOf(h.row) : iorOf(h.row);
         if (h.front) crossings++;   // an entry counts against the cap, the way out does not
-        if (rnd() < fresnelDielectric(cosi, eta)) { d = reflect(d, h.n); o = h.p + h.n * 0.002; }
+        if (back) { d = h.front ? offClear(d, h.n, h.row, h.pack) : reflect(d, h.n); o = h.p + h.n * 0.002; }
         else {
             d = refract(d, h.n, eta);
             o = h.p - h.n * 0.002;
             inM = h.front;
             if (inM) {
+                float frost = frostOf(h.row);
+                if (frost > 0.0) d = frostTurn(d, h.n, frost);
                 sig = sigmaOf(h.row);
                 if (!isWaterRow(h.row) && !furnace()) thr *= mix(vec3(1.0), h.albedo, h.alpha);   // glass and ice tint by their texture
             }
@@ -814,7 +867,7 @@ float packNormal(vec3 n) {
     return i.x + 45.0 * i.y;
 }
 const float NO_SURFACE = 2047.0, FAR_AWAY = 2000.0;
-struct End { vec3 p, n, d, thr, albedo, sig, light; uint row, deep; float seen, dist; bool lit, inM, mixed; };
+struct End { vec3 p, n, d, thr, albedo, sig, light, skin; uint row, deep, pack; float seen, dist; bool lit, inM, mixed, milky; };
 
 void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     vec3 thr = vec3(1.0), sig = WATER_SIGMA;
@@ -826,8 +879,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         bool found = traceHit(o, d, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, F.atlas.w, f);
         gDielectric = false; gConeDist = -1.0;
         if (!found) break;
-        bool glassRow = ((mats.rows[f.row].x >> 24) & 255u) == 2u;
-        if (!(f.mask == MASK_WATER || glassRow) || (f.mask != MASK_WATER && glassRow && f.alpha > 0.5)) break;
+        if (!(f.mask == MASK_WATER || f.mask == MASK_SOLID && clearSolid(f.row)) || glassFrame(f.row, f.mask, f.alpha)) break;
         if (inM) thr *= exp(-sig * f.t);
         dist += f.t;
         if (hasMedium(f.row)) { surface = true; break; }
@@ -835,7 +887,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         o = f.p + d * 0.002;
     }
     End e[2];
-    float eta = 1.0;
+    float eta = 1.0, frost = surface && f.front ? frostOf(f.row) : 0.0;
     if (surface) {
         eta = f.front ? 1.0 / iorOf(f.row) : iorOf(f.row);
         share = fresnelDielectric(abs(dot(f.n, d)), eta);
@@ -843,20 +895,27 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     }
     for (uint side = 0u; side < 2u; side++) {
         End w;
-        w.p = w.n = w.albedo = w.light = vec3(0.0); w.d = d; w.thr = thr; w.sig = sig; w.row = 0u; w.deep = 0u; w.seen = dist; w.dist = 0.0; w.lit = false; w.inM = inM; w.mixed = false;
+        w.p = w.n = w.albedo = w.light = vec3(0.0); w.d = d; w.thr = thr; w.sig = sig; w.row = 0u; w.pack = 0u; w.deep = 0u; w.seen = dist; w.dist = 0.0; w.lit = false; w.inM = inM; w.mixed = w.milky = false; w.skin = vec3(1.0);
         e[side] = w;
         if (side == 1u && !surface || side == 0u && share >= 1.0) continue;
         vec3 at = o;
         float ior = camIor;
         if (surface) {
-            if (side == 1u) { w.d = reflect(d, f.n); at = f.p + f.n * 0.002; }
+            if (side == 1u) { w.d = f.front ? offClear(d, f.n, f.row, f.pack) : reflect(d, f.n); at = f.p + f.n * 0.002; }
             else {
                 w.d = refract(d, f.n, eta); at = f.p - f.n * 0.002; w.inM = f.front; ior = f.front ? iorOf(f.row) : 1.0;
                 if (w.inM) { w.sig = sigmaOf(f.row); if (!isWaterRow(f.row)) w.thr *= mix(vec3(1.0), f.albedo, f.alpha); }
+                if (frost > 0.0) {   // to the denoiser a blurred view is light that lies on the ice, under its texture
+                    w.mixed = true;
+                    w.skin = max(mix(vec3(1.0), f.albedo, f.alpha), vec3(0.03));
+                    w.milky = rnd() < milkOf(f.row);
+                    if (w.milky) { w.p = f.p; w.n = f.n; w.albedo = f.albedo; w.row = f.row; w.pack = f.pack; w.lit = true; w.d = d; w.thr = thr; w.inM = inM; w.sig = sig; }
+                    else w.d = frostTurn(w.d, f.n, frost);
+                }
             }
             w.deep = f.front ? 1u : 0u;
         }
-        for (uint it = 0u; it < 16u; it++) {
+        for (uint it = 0u; it < 16u && !w.milky; it++) {
             Hit h;
             gDielectric = true; gConeDist = w.seen;
             bool found = traceHit(at, w.d, MASK_SOLID | MASK_FAR | MASK_ENTITY | (w.deep < pc.layers || w.inM ? MASK_WATER : 0u), F.atlas.w, h);
@@ -864,19 +923,27 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             if (!found) { vec3 s = skyRadiance(w.d); w.light = s + celestial(w.d, s); w.dist = FAR_AWAY; break; }
             if (w.inM) w.thr *= exp(-w.sig * h.t);
             w.seen += h.t; w.dist += h.t * camIor / ior;   // bent light makes what lies behind look nearer
-            bool glassRow = ((mats.rows[h.row].x >> 24) & 255u) == 2u;
-            bool frame = h.mask != MASK_WATER && glassRow && h.alpha > 0.5, diel = (h.mask == MASK_WATER || glassRow) && !frame;
-            if (!diel) { w.p = h.p; w.n = h.n; w.albedo = h.albedo; w.row = h.row; w.lit = true; break; }
+            bool diel = (h.mask == MASK_WATER || h.mask == MASK_SOLID && clearSolid(h.row)) && !glassFrame(h.row, h.mask, h.alpha);
+            if (!diel) { w.p = h.p; w.n = h.n; w.albedo = h.albedo; w.row = h.row; w.pack = h.pack; w.lit = true; break; }
             if (!hasMedium(h.row)) { if (h.front) w.thr *= mix(vec3(1.0), h.albedo, h.alpha); at = h.p + w.d * 0.002; continue; }
-            if (!(w.deep < pc.layers || w.inM)) { at = h.p + w.d * 0.002; continue; }
+            if (!(w.deep < pc.layers || w.inM)) {
+                if (milkOf(h.row) > 0.0) { w.mixed = w.milky = true; w.p = h.p; w.n = h.n; w.albedo = h.albedo; w.row = h.row; w.pack = h.pack; w.lit = true; break; }
+                at = h.p + w.d * 0.002; continue;
+            }
             float bend = h.front ? 1.0 / iorOf(h.row) : iorOf(h.row), back = fresnelDielectric(abs(dot(h.n, w.d)), bend);
             if (h.front) w.deep++;
             bool pane = !h.front && !isWaterRow(h.row), turn = back > 0.97;
             if (!pane && back > 0.03 && !turn) { w.mixed = true; turn = rnd() < back; }
+            float dim = h.front && !turn ? frostOf(h.row) : 0.0;
+            if (dim > 0.0) {
+                w.mixed = true;
+                if (rnd() < milkOf(h.row)) { w.milky = true; w.p = h.p; w.n = h.n; w.albedo = h.albedo; w.row = h.row; w.pack = h.pack; w.lit = true; break; }
+            }
             if (turn) { w.d = reflect(w.d, h.n); at = h.p + h.n * 0.002; }
             else {
                 w.d = refract(w.d, h.n, bend); at = h.p - h.n * 0.002; w.inM = h.front; ior = h.front ? iorOf(h.row) : 1.0;
                 if (w.inM) { w.sig = sigmaOf(h.row); if (!isWaterRow(h.row)) w.thr *= mix(vec3(1.0), h.albedo, h.alpha); }
+                if (dim > 0.0) w.d = frostTurn(w.d, h.n, dim);
             }
         }
         e[side] = w;
@@ -889,13 +956,14 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     vec3 sum = vec3(0.0);
     End w = e[pick];
     if (w.lit) {
-        Surf cur = surfOf(w.row, w.albedo);
+        Surf cur = surfOf(w.row, w.albedo, w.pack);
+        if (w.milky) { cur.rough = 1.0; cur.metal = 0.0; }
         gMedium = w.inM; gSigma = w.sig; gNoCull = gNoCull || w.inM;
         gPad = 0.01 + 0.002 * w.seen;
         gMaxB = w.deep >= DEEP_WALK ? 0u : pc.bounces;
 #ifdef REST_SPLIT
         gWalkTo = pick + 1u;
-        gWalkShare = w.mixed ? w.thr : 1.0 / max(w.albedo, vec3(0.03));
+        gWalkShare = w.mixed ? w.thr / w.skin : 1.0 / max(w.albedo, vec3(0.03));
 #endif
         sum = shadePath(w.p + (w.n - w.d) * gPad, w.n, -w.d, cur, vec3(1.0));
         gMaxB = pc.bounces;
@@ -904,8 +972,11 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     vec3 side[2], colour[2];
     for (uint i = 0u; i < 2u; i++) {
         float part = i == 0u ? 1.0 - share : share;
-        if (e[i].lit) { float g = surfOf(e[i].row, e[i].albedo).emis; e[i].light = e[i].albedo * (EMIT_RADIANCE * g * g); }
-        if (e[i].mixed) { colour[i] = vec3(part); side[i] = i == pick ? e[i].thr * (sum + e[i].light) : vec3(0.0); }
+        if (e[i].lit) { float g = surfOf(e[i].row, e[i].albedo, e[i].pack).emis; e[i].light = e[i].albedo * (EMIT_RADIANCE * g * g); }
+        if (e[i].mixed) {
+            colour[i] = part * e[i].skin; side[i] = i == pick ? e[i].thr / e[i].skin * (sum + e[i].light) : vec3(0.0);
+            if (i == 0u && frost > 0.0) { gSigB.x = packNormal(f.n); e[0].dist = 0.0; }
+        }
         else {
             vec3 c = max(e[i].albedo, vec3(0.03));
             colour[i] = e[i].lit ? part * e[i].thr * c : vec3(0.0); side[i] = i == pick ? sum / c : vec3(0.0);
@@ -1100,7 +1171,7 @@ void main() {
         } else {
             vec3 there = mean + farMean, known;   // a mob, or a place nothing is known about yet: as if lit like this one
             if (h.mask == MASK_SOLID && rcRead(h.p - S * RC_OFF, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known)) there = known;
-            s += wholeAlbedo(surfOf(h.row, h.albedo), -dot(h.n, S)) * there;
+            s += wholeAlbedo(surfOf(h.row, h.albedo, h.pack), -dot(h.n, S)) * there;
         }
         if (!all(lessThan(max(s, fl), vec3(60000.0))) || !(lum(s) + lum(fl) < 180000.0)) continue;   // also false for what is not a number
         have = min(have + 1.0, RC_MOST); farHave = min(farHave + 1.0, RC_FAR_MOST);
@@ -1153,8 +1224,23 @@ void main() {
     gBounceRay = false;
     gSeen = false;
     gPad = 0.01 + 0.002 * len;
-    Surf cur = surfOf(h.row, h.albedo);
+    Surf cur = surfOf(h.row, h.albedo, h.pack);
     vec3 light = directLight(h.p + (h.n - S) * gPad, h.n, -S, cur, 0u) + (mirrored ? cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis) : vec3(0.0));
+#ifdef RADCACHE
+    if (mirrored) {   // what a mirror shows gets the light around it, too, or everything in the shade would be black there: one ray, the cache knows the rest
+        vec3 o = h.p + (h.n - S) * gPad, nt, nb, known, around = unpackLight(rcFar(h.p - S * RC_OFF, h.n, vec3(rnd(), rnd(), rnd())));
+        basis(h.n, nt, nb);
+        float r = sqrt(rnd()), a = 6.2831853 * rnd(), whole = -dot(h.n, S);
+        vec3 S2 = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + h.n * sqrt(max(0.0, 1.0 - r * r)));
+        Hit f;
+        gBounceRay = true;
+        if (!traceHit(o, S2, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, f)) { if (openSky(o, S2, bounceLength())) around += skyRadiance(S2); }
+        else if (f.mask == MASK_SOLID && rcRead(f.p - S2 * RC_OFF, f.n, rcSize(distance(f.p, F.camPos.xyz), rnd()), known))
+            around += wholeAlbedo(surfOf(f.row, f.albedo, f.pack), -dot(f.n, S2)) * known;
+        gBounceRay = false;
+        light += wholeAlbedo(cur, whole) * around;
+    }
+#endif
     uvec2 was = imageLoad(sigLight, px).rg;
     uint more = packLight(finite(unpackLight(second ? was.g : was.r) + light * unpackLight(rest.w[at + 5u])));
     imageStore(sigLight, px, uvec4(second ? was.r : more, second ? more : was.g, 0u, 0u));
@@ -1248,9 +1334,16 @@ void main() {
         vec3 o = F.camPos.xyz + dir * t + (n - dir) * gPad;   // off the surface and toward the viewer: see standOff
 
         uint row0 = (imageLoad(gIds, px).r >> 8) & 0xFFFFu;
-        Surf cur = surfOf(row0, albedo);
+        Surf cur = surfOf(row0, albedo, 0u);
+        if (F.histInfo.z != 0u) {   // with a pack every texel has its own (a table value stays the same through the image)
+            vec4 m = imageLoad(gMaterial, px);
+            cur.rough = m.r; cur.metal = m.g; cur.emis = m.b; cur.f0 = packF0(m.a);
+            gBump = octDecode(imageLoad(gShadeNormal, px).rg);
+            gFace = n;
+        }
         gMedium = false;
         vec3 sum = shadePath(o, n, -dir, cur, vec3(1.0));
+        gBump = gFace = vec3(0.0);
         vec3 glow = albedo * (EMIT_RADIANCE * (imageLoad(gMaterial, px).b * imageLoad(gMaterial, px).b));   // a glowing block seen directly
         rad = furnace() ? sum : sum + glow;
 #ifdef SIGNALS

@@ -26,7 +26,7 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     vec4 eye;           // xyz eye offset from the camera position (view bobbing), already part of camPos
     vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
     uvec4 histAddr;     // device addresses of last frame's entity (xy) and hand (zw) vertices, camera relative to last frame's camera
-    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there (motion vectors from them); y: 1 with the camera under water
+    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there (motion vectors from them); y: 1 with the camera under water; z: 1 with material maps
     vec4 swayNow;       // camera position mod 1024, foliage sway time
     vec4 swayPrev;      // x last frame's sway time, y sway distance
 } F;
@@ -43,6 +43,9 @@ layout(set = 0, binding = 11, rg16f) uniform writeonly image2D gMotion;
 layout(set = 0, binding = 12, std430) buffer Cnt { uint c[64]; } cnt;
 layout(set = 0, binding = 13, std430) readonly buffer Mats { uvec2 rows[]; } mats;
 layout(set = 0, binding = 14, rgba8) uniform writeonly image2D gDebug;
+layout(set = 0, binding = 17) uniform sampler2D packMaterial;   // the resource packs' maps, laid out like the atlas (PbrAtlas.java)
+layout(set = 0, binding = 18) uniform sampler2D packNormal;
+layout(set = 0, binding = 19, rg16_snorm) uniform writeonly image2D gShadeNormal;
 layout(set = 0, binding = 15, std430) readonly buffer Areas { uvec2 base[]; } areas;   // current vertex buffer address of each chunk area
 
 #define ENTITY_TEXTURES 16
@@ -146,6 +149,8 @@ void shade(uvec2 id) {
     vec3 albedo = vec3(0.0), nrm = vec3(0.0, 1.0, 0.0);
     float behind = -1.0;
     float rough = 1.0, metal = 0.0, emis = 0.0;
+    vec4 pm = vec4(0.0);   // the pack's material here, 0: none
+    vec3 bump = vec3(0.0);   // the pack's normal here, 0: none
     uvec2 m2 = uvec2(0u);   // the hit's material row words (flags for the ids target)
 #ifdef DEPTH_CHECK
     uint lost = 0u;   // 1: the hit has no vertices any more (drawn grey), 2: they are not where the ray hit (the structure is out of date)
@@ -181,7 +186,22 @@ void shade(uvec2 id) {
                 // mip level from the pixel footprint against the texel density of this triangle
                 float lod = coneLodOf(length(cr), abs(e1.x * e2.y - e1.y * e2.x), t);
                 vec3 col = unpackUnorm4x8(wd.w[v0 + 3u]).rgb * w0 + unpackUnorm4x8(wd.w[v1 + 3u]).rgb * bary.x + unpackUnorm4x8(wd.w[v2 + 3u]).rgb * bary.y;
-                albedo = textureLod(atlasTex, uv0 * w0 + uv1 * bary.x + uv2 * bary.y, lod).rgb * col;
+                vec2 uv = uv0 * w0 + uv1 * bary.x + uv2 * bary.y;
+                albedo = textureLod(atlasTex, uv, lod).rgb * col;
+                uvec2 m = mats.rows[row];
+                if (F.histInfo.z != 0u && ((m.x >> 24) & 255u) != 1u) {   // water keeps its own surface
+                    pm = textureLod(packMaterial, uv, lod);
+                    vec4 pn = textureLod(packNormal, uv, lod);
+                    if (pn.a > 0.0 && (m.y & 3u) == 0u) {   // plants are thin and lit from both sides: no relief
+                        vec3 d1 = unpackPos(wd.w[v1], wd.w[v1 + 1u]) - p0, d2 = unpackPos(wd.w[v2], wd.w[v2 + 1u]) - p0;
+                        vec3 u = (d1 * e2.y - d2 * e1.y), v = (d2 * e1.x - d1 * e2.x);   // along +u and +v, both times the same factor
+                        float turn = e1.x * e2.y - e1.y * e2.x < 0.0 ? -1.0 : 1.0;
+                        vec2 xy = pn.xy * 2.0 - 1.0;
+                        xy *= vec2(greaterThan(abs(xy), vec2(0.006)));   // 8 bits have no exact middle
+                        if (dot(u, u) > 0.0 && dot(v, v) > 0.0) bump = normalize(u) * (xy.x * turn) + normalize(v) * (xy.y * turn);
+                        bump += (dot(nrm, dir) > 0.0 ? -nrm : nrm) * sqrt(max(1.0 - dot(xy, xy), 0.01));
+                    }
+                }
             } else {
                 albedo = entityTexel(wd, v0, v1, v2, bary).rgb;
                 v0 *= 7u; v1 *= 7u; v2 *= 7u;
@@ -197,7 +217,8 @@ void shade(uvec2 id) {
         rough = float(m.x & 255u) / 255.0;
         metal = float((m.x >> 8) & 255u) / 255.0;
         emis = float((m.x >> 16) & 255u) / 15.0;
-        if ((kind == KIND_WATER || kind == KIND_TERRAIN) && ((m.x >> 24) & 255u) == 2u) kind = KIND_GLASS;
+        if (pm.a > 0.0) { rough = pm.r; metal = pm.g; emis = packGlow(pm.b, emis); }
+        if ((kind == KIND_WATER || kind == KIND_TERRAIN) && (((m.x >> 24) & 255u) == 2u || ((m.x >> 24) & 255u) == 3u)) kind = KIND_GLASS;
         if (kind == KIND_WATER || kind == KIND_GLASS) {
             uint i2, g2, p2; vec2 b2;
             behind = trace(origin, dir, MASK_OPAQUE, t + 0.002, i2, g2, p2, b2);
@@ -206,9 +227,9 @@ void shade(uvec2 id) {
 
     // motion: where this point was in the previous frame, in uv units (static world assumption; entities in M4)
     // Rules (docs/plans/M4/motion.md): a static point moves with the camera only; an entity or hand point is looked up in last frame's vertices
-    // (same triangle, same barycentrics); water and glass pixels follow what is seen THROUGH the surface (the first opaque hit behind it, or the sky).
+    // (same triangle, same barycentrics); water and glass pixels follow what is seen THROUGH the surface (the first opaque hit behind it, or the sky); milky ice moves as itself.
     vec3 P = t >= 0.0 ? F.eye.xyz + dir * t : dir * 100000.0;
-    if ((kind == KIND_WATER || kind == KIND_GLASS) && t >= 0.0) P = behind >= 0.0 ? F.eye.xyz + dir * behind : dir * 100000.0;
+    if ((kind == KIND_WATER || kind == KIND_GLASS) && t >= 0.0 && (m2.y & FROST_BITS) < 12u) P = behind >= 0.0 ? F.eye.xyz + dir * behind : dir * 100000.0;
     vec3 Pprev = P + F.camDelta.xyz;
     if (t >= 0.0 && (kind == KIND_ENTITY || kind == KIND_HAND)) {
         uint k = kind == KIND_HAND ? 1u : 0u;
@@ -242,7 +263,13 @@ void shade(uvec2 id) {
     imageStore(gBehind, px, vec4(behind));
     imageStore(gAlbedo, px, vec4(albedo, 1.0));
     imageStore(gNormal, px, vec4(octEncode(nrm), 0.0, 0.0));
-    imageStore(gMaterial, px, vec4(rough, metal, emis, 0.0));
+    imageStore(gMaterial, px, vec4(rough, metal, emis, pm.a));
+    if (dot(bump, bump) > 0.0) {   // a texel that faces away from the viewer is seen from the side at most
+        bump = normalize(bump);
+        float away = dot(bump, dir);
+        if (away > -0.05) bump = normalize(bump - dir * (away + 0.05));
+    } else bump = nrm;
+    imageStore(gShadeNormal, px, vec4(octEncode(bump), 0.0, 0.0));
     // ids: kind (8 bits) | material row (16 bits) | flags (8 bits), docs/plans/M4/contract.md
     uint flags = ((m2.y & 3u)) | ((((m2.x >> 16) & 255u) != 0u ? 1u : 0u) << 2) | (((m2.x >> 24) & 3u) << 3);
     imageStore(gIds, px, uvec4(kind | ((row & 0xFFFFu) << 8) | (flags << 24), 0u, 0u, 0u));

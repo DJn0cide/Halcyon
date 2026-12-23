@@ -43,3 +43,5 @@ Parked ideas, one line each (date, idea). Reviewed between milestones only (`../
 | 2026-12-22 | The raster can lose chunks for one frame while many chunks load (seen once, forest flight, 51 % of the picture; the rays were right) | not visible with ray tracing on; found by the depth comparison |
 | 2026-12-22 | Rays miss new chunks for a moment when hundreds of sections are rebuilt every frame (`chunks-storm`: up to 2.35 % of the picture, worst wait 0.45 s) | far above normal play; look again if holes show in flight |
 | 2026-12-23 | Rasterised first hit instead of primary rays: the raster draws the same terrain in 0.23 ms, the rays take 0.85 (forest). Needs water, foliage in the wind and entities to match the rays exactly | a project of its own |
+| 2026-12-23 | Smooth ice under a glass wall shows a stronger mirror image live than in the reference (there before frosted ice, too; `ice-types-live`) |
+| 2026-12-23 | Resource pack maps: mobs, held items and the AO channel do not use them yet |

@@ -90,7 +90,7 @@ public class BlockRenderer extends AbstractBlockRenderContext {
         if (AccelFrame.ENABLED) {
             TerrainRenderType own = mat.blendMode() == BlendMode.DEFAULT ? this.blockLayer : TerrainRenderType.get(mat.blendMode().blockRenderLayer);
             if (own != TerrainRenderType.TRANSLUCENT && own != TerrainRenderType.TRIPWIRE
-                    && (own == TerrainRenderType.SOLID
+                    && (own == TerrainRenderType.SOLID && !Materials.packedIce(this.blockState)   // its faces are asked about one by one, as leaves are
                     // side faces of cutout blocks can lie under an overlay (grass): two surfaces at one distance must stay in one layer
                     || (quad.lightFace().getAxis() == net.minecraft.core.Direction.Axis.Y && OpaqueQuads.opaque(quad)))) {
                 terrainBuilder = this.resources.builderPack.builder(TerrainRenderType.SOLID);

@@ -51,7 +51,7 @@ with its "done" test and what it won't do.
 - Done: within budget and an agreed error against the reference; thousands of lights in view at flat cost. Leave frame time free for far terrain.
 
 ## M5b Materials from resource packs (branch from `main`)
-- Detail: `plans/M5/pbr.md`. 5b.1 per-texel material and normal maps. 5b.2 parallax with self-shadowing. 5b.3 rough refraction and rough glass. 5b.4 pack runtime and settings.
+- Detail: `plans/M5/pbr.md`. 5b.1 per-texel material and normal maps (**done 2026-12-23**, with frosted ice). 5b.2 parallax with self-shadowing. 5b.3 rough refraction and rough glass. 5b.4 pack runtime and settings.
 - Done: pack off is identical to M5; pack on within budget, denoiser error target met with the pack on, test room reference images right by hand check.
 
 ## M6 Farfield (its own mod; `ModCreation/docs/far-terrain-design.md`)

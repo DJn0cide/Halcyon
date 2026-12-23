@@ -16,17 +16,18 @@ import static org.lwjgl.vulkan.VK10.*;
  * docs/plans/M2/gbuffer.md). One image per signal, all in GENERAL layout for their whole life (written by the primary pass as
  * storage images, read by later passes as storage images or samplers), sized to the main framebuffer.
  *
- * <p>Not here yet, by design: the shading normal (equal to the geometric normal until normal maps exist, M3) and the
+ * <p>Not here, by design: the
  * ray cone width (it is the camera's pixel spread times the hit distance, so it needs no storage until reflections).
  */
 public final class GBuffer implements AutoCloseable {
-    public static final int HIT_T = 0, BEHIND_T = 1, ALBEDO = 2, NORMAL = 3, MATERIAL = 4, IDS = 5, MOTION = 6, DEBUG = 7, COUNT = 8;
-    public static final String[] NAMES = {"hitT", "behindT", "albedo", "normal", "material", "ids", "motion", "debug"};
+    public static final int HIT_T = 0, BEHIND_T = 1, ALBEDO = 2, NORMAL = 3, MATERIAL = 4, IDS = 5, MOTION = 6, DEBUG = 7, SHADE_NORMAL = 8, COUNT = 9;
+    public static final String[] NAMES = {"hitT", "behindT", "albedo", "normal", "material", "ids", "motion", "debug", "shadeNormal"};
     /** hit distance (-1 = sky), distance of the first opaque hit behind water or glass, demodulated albedo, octahedral
-     *  geometric normal, roughness/metal/emission, kind + material row, motion in uv units, debug view output. */
+     *  geometric normal, roughness/metal/emission, kind + material row, motion in uv units, debug view output, normal
+     *  the light sees (a pack's normal map bends it; else the geometric one). */
     public static final int[] FORMATS = {VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32_SFLOAT, VK_FORMAT_R8G8B8A8_UNORM,
             VK_FORMAT_R16G16_SNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R32_UINT, VK_FORMAT_R16G16_SFLOAT,
-            VK_FORMAT_R8G8B8A8_UNORM};
+            VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SNORM};
     public static final int BYTES_PER_PIXEL = 4;
     /** Surface kinds stored in the low byte of the ids target. */
     public static final int KIND_SKY = 0, KIND_TERRAIN = 1, KIND_WATER = 2, KIND_GLASS = 3, KIND_ENTITY = 4, KIND_HAND = 5, KIND_FAR = 6;

@@ -239,7 +239,8 @@ void pixel() {
     float z = t / length(d);
     vec2 oct = texelFetch(normals, px, 0).rg;
     vec3 n = octDecode(oct);
-    float rough = texelFetch(material, px, 0).r;
+    vec2 made = texelFetch(material, px, 0).rg;   // roughness, metal
+    float rough = made.x;
     uvec2 light = texelFetch(sigLight, px, 0).rg, sig = texelFetch(sigDirect, px, 0).rg;
     vec3 ind = min(unpackLight(light.x), vec3(4096.0)), spec = min(unpackLight(light.y), vec3(4096.0));
     if (cls == CLEAR) { clearPixel(px, size, z, d, oct, n, rough, ind, spec, sig); return; }
@@ -317,7 +318,7 @@ void pixel() {
             float capI = max(max(i4.x, i4.y), max(i4.z, i4.w)), capD = max(max(d4.x, d4.y), max(d4.z, d4.w));
             ind *= min(1.0, capI / max(rawI, 1e-6));
             dir *= min(1.0, capD / max(rawD, 1e-6));
-            if (rough > 0.4) spec *= min(1.0, SHEEN * (capI + capD) / max(lum(spec), 1e-6));
+            if (rough > 0.4 && made.y < 0.5) spec *= min(1.0, SHEEN * (capI + capD) / max(lum(spec), 1e-6));   // not metals: all their light is here, the others know nothing of it
         }
     }
     float frames = 1.0;

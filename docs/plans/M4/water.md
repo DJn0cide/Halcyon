@@ -22,10 +22,19 @@ Dev flag: `-PhalcyonWaterLayers=<n>` (default 4; 0 = water and glass act as opaq
   middle), so the walk never saw their middle. Now rows of medium glass are accepted whole by the primary pass and by the walk (`gDielectric` in
   `alphaPassSlim`, `alphaPass` in `primary.comp`), the primary pixel kind becomes glass, and the walk treats them as dielectrics. Frame texels with
   alpha > 0.5 stay opaque surfaces (shaded, reflecting, as in the game), so a glass block still reads as a block.
-- `ice` and `frosted_ice` are translucent in the game and refract. `packed_ice` and `blue_ice` have opaque textures and stay opaque on purpose.
+- `ice` and `frosted_ice` are translucent in the game and refract. `packed_ice` and `blue_ice` have opaque textures; since M5b they are frosted
+  glass to the rays, too (see Frosted ice).
 - Shadow rays (`waterTransmit`) still go straight (no caustics) but pay the Fresnel loss of every glass and ice surface.
 - Scene `m4-refract` (glass, ice and blue stained glass cubes in front of a striped wall, three views); furnace 1.008; validation 0; cost within
   0.1 ms of the numbers above (window 1.23, ice 1.6, glass stack 1.33, underwater 2.75, water 2.08).
+
+## Frosted ice (M5b, 2026-12-23, user request)
+- Only what is seen **through** the ice is blurred; how smooth its surface is comes from the pack (or the table). A ray that enters turns by a random angle of width
+  0.02 x 2^level (`frostTurn`): ice and frosted ice level 1 (0.04), packed 3 (0.16), blue 4 (0.32). The level sits in bits 2-4 of the material flags (`Material.FROST_SHIFT`).
+- From level 3 on the ice is milky: part of the light (packed 0.30, blue 0.55) stops at the surface and shows its lit texture, or an iceberg would be black inside.
+- Packed and blue ice: solid blocks to the game. Their faces go to the layer whose faces are asked about one by one (`BlockRenderer`), blocks beside them keep their faces
+  (`AbstractBlockRenderContext`), the sun goes through as through leaves (`alphaPassSlim`, `gPlant`). A sun ray that met ice is traced again along the wider disc.
+- For the denoiser a frosted view is light lying **on** the ice (normal and distance of its surface), under its texture (`End.skin`).
 
 ## Slime (2026-12-23)
 - `slime_block`: the shell is a medium of its own (`Medium.SLIME`, index 1.4, green absorption, tinted by its texture like ice). The cube inside (the quads without a cull face) goes to the

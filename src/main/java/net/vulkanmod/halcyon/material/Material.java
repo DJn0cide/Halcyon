@@ -23,6 +23,11 @@ public record Material(int roughness, int metal, int emission, Medium medium, in
     public static final int FLAG_FOLIAGE = 1;
     public static final int FLAG_LEAVES = 2;
 
+    /** Bits 2 to 4: how much a ray turns when it enters (frosted ice), 0 none, then 0.02 x 2^level (shade.comp, frostOf). From level 3 on part of the light stops at the surface: milky. */
+    public static final int FROST_SHIFT = 2, FROST_MASK = 7 << FROST_SHIFT, MILKY = 3;
+
+    public int frost() { return (flags & FROST_MASK) >> FROST_SHIFT; }
+
     public static final Material DEFAULT = new Material(204, 0, 0, Medium.NONE, 0, 0, 0, 0, 0);
 
     public Material withEmission(int level) {
