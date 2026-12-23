@@ -12,12 +12,14 @@ uint farMorton(uvec2 c) {
 }
 
 bool farInWater = false;   // the ray is in water: water columns do not stop it
+uint farAt = 0u;      // the column that was hit: 4096 * tile + its Morton number, and how wide it is
+float farWide = 1.0;
 uint farUnder = 0u;   // the run under the one that was hit, for water: as in runs
 
 // Where a ray that is at height y0 when it comes into the column and y1 when it leaves meets it.
 bool farColumn(uint tile, uint code, float y0, float y1, uint entered, out float y, out uint side, out uint colour) {
     uint w = fp.columns.v[tile * 4096u + code], n = w >> 20;
-    uint r = fp.runBase.v[tile] + (w & 0xFFFFFu);
+    uint r = fp.runBase.v[2u * tile] + (w & 0xFFFFFu);
     bool found = false;
     uint a = fp.runs.v[r];
     for (uint i = 0u; i < n; i++) {
@@ -109,6 +111,8 @@ bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
             if (farColumn(tile, code, y0, y1, entered, y, h.side, h.colour)) {
                 h.t = y == y0 || y0 == y1 ? t : t + (te - t) * (y - y0) / (y1 - y0);
                 h.deep = H - y;
+                farAt = tile * 4096u + code;
+                farWide = lv.z;
                 return true;
             }
         }

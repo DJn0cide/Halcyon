@@ -3,6 +3,7 @@
 const float SHADOWS = 0.25 / 1.5;   // a quarter of the land's reach (bend.w is 1.5 times it): beyond it only the sides' own shade (user's decision, 2026-12-23)
 // Matched to the loaded chunks by drawing both ways (debug/far-terrain/profile.md, T1).
 const vec3 FAR_WATER_SIGMA = vec3(100.0, 20.0, 8.0) / 255.0;   // as in shade.comp
+const float LAMP_POWER = 14.0;                        // LightList.POWER
 const float FAR_EMIT = 4.0;                           // as in shade.comp
 const float LEAF_TOP = 0.85, LEAF_THROUGH = 0.35, LEAF_OPEN = 0.7;
 const vec3 GRASS_COVER = vec3(0.56, 0.48, 0.3);   // plants on it shade it
@@ -50,6 +51,16 @@ void farFalls(vec3 x, vec3 n, uint side, uint kind, vec3 c, float t, FarLamp s, 
     open = texelFetch(air, ivec2(side, 32), 0).rgb + land * (side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);
     if ((kind & FAR_LEAF) != 0u) open *= LEAF_OPEN;                     // twigs shade each other
 }
+// What lamps throw on a column (FarLamps.java). y: height above the land's floor.
+vec3 farLamps(uint at, float wide, float y, uint side) {
+    uint light = fp.runBase.v[2u * (at >> 12u) + 1u];
+    if (light == 0u) return vec3(0.0);
+    uint i = light * 8192u + 2u * (at & 4095u), w = fp.lights.v[i], v = fp.lights.v[i + 1u];
+    if (w == 0u) return vec3(0.0);
+    float up = (float(v & 4095u) - 0.5 - y) / wide, d2 = float(v >> 12u) / 8.0, slant = inversesqrt(1.0 + up * up / d2);      // d2: across, up: to the lamp's height
+    float facing = side == 0u ? max(0.3, up * inversesqrt(d2) * slant) : side == 1u ? max(0.3, -up * inversesqrt(d2) * slant) : 0.6 * slant;
+    return vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) * (exp2(float(w >> 24) / 8.0 - 20.0) / 255.0 * LAMP_POWER / 3.1415927 * slant * slant * facing);
+}
 float farMirror(float down) { return 0.02 + 0.98 * pow(1.0 - max(down, 0.08), 5.0); }
 
 // o, d, h, from as in farSee; what h left in farUnder is needed, too.
@@ -58,12 +69,14 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
     vec3 n = FAR_NORMAL[h.side], x = o + d * h.t, sun, open;
     x.y += fp.bend.x * dot(d.xz, d.xz) * h.t * h.t;
     x += n * max(0.02, h.t * 2e-5);
-    uint kind = fp.colours.v[h.colour] >> 24, under = farUnder;
+    uint kind = fp.colours.v[h.colour] >> 24, under = farUnder, at = farAt;
+    float wide = farWide;
     vec3 c = farColour(h.colour);
     FarLamp s = farSky();
     bool top = h.side == 0u, water = (kind & FAR_WATER) != 0u && top;
     if ((kind & FAR_GRASS) != 0u && top) c *= GRASS_COVER;
     farFalls(x, n, h.side, kind, c, h.t, s, true, sun, open);
+    open += farLamps(at, wide, x.y - fp.bend.z, h.side);
     if (farInWater) {       // the bed under loaded water that ends here: light comes down to it through the water
         float down = h.deep / sqrt(1.0 - (1.0 - s.dir.y * s.dir.y) / 1.777);
         return c * (open * exp(-FAR_WATER_SIGMA * h.deep * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
@@ -85,6 +98,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
             uint mk = fp.colours.v[m.colour] >> 24;
             vec3 mc = farColour(m.colour), msun, mopen;
             farFalls(x + r * m.t, FAR_NORMAL[m.side], m.side, mk, mc, m.t, s, false, msun, mopen);
+            mopen += farLamps(farAt, farWide, x.y + r.y * m.t - fp.bend.z, m.side);
             float mg = float(mk >> 4) / 15.0, passes = airTo(vec2(0.5), m.t).a;
             seen = (mk & FAR_WATER) != 0u ? seen : mix(seen, mc * (mopen + msun + FAR_EMIT * mg * mg), passes);
         }

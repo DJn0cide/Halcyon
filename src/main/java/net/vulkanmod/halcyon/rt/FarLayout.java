@@ -18,6 +18,8 @@ final class FarLayout {
         int colour(int state, int[] tints);
         /** Water: what lies under it is seen. */
         default boolean clear(int colour) { return false; }
+        /** The light it throws: colour (linear, 3 x 8 bits), light level in the highest byte. 0: no lamp. */
+        default int lamp(int colour) { return 0; }
     }
 
     final int level, x, z;
@@ -28,6 +30,8 @@ final class FarLayout {
     final int[] runs;
     /** Highest of the tile's four quarters, above the floor. */
     final int highest;
+    /** Lamps the sky or a neighbouring column sees ({@link FarLamps#place}), null when there are none. */
+    final int[] lamps;
 
     /** @param floor world height of the lowest block */
     FarLayout(FarTile f, int floor, Look look) {
@@ -50,15 +54,22 @@ final class FarLayout {
             for (int k = n - 1; k >= start[c] && run[k] >>> 12 != 0; k--) solid[c] = run[k] & 4095;     // top of the ground that is solid all the way down
         }
         start[COLUMNS] = n;
-        int[] high = new int[HEIGHTS], out = new int[n + 1];
+        int[] high = new int[HEIGHTS], out = new int[n + 1], lit = {};
         n = 0;
-        int most = 0;
+        int most = 0, lamp = 0;
         for (int c = 0; c < COLUMNS; c++) {
             int cx = c & 63, cz = c >> 6, seen = 0, from = n;                          // at the tile's edge the neighbour is unknown: all is kept
             if (cx > 0 && cx < 63 && cz > 0 && cz < 63)
                 seen = Math.min(Math.min(solid[c - 1], solid[c + 1]), Math.min(solid[c - N], solid[c + N]));
             for (int k = start[c]; k < start[c + 1]; k++) {
                 out[n++] = run[k];
+                int light = look.lamp(run[k] >>> 12);
+                if (light != 0 && (k == start[c] || cx > 0 && lower(run, start, c - 1, run[k]) || cx < 63 && lower(run, start, c + 1, run[k])
+                        || cz > 0 && lower(run, start, c - N, run[k]) || cz < 63 && lower(run, start, c + N, run[k]))) {
+                    if (lamp == lit.length) lit = Arrays.copyOf(lit, Math.max(16, 2 * lamp));
+                    lit[lamp++] = FarLamps.place(cx, cz, run[k] & 4095);
+                    lit[lamp++] = light;
+                }
                 if ((run[k] & 4095) <= solid[c] && !look.clear(run[k] >>> 12) && (k + 1 >= start[c + 1] || (run[k + 1] & 4095) <= seen)) break;
             }
             if (n - from > 4095) throw new IllegalStateException("column of " + (n - from) + " runs");
@@ -68,11 +79,15 @@ final class FarLayout {
             most = Math.max(most, high[m]);
         }
         highest = most;
+        lamps = lamp == 0 ? null : Arrays.copyOf(lit, lamp);
         runs = Arrays.copyOf(out, Math.max(n, 1));
         for (int size = COLUMNS / 4, from = 0, at = COLUMNS; size >= 4; from = at, at += size, size /= 4)
             for (int c = 0; c < size; c++) for (int j = 0; j < 4; j++) high[at + c] = Math.max(high[at + c], high[from + c * 4 + j]);
         for (int i = 0; i < HEIGHT_WORDS; i++) heights[i] = high[2 * i] | high[2 * i + 1] << 16;
     }
+
+    /** Is column c no higher than a run's top? */
+    private static boolean lower(int[] run, int[] start, int c, int top) { return start[c] == start[c + 1] || (run[start[c]] & 4095) <= (top & 4095); }
 
     static int morton(int x, int z) { return spread(x) | spread(z) << 1; }
 

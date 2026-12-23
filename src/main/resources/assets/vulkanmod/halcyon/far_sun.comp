@@ -17,7 +17,7 @@ const float GAP = 24.0, SHADOWS = 0.25 / 1.5;   // as far as in farlight.glsl
 
 // The top of what stands on the ground in this column, crowns of trees included.
 float standing(uint tile, uint code) {
-    uint w = fp.columns.v[tile * 4096u + code], n = w >> 20, r = fp.runBase.v[tile] + (w & 0xFFFFFu);
+    uint w = fp.columns.v[tile * 4096u + code], n = w >> 20, r = fp.runBase.v[2u * tile] + (w & 0xFFFFFu);
     float top = 0.0, under = 0.0;
     bool solid = false;
     for (uint i = 0u; i < n; i++) {

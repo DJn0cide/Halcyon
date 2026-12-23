@@ -17,6 +17,8 @@ import org.lwjgl.vulkan.VkMemoryBarrier;
 import java.nio.ByteBuffer;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import static net.vulkanmod.halcyon.rt.AccelUtil.createBuffer;
 import static org.lwjgl.vulkan.VK12.*;
@@ -46,12 +48,30 @@ final class FarLand {
     private static final class Tile {
         final FarView.Place place;
         int number, runAt, runs, highest;
+        int[] lamps;
+        int light;                 // where its light is kept, 0: dark
+        long asked;                // the last request for its light
         int stage;                 // FarWorld.ROUGH, LAND, DONE
         long writtenIn;
         Tile(FarView.Place p) { place = p; }
     }
     /** A tile, or only the word that a place's tile lacks nothing (layout null). */
     private record Arrived(FarLayout layout, FarView.Place place, int stage, int round) {}
+
+    /** Tiles with light from lamps: beyond this many the last ones stay dark. */
+    private static final int LIT = 256, LAST_LIT = FarWorld.LAST_WITH_STRUCTURES + 1;
+    private record Lit(Tile tile, int[] words, long asked) {}
+    private final ConcurrentLinkedQueue<Lit> litBox = new ConcurrentLinkedQueue<>();
+    private final LinkedHashSet<Tile> relight = new LinkedHashSet<>();
+    private final ArrayDeque<Integer> freeLights = new ArrayDeque<>();
+    private final ExecutorService lamplighter = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "Halcyon far lamps");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+    private int lighting;          // requests on their way
+    private long requests;
 
     private final int frames = Math.max(1, Renderer.getFramesNum());
     private final ConcurrentLinkedQueue<Arrived> inbox = new ConcurrentLinkedQueue<>();
@@ -72,7 +92,7 @@ final class FarLand {
     private int highest, coloursUp, coloursAt;
 
     // ---- memory on the card: {buffer, allocation, pointer}, addresses
-    private long[] tableBuf, heightBuf, columnBuf, baseBuf, runBuf, colourBuf;
+    private long[] tableBuf, heightBuf, columnBuf, baseBuf, runBuf, colourBuf, lightBuf;
     private final long[][] staging = new long[frames][];
     private record Old(long[] buffer, long frame) {}
     private final ArrayDeque<Old> old = new ArrayDeque<>();
@@ -172,6 +192,10 @@ final class FarLand {
     private void release(Tile t) {
         freeNumbers.add(t.number);
         pool.give(t.runAt, t.runs);
+        if (t.light != 0) freeLights.add(t.light);
+        t.light = 0;
+        t.asked = -1;
+        relight.remove(t);
     }
 
     /** Is everything asked for there? Then change over. */
@@ -180,11 +204,11 @@ final class FarLand {
         show();
     }
 
-    boolean settled() { return world == null || drawnAt != null && drawnAt == wantedAt && builtMs >= 0 && inbox.isEmpty(); }
+    boolean settled() { return world == null || drawnAt != null && drawnAt == wantedAt && builtMs >= 0 && inbox.isEmpty() && relight.isEmpty() && lighting == 0; }
 
     // ---- uploads
     private void take(VkCommandBuffer cb, int slot, MemoryStack stack) {
-        long at = 0, t0 = System.nanoTime();
+        long at = lamps(cb, slot, stack), t0 = System.nanoTime();
         boolean anyDrawn = false;
         for (Arrived a; (a = inbox.peek()) != null; ) {
             FarLayout f = a.layout;
@@ -195,14 +219,14 @@ final class FarLand {
                 continue;
             }
             long need = TILE_BYTES + f.runs.length * 4L;
-            if (at > 0 && (at + need > STAGING || System.nanoTime() - t0 > 700_000)) break;      // a part of the frame's 2 ms
+            if (at > 0 && (at + need > STAGING - 16 || System.nanoTime() - t0 > 700_000)) break;      // a part of the frame's 2 ms
             var place = a.place;
             Tile t = tiles.get(place);
             if (t != null && t.writtenIn == frame) break;       // never two copies to one place in a frame
             inbox.poll();
             if (a.round != round) continue;
             if (!wanted.contains(place) && !drawn.contains(place) || t != null && a.stage <= t.stage) continue;     // no longer wanted, or older than what is there
-            if (need > STAGING) { System.out.println("[Halcyon] far tile left out: " + f.runs.length + " runs"); continue; }
+            if (need > STAGING - 16) { System.out.println("[Halcyon] far tile left out: " + f.runs.length + " runs"); continue; }
             if (t == null) {
                 if (freeNumbers.isEmpty()) continue;
                 t = new Tile(place);
@@ -216,11 +240,12 @@ final class FarLand {
             t.stage = a.stage;
             t.writtenIn = frame;
             t.highest = f.highest;
+            lampsChanged(t, f.lamps);
             long[] s = staging[slot];
             at = copy(cb, stack, s, at, f.heights, heightBuf, (long) t.number * FarLayout.HEIGHT_WORDS * 4);
             at = copy(cb, stack, s, at, f.columns, columnBuf, (long) t.number * FarLayout.COLUMNS * 4);
             at = copy(cb, stack, s, at, f.runs, runBuf, t.runAt * 4L);
-            at = copy(cb, stack, s, at, new int[]{t.runAt}, baseBuf, t.number * 4L);
+            at = copy(cb, stack, s, at, new int[]{t.runAt, t.light}, baseBuf, t.number * 8L);
             anyDrawn |= drawn.contains(place);
             uploaded++;
         }
@@ -235,6 +260,53 @@ final class FarLand {
         }
         if (anyDrawn) rebuildTable();
         measure();
+    }
+
+    // ---- light of lamps
+    private void lampsChanged(Tile t, int[] lamps) {
+        boolean before = t.lamps != null;
+        t.lamps = lamps;
+        if (t.place.level() > LAST_LIT) return;
+        for (int i = 0; i < 9; i++) {
+            Tile n = beside(t, i);
+            if (n == null) continue;
+            if (lamps != null || before) relight.add(n);
+            if (n.lamps != null) relight.add(t);
+        }
+    }
+
+    private Tile beside(Tile t, int i) { return i == 4 ? t : tiles.get(new FarView.Place(t.place.level(), t.place.x() + i % 3 - 1, t.place.z() + i / 3 - 1)); }
+
+    /** Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready. Returns how much of the staging buffer it took. */
+    private long lamps(VkCommandBuffer cb, int slot, MemoryStack stack) {
+        for (var it = relight.iterator(); lighting < 8 && it.hasNext(); ) {
+            Tile t = it.next();
+            it.remove();
+            int[][] around = new int[9][];
+            for (int i = 0; i < 9; i++) { Tile n = beside(t, i); around[i] = n == null ? null : n.lamps; }
+            long asked = t.asked = ++requests;
+            lighting++;
+            lamplighter.execute(() -> litBox.add(new Lit(t, FarLamps.light(around, t.place.level()), asked)));
+        }
+        long at = 0;
+        for (Lit l; at < STAGING / 8 && (l = litBox.poll()) != null; ) {
+            lighting--;
+            Tile t = l.tile;
+            if (t.asked != l.asked) continue;                  // given back since, or asked again
+            int before = t.light;
+            if (l.words == null) {
+                if (before == 0) continue;
+                freeLights.add(before);
+                t.light = 0;
+            } else if (before == 0) {
+                if (freeLights.isEmpty()) continue;
+                t.light = freeLights.poll();
+            }
+            t.writtenIn = frame;
+            if (l.words != null) at = copy(cb, stack, staging[slot], at, l.words, lightBuf, (long) t.light * FarLamps.WORDS * 4);
+            if (t.light != before) at = copy(cb, stack, staging[slot], at, new int[]{t.light}, baseBuf, t.number * 8L + 4);
+        }
+        return at;
     }
 
     private long copy(VkCommandBuffer cb, MemoryStack outer, long[] from, long at, int[] words, long[] to, long toAt) {
@@ -318,7 +390,7 @@ final class FarLand {
             if (l == 0) b.putInt(0).putInt(0);
             else b.putInt(VIEW.first(l - 1, drawnAt[0]) * FarLayout.N / 2 - cx).putInt(VIEW.first(l - 1, drawnAt[1]) * FarLayout.N / 2 - cz);
         }
-        for (long[] q : new long[][]{tableBuf, heightBuf, columnBuf, baseBuf, runBuf, colourBuf}) b.putLong(AccelUtil.bufferAddress(Vulkan.getVkDevice(), q[0]));
+        for (long[] q : new long[][]{tableBuf, heightBuf, columnBuf, baseBuf, runBuf, colourBuf, lightBuf}) b.putLong(AccelUtil.bufferAddress(Vulkan.getVkDevice(), q[0]));
     }
 
     static int levels() { return LEVELS; }
@@ -334,6 +406,7 @@ final class FarLand {
         m.put("megabytes", bytes() >> 20);
         m.put("runsUsed", pool == null ? 0 : pool.used()); m.put("colours", colours.count()); m.put("chunksShown", mask.shown);
         m.put("cpuMsAverage", cpuFrames == 0 ? 0 : Math.round(cpuMsSum / cpuFrames * 1000) / 1000.0); m.put("cpuMsMax", Math.round(cpuMsMax * 1000) / 1000.0);
+        m.put("lit", lightBuf == null ? 0 : LIT - 1 - freeLights.size());
         m.put("uploaded", uploaded); m.put("waiting", missing);
         return m;
     }
@@ -341,7 +414,7 @@ final class FarLand {
     void resetStats() { cpuMsMax = cpuMsSum = 0; cpuFrames = uploaded = 0; }
 
     private long bytes() {
-        return tableBuf == null ? 0 : (long) TILES * TILE_BYTES + pool.size() * 4L + FarColours.MOST * 4L + TABLE_WORDS * 4L + (long) frames * STAGING;
+        return tableBuf == null ? 0 : (long) TILES * TILE_BYTES + pool.size() * 4L + FarColours.MOST * 4L + TABLE_WORDS * 4L + (long) LIT * FarLamps.WORDS * 4 + (long) frames * STAGING;
     }
 
     // ---- life
@@ -352,7 +425,9 @@ final class FarLand {
         tableBuf = onCard(TABLE_WORDS * 4L);
         heightBuf = onCard((long) TILES * FarLayout.HEIGHT_WORDS * 4);
         columnBuf = onCard((long) TILES * FarLayout.COLUMNS * 4);
-        baseBuf = onCard(TILES * 4L);
+        baseBuf = onCard(TILES * 8L);
+        lightBuf = onCard((long) LIT * FarLamps.WORDS * 4);
+        for (int i = 1; i < LIT; i++) freeLights.add(i);
         colourBuf = onCard(FarColours.MOST * 4L);
         pool = new RunPool(14 << 20);
         runBuf = onCard(pool.size() * 4L);
@@ -365,7 +440,7 @@ final class FarLand {
     private void clearTile0(VkCommandBuffer cb) {
         vkCmdFillBuffer(cb, heightBuf[0], 0, FarLayout.HEIGHT_WORDS * 4L, 0);
         vkCmdFillBuffer(cb, columnBuf[0], 0, FarLayout.COLUMNS * 4L, 0);
-        vkCmdFillBuffer(cb, baseBuf[0], 0, 4, 0);
+        vkCmdFillBuffer(cb, baseBuf[0], 0, 8, 0);
     }
 
     /** Everything goes: another world, or the textures changed. */
@@ -405,7 +480,8 @@ final class FarLand {
 
     static void close() {
         if (land == null || land.tableBuf == null) return;
-        for (long[] b : new long[][]{land.tableBuf, land.heightBuf, land.columnBuf, land.baseBuf, land.runBuf, land.colourBuf}) free(b);
+        for (long[] b : new long[][]{land.tableBuf, land.heightBuf, land.columnBuf, land.baseBuf, land.runBuf, land.colourBuf, land.lightBuf}) free(b);
+        land.lamplighter.shutdownNow();
         for (long[] b : land.staging) free(b);
         for (Old o : land.old) free(o.buffer);
         land.round++;

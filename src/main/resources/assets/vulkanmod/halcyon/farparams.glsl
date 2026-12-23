@@ -14,7 +14,8 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     FarWords tables;  // tile numbers [level][tile] (0: an empty one), highest blocks [level][tile], [level][2 x 2 tiles], then the chunks in the scene
     FarWords heights; // [tile] 2730 words, two numbers each: highest block of 1, 2, 4 .. 32 columns, each size in Morton order
     FarWords columns; // [tile] 4096 in Morton order: first run (20 bits, from the tile's own) and number of runs
-    FarWords runBase;
+    FarWords runBase; // [tile] where its runs begin, where its light from lamps is (0: none)
     FarWords runs;    // top above the floor (12 bits), colour (20 bits, 0 = air); from the top down, the last goes on to the floor
     FarWords colours; // sRGB, what it is in the highest byte
+    FarWords lights;  // [light] two words a column in Morton order (FarLamps.java)
 };
