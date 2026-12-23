@@ -74,6 +74,9 @@ public final class LightList {
     public static void blockChanged(int x, int y, int z, BlockState before, BlockState after) {
         if (before == after) return;
         boolean glow = before.getLightEmission() > 0 || after.getLightEmission() > 0;
+        // only a change of brightness: a glow berry vine that grows is a new state of the same lamp, and that happens all the time
+        if (before.getLightEmission() != after.getLightEmission()) RadianceCache.lampChanged(x, y, z, Math.max(before.getLightEmission(), after.getLightEmission()));
+        else if (before.canOcclude() != after.canOcclude() || opened(before, after)) RadianceCache.changed(x, y, z, 8, 12);
         synchronized (CHANGED) {
             for (int d = -1; d < 6; d++) {   // the block's own section, then its neighbours': a block that covers a light next door counts too
                 int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0), nz = z + (d == 4 ? 1 : d == 5 ? -1 : 0);
@@ -136,7 +139,7 @@ public final class LightList {
         long p = s.pointer;
         MemoryUtil.memPutInt(p, TREE.rootAt);
         MemoryUtil.memPutInt(p + 4, TREE.rootCount);
-        float reach = TraceQuality.lightReach;
+        float reach = TraceQuality.reach();
         MemoryUtil.memPutFloat(p + 8, reach > 0 ? reach : 1e6f);
         MemoryUtil.memPutInt(p + 12, 0);
         MemoryUtil.memPutFloat(p + 16, wrap(originX));
@@ -326,5 +329,11 @@ public final class LightList {
         lastLevel = null;
         for (Slot s : slots) if (s.buffer != 0) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), s.buffer, s.allocation);
         slots = new Slot[0];
+    }
+
+    /** A door, trapdoor or gate opened or closed. */
+    private static boolean opened(BlockState before, BlockState after) {
+        var open = net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN;
+        return before.hasProperty(open) && after.hasProperty(open) && before.getValue(open) != after.getValue(open);
     }
 }

@@ -1,0 +1,32 @@
+{
+ "name": "cave-dark-dash",
+ "position": [
+  3924,
+  -178,
+  -1742,
+  0,
+  20
+ ],
+ "debugView": "shaded",
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 2,
+ "shotFrames": 40,
+ "views": [
+  {
+   "name": "n",
+   "yaw": 0,
+   "pitch": 22
+  }
+ ],
+ "rig": [
+  "gamemode spectator @p"
+ ],
+ "shotYawPerFrame": 0.0,
+ "shotMovePerFrame": [
+  0,
+  0,
+  1.1549999999999998
+ ]
+}

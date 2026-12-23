@@ -54,8 +54,8 @@ final class LightCells {
             }
             corner[4 * l + 3] = size;
         }
-        if (version == LightList.version() && Arrays.equals(corner, built) && reach == TraceQuality.lightReach) return;
-        reach = TraceQuality.lightReach;
+        if (version == LightList.version() && Arrays.equals(corner, built) && reach == TraceQuality.reach()) return;
+        reach = TraceQuality.reach();
         version = LightList.version();
         System.arraycopy(corner, 0, built, 0, corner.length);
         runs++;

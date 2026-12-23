@@ -45,6 +45,11 @@ public final class Materials {
     public static final Material WATER = new Material(5, 0, 0, Material.Medium.WATER, pack(100, 20, 8), 0, 0, 0, 0);
     public static final Material GLASS = new Material(5, 0, 0, Material.Medium.GLASS, pack(6, 6, 6), 0, 0, 0, 0);
 
+    /** The shell of a slime block: clear jelly that bends light; its green comes from the texture on the way in and a little from the depth. */
+    private static final Material SLIME = new Material(10, 0, 0, Material.Medium.SLIME, pack(45, 12, 50), 0, 0, 0, 0);
+    /** The cube inside it: solid, a little shiny. */
+    private static final Material SLIME_CORE = new Material(110, 0, 0, Material.Medium.NONE, 0, 0, 0, 0, 0);
+
     static {
         row(Material.DEFAULT);
     }
@@ -104,6 +109,11 @@ public final class Materials {
         return word;
     }
 
+    /** The word for the solid cube inside a block with a clear shell (slime): the quads no neighbour can hide. -1: this block has none. */
+    public static int wordForCore(BlockState state) {
+        return state.getBlock() instanceof net.minecraft.world.level.block.SlimeBlock ? row(SLIME_CORE.withEmission(state.getLightEmission())) : -1;
+    }
+
     /** The word for the fluid part of a block (water gets its own medium; lava is a plain emitter). */
     public static int wordForFluid(BlockState state, FluidState fluid) {
         if (fluid.is(FluidTags.WATER)) return row(WATER);
@@ -156,6 +166,8 @@ public final class Materials {
                     Material.FLAG_FOLIAGE | Material.FLAG_LEAVES, 0, 0, 0);
         if (isPlant(state))
             return new Material(255, 0, emission, Material.Medium.NONE, 0, Material.FLAG_FOLIAGE, 0, 0, 0);
+        if (block instanceof net.minecraft.world.level.block.SlimeBlock)
+            return SLIME.withEmission(emission);
         if (path.contains("glass"))
             return GLASS.withEmission(emission);
         if (path.equals("ice") || path.equals("packed_ice") || path.equals("blue_ice") || path.equals("frosted_ice"))

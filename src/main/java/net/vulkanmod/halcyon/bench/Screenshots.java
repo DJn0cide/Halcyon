@@ -48,11 +48,12 @@ final class Screenshots {
             mc.player.xRotO = v.pitch();
         }
         if (wait == 0) {
+            if (SceneSettings.alive && taken == 0) BenchRunner.run(mc, "tick unfreeze");
             net.vulkanmod.halcyon.rt.PrimaryPass.resetAccumulation();
         }
         if ((SceneSettings.still ? wait == 0 : wait > 0) && (scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null)) {   // moving-camera shot (4.5b): pose = start + frame * rate, no interpolation
             double[] m = scene.shotMovePerFrame == null ? new double[3] : scene.shotMovePerFrame;
-            int at = SceneSettings.still ? scene.shotFrames - 2 : wait;   // the photograph shows the frame before the one it is taken in
+            int at = SceneSettings.still || taken > 0 ? scene.shotFrames - 2 : wait;   // the photograph shows the frame before the one it is taken in; a burst shows how the picture settles after the stop
             mc.player.moveTo(scene.position[0] + m[0] * at, scene.position[1] + m[1] * at, scene.position[2] + m[2] * at,
                     (float) (v.yaw() + scene.shotYawPerFrame * at), v.pitch());
             mc.player.setDeltaMovement(0, 0, 0);
@@ -81,12 +82,21 @@ final class Screenshots {
             Path file = Path.of(PREFIX + "_" + scene.name + "_" + v.name() + (taken == 0 ? "" : "~" + taken) + ".png");
             Files.createDirectories(file.getParent());
             try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-                image.writeToFile(file);
+                if (SceneSettings.gap > 1) {   // many in a row: a quarter of the size, or writing them would hold the game up for longer than it runs
+                    try (var small = new com.mojang.blaze3d.platform.NativeImage(image.getWidth() / 4, image.getHeight() / 4, false)) {
+                        image.resizeSubRectTo(0, 0, small.getWidth() * 4, small.getHeight() * 4, small);
+                        small.writeToFile(file);
+                    }
+                } else image.writeToFile(file);
             }
         } catch (Exception e) {
             LogUtils.getLogger().error("Bench: screenshot failed", e);
         }
-        if (++taken < SceneSettings.burst) return false;
+        if (++taken < SceneSettings.burst) {
+            wait = frames - SceneSettings.gap;
+            return false;
+        }
+        if (SceneSettings.alive) BenchRunner.run(mc, "tick freeze");
         taken = 0;
         view++;
         wait = 0;

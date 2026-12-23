@@ -10,7 +10,9 @@ shade (linear RGBA16F) -> `ExposurePass` -> upscaler (optional) -> `tonemap.comp
 ## Exposure (`exposure.comp`, `ExposurePass`)
 - 128-bin log2 luminance histogram of every second pixel (-14..8), mean of the 40th..95th percentile.
 - `EV = clamp((log2(0.18) - avg) * 0.75, -5, +4) + bias`: 0.75 keeps night darker than day; +4 is the most it brightens.
-- Adapts exponentially: 4/s toward darker exposure, 2/s toward brighter. No CPU readback except the bench numbers.
+- Adapts exponentially: 4/s toward darker exposure, 2/s toward brighter. CPU readback: only `S.dark` and the bench numbers.
+- **Used to the dark** (`S.dark`, 0 to 1, read by the sky pass a frame or two later): 1 when the plain mean luminance (`S.glare`) is under 2^-8.8 and no lamp is in view, 0 over 2^-7.2 or when
+  0.15 % of the view is lamp-bright (over 2^-3; the exposure's own mean leaves the brightest 5 % out, so it cannot tell). Seven seconds to get used, a third of one to lose it. Bench: `darkAdapted`, `glareLog2`.
 - Writes two 1x1 R32F images: the tone mapper's exposure, and FSR 4.1's (that times `0.012`).
 - Gotcha: at night the sky fills the histogram's lowest bin, so exposure sits at the +4 limit.
 

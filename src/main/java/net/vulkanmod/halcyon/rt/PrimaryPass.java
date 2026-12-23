@@ -9,6 +9,7 @@ import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.Vulkan;
 import net.vulkanmod.vulkan.framebuffer.SwapChain;
 import net.vulkanmod.vulkan.shader.SPIRVUtils;
+import net.vulkanmod.vulkan.texture.SamplerManager;
 import net.vulkanmod.vulkan.texture.VulkanImage;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -40,7 +41,7 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 public final class PrimaryPass {
     public static final String[] VIEWS = {"off", "albedo", "normal", "depth", "material", "kind", "motion", "depthdiff", "solid", "instance", "rasterz", "sunvis", "shaded", "reference", "flags", "jitter",
-            "sigdiff", "sigdiffuse", "sigspec", "sigblock", "sigvis", "dnage", "dnnoise"};
+            "sigdiff", "sigdiffuse", "sigspec", "sigblock", "sigvis", "dnage", "dnnoise", "cells"};
     /** The views from here on show the denoiser's state in the shaded view's place: frames averaged, noise left (denoise_filter.comp, VIEW). */
     private static final int DENOISE_VIEWS = 21;
     public static volatile int debugView = parseView(System.getProperty("halcyon.rt.debugView", "off"));
@@ -123,9 +124,9 @@ public final class PrimaryPass {
     /** Frames in the reference average so far. */
     public static int referenceFrames() { return ShadePass.accumulatedFrames(); }
     /** The view the passes draw: the denoiser's own views are the shaded view with another last filter pass. */
-    static int drawnView() { return debugView >= DENOISE_VIEWS ? ShadePass.SHADED : debugView; }
+    static int drawnView() { return debugView == DENOISE_VIEWS || debugView == DENOISE_VIEWS + 1 ? ShadePass.SHADED : debugView; }
     /** 0: the picture, 1: frames averaged, 2: noise left. */
-    static int denoiseView() { return Math.max(0, debugView - DENOISE_VIEWS + 1); }
+    static int denoiseView() { return drawnView() == debugView ? 0 : debugView - DENOISE_VIEWS + 1; }
 
     public static boolean referenceView() { return debugView == ShadePass.REFERENCE; }
     public static GBuffer gbuffer() { return gbuffer; }
@@ -342,7 +343,7 @@ public final class PrimaryPass {
             buffer(writes.get(1), set, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uboBuf[slot], UBO_BYTES, stack);
             buffer(writes.get(2), set, 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, scene.liveTable(), VK_WHOLE_SIZE, stack);
             if (atlasImage == null) throw new IllegalStateException("block atlas has no Vulkan image");
-            sampled(writes.get(3), set, 3, atlasImage.getImageView(), atlasImage.getSampler(), stack);
+            sampled(writes.get(3), set, 3, atlasImage.getImageView(), atlasSampler(atlasImage), stack);
             sampled(writes.get(4), set, 4, gbuffer.rasterDepthView, sampler, stack);
             int[] targets = {GBuffer.HIT_T, GBuffer.BEHIND_T, GBuffer.ALBEDO, GBuffer.NORMAL, GBuffer.MATERIAL, GBuffer.IDS, GBuffer.MOTION};
             for (int i = 0; i < targets.length; i++)
@@ -426,6 +427,14 @@ public final class PrimaryPass {
     /** -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth and compare. */
     private static boolean depthWanted() { return DEPTH_CHECK || debugView == 7 || debugView == 10; }
 
+    /**
+     * The traced picture will cover this frame's raster one, so terrain need not be drawn twice. False with a screen open (the raster picture is what lies under it), when a view
+     * compares with the raster's depth, and until the last frame's picture was really shown.
+     */
+    public static boolean coversTerrain() {
+        return !failed && dispatched && debugView != 0 && !depthWanted() && enabled() && net.minecraft.client.Minecraft.getInstance().screen == null;
+    }
+
     /** Rows of a workgroup in primary.comp without DEPTH_CHECK. */
     private static final int GROUP_Y = 4;
     private static final boolean DEPTH_CHECK = Boolean.getBoolean("halcyon.rt.depthCheck");
@@ -502,6 +511,14 @@ public final class PrimaryPass {
             failed = true;
             t.printStackTrace();
         }
+    }
+
+    /**
+     * The rays' own sampler for the block atlas: sharp texels, all mip levels. Never the texture's current one, which is whatever the last raster draw set: with it
+     * the shadows of grass, sugar cane and glass were solid blocks or right, depending on what had been drawn before.
+     */
+    static long atlasSampler(VulkanImage atlas) {
+        return SamplerManager.getTextureSampler((byte) (atlas.mipLevels - 1), (byte) (SamplerManager.USE_MIPMAPS_BIT | SamplerManager.MIPMAP_LINEAR_FILTERING_BIT));
     }
 
     private static VulkanImage atlas() {
@@ -626,6 +643,8 @@ public final class PrimaryPass {
             if (ex != null) {
                 m.put("exposure", Math.round(ex[0] * 10000) / 10000.0);
                 m.put("sceneLuminance", Math.round(ex[1] * 100000) / 100000.0);
+                m.put("darkAdapted", Math.round(ex[2] * 1000) / 1000.0);
+                m.put("glareLog2", Math.round(ex[3] * 100) / 100.0);
                 m.put("postGpuMsPerFrame", Math.round(UpscalePass.gpuMsPerFrame() * 1000) / 1000.0);   // exposure, upscaler and tone curve
             }
             if (UpscalePass.active()) {
@@ -634,6 +653,7 @@ public final class PrimaryPass {
                 m.put("renderSize", gbuffer == null ? "" : gbuffer.width + "x" + gbuffer.height + " -> " + gbuffer.displayWidth + "x" + gbuffer.displayHeight);
             }
             m.put("skyGpuMsMax", Math.round(SkyPass.gpuMsMax() * 1000) / 1000.0);
+            if (RadianceCache.STATS) m.put("cacheStats", RadianceCache.stats());
             m.put("lightsUsed", LightList.used());
             m.put("lightTreeKB", LightList.entries() * 16 / 1024);
             m.put("lightCellRuns", LightCells.runs());

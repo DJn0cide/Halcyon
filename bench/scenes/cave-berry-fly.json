@@ -1,0 +1,32 @@
+{
+ "name": "cave-berry-fly",
+ "position": [
+  3884,
+  -114,
+  -1640,
+  0,
+  60
+ ],
+ "debugView": "shaded",
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 2,
+ "shotFrames": 100,
+ "views": [
+  {
+   "name": "n",
+   "yaw": 180,
+   "pitch": 62
+  }
+ ],
+ "rig": [
+  "gamemode spectator @p"
+ ],
+ "shotYawPerFrame": 0.0,
+ "shotMovePerFrame": [
+  0,
+  0,
+  -0.3
+ ]
+}

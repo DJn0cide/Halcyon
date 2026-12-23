@@ -1,0 +1,32 @@
+{
+ "name": "cave-berry-dash",
+ "position": [
+  3884,
+  -114,
+  -1640,
+  0,
+  60
+ ],
+ "debugView": "shaded",
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 2,
+ "shotFrames": 40,
+ "views": [
+  {
+   "name": "n",
+   "yaw": 180,
+   "pitch": 62
+  }
+ ],
+ "rig": [
+  "gamemode spectator @p"
+ ],
+ "shotYawPerFrame": 0.0,
+ "shotMovePerFrame": [
+  0,
+  0,
+  -0.9899999999999999
+ ]
+}

@@ -291,6 +291,7 @@ public class WorldRenderer {
     }
 
     public void renderSectionLayer(RenderType renderType, double camX, double camY, double camZ, Matrix4f modelView, Matrix4f projection) {
+        if (net.vulkanmod.halcyon.rt.PrimaryPass.coversTerrain()) return;   // ray tracing shows its own picture of it
         TerrainRenderType terrainRenderType = TerrainRenderType.get(renderType);
         renderType.setupRenderState();
 

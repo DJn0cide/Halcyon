@@ -49,9 +49,9 @@ def main():
     label, scene = args
     ref = f"{scene}@view=reference@still=true"
     runs = [f"{scene}{ON}@view=shaded@burst=40", f"{scene}{ON}@view=shaded@wind=1"] + ([] if refs else [ref, scene + "@view=flags", scene + "@view=normal"])
-    props = {"halcyonSwayTime": "10", "halcyonRefBounces": "1", "halcyonBenchSamples": samples, "halcyonBenchRecord": "1"}
+    props = {"halcyonSwayTime": "10", "halcyonBenchSamples": samples, "halcyonBenchRecord": "1"}
     if FSR.is_dir(): props["halcyonFsrDir"] = FSR.as_posix()
-    env = dict(os.environ, CAPTURE_PROPS=",".join(f"{k}={v}" for k, v in props.items()))
+    env = dict(os.environ, CAPTURE_PROPS=",".join([f"{k}={v}" for k, v in props.items()] + [x for x in [os.environ.get("CAPTURE_PROPS")] if x]))
     subprocess.run([sys.executable, str(ROOT / "tools/captures.py"), "run", label, *runs], cwd=ROOT, env=env, stdout=subprocess.DEVNULL)
     view = json.loads((ROOT / "bench/scenes" / f"{scene}.json").read_text(encoding="utf-8"))["views"][0]
     at = lambda l, s, more="": OUT / l / f"{s}_{view['name']}{more}.png"

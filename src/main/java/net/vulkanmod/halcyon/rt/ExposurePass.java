@@ -29,7 +29,7 @@ public final class ExposurePass {
     private static final float FSR_SCALE = Float.parseFloat(System.getProperty("halcyon.fsr.exposureScale", "0.012"));
     private static final String FSR_PROP = System.getProperty("halcyon.fsr.exposure");
     private static final float FSR_FIXED = FSR_PROP == null || "auto".equals(FSR_PROP) ? 0f : Float.parseFloat(FSR_PROP);
-    private static final int PUSH = 28, STATE_BYTES = 16 + 128 * 4;
+    private static final int PUSH = 28, STATE_HEAD = 32, STATE_BYTES = STATE_HEAD + 128 * 4;
 
     private final long layout, pipelineLayout, module, pipeline, pool, sampler;
     private final long[] sets;
@@ -42,6 +42,7 @@ public final class ExposurePass {
         int frames = Math.max(1, Renderer.getFramesNum());
         state = AccelUtil.createReadback(Vulkan.getAllocator(), STATE_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
         MemoryUtil.memSet(state[2], 0, STATE_BYTES);
+        current = state;
         Vma.vmaFlushAllocation(Vulkan.getAllocator(), state[1], 0, STATE_BYTES);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer p = stack.mallocLong(1);
@@ -100,10 +101,19 @@ public final class ExposurePass {
     /** The 1x1 image FSR 4.1 reads (GENERAL layout). */
     long fsrImage() { return img[1]; }
 
-    /** The exposure and the scene's mean luminance as last written (a frame or two old): for the bench report. */
+    private static volatile long[] current;
+    /** 0 to 1: how far the eye is used to the dark (a frame or two old). The sky pass shows stars by it. */
+    static float darkAdapted() {
+        long[] s = current;
+        if (s == null) return 0f;
+        Vma.vmaInvalidateAllocation(Vulkan.getAllocator(), s[1], 0, STATE_HEAD);
+        return Math.clamp(MemoryUtil.memGetFloat(s[2] + 12), 0f, 1f);
+    }
+
+    /** The exposure, the scene's mean luminance, how far the eye is used to the dark and log2 of the plain mean, as last written (a frame or two old): for the bench report. */
     float[] stats() {
-        Vma.vmaInvalidateAllocation(Vulkan.getAllocator(), state[1], 0, 16);
-        return new float[]{(float) Math.pow(2, MemoryUtil.memGetFloat(state[2])), (float) Math.pow(2, MemoryUtil.memGetFloat(state[2] + 4))};
+        Vma.vmaInvalidateAllocation(Vulkan.getAllocator(), state[1], 0, STATE_HEAD);
+        return new float[]{(float) Math.pow(2, MemoryUtil.memGetFloat(state[2])), (float) Math.pow(2, MemoryUtil.memGetFloat(state[2] + 4)), MemoryUtil.memGetFloat(state[2] + 12), MemoryUtil.memGetFloat(state[2] + 16)};
     }
 
     /** Bench: frames left in which the exposure jumps to its target instead of adapting, so a picture does not depend on how long it waited. */
@@ -132,7 +142,7 @@ public final class ExposurePass {
         // clear the histogram (the exposure before it stays)
         var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, mem, null, null);
-        vkCmdFillBuffer(cb, state[0], 16, STATE_BYTES - 16, 0);
+        vkCmdFillBuffer(cb, state[0], STATE_HEAD, STATE_BYTES - STATE_HEAD, 0);
         mem.srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
 
@@ -163,6 +173,7 @@ public final class ExposurePass {
             vkDestroyImageView(dev, view[i], null);
             Vma.vmaDestroyImage(Vulkan.getAllocator(), img[i], alloc[i]);
         }
+        if (current == state) current = null;
         Vma.vmaDestroyBuffer(Vulkan.getAllocator(), state[0], state[1]);
     }
 }

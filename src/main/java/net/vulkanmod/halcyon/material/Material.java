@@ -17,7 +17,7 @@ package net.vulkanmod.halcyon.material;
  */
 public record Material(int roughness, int metal, int emission, Medium medium, int absorption, int flags,
                        int translucency, int scatterColor, int scatterDistance) {
-    public enum Medium { NONE, WATER, GLASS, ICE }
+    public enum Medium { NONE, WATER, GLASS, ICE, SLIME }
 
     /** Leaves: their quads stay in their own range of the section buffer (M4 moving foliage). */
     public static final int FLAG_FOLIAGE = 1;

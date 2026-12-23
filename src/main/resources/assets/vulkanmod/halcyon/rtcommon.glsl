@@ -81,7 +81,6 @@ const uint LEAF_FACES = 6u;   // three layers when back faces count, too; the ne
 bool gFlatLeaf = false;    // this sun ray skips the second ray: a leaf in the way gives one flat layer (indirect and far off)
 bool gNoCull = false;      // the path goes through water, whose surface a sun ray meets from behind
 uint gCandMask = 0u;       // the last candidate's geometry mask
-float gVisLod = 1.0;   // mip level of the visibility rays' alpha test; shade.comp raises detail in reference mode
 bool alphaPassSlim(rayQueryEXT rq) {
     gPlant = false;
     gCandMask = 0u;
@@ -103,7 +102,7 @@ bool alphaPassSlim(rayQueryEXT rq) {
     float threshold = (mats.rows[mat].y & 2u) != 0u ? 0.5 : 0.1;
     gPlant = (mats.rows[mat].y & 3u) != 0u;
     // a camera ray (the walk): the primary pass' mip level for this distance, 16 texels per block as the vanilla atlas has
-    float lod = gConeDist < 0.0 ? gVisLod
+    float lod = gConeDist < 0.0 ? 0.0   // light rays: the texels themselves. In the half size level the gaps between blades are filled in: grass threw solid shadows and berry caves lost a tenth of their light
         : max(0.0, log2(max(1e-4, F.camPos.w * (gConeDist + rayQueryGetIntersectionTEXT(rq, false)) * 16.0)) + LOD_BIAS);
     vec4 tex = textureLod(atlasTex, uv, lod);
     if (tex.a <= threshold) return false;
@@ -177,9 +176,16 @@ vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool 
 
 // 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
 // Terminates on the first hit; the alpha test runs only for cutout geometry (solid geometry is flagged opaque).
+// Faces are met from their front only (a plant's two sides are one stop). Not for the radiance cache: its rays start from a rounded place, and one that lies
+// inside a block after all must end at that block's sides. It went through solid rock to any lamp, and rare rays like that made bright spots in dark caves.
+#ifdef CACHE_UPDATE
+const uint RAY_CULL = 0u;
+#else
+const uint RAY_CULL = gl_RayFlagsCullBackFacingTrianglesEXT;
+#endif
 float visibility(vec3 o, vec3 d, float tmax) {
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullBackFacingTrianglesEXT,
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT | RAY_CULL,
                           MASK_SOLID | MASK_FAR | MASK_ENTITY, o, 0.001, d, tmax);
     while (rayQueryProceedEXT(rq)) {
         if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT

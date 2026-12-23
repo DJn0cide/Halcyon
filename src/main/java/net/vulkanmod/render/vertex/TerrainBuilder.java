@@ -168,6 +168,9 @@ public class TerrainBuilder {
         setMaterialWord(Materials.wordForBlock(blockState));
     }
 
+    /** The same for the solid cube inside a block with a clear shell (Materials.wordForCore). */
+    public void setCoreAttributes(int word) { setMaterialWord(word); }
+
     /** The same for the fluid part of a block. */
     public void setFluidAttributes(BlockState blockState, FluidState fluidState) {
         setMaterialWord(Materials.wordForFluid(blockState, fluidState));

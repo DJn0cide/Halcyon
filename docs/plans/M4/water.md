@@ -8,7 +8,7 @@ Dev flag: `-PhalcyonWaterLayers=<n>` (default 4; 0 = water and glass act as opaq
 - **Water surface:** Fresnel (exact, unpolarised, IOR 1.333) picks reflect or refract (probability = F, so no weight); Snell refraction, total internal
   reflection falls out of the same formula. The medium toggles on `front` face (self-correcting if a surface is missed). Inside water the light is
   absorbed by Beer-Lambert from the material row (`exp(-sigma * distance)`, water sigma (100,20,8)/255 per block).
-- **Glass and ice:** refract like water, each with its own index (`iorOf`: water 1.333, glass 1.52, ice 1.31), on the way in and on the way out
+- **Glass and ice:** refract like water, each with its own index (`iorOf`: water 1.333, glass 1.52, ice 1.31, slime 1.4), on the way in and on the way out
   (the exit face is always traced, whatever the layer cap says). Front faces tint by the texture (`mix(1, albedo, alpha)`) and the medium absorbs by its row.
   Translucent surfaces without a medium (none today) pass straight and tint by alpha.
 - A crossing counts against the cap (`layers`, 4) on the way in only; past the cap water and glass are skipped (the ray goes through).
@@ -26,6 +26,11 @@ Dev flag: `-PhalcyonWaterLayers=<n>` (default 4; 0 = water and glass act as opaq
 - Shadow rays (`waterTransmit`) still go straight (no caustics) but pay the Fresnel loss of every glass and ice surface.
 - Scene `m4-refract` (glass, ice and blue stained glass cubes in front of a striped wall, three views); furnace 1.008; validation 0; cost within
   0.1 ms of the numbers above (window 1.23, ice 1.6, glass stack 1.33, underwater 2.75, water 2.08).
+
+## Slime (2026-12-23)
+- `slime_block`: the shell is a medium of its own (`Medium.SLIME`, index 1.4, green absorption, tinted by its texture like ice). The cube inside (the quads without a cull face) goes to the
+  solid layer with its own row (`Materials.wordForCore`, `BlockRenderer.endRenderQuad`), so shadows, lamps and bounces see a solid cube. Only with ray tracing on.
+  Honey is built the same way and still a plain clear block. Scene `slime`.
 
 ## 4.1d: texture sharpness seen through water and glass (2026-12-20)
 - Bug: the walk fetched textures with the bounce rays' footprint guess (`log2(1 + 0.5 * segment length)`, at least mip 1 in the shaded view), so anything
