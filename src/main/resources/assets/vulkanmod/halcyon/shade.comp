@@ -273,14 +273,27 @@ vec3 blockLight(vec3 o, vec3 n) {
 
 // Does a ray that found nothing end in the open? It stopped after len blocks or left the loaded chunks: below ground there that is a cave whose
 // walls lie further on, not the sky.
-bool openSky(vec3 o, vec3 d, float len) {
-    vec2 v = (o.xz - F.camPos.xz) * sign(d.xz);
-    vec2 edge = (vec2(pc.groundReach) - v) / max(abs(d.xz), vec2(1e-6));
-    vec3 e = o + d * max(min(len, min(edge.x, edge.y)), 0.0);
+bool aboveGround(vec3 e) {
     ivec2 c = (ivec2(floor(e.xz)) + ivec2(pc.groundOrigin & 0xFFFFu, pc.groundOrigin >> 16)) & 1023;
     uint i = uint(c.y) * 1024u + uint(c.x);
     int top = bitfieldExtract(int(ground.h[i >> 1u]), int(i & 1u) * 16, 16);
     return e.y + pc.groundY > float(top) + 1.0;
+}
+#if defined(SUN_PASS) || defined(CACHE_UPDATE)
+// Below ground nearly every ray to the sun ends at rock. One that sees nothing but solid rock finds it far sooner than one that asks about every leaf and water face on its way (lamp cave: 0.37 of 0.5 ms).
+bool rockAbove(vec3 o, vec3 d) {
+    if (aboveGround(o)) return false;
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT | RAY_CULL | gl_RayFlagsCullNoOpaqueEXT, MASK_SOLID, o, 0.001, d, 512.0);
+    rayQueryProceedEXT(rq);
+    return rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT;
+}
+#endif
+bool openSky(vec3 o, vec3 d, float len) {
+    vec2 v = (o.xz - F.camPos.xz) * sign(d.xz);
+    vec2 edge = (vec2(pc.groundReach) - v) / max(abs(d.xz), vec2(1e-6));
+    vec3 e = o + d * max(min(len, min(edge.x, edge.y)), 0.0);
+    return aboveGround(e);
 }
 #ifdef CACHE_UPDATE
 float bounceLength() { return F.atlas.w; }   // the cells' own bounce rays are few: always full length
@@ -1022,7 +1035,7 @@ void main() {
         float cz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w)), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
         vec3 L = normalize(dt * (sz * cos(ph)) + db * (sz * sin(ph)) + disc * cz);
         float nl = dot(n, L);
-        if (nl > 0.0 && lum(useSun ? sl : ml) > 1e-5) {
+        if (nl > 0.0 && lum(useSun ? sl : ml) > 1e-5 && !rockAbove(o, L)) {
             bool wet; vec3 used;
             vec3 T = sunVisibility(o, L, L, F.atlas.w, leafShare, false, wet, used);
             if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, false, vec3(0.0));
@@ -1093,6 +1106,7 @@ void main() {
         gPad = 0.01 + 0.002 * t;
         vec3 o = F.camPos.xyz + dir * t + (n - dir) * gPad;
         if (through) o -= n * (gPad * (2.0 + max(-dot(n, dir), 0.0)));
+        if (rockAbove(o, L)) { imageStore(gSun, px, uvec4(0u)); return; }
         bool wet;
         vec3 used;
         T = sunVisibility(o, L, Lw, F.atlas.w, distance(o, F.camPos.xyz) > 48.0 ? 0.0 : pc.leafLight, through, wet, used);
