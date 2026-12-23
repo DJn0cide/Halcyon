@@ -1,0 +1,45 @@
+{
+ "name": "night-lamps",
+ "position": [
+  3910,
+  203,
+  -1718,
+  0,
+  0
+ ],
+ "time": 18000,
+ "hideGui": true,
+ "warmupSeconds": 6,
+ "recordSeconds": 2,
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "rig": [
+  "weather clear",
+  "fill 3896 199 -1730 3925 215 -1695 air",
+  "fill 3896 199 -1730 3925 199 -1695 stone",
+  "setblock 3904 200 -1710 lantern",
+  "setblock 3904 200 -1704 lantern",
+  "setblock 3910 200 -1710 lantern",
+  "setblock 3910 200 -1704 lantern",
+  "setblock 3916 200 -1710 lantern",
+  "setblock 3916 200 -1704 lantern",
+  "setblock 3910 205 -1706 glowstone",
+  "tp @p 3910 203 -1718 0 0",
+  "gamemode spectator @p"
+ ],
+ "cleanup": [
+  "fill 3896 199 -1730 3925 215 -1695 air"
+ ],
+ "views": [
+  {
+   "name": "up",
+   "yaw": 0,
+   "pitch": -25
+  },
+  {
+   "name": "level",
+   "yaw": 0,
+   "pitch": 5
+  }
+ ]
+}

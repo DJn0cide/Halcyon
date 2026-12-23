@@ -14,12 +14,13 @@ Status: **built** (branch `radiance-cache`, 2026-12-22). Before: `debug/radiance
 | Reading | `rcRead` in `shadePath` where a bounce lands; the path ends there. Nothing known yet: today's rays, so a new place is never black |
 | Update | `CACHE_UPDATE` of `shade.comp`: cells asked for last frame, at most 16,384 a frame: lamp ray, sun ray, one bounce ray, 3 rays to far lamps (1 while new). Read from 4 samples on |
 | Far lamps | `farLamp` walks the light tree from the root, weighted by what `beyond()` the ray reach; `rcFar` reads it at the surface seen, blended up to half a cell sideways |
-| New cells | Start from the cell of another size at that place, if there is one. Until 256 far samples the 8 neighbours' far light counts, too. Updated before settled ones, which get at most half the budget |
+| Which far lamp | `viewShare` / `viewLearn`: areas of 8, 16 or 32 blocks remember which lamps and groups of them their rays reached (`view`, 2 MB) and pick by light x sqrt(share that arrived): 0.5 -> 3.8 % and 0.9 -> 10.6 % of the rays arrive in the dark tunnels |
+| New cells | Start from the cell of another size at that place, if there is one. Until 256 far samples (48 of the other light) the 8 neighbours' counts, too. Updated before settled ones, which get at most half the budget |
 | Sizes | Around 32 and 80 blocks (12 % either way) both sizes are used at random, more and more the new one |
-| Changes | `LightList.blockChanged`. A lamp whose brightness changed: a cell forgets the more, the more of its light can have been that lamp's. Another block, a door: within 8 blocks, 12 samples are kept (48 of far lamps). No event (the sun): short mean against long mean, and the newest sample must agree |
+| Changes | `LightList.blockChanged`. A lamp whose brightness changed: a cell that sees the lamp's place (one ray) forgets the more, the more of its light can have been that lamp's; one behind rock keeps 24 samples of bounced light and all of the far lamps'. Another block, a door: within 8 blocks, 12 samples are kept (48 of far lamps). No event (the sun): short mean against long mean, and the newest sample must agree |
 | Not from the cache | the surface seen (except far lamps), smooth reflections, mobs, the reference view |
 
-Memory of a cell: 128 samples, 512 for far lamps (many, most of them hidden).
+Memory of a cell: 255 samples, 512 for far lamps (many, most of them hidden). One ray counts for at most about 128 times the light known at the place and beside it (`rcStep`).
 
 **Setting:** Halcyon settings, Performance, **Radiance cache** (On by default; `halcyon.json` key `radianceCache`). Dev: `-PhalcyonRadianceCache=false`,
 `-PhalcyonCacheBudget`, `-PhalcyonCacheStats` (cells asked, share of bounces that knew an answer), debug view `cells`, bench scene key `@cache=false`.
@@ -37,7 +38,7 @@ Numbers in `debug/radiance-cache/profile.md`. 1440p, FSR Quality, bounces Full:
 | Flicker `cave-berry`, plants / rest | 1.09 / 0.33 % | not worse | 0.19 / 0.21 % (the second varies 0.13-0.70 between runs) |
 | Memory | - | 32 MB | about 20 MB |
 
-- **Missed:** the last 10 % of light in the two big caves, and `cave-dark` by 0.1 to 0.2 ms. The simple halls are within 3 %, so the estimate itself is right;
+- **Missed:** some of the light in the two big caves (3-7 % by brightness of the surfaces; the 10 % of `rq.py` counts the slight blur of the very bright berries heavily), and `cave-dark` by 0.1 to 0.2 ms. The simple halls are within 3 %, so the estimate itself is right;
   where the rest goes in the big caves is not known.
 - Lamp off (frames 4 / 8 / 20): 1.67 / 1.28 / 1.02; without the cache 1.74 / 1.34 / 1.05.
 - Flying through the caves: error 3.7-3.8 %, no patches (before 2026-12-23: 12.4 and 5.8 %).
@@ -51,6 +52,14 @@ Numbers in `debug/radiance-cache/profile.md`. 1440p, FSR Quality, bounces Full:
 - Neighbours give what they **measured**, not what they show: shown light goes round among them and a lamp that went out lingers (1.16 instead of 1.05 after 20 frames).
 - A cell already shown must follow a reset at once; waiting for 4 samples kept the old lamp's light for four frames.
 - A lamp change counts for two frames: in the first the light lists can still hold the old lamp.
+- **Spots that flip on and off and a cave that "breathes"** (user, 2026-12-23), three causes; scenes `live-*`, `tools/breathe.py`:
+  - **Rays through solid rock.** A cell's stored place is rounded; at the foot of a wall it fell into the next block, and `visibility()` ignores faces met from behind, so the ray left the rock
+    and found any lamp. Places are now stored `RC_OFF` toward where they were seen from, and the cache's rays end at both sides of a face (`RAY_CULL`). A third of the arriving far rays there were false.
+  - **`rnd()` could return 1.0** (32 bits as a float round up, once in 33 million draws): a pick then took nothing, divided by 0, and a cell held no number at all for ever.
+  - **Every berry that grew** made all cells near it start anew at the same moment, rock between or not. Test: `-PhalcyonCacheAlarm=48` says a lamp changed every 48 frames though none did.
+- Compare a dark place with the **reference** before tuning a filter: the denoiser seemed to make the spots (switching its guards off changed them), but the ledges should have been black all along.
+- A bounce that lands on a place not known yet counts as lit like the cell itself; as black it made big caves darker (flying: light 0.947 -> 0.957).
+- Tighter limits on one ray (a quarter of the mean) hid the false light, too, but kept new places 10 % too dark while flying.
 - **The reference view has no lamp limit while the setting is on** (`TraceQuality.reach()`), or live would look too bright. Old references of lamp scenes do not compare.
 - **The frame waits for the update's longest chain of rays**, not for the number of cells. Four rounds in a row for new cells cost 0.45 ms where shading is short.
 - The update runs beside the shading pass without a barrier: one-word races are harmless, and most of the pass's time was waiting.

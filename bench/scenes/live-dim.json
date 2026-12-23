@@ -1,0 +1,26 @@
+{
+ "name": "live-dim",
+ "position": [
+  3866,
+  -199,
+  -1668,
+  0,
+  8
+ ],
+ "debugView": "shaded",
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 8,
+ "recordSeconds": 2,
+ "shotFrames": 120,
+ "views": [
+  {
+   "name": "n",
+   "yaw": 135,
+   "pitch": 8
+  }
+ ],
+ "rig": [
+  "gamemode creative @p"
+ ]
+}

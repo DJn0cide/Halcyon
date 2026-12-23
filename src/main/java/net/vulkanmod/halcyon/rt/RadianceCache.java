@@ -17,14 +17,17 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class RadianceCache {
     /** As in radcache.glsl. */
-    private static final int CELLS = 1 << 18, LIST = 1 << 17, EVENTS = 16, HEADER = 48 + EVENTS * 32;
-    static final long BYTES = HEADER + CELLS * (16L + 52L + 4L) + 2L * LIST * 4;
+    private static final int CELLS = 1 << 18, LIST = 1 << 17, EVENTS = 16, VIEWS = 1 << 19, HEADER = 48 + EVENTS * 32;
+    static final long BYTES = HEADER + CELLS * (16L + 48L + 4L) + 2L * LIST * 4 + VIEWS * 4L;
     /** Cells given new samples per frame at most; -Dhalcyon.rt.cacheBudget. */
     static final int BUDGET = Integer.getInteger("halcyon.rt.cacheBudget", 1 << 14);
     static final int GROUP = 64;
 
     /** -PhalcyonCacheStats: what bounce hits (one pixel in 64) got: the cache's light, own rays by rule, own rays because nothing was known; cells asked for. */
     static final boolean STATS = Boolean.getBoolean("halcyon.rt.cacheStats");
+    /** -PhalcyonCacheAlarm=n (test): every n frames a lamp near the camera is said to have changed, though none did. What then shows in the picture is an error. */
+    private static final int ALARM = Integer.getInteger("halcyon.rt.cacheAlarm", 0);
+    private static final java.util.Random ALARMS = new java.util.Random(1);
     private static long readback, readbackAlloc, readbackPtr;
     private static final long[] sums = new long[6];
 
@@ -65,6 +68,7 @@ final class RadianceCache {
 
     private static void changed(int x, int y, int z, float radius, int keep, int level) {
         if (!TraceQuality.radianceCache) { fresh = true; return; }   // off: what it knows is out of date once it is on again
+        if (STATS) com.mojang.logging.LogUtils.getLogger().info("[cache] change at {} {} {}, lamp {}", x, y, z, level);
         synchronized (CHANGED) { if (CHANGED.size() < 4 * EVENTS) CHANGED.add(new float[]{x + 0.5f, y + 0.5f, z + 0.5f, radius, keep, level}); }
     }
 
@@ -101,6 +105,10 @@ final class RadianceCache {
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, mem, null, null);
         }
         now++;
+        if (ALARM > 0 && now % ALARM == 0) {
+            var c = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition();
+            lampChanged(c.getX() + ALARMS.nextInt(33) - 16, c.getY() + ALARMS.nextInt(33) - 16, c.getZ() + ALARMS.nextInt(33) - 16, 14);
+        }
         synchronized (CHANGED) {
             float[] e;
             while ((e = CHANGED.poll()) != null) {

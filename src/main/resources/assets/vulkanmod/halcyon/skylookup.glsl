@@ -45,7 +45,10 @@ vec3 celestial(vec3 d, vec3 skyLum) {
     vec3 s = vec3(d.x * ca + d.y * sa, -d.x * sa + d.y * ca, d.z) * 90.0;
     vec3 cell = floor(s), f = fract(s) - 0.5;
     float h = hash13(cell);
-    float star = step(0.985, h) * smoothstep(0.14, 0.0, length(f)) * (0.4 + 0.6 * hash13(cell + 7.0));
+    // Few are bright and many faint, as in the real sky: P(brighter than b) goes like b^-1.25. What the eye can make out depends on how far it is used to the dark
+    // (misc.z, exposure.comp): beside a lamp none, after some seconds of darkness the brightest, then more and more.
+    float b = step(0.96, h) * min(0.08 * pow(max(hash13(cell + 7.0), 1e-4), -0.8), 1.0), least = exp2(-6.0 * sky.misc.z);
+    float star = max(b - least * 1.02, 0.0) * smoothstep(0.14, 0.0, length(f));
     float dark = clamp(1.0 - lum(skyLum) * 60.0, 0.0, 1.0);
     c += vec3(0.9, 0.95, 1.0) * star * sky.misc.y * dark * aboveHorizon(d.y);
     return c;

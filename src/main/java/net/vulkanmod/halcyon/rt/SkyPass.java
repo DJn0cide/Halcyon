@@ -31,8 +31,8 @@ final class SkyPass {
     private static final float SUN_ILLUMINANCE = Float.parseFloat(System.getProperty("halcyon.rt.sunIlluminance", "10.2"));
     private static final float SUN_ANGULAR_RADIUS = 0.00465f * 1.5f;   // the real sun is 0.267 degrees; 1.5x so it reads against the stars
     /** Moonlight against sunlight (a game choice: the real ratio is about 1/400000 and would be black). */
-    private static final float MOON_STRENGTH = 1f / 60f;
-    private static final float STAR_BRIGHTNESS = 2.5f;
+    private static final float MOON_STRENGTH = 1f / 180f;
+    private static final float STAR_BRIGHTNESS = 0.25f;
     private static final float[] MOON_PHASE = {1f, 0.75f, 0.5f, 0.25f, 0.06f, 0.25f, 0.5f, 0.75f};
 
     private static final String[] KERNELS = {"sky_transmittance.comp", "sky_multiscatter.comp", "sky_view.comp"};
@@ -170,7 +170,7 @@ final class SkyPass {
             MemoryUtil.memPutFloat(p + 32, -sun.x); MemoryUtil.memPutFloat(p + 36, -sun.y); MemoryUtil.memPutFloat(p + 40, -sun.z);
             MemoryUtil.memPutFloat(p + 44, MOON_STRENGTH * MOON_PHASE[phase]);
             MemoryUtil.memPutFloat(p + 48, (float) (tod * 2.0 * Math.PI)); MemoryUtil.memPutFloat(p + 52, STAR_BRIGHTNESS);
-            MemoryUtil.memPutFloat(p + 56, 0f); MemoryUtil.memPutFloat(p + 60, 0f);
+            MemoryUtil.memPutFloat(p + 56, ExposurePass.darkAdapted()); MemoryUtil.memPutFloat(p + 60, 0f);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, 64);
 
             var writes = VkWriteDescriptorSet.calloc(6, stack);

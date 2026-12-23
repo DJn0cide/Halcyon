@@ -626,6 +626,8 @@ public final class PrimaryPass {
             if (ex != null) {
                 m.put("exposure", Math.round(ex[0] * 10000) / 10000.0);
                 m.put("sceneLuminance", Math.round(ex[1] * 100000) / 100000.0);
+                m.put("darkAdapted", Math.round(ex[2] * 1000) / 1000.0);
+                m.put("glareLog2", Math.round(ex[3] * 100) / 100.0);
                 m.put("postGpuMsPerFrame", Math.round(UpscalePass.gpuMsPerFrame() * 1000) / 1000.0);   // exposure, upscaler and tone curve
             }
             if (UpscalePass.active()) {

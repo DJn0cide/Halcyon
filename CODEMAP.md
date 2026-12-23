@@ -310,8 +310,8 @@ Scene file fields and loading.
 Per-scene runtime settings, so variants compare inside one game instance.
 <!-- auto -->
 - L15 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
-- L34 `SceneSettings()`
-- L36 `apply(Map<String, settings)`
+- L38 `SceneSettings()`
+- L40 `apply(Map<String, settings)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
@@ -321,7 +321,7 @@ Photographs a scene's views before recording (debug only).
 - L24 `Screenshots()`
 - L29 `reset()`
 - L32 `frame(mc, scene)` — Call once per frame during warm-up; true when there is nothing (more) to photograph.
-- L97 `moveMobs(mc, m, at)` — Puts every mob at its first position + frame * rate; ticks are frozen, so nothing else moves them.
+- L107 `moveMobs(mc, m, at)` — Puts every mob at its first position + frame * rate; ticks are frozen, so nothing else moves them.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/SectionCensus.java`
@@ -685,11 +685,12 @@ Automatic exposure on the GPU: histogram, smoothing, the two 1x1 exposure images
 <!-- auto -->
 - L23 class `ExposurePass` — Automatic exposure on the GPU (docs/plans/M4/exposure.md): histogram of the linear HDR frame, smoothed expo...
 - L40 `ExposurePass()`
-- L99 `view()` — The 1x1 image the tone mapper reads (GENERAL layout).
-- L101 `fsrImage()` — The 1x1 image FSR 4.1 reads (GENERAL layout).
-- L104 `stats()` — The exposure and the scene's mean luminance as last written (a frame or two old): for the bench report.
-- L113 `record(cb, slot, stack, srcView, w, h, dt, r...)` — Measures srcView (linear HDR, GENERAL, w x h) and updates the exposure images.
-- L154 `close()`
+- L100 `view()` — The 1x1 image the tone mapper reads (GENERAL layout).
+- L102 `fsrImage()` — The 1x1 image FSR 4.1 reads (GENERAL layout).
+- L106 `darkAdapted()` — 0 to 1: how far the eye is used to the dark (a frame or two old).
+- L114 `stats()` — The exposure, the scene's mean luminance, how far the eye is used to the dark and log2 of the plain mean, a...
+- L123 `record(cb, slot, stack, srcView, w, h, dt, r...)` — Measures srcView (linear HDR, GENERAL, w x h) and updates the exposure images.
+- L164 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FakeFarSource.java`
@@ -990,25 +991,25 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L564 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
 - L568 `readCounters(slot)`
 - L581 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L648 `byKind(c, base, frames)`
-- L654 `shutdown()`
+- L650 `byKind(c, base, frames)`
+- L656 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RadianceCache.java`
 Radiance cache (M5 5.8): GPU hash table of light on block faces; buffer, per-frame start, lamp and block change events, statistics. Shader side: `radcache.glsl`, `CACHE_UPDATE` in `shade.comp`.
 <!-- auto -->
 - L18 class `RadianceCache` — The radiance cache's table and its bookkeeping (docs/plans/M5/radiance-cache.md; radcache.glsl, CACHE_UPDAT...
-- L31 `resetStats()`
-- L32 `stats()`
-- L48 `RadianceCache()`
-- L50 `buffer()`
-- L59 `bytes()`
-- L62 `lampChanged(x, y, z, level)` — A lamp came or went: a cell forgets the more, the more of its light can have been that lamp's.
-- L64 `changed(x, y, z, radius, keep)` — A block changed: cells within radius blocks forget all but keep samples.
-- L66 `changed(x, y, z, radius, keep, level)`
-- L72 `begin(cb, stack, level)` — Records the frame's start: clears the list to fill, passes on what changed.
-- L122 `vkCmdUpdateBuffer(cb, buffer, 1)`
-- L130 `close()`
+- L34 `resetStats()`
+- L35 `stats()`
+- L51 `RadianceCache()`
+- L53 `buffer()`
+- L62 `bytes()`
+- L65 `lampChanged(x, y, z, level)` — A lamp came or went: a cell forgets the more, the more of its light can have been that lamp's.
+- L67 `changed(x, y, z, radius, keep)` — A block changed: cells within radius blocks forget all but keep samples.
+- L69 `changed(x, y, z, radius, keep, level)`
+- L76 `begin(cb, stack, level)` — Records the frame's start: clears the list to fill, passes on what changed.
+- L130 `vkCmdUpdateBuffer(cb, buffer, 1)`
+- L138 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -3895,10 +3896,10 @@ Log2 luminance histogram and the smoothed exposure, written for the tone mapper 
 <!-- auto -->
 - L7 binding 0: sampler2D `src`
 - L8 binding 1: buffer `State`
-- L15 binding 2: image2D `outExposure`
-- L16 binding 3: image2D `outFsr`
-- L18 push constants
-- L35 `main()`
+- L17 binding 2: image2D `outExposure`
+- L18 binding 3: image2D `outFsr`
+- L20 push constants
+- L40 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/lightcells.comp`
@@ -3956,14 +3957,14 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/radcache.glsl`
-TODO: summary.
+Flicker over seconds: 40 photographs of a living cave against their median (spots, pulse, jump).
 <!-- auto -->
-- L8 binding 26: buffer `Cache`
-- L23 `rcAsk(now, n)`
-- L31 `rcPlace(w, n, level, key)` — Where the cell of the point w (wrapped) with normal n is kept: first of its four places, check of its full key
-- L40 `rcFind(w, n, level)` — The cell of that size at the place w, if there is one with light to show
-- L48 `rcRead(p, n, level, light)` — The light known for the surface point p (TLAS space) with normal n, and asks for its cell.
-- L89 `rcFar(p, n, u)` — Light of far lamps on a surface seen: its own cell is asked for, one a random step of up to half a cell awa...
+- L9 binding 26: buffer `Cache`
+- L24 `rcAsk(now, n)`
+- L32 `rcPlace(w, n, level, key)` — Where the cell of the point w (wrapped) with normal n is kept: first of its four places, check of its full key
+- L41 `rcFind(w, n, level)` — The cell of that size at the place w, if there is one with light to show
+- L51 `rcRead(p, n, level, light)`
+- L92 `rcFar(p, n, u)` — Light of far lamps on a surface seen: its own cell is asked for, one a random step of up to half a cell awa...
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/rtcommon.glsl`
@@ -3975,7 +3976,7 @@ Shared ray code of primary.comp and shade.comp: kinds, masks, triangle fetch fro
 - L60 `coneLodOf(worldArea, texArea, t)` — Mip level for a hit at distance t: the pixel footprint against the texel density of this triangle (a ray co...
 - L85 `alphaPassSlim(rq)`
 - L124 `sunVisibility(o, d, wide, tmax, leafLight, scattere...)` — The sun's visibility ray: how much of the sun gets from o, as a colour.
-- L180 `visibility(o, d, tmax)` — 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
+- L187 `visibility(o, d, tmax)`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/shade.comp`
@@ -4013,30 +4014,34 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L76 include skylookup.glsl
 - L78 `octDecode(e)`
 - L84 `pcg(v)`
-- L92 `basis(n, t, b)`
-- L101 include radcache.glsl
-- L140 `lightWeight(v, h, n, level, power)`
-- L152 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
-- L168 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L176 `blockLight(o, n)`
-- L233 `openSky(o, d, len)` — Does a ray that found nothing end in the open?
-- L253 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
-- L318 `surfOf(row, albedo)`
-- L337 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L345 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L358 — water and glass (docs/plans/M4/water.md)
-- L363 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L391 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L418 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L488 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
-- L499 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L613 `transparentWalk(o, d, inM)`
-- L690 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L699 `splitWalk(o, d, inM, tFirst)`
-- L808 `farWeight(e, o, n)`
-- L815 `farLamp(o, n)`
-- L847 `main()`
-- L967 `main()`
+- L94 `basis(n, t, b)`
+- L103 include radcache.glsl
+- L142 `lightWeight(v, h, n, level, power)`
+- L154 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
+- L170 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L180 `viewPlace(area, e, check)` — Most far lamps are behind rock.
+- L186 `viewShare(area, e)`
+- L190 `viewLearn(area, e, arrived)`
+- L203 `blockLight(o, n)`
+- L276 `openSky(o, d, len)` — Does a ray that found nothing end in the open?
+- L296 `traceHit(o, d, mask, tmax, h)` — Closest hit of the given instance masks within tmax (water and glass only when asked for); the alpha test i...
+- L361 `surfOf(row, albedo)`
+- L380 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L388 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L401 — water and glass (docs/plans/M4/water.md)
+- L406 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L434 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L461 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L531 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
+- L542 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L656 `transparentWalk(o, d, inM)`
+- L733 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L742 `splitWalk(o, d, inM, tFirst)`
+- L851 `farWeight(e, o, n)`
+- L858 `farLamp(o, n, level)`
+- L902 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
+- L906 `main()`
+- L1047 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

@@ -87,7 +87,9 @@ uint pcg(uint v) {
     return (w >> 22u) ^ w;
 }
 uint rngState;
-float rnd() { rngState = pcg(rngState); return float(rngState) * (1.0 / 4294967296.0); }
+// 0 to just under 1. Of 24 bits, exactly: all 32 bits as a float round up to 1.0 once in 33 million draws, several times a second. A pick by "rnd() * sum < weight"
+// then took nothing, its probability stayed 0, and the light divided by it was a bright dot or, in the radiance cache, not a number: a black cell that spread.
+float rnd() { rngState = pcg(rngState); return float(rngState >> 8u) * (1.0 / 16777216.0); }
 
 void basis(vec3 n, out vec3 t, out vec3 b) {
     float s = n.z >= 0.0 ? 1.0 : -1.0;
@@ -171,12 +173,41 @@ LightEntry listEntry(uint list, uint k) {
     uint b = lightBlock(list & LIGHT_PLACE, k, low);
     return LightEntry(vec3(low) + 0.5, vec3(0.0), float((b >> 12u) & 15u), blockPower(b), LIGHT_LEAF | b >> 16u);
 }
+#ifdef CACHE_UPDATE
+// Most far lamps are behind rock. Picked by what they could bring if nothing were in the way, one ray in a hundred or fewer arrived and counted for a hundred:
+// the cell jumped and then faded for a second or two. So every area remembers which lamps and groups its rays reached and picks those (the rest seldom, never not at all).
+// The best share for a lamp that is seen v of the time is its light x sqrt(v).
+uint viewPlace(uvec3 area, LightEntry e, out uint check) {
+    uvec3 c = uvec3(e.centre * 2.0);
+    uint k = pcg(c.x + pcg(c.y + pcg(c.z + pcg(uint(e.h.x + e.h.y + e.h.z) + pcg(area.x | area.y << 10u | area.z << 20u)))));
+    check = pcg(k ^ 0x5bd1e995u) & 0xFFFF0000u;
+    return k & (RC_VIEWS - 1u);
+}
+float viewShare(uvec3 area, LightEntry e) {
+    uint check, v = rc.view[viewPlace(area, e, check)];
+    return (v & 0xFFFF0000u) != check ? 0.7 : sqrt((float(v & 0xFFu) + 0.01) / (float((v >> 8u) & 0xFFu) + 0.02));
+}
+void viewLearn(uvec3 area, LightEntry e, bool arrived) {
+    uint check, i = viewPlace(area, e, check), v = rc.view[i];
+    if ((v & 0xFFFF0000u) != check) v = check;
+    uint sent = ((v >> 8u) & 0xFFu) + 1u, got = (v & 0xFFu) + (arrived ? 1u : 0u);
+    if (sent > 255u) { sent >>= 1u; got = (got + 1u) >> 1u; }
+    rc.view[i] = check | sent << 8u | got;
+}
+uvec3 gArea;   // the area of the cell at work
+float entryWeight(LightEntry e, vec3 o, vec3 n) { float w = lightWeight(wrapped(e.centre - lights.origin.xyz - o), e.h, n, e.level, e.power); return w > 0.0 ? w * viewShare(gArea, e) : 0.0; }
+#else
 float entryWeight(LightEntry e, vec3 o, vec3 n) { return lightWeight(wrapped(e.centre - lights.origin.xyz - o), e.h, n, e.level, e.power); }
+#endif
 
 vec3 blockLight(vec3 o, vec3 n) {
     if (lights.root.y == 0u) return vec3(0.0);
     uint list = lights.root.x | lights.root.y << 23u, best = 0u;   // the list to pick from, the number picked
     float share = 1.0, wsum = 0.0, wsel = 0.0;                     // share: the probability of the picks so far
+#ifdef CACHE_UPDATE
+    LightEntry path[8];
+    uint deep = 0u;
+#endif
     uint from = 0u, cell = lightCell(o + lights.origin.xyz);      // from: the list the pick was made in, 0: the cell's
     if (cell != CELL_NONE) {
         // all near ones; of the far ones about FAR_PICKS, evenly spread from a random start, each standing for the ones passed over
@@ -193,6 +224,9 @@ vec3 blockLight(vec3 o, vec3 n) {
         if (wsum <= 0.0) return vec3(0.0);
         share = wsel / wsum;
         list = cells.list[best].z & LIGHT_LIST;
+#ifdef CACHE_UPDATE
+        path[deep++] = lightEntry(cells.list[best]);
+#endif
     }
     while ((list & LIGHT_COUNT) != 0u) {   // a group: pick from what it holds
         wsum = 0.0;
@@ -204,6 +238,9 @@ vec3 blockLight(vec3 o, vec3 n) {
         if (wsum <= 0.0) return vec3(0.0);
         share *= wsel / wsum;
         from = list;
+#ifdef CACHE_UPDATE
+        path[min(deep++, 7u)] = listEntry(list, best);
+#endif
         list = listEntry(list, best).list;
     }
     LightEntry e = from == 0u ? lightEntry(cells.list[best]) : listEntry(from, best);
@@ -225,7 +262,13 @@ vec3 blockLight(vec3 o, vec3 n) {
     vec3 light = unpackUnorm4x8(lights.colour[e.list & 0xFFFFu]).bgr * (lights.origin.w * level * level * min(omega * nl / share, MOST_LIT) * win * win / (3.1415927 * 3.1415927 * EMITTER_R * EMITTER_R));
     // distance along L to the sphere's near surface, less the pad; a point closer than that to the lamp is not shadowed
     float tEnd = d * cz - sqrt(max(0.0, EMITTER_R * EMITTER_R - d * d * (1.0 - cz * cz))) - LIGHT_PAD;
+#ifdef CACHE_UPDATE
+    float T = tEnd <= 0.0 ? 1.0 : visibility(o, L, tEnd);
+    for (uint i = 0u; i < min(deep, 8u); i++) viewLearn(gArea, path[i], T > 0.0);
+    return light * T;
+#else
     return tEnd <= 0.0 ? light : light * visibility(o, L, tEnd);
+#endif
 }
 
 // Does a ray that found nothing end in the open? It stopped after len blocks or left the loaded chunks: below ground there that is a cave whose
@@ -255,7 +298,7 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
     bool farSolid = gBounceRay && ((pc.flags & 8u) != 0u || (devAblate() & 8u) != 0u);
     float len = gBounceRay ? min(tmax, bounceLength()) : tmax;
     // a bounced ray skips back faces like the other rays: a plant's two sides are one stop in this loop, not two
-    rayQueryInitializeEXT(rq, tlas, gBounceRay ? gl_RayFlagsCullBackFacingTrianglesEXT : 0u, mask, o, 0.001, d, len);
+    rayQueryInitializeEXT(rq, tlas, gBounceRay ? RAY_CULL : 0u, mask, o, 0.001, d, len);
     while (rayQueryProceedEXT(rq)) {
         if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT
                 && (farSolid && rayQueryGetIntersectionTEXT(rq, false) > 10.0 || alphaPassSlim(rq))) rayQueryConfirmIntersectionEXT(rq);
@@ -503,7 +546,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
     gLobeSpec = false; gSpecDist = gDiffDist = 0.0; gFirst = vec3(0.0);
 #endif
 #if defined(RADCACHE) && !defined(CACHE_UPDATE)
-    uint farPacked = furnace() ? 0u : rcFar(vo - (vn + V) * gPad, vn, vec3(rnd(), rnd(), rnd()));   // lamps beyond the reach of the rays: known per block, soft. Asked first: little is held here
+    uint farPacked = furnace() ? 0u : rcFar(vo - vn * gPad - V * (gPad - RC_OFF), vn, vec3(rnd(), rnd(), rnd()));   // lamps beyond the reach of the rays: known per block, soft. Asked first: little is held here
 #endif
     for (uint b = 0u; ; b++) {
         if (b > 0u && specPrev) sum += throughput * cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis);
@@ -588,7 +631,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 #ifdef RADCACHE
         vec3 known;
         if (!cached) rcStat(1u);
-        else if (!rcRead(h.p, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known)) rcStat(2u);
+        else if (!rcRead(h.p - S * RC_OFF, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known)) rcStat(2u);
         else {
             rcStat(0u);
             sum += throughput * (wholeAlbedo(cur, -dot(h.n, S)) * known + (specPrev ? cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis) : vec3(0.0)));
@@ -812,38 +855,54 @@ float farWeight(LightEntry e, vec3 o, vec3 n) {
     float d2 = max(dot(v, v), max(dot(e.h, e.h), 1.0));
     return beyond(length(abs(v) + e.h), e.level) * e.power * min(up * inversesqrt(d2), 1.0) / d2;
 }
-vec3 farLamp(vec3 o, vec3 n) {
+vec3 farLamp(vec3 o, vec3 n, uint level) {
     if (lights.root.y == 0u) return vec3(0.0);
-    uint list = lights.root.x | lights.root.y << 23u, from = list, best = 0u;
+    uint list = lights.root.x | lights.root.y << 23u, from = list, best = 0u, deep = 0u;
     float share = 1.0;
+    uvec3 area = gArea;
+    LightEntry path[8];
     while ((list & LIGHT_COUNT) != 0u) {
         float wsum = 0.0, wsel = 0.0;
         for (uint k = 0u; k < (list & LIGHT_COUNT) >> 23u; k++) {
-            float w = farWeight(listEntry(list, k), o, n);
+            LightEntry e = listEntry(list, k);
+            float w = farWeight(e, o, n);
+            if (w > 0.0) w *= viewShare(area, e);
             wsum += w;
             if (rnd() * wsum < w) { best = k; wsel = w; }
         }
         if (wsum <= 0.0) return vec3(0.0);
         share *= wsel / wsum;
         from = list;
-        list = listEntry(list, best).list;
+        LightEntry e = listEntry(list, best);
+        list = e.list;
+        path[min(deep++, 7u)] = e;
     }
-    LightEntry e = listEntry(from, best);
+    LightEntry e = path[min(deep, 8u) - 1u];
     vec3 v = wrapped(e.centre - lights.origin.xyz - o);
     float d = length(v), nl = dot(n, v) / d;
     if (nl <= 0.0 || d <= 1.0) return vec3(0.0);
     vec3 light = unpackUnorm4x8(lights.colour[e.list & 0xFFFFu]).bgr * (lights.origin.w * e.level * e.level * beyond(d, e.level) * nl / (share * 3.1415927 * d * d));
     vec3 L = normalize(v + EMITTER_R * (vec3(rnd(), rnd(), rnd()) - 0.5));
-    return light * visibility(o, L, d - EMITTER_R - LIGHT_PAD);
+    float T = visibility(o, L, d - EMITTER_R - LIGHT_PAD);
+    for (uint i = 0u; i < min(deep, 8u); i++) viewLearn(area, path[i], T > 0.0);
+    return light * T;
 }
 
 // New samples for the cells asked for last frame: one lamp, the sun, and one ray whose hit is read from the cache too (that gives every further bounce).
-const float RC_MOST = 128.0;    // samples the mean remembers
+const float RC_MOST = 255.0;    // samples the mean remembers
 const float RC_FAR_MOST = 512.0;   // far lamps are many, most of them hidden: a longer memory
 const float RC_SHORT = 12.0;    // and the short one, which notices a change
 const uint FAR_RAYS = 3u;       // rays to far lamps per sample
 const uint RC_READY = 4u;       // samples a cell needs before it is read
+const float RC_OWN = 48.0;       // samples after which a cell goes by its own alone; until then what the cells beside it measured counts, too
 const float RC_FAR_OWN = 256.0; // samples of far lamps after which a cell goes by its own alone; until then its neighbours' count, too
+// A new sample for a mean of n. A ray in hundreds that finds a lamp through a crack brings hundreds of times the light here: the whole cell, and every surface its light falls on,
+// jumped and then faded for seconds. So one ray counts for at most 128 times the light known here and beside (about),
+// more in a young cell: tighter, new places stay too dark while flying.
+vec3 rcStep(vec3 now, vec3 mean, float n, float about) {
+    float most = (128.0 + 6000.0 / n) * about + 0.05, l = lum(now);
+    return (now * min(1.0, most / max(l, 1e-6)) - mean) / n;
+}
 void main() {
     uint now = rc.now & 0xFFFFu, was = (now - 1u) & 1u, i = gl_GlobalInvocationID.x;
     // cells with much to learn first, settled ones in what is left (a quarter to a half of all); if they are more than fit, evenly spread random ones
@@ -862,21 +921,32 @@ void main() {
     vec3 n = rcNormal(asked);
     uint level = 0u, key;
     for (; level < 3u; level++) { rcPlace(w, n, level, key); if (key == rc.hot[c].key) break; }
-    vec3 o = wrapped(w - lights.origin.xyz) + n * gPad;
+    // The stored place is rounded to 1/512 block; every shape of blocks ends on a sixteenth, so the rays start a little off those, or they would start inside the next block.
+    vec3 g16 = floor(w * 16.0);
+    vec3 o = wrapped((g16 + clamp(w * 16.0 - g16, 0.1, 0.9)) / 16.0 - lights.origin.xyz) + n * gPad;
+    gArea = (uvec3(ivec3(floor(w))) & 4095u) >> (3u + level);
     vec3 mean = vec3(k.r, k.g, k.b), fast = vec3(k.fr, k.fg, k.fb);
     vec3 farMean = vec3(k.lr, k.lg, k.lb);
     float have = float(k.n & 0xFFu), farHave = 2.0 * float((k.n >> 8u) & 0xFFu), m2 = k.m2;
-    uint last = k.n >> 16u;
+    uint last = k.n >> 16u, changed = 0xFFFFu;   // changed: frames since the last change anywhere
+    float had = have, farHad = farHave;   // before anything is forgotten: what this place was like still tells a stray ray from the usual light
     if (have > 0.0) {
         if (((now - last) & 0xFFFFu) > 200u) have = min(have, 24.0), farHave = min(farHave, 128.0);   // nobody looked for a while: what it knows may be old
         for (uint e = 0u; e < RC_EVENTS; e++) {
             float r = rc.event[e].w, keep = float(rc.eventInfo[e].y), lamp = float(rc.eventInfo[e].z);
+            if (r + lamp > 0.0) changed = min(changed, (now - rc.eventInfo[e].x) & 0xFFFFu);
             if (r + lamp <= 0.0 || ((last - rc.eventInfo[e].x - 2u) & 0xFFFFu) < 0x7FFFu) continue;   // none, or seen: twice, as the light lists can still hold the old lamp in its first frame
             vec3 v = wrapped(w - rc.event[e].xyz);
             float v2 = dot(v, v);
             if (lamp > 0.0) {   // a lamp: the more of the light here can have been (or be) its, the more is forgotten
                 keep = 2.0 * lum(mean + farMean) * 3.1415927 * max(v2, 1.0) / (lights.origin.w * lamp * lamp);
-                if (keep < 8.0) keep = 0.0;
+                // Behind rock it was not: light straight from lamps stays as known, and of the rest only what bounced off other places can have changed. Otherwise each
+                // berry that grew somewhere in the cave made whole walls start anew at the same moment.
+                if (keep < 24.0 && max(have, farHave) > keep) {
+                    float dist = sqrt(v2);
+                    if (dist > 1.5 && (dot(n, v) >= 0.0 || visibility(o, v / -dist, dist - 1.0) == 0.0)) { have = min(have, 24.0); continue; }
+                    if (keep < 8.0) keep = 0.0;
+                }
             } else if (v2 >= r * r) continue;
             have = min(have, keep); farHave = min(farHave, lamp > 0.0 ? keep : 4.0 * keep);
         }
@@ -885,7 +955,7 @@ void main() {
         if (from != RC_NONE) {
             RcCold q = rc.cold[from];
             mean = fast = vec3(q.r, q.g, q.b); farMean = vec3(q.lr, q.lg, q.lb); m2 = q.m2;
-            have = min(float(q.n & 0xFFu), 16.0); farHave = min(2.0 * float((q.n >> 8u) & 0xFFu), 64.0);
+            had = have = min(float(q.n & 0xFFu), 16.0); farHad = farHave = min(2.0 * float((q.n >> 8u) & 0xFFu), 64.0);
         }
     }
     vec3 sl = sunLight(), ml = moonLight();
@@ -894,12 +964,32 @@ void main() {
     basis(disc, dt, db);
     basis(n, nt, nn);
     float leafShare = distance(o, F.camPos.xyz) > 48.0 ? 0.0 : pc.leafLight;
+    vec3 beside = vec3(0.0);   // far light the eight cells around this one measured, and how much of it there is to go by
+    float besideHave = 0.0, nearHave = 0.0;
+    vec3 nearBeside = vec3(0.0);     // the same for the other light
+    if (level < 3u) {
+        vec3 a = abs(n);
+        vec3 t1 = (a.x >= a.y && a.x >= a.z ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)) * float(1u << level);
+        vec3 t2 = (a.z > a.x && a.z > a.y ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0)) * float(1u << level);
+        for (uint q = 0u; q < 9u; q++) {
+            uint nb = q == 4u ? RC_NONE : rcFind(w + t1 * (float(q % 3u) - 1.0) + t2 * (float(q / 3u) - 1.0), n, level);
+            if (nb == RC_NONE || ((now - (rc.cold[nb].n >> 16u)) & 0xFFFFu) + 2u >= changed && changed < 64u) continue;   // one that has not noticed a change of just now still holds the old light
+            float g = min(2.0 * float((rc.cold[nb].n >> 8u) & 0xFFu), 64.0);
+            beside += vec3(rc.cold[nb].lr, rc.cold[nb].lg, rc.cold[nb].lb) * g;
+            besideHave += g;
+            g = min(float(rc.cold[nb].n & 0xFFu), 16.0);
+            nearBeside += vec3(rc.cold[nb].r, rc.cold[nb].g, rc.cold[nb].b) * g;
+            nearHave += g;
+        }
+    }
+    float farRef = lum(beside + farMean * min(farHad, 64.0)) / max(besideHave + min(farHad, 64.0), 1.0);
+    float nearRef = lum(nearBeside + mean * min(had, 16.0)) / max(nearHave + min(had, 16.0), 1.0);
     bool moved = false;
     uint farRays = have < 8.0 ? 1u : FAR_RAYS;
     do {   // once: the frame waits for the longest chain of rays, so a new cell gets no extra rounds
         gBounceRay = false;
         vec3 fl = vec3(0.0), s = blockLight(o, n);
-        for (uint f = 0u; f < farRays; f++) fl += farLamp(o, n);
+        for (uint f = 0u; f < farRays; f++) fl += farLamp(o, n, level);
         fl /= float(farRays);
         float cz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w)), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
         vec3 L = normalize(dt * (sz * cos(ph)) + db * (sz * sin(ph)) + disc * cz);
@@ -917,11 +1007,11 @@ void main() {
         if (!traceHit(o, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, h)) {
             if (openSky(o, S, F.atlas.w)) s += skyRadiance(S);
         } else {
-            vec3 there = mean + farMean;   // a mob: as if lit like this place
-            if (h.mask == MASK_SOLID) rcRead(h.p, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), there);
+            vec3 there = mean + farMean, known;   // a mob, or a place nothing is known about yet: as if lit like this one
+            if (h.mask == MASK_SOLID && rcRead(h.p - S * RC_OFF, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known)) there = known;
             s += wholeAlbedo(surfOf(h.row, h.albedo), -dot(h.n, S)) * there;
         }
-        if (!all(lessThan(s, vec3(60000.0)))) continue;
+        if (!all(lessThan(max(s, fl), vec3(60000.0))) || !(lum(s) + lum(fl) < 180000.0)) continue;   // also false for what is not a number
         have = min(have + 1.0, RC_MOST); farHave = min(farHave + 1.0, RC_FAR_MOST);
         float weight = 1.0 / have;
         float quick = 1.0 / min(have, RC_SHORT), l = lum(s), was1 = lum(mean), off = lum(fast) - was1;
@@ -929,10 +1019,10 @@ void main() {
         // samples after it do not agree: without that rule one lucky ray became the cell's light and faded slowly
         float limit = 5.0 * sqrt(max(m2 - was1 * was1, 0.0) / RC_SHORT) + 0.1 * was1;
         moved = have > 2.0 * RC_SHORT && abs(off) > limit && (l - was1) * sign(off) > limit;
-        mean += (s - mean) * weight;
+        mean += rcStep(s, mean, have, nearRef);
         fast += (s - fast) * quick;
         m2 += (l * l - m2) * weight;
-        farMean += (fl - farMean) / farHave;
+        farMean += rcStep(fl, farMean, farHave, farRef);
     } while (false);
     if (moved) { have = RC_SHORT; mean = fast; m2 = max(m2, lum(fast) * lum(fast)); }
     rc.cold[c].r = mean.r; rc.cold[c].g = mean.g; rc.cold[c].b = mean.b;
@@ -942,23 +1032,13 @@ void main() {
     rc.cold[c].n = uint(have) | min(uint(farHave * 0.5 + rnd()), 255u) << 8u | now << 16u;
     // Far lamps are mostly hidden: the first ray that finds one makes a cell far too bright. Until it has seen many, the eight around it count, too. What they measured, not what they show:
     // that holds light of their neighbours again, and the light of a lamp that went out would go round among them for long
-    vec3 farShown = farMean * farHave;
-    float whole = farHave;
-    if (farHave < RC_FAR_OWN && level < 3u) {
-        vec3 a = abs(n);
-        vec3 t1 = (a.x >= a.y && a.x >= a.z ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)) * float(1u << level);
-        vec3 t2 = (a.z > a.x && a.z > a.y ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0)) * float(1u << level);
-        for (uint q = 0u; q < 9u; q++) {
-            uint nb = q == 4u ? RC_NONE : rcFind(w + t1 * (float(q % 3u) - 1.0) + t2 * (float(q / 3u) - 1.0), n, level);
-            if (nb == RC_NONE) continue;
-            float g = min(2.0 * float((rc.cold[nb].n >> 8u) & 0xFFu), 64.0) * (1.0 - farHave / RC_FAR_OWN);
-            farShown += vec3(rc.cold[nb].lr, rc.cold[nb].lg, rc.cold[nb].lb) * g;
-            whole += g;
-        }
-    }
+    float share = max(1.0 - farHave / RC_FAR_OWN, 0.0), whole = farHave + besideHave * share;
+    vec3 farShown = farMean * farHave + beside * share;
     farShown /= max(whole, 1.0);
+    share = max(1.0 - have / RC_OWN, 0.0);
+    vec3 nearShown = (mean * have + nearBeside * share) / max(have + nearHave * share, 1.0);
     if (have >= float(RC_READY) || rc.hot[c].show != 0u) {   // one already shown follows at once: after a lamp went out it must not wait
-        rc.far[c] = packLight(farShown); rc.hot[c].show = max(packLight(mean + farShown), 1u);
+        rc.far[c] = packLight(farShown); rc.hot[c].show = max(packLight(nearShown + farShown), 1u);
     }
     bool settled = have >= 64.0 && farHave >= 128.0;
     if (settled != ((asked & RC_SETTLED) != 0u)) { if (settled) atomicOr(rc.hot[c].asked, RC_SETTLED); else atomicAnd(rc.hot[c].asked, ~RC_SETTLED); }
@@ -1060,7 +1140,7 @@ void main() {
 #ifdef RADCACHE
         if (pc.mode == 9u) {   // the radiance cache on the surfaces seen: its light, a tint per cell; red: not known yet
             vec3 light = vec3(0.0), n = octDecode(imageLoad(gNormal, px).rg);
-            bool known = t >= 0.0 && rcRead(F.camPos.xyz + dir * t, n, rcSize(t, 0.5), light);
+            bool known = t >= 0.0 && rcRead(F.camPos.xyz + dir * (t - RC_OFF), n, rcSize(t, 0.5), light);
             outc = vec4(t < 0.0 ? vec3(0.0, 0.0, 0.2) : known ? linearToSrgb(aces(light * 0.5)) : vec3(1.0, 0.0, 0.0), 1.0);
         }
 #endif

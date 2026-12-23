@@ -27,6 +27,10 @@ final class SceneSettings {
     static int late;
     /** Photographs on consecutive frames per view (<view>, <view>~1, ...): how much a still picture flickers. */
     static int burst;
+    /** Frames between those photographs. */
+    static int gap;
+    /** The world lives on while the photographs are taken (blocks grow, water flows): else ticks stand still. */
+    static boolean alive;
     /** Plants wave on a clock that counts frames and stands at -Dhalcyon.swayTime in the photograph: the pose the reference is taken in. */
     static boolean wind;
     private static boolean saved;
@@ -50,7 +54,8 @@ final class SceneSettings {
         DenoisePass.kind = denoiser;
         still = false;
         late = 0;
-        burst = 1;
+        burst = gap = 1;
+        alive = false;
         wind = false;
         SwayClock.windFrame = Float.NaN;
         TraceQuality.shortBounce = shortBounce;
@@ -78,6 +83,8 @@ final class SceneSettings {
                 case "still" -> still = Boolean.parseBoolean(value);
                 case "late" -> late = Integer.parseInt(value);
                 case "burst" -> burst = Integer.parseInt(value);
+                case "gap" -> gap = Integer.parseInt(value);
+                case "alive" -> alive = value.equals("1");
                 case "wind" -> wind = value.equals("1");
                 case "rep" -> {}   // a second run of the same scene under its own name (tools/tests.py)
                 default -> throw new IllegalArgumentException("unknown scene setting " + key);

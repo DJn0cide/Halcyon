@@ -2,12 +2,13 @@
 // A cell is a cube of 1, 2 or 4 blocks (by distance) and one of six directions. Where a bounce lands the shading pass reads the cell instead of casting a
 // lamp's and the sun's ray, and by that asks for it: cells asked for get new samples before the next frame is shaded (CACHE_UPDATE in shade.comp).
 // Kept: radiance a white matte surface there would send out, so what is seen of it is albedo x light. Never 0 once known (0: not known yet).
+// view: which lamps (and groups of them) an area of 8, 16 or 32 blocks can see: check (16 bits), rays sent there (8), rays that arrived (8)
 struct RcHot { uint key; uint show; uint asked; uint at; };   // check of the full key, light (packLight), last frame asked (16 bits) + normal (7 + 7) + RC_SETTLED, place
 struct RcCold { float r, g, b; uint n; float fr, fg, fb; float m2; uint at; float lr, lg, lb; };   // mean, samples (8 bits), pairs of samples of far lamps (8), frame of the last (16), short mean, mean of squared luminance, place, light of far lamps
-const uint RC_CELLS = 1u << 18u, RC_LIST = 1u << 17u, RC_EVENTS = 16u, RC_NONE = 0xFFFFFFFFu;
+const uint RC_CELLS = 1u << 18u, RC_LIST = 1u << 17u, RC_EVENTS = 16u, RC_NONE = 0xFFFFFFFFu, RC_VIEWS = 1u << 19u;
 layout(set = 0, binding = 26, std430) buffer Cache {
     uint count[2]; uint now; uint budget; uint settled[2]; uint pad[2]; vec4 event[RC_EVENTS]; uvec4 eventInfo[RC_EVENTS]; uvec4 stats;   // xyz (wrapped), radius (0: a lamp of level z); frame, samples left after it
-    RcHot hot[RC_CELLS]; RcCold cold[RC_CELLS]; uint list[2u * RC_LIST]; uint far[RC_CELLS];   // list: cells asked for, those with much to learn from the front (count), settled ones from the back (settled). far: light of lamps beyond their reach (packLight; also part of show)
+    RcHot hot[RC_CELLS]; RcCold cold[RC_CELLS]; uint list[2u * RC_LIST]; uint far[RC_CELLS]; uint view[RC_VIEWS];   // list: cells asked for, those with much to learn from the front (count), settled ones from the back (settled). far: light of lamps beyond their reach (packLight; also part of show)
 } rc;
 
 #ifdef RC_STATS
@@ -45,6 +46,8 @@ uint rcFind(vec3 w, vec3 n, uint level) {
 uint gCell = RC_NONE;   // the cell the last rcRead found or made
 
 // The light known for the surface point p (TLAS space) with normal n, and asks for its cell. False: nothing known yet.
+// p stands RC_OFF off the surface, back toward where it was seen from: exactly on it, at the foot of a wall, rounding took it for a place inside the block beside.
+const float RC_OFF = 0.008;
 bool rcRead(vec3 p, vec3 n, uint level, out vec3 light) {
     light = vec3(0.0);
     vec3 w = p + lights.origin.xyz;

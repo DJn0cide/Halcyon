@@ -177,9 +177,16 @@ vec3 sunVisibility(vec3 o, vec3 d, vec3 wide, float tmax, float leafLight, bool 
 
 // 1 when nothing opaque is between o and o + d * tmax, else 0 (water and glass transmittance come with 3.1).
 // Terminates on the first hit; the alpha test runs only for cutout geometry (solid geometry is flagged opaque).
+// Faces are met from their front only (a plant's two sides are one stop). Not for the radiance cache: its rays start from a rounded place, and one that lies
+// inside a block after all must end at that block's sides. It went through solid rock to any lamp, and rare rays like that made bright spots in dark caves.
+#ifdef CACHE_UPDATE
+const uint RAY_CULL = 0u;
+#else
+const uint RAY_CULL = gl_RayFlagsCullBackFacingTrianglesEXT;
+#endif
 float visibility(vec3 o, vec3 d, float tmax) {
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullBackFacingTrianglesEXT,
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT | RAY_CULL,
                           MASK_SOLID | MASK_FAR | MASK_ENTITY, o, 0.001, d, tmax);
     while (rayQueryProceedEXT(rq)) {
         if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT

@@ -16,6 +16,8 @@ lag (`@late=N`, counted from the frame the client sees the block change). `m5-mo
 **Noise per surface:** `python -W ignore tools/surfaces.py <label> [--refs p0] cave-berry` (a minute with `--refs`): flicker, dots and error on water, plants, flat angles and the rest,
 standing still and with plants waving. `--native`: without FSR. **What just came into view:** `python tools/reveal.py <label> [--refs <label>] [scene]`: light and error by frames in view while
 turning (`cave-berry-turn` fast and dark, `cave-berry-move` slow and bright); `--again` only scores the pictures. Look at both: what helps the dark one can wash out the bright one.
+**Light that comes and goes:** `python tools/breathe.py <label> [scenes]`: 40 photographs over some seconds with the world running and the automatic exposure (up to 16 times brighter in dark caves:
+at a fixed exposure these spots do not show), each against the median. Goal 0.0x %. With `CAPTURE_PROPS=halcyonCacheAlarm=48`: false lamp alarms (about 1 % in `live-tunnel4` is alarms in plain view).
 **Radiance cache while flying:** `python -W ignore tools/spots.py <label> [--refs <label>] [scene]` (half a minute with `--refs`): share of the picture in patches too bright or too dark at the
 end of a flight (`cave-dark-fly`, `cave-berry-fly`; `*-dash` over three times as fast). Moving scenes need `gamemode spectator`: else the player drifts in the reference.
 `surfaces.py`, `reveal.py` and `denoise.py` take 6-bounce references; extra `CAPTURE_PROPS` are passed on. **While the radiance cache is on the reference has no lamp limit**: references
