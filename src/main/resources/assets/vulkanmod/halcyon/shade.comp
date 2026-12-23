@@ -71,7 +71,12 @@ layout(set = 0, binding = 23, std430) readonly buffer Ground { uint h[]; } groun
 #if defined(REST_SPLIT) || defined(REST_PASS)
 // Bounces that landed where the radiance cache does not know the light (mobs, mirrors, new places: 0.1 to 0.5 % of them): lit by a pass of their own (REST_PASS, ShadePass).
 // The code for them in the shading pass made every pixel pay: 147 registers instead of 93, a fifth of the pass.
-layout(set = 0, binding = 22, std430) buffer Rest { uint groups, one1, one2, count; uvec4 e[]; } rest;   // x: pixel, 13 + 13 bits, bit 31 the reflected lobe; y: direction; z: distance; w: its share
+// Six words each: the pixel (13 + 12 bits), how far the ray went (4 bits, steps of 1.6), adds to the second signal, a mirrored lobe, through water; its direction; the place hit; its share.
+layout(set = 0, binding = 22, std430) buffer Rest { uint groups, one1, one2, count; uint w[]; } rest;
+#ifdef REST_SPLIT
+uint gWalkTo = 0u;   // water and glass: which signal the light seen goes to (1, 2; 0: by the lobe), and its share there
+vec3 gWalkShare;
+#endif
 #endif
 #ifdef SIGNALS
 vec3 gPartDiff, gPartSpec, gPartBlk; float gPartVis;      // the parts of the last directLight call
@@ -693,7 +698,13 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
         else {
             uint at = atomicAdd(rest.count, 1u);
             if ((at & 31u) == 0u) atomicAdd(rest.groups, 1u);
-            rest.e[at] = uvec4(gl_GlobalInvocationID.x | gl_GlobalInvocationID.y << 13u | (specPrev ? 0x80000000u : 0u), packSnorm2x16(octEncode(S)), floatBitsToUint(h.t), packLight(throughput / (specPrev ? gSC : gDC)));
+            bool second = gWalkTo == 0u ? specPrev : gWalkTo == 2u;
+            uint far4 = uint(clamp(log2(max(h.t, 1.0)) * 1.5 + 0.5, 0.0, 15.0));
+            at *= 6u;
+            rest.w[at] = gl_GlobalInvocationID.x | gl_GlobalInvocationID.y << 13u | far4 << 25u | uint(second) << 29u | uint(specPrev) << 30u | uint(gNoCull) << 31u;
+            rest.w[at + 1u] = packSnorm2x16(octEncode(S));
+            rest.w[at + 2u] = floatBitsToUint(h.p.x); rest.w[at + 3u] = floatBitsToUint(h.p.y); rest.w[at + 4u] = floatBitsToUint(h.p.z);
+            rest.w[at + 5u] = packLight(throughput * (gWalkTo != 0u ? gWalkShare : 1.0 / (specPrev ? gSC : gDC)));
         }
         break;
 #elif defined(RADCACHE)
@@ -884,6 +895,10 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         gMedium = w.inM; gSigma = w.sig; gNoCull = gNoCull || w.inM;
         gPad = 0.01 + 0.002 * w.seen;
         gMaxB = w.deep >= DEEP_WALK ? 0u : pc.bounces;
+#ifdef REST_SPLIT
+        gWalkTo = pick + 1u;
+        gWalkShare = w.mixed ? w.thr : 1.0 / max(w.albedo, vec3(0.03));
+#endif
         sum = shadePath(w.p + (w.n - w.d) * gPad, w.n, -w.d, cur, vec3(1.0));
         gMaxB = pc.bounces;
     }
@@ -1112,31 +1127,29 @@ void main() {
     if (settled != ((asked & RC_SETTLED) != 0u)) { if (settled) atomicOr(rc.hot[c].asked, RC_SETTLED); else atomicAnd(rc.hot[c].asked, ~RC_SETTLED); }
 }
 #elif defined(REST_PASS)
-// Lights the bounces of the list: finds the hit again with a ray no longer than the doubt about its place, and adds what it sends to the pixel's signal.
+// Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends to the pixel's signal.
 void main() {
+    uint at = gl_GlobalInvocationID.x * 6u;
     if (gl_GlobalInvocationID.x >= rest.count) return;
-    uvec4 e = rest.e[gl_GlobalInvocationID.x];
-    ivec2 px = ivec2(e.x & 8191u, (e.x >> 13u) & 8191u);
-    bool mirrored = e.x >> 31u != 0u;
-    rngState = pcg(e.x + pcg(pc.frame + pcg(pc.seed ^ 0x52455354u)));
-    vec2 ndc = (vec2(px) + 0.5 + F.jitter.xy) / vec2(F.dims.xy) * 2.0 - 1.0;
-    vec4 far = F.invViewProj * vec4(ndc.x, -ndc.y, 0.5, 1.0);
-    vec3 dir = normalize(far.xyz / far.w - F.eye.xyz), S = octDecode(unpackSnorm2x16(e.y));
-    float t = imageLoad(gHitT, px).r, len = uintBitsToFloat(e.z);
-    vec3 o = F.camPos.xyz + dir * t + (octDecode(imageLoad(gNormal, px).rg) - dir) * (0.01 + 0.002 * t);
-    float doubt = min(0.02 + 0.001 * len, len);
+    uint e = rest.w[at];
+    ivec2 px = ivec2(e & 8191u, (e >> 13u) & 4095u);
+    bool second = (e & 0x20000000u) != 0u, mirrored = (e & 0x40000000u) != 0u;
+    gNoCull = e >> 31u != 0u;
+    rngState = pcg((e & 0x1FFFFFFu) + pcg(pc.frame + pcg(pc.seed ^ 0x52455354u)));
+    float len = exp2(float((e >> 25u) & 15u) / 1.5);
+    vec3 S = octDecode(unpackSnorm2x16(rest.w[at + 1u])), p = uintBitsToFloat(uvec3(rest.w[at + 2u], rest.w[at + 3u], rest.w[at + 4u]));
     Hit h;
-    gFrom = len - doubt;
+    gFrom = len;
     gBounceRay = true;
-    if (!traceHit(o + S * gFrom, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, 2.0 * doubt, h)) return;
+    if (!traceHit(p - S * 0.011, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, 0.022, h)) return;
     gBounceRay = false;
     gSeen = false;
     gPad = 0.01 + 0.002 * len;
     Surf cur = surfOf(h.row, h.albedo);
     vec3 light = directLight(h.p + (h.n - S) * gPad, h.n, -S, cur, 0u) + (mirrored ? cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis) : vec3(0.0));
     uvec2 was = imageLoad(sigLight, px).rg;
-    uint more = packLight(finite(unpackLight(mirrored ? was.g : was.r) + light * unpackLight(e.w)));
-    imageStore(sigLight, px, uvec4(mirrored ? was.r : more, mirrored ? more : was.g, 0u, 0u));
+    uint more = packLight(finite(unpackLight(second ? was.g : was.r) + light * unpackLight(rest.w[at + 5u])));
+    imageStore(sigLight, px, uvec4(second ? was.r : more, second ? more : was.g, 0u, 0u));
 }
 #elif defined(SUN_PASS)
 // The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SPLIT): what of its light arrives.
