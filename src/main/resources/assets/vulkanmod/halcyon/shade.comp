@@ -846,9 +846,9 @@ const uint RC_READY = 4u;       // samples a cell needs before it is read
 const float RC_FAR_OWN = 256.0; // samples of far lamps after which a cell goes by its own alone; until then its neighbours' count, too
 void main() {
     uint now = rc.now & 0xFFFFu, was = (now - 1u) & 1u, i = gl_GlobalInvocationID.x;
-    // cells with much to learn first, settled ones in what is left (a quarter at least); if they are more than fit, evenly spread random ones
+    // cells with much to learn first, settled ones in what is left (a quarter to a half of all); if they are more than fit, evenly spread random ones
     uint young = min(rc.count[was], RC_LIST), old = min(rc.settled[was], RC_LIST - young);
-    uint doYoung = min(young, rc.budget - min(old, rc.budget / 4u)), doOld = min(old, rc.budget - doYoung);
+    uint doYoung = min(young, rc.budget - min(old, rc.budget / 4u)), doOld = min(old, min(rc.budget - doYoung, rc.budget / 2u));
     if (i >= doYoung + doOld) return;
     rngState = pcg(i + pcg(pc.frame + pcg(pc.seed)));
     bool first = i < doYoung;
