@@ -198,18 +198,17 @@ LightEntry listEntry(uint list, uint k) {
 // Most far lamps are behind rock. Picked by what they could bring if nothing were in the way, one ray in a hundred or fewer arrived and counted for a hundred:
 // the cell jumped and then faded for a second or two. So every area remembers which lamps and groups its rays reached and picks those (the rest seldom, never not at all).
 // The best share for a lamp that is seen v of the time is its light x sqrt(v).
-uint viewPlace(uvec3 area, LightEntry e, out uint check) {
+uint viewKey(uvec3 area, LightEntry e) {
     uvec3 c = uvec3(e.centre * 2.0);
-    uint k = pcg(c.x + pcg(c.y + pcg(c.z + pcg(uint(e.h.x + e.h.y + e.h.z) + pcg(area.x | area.y << 10u | area.z << 20u)))));
-    check = pcg(k ^ 0x5bd1e995u) & 0xFFFF0000u;
-    return k & (RC_VIEWS - 1u);
+    return pcg(c.x + pcg(c.y + pcg(c.z + pcg(uint(e.h.x + e.h.y + e.h.z) + pcg(area.x | area.y << 10u | area.z << 20u)))));
 }
+uint viewCheck(uint k) { return pcg(k ^ 0x5bd1e995u) & 0xFFFF0000u; }
 float viewShare(uvec3 area, LightEntry e) {
-    uint check, v = rc.view[viewPlace(area, e, check)];
-    return (v & 0xFFFF0000u) != check ? 0.7 : sqrt((float(v & 0xFFu) + 0.01) / (float((v >> 8u) & 0xFFu) + 0.02));
+    uint k = viewKey(area, e), v = rc.view[k & (RC_VIEWS - 1u)];
+    return (v & 0xFFFF0000u) != viewCheck(k) ? 0.7 : sqrt((float(v & 0xFFu) + 0.01) / (float((v >> 8u) & 0xFFu) + 0.02));
 }
-void viewLearn(uvec3 area, LightEntry e, bool arrived) {
-    uint check, i = viewPlace(area, e, check), v = rc.view[i];
+void viewLearn(uint key, bool arrived) {   // of the keys of the way to a lamp: kept while its ray is under way, where whole entries took 80 registers
+    uint check = viewCheck(key), i = key & (RC_VIEWS - 1u), v = rc.view[i];
     if ((v & 0xFFFF0000u) != check) v = check;
     uint sent = ((v >> 8u) & 0xFFu) + 1u, got = (v & 0xFFu) + (arrived ? 1u : 0u);
     if (sent > 255u) { sent >>= 1u; got = (got + 1u) >> 1u; }
@@ -226,8 +225,7 @@ vec3 blockLight(vec3 o, vec3 n) {
     uint list = lights.root.x | lights.root.y << 23u, best = 0u;   // the list to pick from, the number picked
     float share = 1.0, wsum = 0.0, wsel = 0.0;                     // share: the probability of the picks so far
 #ifdef CACHE_UPDATE
-    LightEntry path[8];
-    uint deep = 0u;
+    uint path[8], deep = 0u;
 #endif
     uint from = 0u, cell = lightCell(o + lights.origin.xyz);      // from: the list the pick was made in, 0: the cell's
     if (cell != CELL_NONE) {
@@ -246,7 +244,7 @@ vec3 blockLight(vec3 o, vec3 n) {
         share = wsel / wsum;
         list = cells.list[best].z & LIGHT_LIST;
 #ifdef CACHE_UPDATE
-        path[deep++] = lightEntry(cells.list[best]);
+        path[deep++] = viewKey(gArea, lightEntry(cells.list[best]));
 #endif
     }
     while ((list & LIGHT_COUNT) != 0u) {   // a group: pick from what it holds
@@ -260,7 +258,7 @@ vec3 blockLight(vec3 o, vec3 n) {
         share *= wsel / wsum;
         from = list;
 #ifdef CACHE_UPDATE
-        path[min(deep++, 7u)] = listEntry(list, best);
+        path[min(deep++, 7u)] = viewKey(gArea, listEntry(list, best));
 #endif
         list = listEntry(list, best).list;
     }
@@ -285,7 +283,7 @@ vec3 blockLight(vec3 o, vec3 n) {
     float tEnd = d * cz - sqrt(max(0.0, EMITTER_R * EMITTER_R - d * d * (1.0 - cz * cz))) - LIGHT_PAD;
 #ifdef CACHE_UPDATE
     float T = tEnd <= 0.0 ? 1.0 : visibility(o, L, tEnd);
-    for (uint i = 0u; i < min(deep, 8u); i++) viewLearn(gArea, path[i], T > 0.0);
+    for (uint i = 0u; i < min(deep, 8u); i++) viewLearn(path[i], T > 0.0);
     return light * T;
 #else
     return tEnd <= 0.0 ? light : light * visibility(o, L, tEnd);
@@ -943,31 +941,31 @@ vec3 farLamp(vec3 o, vec3 n, uint level) {
     uint list = lights.root.x | lights.root.y << 23u, from = list, best = 0u, deep = 0u;
     float share = 1.0;
     uvec3 area = gArea;
-    LightEntry path[8];
+    uint path[8];
+    LightEntry e = listEntry(list, 0u);
     while ((list & LIGHT_COUNT) != 0u) {
         float wsum = 0.0, wsel = 0.0;
         for (uint k = 0u; k < (list & LIGHT_COUNT) >> 23u; k++) {
-            LightEntry e = listEntry(list, k);
-            float w = farWeight(e, o, n);
-            if (w > 0.0) w *= viewShare(area, e);
+            LightEntry one = listEntry(list, k);
+            float w = farWeight(one, o, n);
+            if (w > 0.0) w *= viewShare(area, one);
             wsum += w;
             if (rnd() * wsum < w) { best = k; wsel = w; }
         }
         if (wsum <= 0.0) return vec3(0.0);
         share *= wsel / wsum;
         from = list;
-        LightEntry e = listEntry(list, best);
+        e = listEntry(list, best);
         list = e.list;
-        path[min(deep++, 7u)] = e;
+        path[min(deep++, 7u)] = viewKey(area, e);
     }
-    LightEntry e = path[min(deep, 8u) - 1u];
     vec3 v = wrapped(e.centre - lights.origin.xyz - o);
     float d = length(v), nl = dot(n, v) / d;
     if (nl <= 0.0 || d <= 1.0) return vec3(0.0);
     vec3 light = unpackUnorm4x8(lights.colour[e.list & 0xFFFFu]).bgr * (lights.origin.w * e.level * e.level * beyond(d, e.level) * nl / (share * 3.1415927 * d * d));
     vec3 L = normalize(v + EMITTER_R * (vec3(rnd(), rnd(), rnd()) - 0.5));
     float T = visibility(o, L, d - EMITTER_R - LIGHT_PAD);
-    for (uint i = 0u; i < min(deep, 8u); i++) viewLearn(area, path[i], T > 0.0);
+    for (uint i = 0u; i < min(deep, 8u); i++) viewLearn(path[i], T > 0.0);
     return light * T;
 }
 

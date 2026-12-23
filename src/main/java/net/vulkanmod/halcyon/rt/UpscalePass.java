@@ -100,7 +100,10 @@ public final class UpscalePass {
     private static Upscaler current() {
         Kind kind = PrimaryPass.drawnView() == 12 ? UpscalePass.kind : Kind.OFF;   // the reference is never upscaled
         if (upscaler == null || upscalerKind != kind) {
-            if (upscaler != null) upscaler.close();
+            if (upscaler != null) {   // frames in flight still use the old one
+                vkDeviceWaitIdle(Vulkan.getVkDevice());
+                upscaler.close();
+            }
             if (kind.problem() != null) {   // a choice that cannot run falls back to the built-in one, once, with the reason on the console
                 System.out.println("[Halcyon] " + kind.label + " unavailable: " + kind.problem() + "; using Bilinear");
                 UpscalePass.kind = kind = Kind.BILINEAR;
