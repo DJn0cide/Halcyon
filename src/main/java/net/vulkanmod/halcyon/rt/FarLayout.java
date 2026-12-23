@@ -33,12 +33,15 @@ final class FarLayout {
     FarLayout(FarTile f, int floor, Look look) {
         level = f.level; x = f.x; z = f.z;
         int[] start = new int[COLUMNS + 1], run = new int[f.runs() * 2 + 1], solid = new int[COLUMNS];
+        int[] known = new int[f.palette.length * f.tints.length];                      // colours by block and tints: a tile has few of either, and runs by the ten thousand
         int n = 0;
         for (int c = 0; c < COLUMNS; c++) {
             start[c] = n;
+            int tint = f.tint[c] & 0xFFFF;
             int above = -1;                   // where the run above ends; -1 for none
             for (int i = f.start[c + 1] - 1; i >= f.start[c]; i--) {
-                int top = f.top[i] - floor, colour = look.colour(f.palette[f.block[i] & 0xFFFF], f.tints[f.tint[c] & 0xFFFF]);
+                int top = f.top[i] - floor, at = (f.block[i] & 0xFFFF) * f.tints.length + tint, colour = known[at];
+                if (colour == 0) known[at] = colour = look.colour(f.palette[f.block[i] & 0xFFFF], f.tints[tint]);
                 if (above >= 0 && above != top) run[n++] = above;                      // air between
                 if (n == start[c] || run[n - 1] >>> 12 != colour) run[n++] = top | colour << 12;
                 above = f.bottom[i] - floor;

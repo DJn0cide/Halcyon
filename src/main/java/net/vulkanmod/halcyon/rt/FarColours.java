@@ -1,5 +1,7 @@
 package net.vulkanmod.halcyon.rt;
 
+import net.minecraft.tags.BlockTags;
+import net.vulkanmod.halcyon.material.PbrAtlas;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -26,7 +28,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Asked by the threads that make the tiles; the render thread uploads what is new.
  */
 final class FarColours implements FarLayout.Look {
-    static final int WATER = 1, GLOWS = 2, LEAVES = 4, GRASS = 8;
+    /** The low four bits of what a block is; the high four how bright it glows (0 to 15, squared like a lamp's level). */
+    static final int WATER = 1, ICE = 2, LEAVES = 4, GRASS = 8;
     static final int MOST = 1 << 16;
 
     /** tint: 0 none, 1 grass, 2 foliage, 3 water; the mean colour in linear light. */
@@ -73,9 +76,10 @@ final class FarColours implements FarLayout.Look {
 
     private static Block_ look(int id) {
         BlockState s = Block.stateById(id);
-        if (s.getFluidState().is(Fluids.WATER) && s.is(Blocks.WATER)) return new Block_(1, 1, 1, 3, WATER);
+        if (s.is(Blocks.WATER) || s.is(Blocks.ICE)) return new Block_(1, 1, 1, 3, WATER);     // loaded ice is as clear and as dark over deep water
         float[] c = {0, 0, 0};
-        int tint = 0, kind = s.getLightEmission() > 0 ? GLOWS : s.getBlock() instanceof LeavesBlock ? LEAVES : s.is(Blocks.GRASS_BLOCK) ? GRASS : 0;
+        int tint = 0, kind = s.getBlock() instanceof LeavesBlock ? LEAVES : s.is(Blocks.GRASS_BLOCK) ? GRASS : s.is(BlockTags.ICE) ? ICE : 0, level = s.getLightEmission();
+        float glow = 1;
         try {
             var model = Minecraft.getInstance().getBlockRenderer().getBlockModelShaper().getBlockModel(s);
             TextureAtlasSprite sprite = model.getParticleIcon();
@@ -88,6 +92,8 @@ final class FarColours implements FarLayout.Look {
                 break;
             }
             float filled = mean(sprite, c);
+            PbrAtlas.Glow g = level == 0 ? null : PbrAtlas.glow(sprite.contents().name());
+            if (g != null) glow = (float) Math.sqrt(g.squares() / (sprite.contents().width() * (float) sprite.contents().height()));
             if (kind == LEAVES) for (int i = 0; i < 3; i++) c[i] *= filled * filled;       // light that falls through a hole is lost inside the crown
             if (tinted) {
                 int own = Minecraft.getInstance().getBlockColors().getColor(s, ASK, BlockPos.ZERO, 0) & 0xFFFFFF;
@@ -100,6 +106,7 @@ final class FarColours implements FarLayout.Look {
             int m = s.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col;
             c[0] = linear(m >> 16 & 255); c[1] = linear(m >> 8 & 255); c[2] = linear(m & 255);
         }
+        if (level > 0) kind |= Math.clamp(Math.round(level * glow), 1, 15) << 4;
         return new Block_(c[0], c[1], c[2], tint, kind);
     }
 

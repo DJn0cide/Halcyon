@@ -17,6 +17,7 @@ layout(set = 0, binding = 6, std140) uniform SkyParams { vec4 sunDir; vec4 geo; 
 const float SHADOWS = 0.25 / 1.5;   // a quarter of the land's reach (bend.w is 1.5 times it): beyond it only the sides' own shade (user's decision, 2026-12-23)
 // Matched to the loaded chunks by drawing both ways (debug/far-terrain/profile.md, T1).
 const vec3 WATER_SIGMA = vec3(100.0, 20.0, 8.0) / 255.0;   // as in shade.comp
+const float EMIT_RADIANCE = 4.0;                           // as in shade.comp
 const float LEAF_TOP = 0.85, LEAF_THROUGH = 0.35, LEAF_OPEN = 0.7;
 const vec3 GRASS_COVER = vec3(0.56, 0.48, 0.3);   // plants on it shade it
 
@@ -72,7 +73,11 @@ void main() {
             uint bw = p.colours.v[under >> 12];
             vec3 bed = under >> 12 == 0u ? vec3(0.0) : fromSrgb(vec3(bw >> 16 & 255u, bw >> 8 & 255u, bw & 255u) / 255.0);
             sum = mix(bed * exp(-WATER_SIGMA * seen) * (open * exp(-WATER_SIGMA * depth * 1.2) + sun * exp(-WATER_SIGMA * down)), skyRadiance(r), F);
-        } else sum = c * (open + sun + ((kind & 2u) != 0u ? vec3(2.0) : vec3(0.0)));
+        } else {
+            float glow = float(kind >> 4) / 15.0;
+            sum = c * (open + sun + EMIT_RADIANCE * glow * glow);
+            if ((kind & 2u) != 0u && h.side == 0u) sum = mix(sum, skyRadiance(normalize(vec3(d.x, max(-d.y, 0.02), d.z))), 0.02 + 0.98 * pow(1.0 - max(-d.y, 0.08), 5.0));   // ice shines
+        }
     }
     float clear = float(p.near.z) * 16.0;             // the loaded chunks have no haze: it comes in gently from their edge on
     vec4 a = airTo(uv, h.t * h.t / (h.t + clear));

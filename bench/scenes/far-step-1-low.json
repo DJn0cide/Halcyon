@@ -1,0 +1,28 @@
+{
+ "name": "far-step-1-low",
+ "position": [
+  9848,
+  190,
+  -4300,
+  -90,
+  8
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode creative @p",
+  "tp @p 9848 190 -4300 -90 8"
+ ],
+ "views": [
+  {
+   "name": "y270",
+   "yaw": -90,
+   "pitch": 8
+  }
+ ]
+}

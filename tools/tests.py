@@ -4,6 +4,7 @@
   python tools/tests.py step [scene ...]            one game launch: the forest cost, or the scenes the change can reach
   python tools/tests.py milestone <label> [--against <label>]   pictures with validation, cost and the flight, white furnace
 
+--far-pictures: all pictures once more with far land on, after a change to farwalk.glsl or FarLand (only that long run lost the card, 2026-12-23).
 --samples N: samples per pixel of a reference picture (default 256; 2048 for a ground truth worth keeping, outside the time limits).
 
 Run without -I (captures.py needs Pillow).
@@ -24,7 +25,7 @@ COST = [FOREST, "m4-up-water@upscaler=fsr4", "m4-cost-under@upscaler=fsr4", "m4-
 # what the player sees, denoised and upscaled: the sun, the water's surface from below, a cave lit by glow berries
 SEEN = [s + "@upscaler=fsr4@denoiser=halcyon@view=shaded" for s in ("sun-disc", "under-up", "cave-berry", "m5-offview", "m5-offview-mirror", "night-forest", "time-jump@late=20")]
 # far land (docs/plans/M7/far-land.md) in launches of its own: everything else runs without it, so pictures stay comparable and nothing waits for tiles
-FAR = [s + "@upscaler=fsr4@denoiser=halcyon" for s in ("far-coast", "far-mountain", "far-flight")]
+FAR = [s + "@upscaler=fsr4@denoiser=halcyon" for s in ("far-coast", "far-mountain", "far-river", "far-ice", "far-flight")]
 FURNACE = ["furnace-box", "pbr-rig", "reference-forest"]
 
 
@@ -65,6 +66,8 @@ def main():
         i = args.index("--samples")
         samples = int(args[i + 1])
         del args[i:i + 2]
+    far_pictures = PICTURES if "--far-pictures" in args else []
+    args = [a for a in args if a != "--far-pictures"]
     if args[:1] == ["step"]:
         scenes = args[1:] or [FOREST]   # the forest, or the scene the change can reach; both fit in a minute
         for old in (ROOT / "debug/lighting/cap_step").glob("*.json"):
@@ -75,7 +78,7 @@ def main():
         label = args[1]
         capture(label, PICTURES + SEEN, {"halcyonBenchRecord": "1"}, samples, validate=True)
         capture(label + "-cost", COST + ["walk-away"], {}, samples)
-        capture(label + "-far", FAR + SEEN, {"halcyonFar": "true"}, samples, validate=True)   # after a change to farwalk.glsl or FarLand add PICTURES: only that long run lost the card (2026-12-23)
+        capture(label + "-far", FAR + SEEN + far_pictures, {"halcyonFar": "true"}, samples, validate=True)
         compare = None   # alongside the furnace launch, which is not timed
         if "--against" in args:
             compare = subprocess.Popen([sys.executable, str(ROOT / "tools/captures.py"), "compare", args[args.index("--against") + 1], label],
