@@ -52,6 +52,7 @@ public final class Materials {
 
     static {
         row(Material.DEFAULT);
+        for (int level = 1; level < 16; level++) row(Material.DEFAULT.withEmission(level));   // row = level: how a mob or an item glows (EntityCapture)
     }
 
     private Materials() {}
@@ -187,6 +188,11 @@ public final class Materials {
                 || path.equals("obsidian") || path.equals("crying_obsidian") || path.contains("prismarine_bricks") || path.equals("dark_prismarine"))
             return new Material(path.contains("obsidian") ? 30 : 77, 0, emission, Material.Medium.NONE, 0, 0, 0, 0, 0);
         return emission == 0 ? Material.DEFAULT : Material.DEFAULT.withEmission(emission);
+    }
+
+    /** The light level of an item: that of the block it places, 0 for anything else. */
+    public static int light(net.minecraft.world.item.ItemStack stack) {
+        return stack.getItem() instanceof net.minecraft.world.item.BlockItem b ? light(b.getBlock().defaultBlockState()) : 0;
     }
 
     private static final java.util.concurrent.ConcurrentHashMap<net.minecraft.world.level.block.Block, Boolean> DARK = new java.util.concurrent.ConcurrentHashMap<>();

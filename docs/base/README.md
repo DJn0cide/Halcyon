@@ -64,7 +64,8 @@ A feature that is switched off is not compiled in (CLAUDE.md). The frame work of
 game only through mixins in `halcyon.accel.*`, which `MixinPlugin` applies only when `-Dhalcyon.rt.accel=true` is set at
 launch: `RendererM` (structures before the main pass, depth capture, shutdown), `MainPassM` (late work after the pass),
 `BufferUploaderAccelM` (entity draw copy), `DrawBuffersM`, `RenderSectionM`, `WorldRendererM`, `LevelBlockChangedM`
-(section events, out of view meshing), `AreaBufferM` (stable area number, given back when the area is freed), `EntityHandM`, `EntityLevelM` (capture phases).
+(section events, out of view meshing), `AreaBufferM` (stable area number, given back when the area is freed), `EntityHandM`, `EntityLevelM` (capture phases),
+`FinalImageM` (the ray traced picture goes in before the interface), `EntityGlowM`, `ItemGlowM` (how much mobs and items glow).
 Injections are `require = 1`: a wrong target stops the game at start, not silently.
 What stays in upstream files on purpose: the device layer (`RtSupport`, `DeviceManager`, `Vulkan`, geometry usage on
 `VertexBuffer`/`IndexBuffer`, the 20 byte vertex), because ray tracing support is a product requirement and is decided
@@ -122,7 +123,7 @@ Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any mess
 | `vulkan/memory/buffer/index/AutoIndexBuffer.java` | `checkCapacity` doubles until it fits, not once (5.12) |
 | `vulkan/pass/DefaultMainPass.java` | `AccelFrame.recordLate` between `endRenderPass` and the present transition: entity structures and the top level, outside any render pass (2.5) |
 | `vulkan/Renderer.java` | `PrimaryPass.captureDepth()` in `clearAttachments` on a depth clear: the raster depth buffer is copied before the game clears it for the hand (2.6) |
-| `vulkan/framebuffer/SwapChain.java` | colour image usage + TRANSFER_DST, depth + TRANSFER_SRC (debug view blit, depth copy); `getDepthAttachment()` (2.6) |
+| `vulkan/framebuffer/SwapChain.java` | colour image usage + TRANSFER_DST, depth + TRANSFER_SRC and _DST (picture blit, depth copy both ways); `getDepthAttachment()` (2.6) |
 | `render/chunk/buffer/AreaBuffer.java` | stable area number (`AreaAddresses`), set on every (re)allocation and cleared in `freeBuffer`; the primary pass follows reallocated buffers (2.6) |
 | `render/chunk/buffer/DrawBuffers.java` | `forEachRange` also reports the area number (2.6) |
 

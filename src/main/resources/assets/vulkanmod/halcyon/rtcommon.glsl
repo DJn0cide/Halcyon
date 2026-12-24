@@ -16,8 +16,9 @@ void quadCorners(uint prim, out uint v0, out uint v1, out uint v2) {
     v2 = q * 4u + 2u + (prim & 1u);
 }
 
-// A mob's or held item's vertex (EntityCapture): 7 words = position (3 floats), colour, UV (2 x 16 bits), texture number | 256 when hurt, last frame's vertex.
-layout(set = 0, binding = ENTITY_TEXTURES) uniform sampler2D entityTex[128];   // EntityCapture.TEXTURES; 0: no texture
+// A mob's or held item's vertex (EntityCapture): 7 words = position (3 floats), colour, UV (2 x 16 bits), 
+// texture number (8 bits) | 256 when hurt | how much it glows << 9 (4 bits: the number of a material row) | the pack's material map << 16 | its normal map << 24, last frame's vertex.
+layout(set = 0, binding = ENTITY_TEXTURES) uniform sampler2D entityTex[256];   // EntityCapture.TEXTURES; 0: no texture
 vec2 entityUv(uint w) { return vec2(float(w & 0xFFFFu), float(w >> 16)) / 65535.0; }
 // Its texture there (sRGB, alpha); lod 0: these textures have no mips worth reading.
 vec4 entityTexel(Words wd, uint v0, uint v1, uint v2, vec2 b) {
@@ -29,6 +30,14 @@ vec4 entityTexel(Words wd, uint v0, uint v1, uint v2, vec2 b) {
     if ((info & 256u) != 0u) c.rgb = mix(c.rgb, vec3(1.0, 0.0, 0.0), 0.3);
     return c;
 }
+
+// The pack's maps there: which = 16 material (0: none), 24 normal.
+vec4 entityMap(Words wd, uint v0, uint v1, uint v2, vec2 b, uint which) {
+    uint map = (wd.w[v0 * 7u + 5u] >> which) & 255u;
+    if (map == 0u) return vec4(0.0);
+    return textureLod(entityTex[nonuniformEXT(map)], entityUv(wd.w[v0 * 7u + 4u]) * (1.0 - b.x - b.y) + entityUv(wd.w[v1 * 7u + 4u]) * b.x + entityUv(wd.w[v2 * 7u + 4u]) * b.y, 0.0);
+}
+uint entityRow(Words wd, uint v0) { return (wd.w[v0 * 7u + 5u] >> 9) & 15u; }   // Materials: rows 0 to 15 are the plain material with that much light
 
 // Where a geometry's vertices are, through the shading table; false when the instance or its area is gone.
 bool geometryBase(uint instId, uint geom, out uvec2 addr, out uint stride, out uint mask) {

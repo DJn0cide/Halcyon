@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Camera;
+import net.vulkanmod.halcyon.material.EntityMaps;
 import net.minecraft.client.Minecraft;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.Vulkan;
@@ -50,11 +51,12 @@ public final class EntityCapture implements AccelSource {
     public static final int ENTITY = 0, HAND = 1, KINDS = 2;
     public static final int[] CUSTOM = {0xE00000, 0xE00001};
     static final int[] MASK = {SceneAccel.MASK_ENTITY, SceneAccel.MASK_HAND};
-    /** Bytes per vertex: position (3 floats), colour RGBA8, UV (2 x 16 bits), texture | 256 when hurt, last frame's vertex (-1 none). */
+    /** Bytes per vertex: position (3 floats), colour RGBA8, UV (2 x 16 bits), texture (8 bits) | 256 when hurt | how much it glows (4 bits from bit 9) | the pack's material map << 16 | its normal map << 24, last frame's vertex (-1 none). */
     static final int VERTEX = AccelInstance.STRIDE_ENTITY;
     /** Textures the rays can read in one frame; 0 stands for "no texture": plain grey. */
-    static final int TEXTURES = 128;
+    static final int TEXTURES = 256;
     static final int START_VERTS = 16384;
+    private static final float HAND_SCALE = 0.2f;
     /** Refit (update) a structure whose vertex count is unchanged; a full rebuild at least every FULL_EVERY frames. */
     static final boolean REFIT = !Boolean.getBoolean("halcyon.rt.noRefit");
     static final int FULL_EVERY = 16;
@@ -99,6 +101,7 @@ public final class EntityCapture implements AccelSource {
     private final boolean[] prevUsed = new boolean[4096];
     private double prevCamX, prevCamY, prevCamZ;
     private final List<net.vulkanmod.vulkan.texture.VulkanImage> textures = new java.util.ArrayList<>();
+    private final java.util.BitSet mapTexture = new java.util.BitSet(TEXTURES);
     private final Buf[][] slots = new Buf[8][KINDS];
     private int phase = PHASE_NONE, curSlot;
     private boolean offView;
@@ -125,6 +128,8 @@ public final class EntityCapture implements AccelSource {
     public static void setPhase(int phase) {
         if (AccelFrame.ENABLED) INSTANCE.phase = phase;
     }
+
+    static int phase() { return INSTANCE.phase; }
 
     static boolean inWorld() { return INSTANCE.phase == PHASE_WORLD; }
 
@@ -218,7 +223,11 @@ public final class EntityCapture implements AccelSource {
             arena[kind] = dst = bigger;
         }
         // camera-relative world = camera rotation (camera to world) x model-view (world/entity to view) x position
-        scratchMat.rotation(camera.rotation()).mul(RenderSystem.getModelViewMatrix());
+        if (kind == HAND) {
+            // The game draws the hand with a field of view of its own, over everything. To show at the same place through the world's camera it is put where that place is,
+            // and shrunk towards the eye: the picture stays the same, and it fits into the free space around the eye instead of reaching into walls.
+            scratchMat.set(FrameCamera.proj).mul(FrameCamera.view).invert().mul(RenderSystem.getProjectionMatrix()).scale(HAND_SCALE).mul(RenderSystem.getModelViewMatrix());
+        } else scratchMat.rotation(camera.rotation()).mul(RenderSystem.getModelViewMatrix());
         ByteBuffer src = mesh.vertexBuffer();
         int base = src.position();
         int stride = format.getVertexSize();
@@ -227,11 +236,16 @@ public final class EntityCapture implements AccelSource {
         int overlay = format.contains(com.mojang.blaze3d.vertex.VertexFormatElement.UV1) ? format.getOffset(com.mojang.blaze3d.vertex.VertexFormatElement.UV1) : -1;
         var glTexture = net.vulkanmod.gl.VkGlTexture.getTexture(RenderSystem.getShaderTexture(0));
         var image = glTexture == null ? null : glTexture.getVulkanImage();
-        int texture = textureNumber(image);
+        int texture = textureNumber(image, false);
+        EntityMaps.Maps maps = EntityMaps.of(image, RenderSystem.getShaderTexture(0));
+        texture |= textureNumber(maps.material(), true) << 16 | textureNumber(maps.normal(), true) << 24;
+        int light = format.getOffset(com.mojang.blaze3d.vertex.VertexFormatElement.UV2);
+        boolean bright = shaderName.contains("eyes") || shaderName.contains("emissive") || shaderName.contains("beacon_beam");   // drawn without any shading: the eyes of spiders and endermen, a warden's heart
         double cx = 0, cy = 0, cz = 0;
         for (int i = 0; i < n; i++) {
             int o = base + i * stride;
-            scratchMat.transformPosition(src.getFloat(o), src.getFloat(o + 4), src.getFloat(o + 8), tmp);
+            if (kind == HAND) scratchMat.transformProject(src.getFloat(o), src.getFloat(o + 4), src.getFloat(o + 8), tmp);
+            else scratchMat.transformPosition(src.getFloat(o), src.getFloat(o + 4), src.getFloat(o + 8), tmp);
             long v = out + i * (long) VERTEX;
             MemoryUtil.memPutFloat(v, tmp.x);
             MemoryUtil.memPutFloat(v + 4, tmp.y);
@@ -240,7 +254,7 @@ public final class EntityCapture implements AccelSource {
             int far = o + ((i & 3) < 2 ? 2 : -2) * format.getVertexSize() + uv;   // the opposite corner of the quad
             MemoryUtil.memPutInt(v + 16, inward(src.getFloat(o + uv), src.getFloat(far)) | inward(src.getFloat(o + uv + 4), src.getFloat(far + 4)) << 16);
             // the overlay texture's rows 0-7 are the red of a hurt mob
-            MemoryUtil.memPutInt(v + 20, texture | (overlay >= 0 && src.getShort(o + overlay + 2) < 8 ? 256 : 0));
+            MemoryUtil.memPutInt(v + 20, texture | (overlay >= 0 && src.getShort(o + overlay + 2) < 8 ? 256 : 0) | (bright ? 15 : glow(src.getShort(o + light), format)) << 9);
             MemoryUtil.memPutInt(v + 24, -1);
             if (kind == HAND) {
                 cx += tmp.x;
@@ -275,12 +289,18 @@ public final class EntityCapture implements AccelSource {
         return v == opposite ? Math.round(x) : v < opposite ? Math.min(65535, (int) Math.ceil(x) + 1) : Math.max(0, (int) x - 1);
     }
 
-    /** The number of a texture in this frame's list (from 1); 0 when there is none or the list is full. */
-    private int textureNumber(net.vulkanmod.vulkan.texture.VulkanImage image) {
+    /** How much a vertex glows, from its block light: fully bright (15) is only ever asked for, other levels come from EntityGlowM and ItemGlowM in the low bits. Moving blocks really stand beside lamps. */
+    private static int glow(int block, VertexFormat format) {
+        return format == DefaultVertexFormat.NEW_ENTITY && block >= 240 ? 15 : block & 15;
+    }
+
+    /** The number of a texture in this frame's list (from 1); 0 when there is none or the list is full. {@code map}: a pack's map, read texel by texel. */
+    private int textureNumber(net.vulkanmod.vulkan.texture.VulkanImage image, boolean map) {
         if (image == null) return 0;
         for (int i = 0; i < textures.size(); i++) if (textures.get(i) == image) return i + 1;
         if (textures.size() >= TEXTURES - 1) return 0;
         textures.add(image);
+        mapTexture.set(textures.size(), map);
         return textures.size();
     }
 
@@ -290,7 +310,7 @@ public final class EntityCapture implements AccelSource {
         var infos = VkDescriptorImageInfo.calloc(TEXTURES, stack);
         for (int i = 0; i < TEXTURES; i++) {
             var image = i > 0 && i <= textures.size() ? textures.get(i - 1) : white;
-            infos.get(i).imageView(image.getImageView()).sampler(image.getSampler()).imageLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            infos.get(i).imageView(image.getImageView()).sampler(i > 0 && i <= textures.size() && mapTexture.get(i) ? PrimaryPass.atlasSampler(image) : image.getSampler()).imageLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         }
         w.sType$Default().dstSet(set).dstBinding(binding).descriptorCount(TEXTURES).descriptorType(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).pImageInfo(infos);
     }

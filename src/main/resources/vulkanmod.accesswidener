@@ -19,3 +19,8 @@ accessible field net/minecraft/client/renderer/RenderStateShard name Ljava/lang/
 
 accessible class net/minecraft/world/level/chunk/PalettedContainer$Data
 accessible field net/minecraft/world/level/chunk/PalettedContainer data Lnet/minecraft/world/level/chunk/PalettedContainer$Data;
+
+# docs/plans/M5/pbr.md: the textures mobs are drawn with, for the resource packs' maps
+accessible field net/minecraft/client/renderer/texture/TextureManager byPath Ljava/util/Map;
+accessible field net/minecraft/client/renderer/texture/AbstractTexture id I
+accessible field net/minecraft/client/renderer/texture/TextureAtlas texturesByName Ljava/util/Map;

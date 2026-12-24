@@ -1,0 +1,57 @@
+{
+ "name": "mobs-glow",
+ "position": [
+  3952.5,
+  234.5,
+  -1717.5,
+  -90,
+  8
+ ],
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 2,
+ "views": [
+  {
+   "name": "a",
+   "yaw": -90,
+   "pitch": 8
+  },
+  {
+   "name": "b",
+   "yaw": -89,
+   "pitch": 9
+  }
+ ],
+ "rig": [
+  "weather clear",
+  "fill 3950 230 -1725 3990 245 -1710 deepslate",
+  "fill 3951 233 -1724 3989 244 -1711 air",
+  "setblock 3951 236 -1718 torch",
+  "fill 3967 233 -1724 3967 244 -1711 smooth_quartz",
+  "difficulty normal",
+  "summon blaze 3956 233 -1721.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[60f,0f]}",
+  "summon spider 3957 233 -1719.3 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[75f,0f]}",
+  "summon magma_cube 3957 233 -1717 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[90f,0f],Size:1}",
+  "summon glow_squid 3957 233 -1715 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[90f,0f]}",
+  "summon iron_golem 3962 233 -1720 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[80f,0f]}",
+  "summon warden 3962 233 -1717 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[90f,0f]}",
+  "summon allay 3956 233 -1713.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[110f,0f]}",
+  "summon phantom 3962 233 -1713.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[100f,0f]}",
+  "summon item_frame 3966 236 -1719 {Facing:4b,Item:{id:\"minecraft:diamond_sword\",count:1}}",
+  "summon glow_item_frame 3966 236 -1715 {Facing:4b,Item:{id:\"minecraft:clock\",count:1}}",
+  "tp @p 3952.5 234.5 -1717.5 -90 8",
+  "gamemode creative @p",
+  "execute as @e[type=!player,x=3950,y=230,z=-1725,dx=41,dy=16,dz=16] run say here"
+ ],
+ "cleanup": [
+  "kill @e[type=!player,x=3950,y=230,z=-1725,dx=41,dy=16,dz=16]",
+  "fill 3950 230 -1725 3990 245 -1710 air",
+  "kill @e[type=item,x=3950,y=225,z=-1725,dx=41,dy=21,dz=16]"
+ ],
+ "shotCommands": [
+  "execute as @e[type=!player,x=3950,y=230,z=-1725,dx=41,dy=16,dz=16] run say still here"
+ ]
+}

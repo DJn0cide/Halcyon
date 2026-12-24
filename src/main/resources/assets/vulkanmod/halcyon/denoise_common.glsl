@@ -9,8 +9,8 @@ layout(std140, set = 0, binding = UBO_BINDING) uniform Frame {
 } D;
 
 // What a pixel is, for the filter: surfaces of different classes never mix.
-const uint NONE = 0u;        // sky, hand: nothing to denoise
-const uint SOLID = 1u, FOLIAGE = 2u, ENTITY = 3u;
+const uint NONE = 0u;        // sky: nothing to denoise
+const uint SOLID = 1u, FOLIAGE = 2u, ENTITY = 3u;   // mobs and the held item
 const uint CLEAR = 4u;       // water and glass: what is seen through (indirect) and what is reflected (specular) are two pictures with their own guides
 
 const uint HOLLOW = 5u;      // SOLID where its own relief keeps the sun off (parallax): direct light stays apart, the rest is shared

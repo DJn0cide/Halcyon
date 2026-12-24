@@ -464,8 +464,10 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
 #endif
     } else {
         h.albedo = srgbToLinear(entityTexel(wd, c0, c1, c2, bary).rgb);
+        h.row = entityRow(wd, c0);
+        vec4 pm = entityMap(wd, c0, c1, c2, bary, 16u);
+        h.pack = pm.a > 0.0 ? packUnorm4x8(pm) : 0u;
         uint b0 = c0 * 7u, b1 = c1 * 7u, b2 = c2 * 7u;
-        h.row = 0u;
         vec3 p0 = vec3(uintBitsToFloat(wd.w[b0]), uintBitsToFloat(wd.w[b0 + 1u]), uintBitsToFloat(wd.w[b0 + 2u]));
         vec3 p1 = vec3(uintBitsToFloat(wd.w[b1]), uintBitsToFloat(wd.w[b1 + 1u]), uintBitsToFloat(wd.w[b1 + 2u]));
         vec3 p2 = vec3(uintBitsToFloat(wd.w[b2]), uintBitsToFloat(wd.w[b2 + 1u]), uintBitsToFloat(wd.w[b2 + 2u]));
@@ -1399,7 +1401,7 @@ void main() {
     if (gl_GlobalInvocationID.x >= F.dims.x || gl_GlobalInvocationID.y >= F.dims.y) return;
     float t = imageLoad(gHitT, px).r;
     uint ids = imageLoad(gIds, px).r, kind = ids & 255u;
-    if (t < 0.0 || kind == KIND_HAND || kind == KIND_WATER || kind == KIND_GLASS) return;
+    if (t < 0.0 || kind == KIND_WATER || kind == KIND_GLASS) return;
     vec3 sl = sunLight(), ml = moonLight(), T = vec3(0.0);
     bool useSun = lum(sl) >= lum(ml);
     rngState = sunSeed();
@@ -1464,11 +1466,7 @@ void main() {
 #ifdef SIGNALS
     gSigD = gSigS = gSigB = gSigX = vec3(0.0); gSigVis = 0.0; gSpecDist = gDiffDist = 0.0;
 #endif
-    if (t >= 0.0 && kind == KIND_HAND) {
-        rad = srgbToLinear(imageLoad(gAlbedo, px).rgb);   // the hand is not in the scene's lighting yet
-#ifdef SIGNALS
-        gSigX = rad;
-#endif
+    if (false) {   // the next two come and go with the pass
 #ifdef SPLIT_WALK
     } else if (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS)) {
         splitWalk(F.camPos.xyz, dir, camWater(), t);
@@ -1476,7 +1474,7 @@ void main() {
         rad = vec3(0.0);   // the denoiser writes the picture
 #endif
 #ifndef OPAQUE
-    } else if (camWater() || (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS))) {
+    } else if (camWater() && kind != KIND_HAND || (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS))) {
         rad = transparentWalk(F.camPos.xyz, dir, camWater());   // the G-buffer's first hit is not used: the walk traces its own
 #endif
     } else if (t < 0.0) {
@@ -1493,7 +1491,7 @@ void main() {
 
         uint row0 = (imageLoad(gIds, px).r >> 8) & 0xFFFFu;
         Surf cur = surfOf(row0, albedo, 0u);
-        if (F.histInfo.z != 0u) {   // with a pack every texel has its own (a table value stays the same through the image)
+        if (F.histInfo.z != 0u || kind == KIND_ENTITY || kind == KIND_HAND) {   // with a pack every texel has its own (a table value stays the same through the image)
             vec4 m = imageLoad(gMaterial, px);
             cur.rough = m.r; cur.metal = m.g; cur.emis = m.b; cur.f0 = packF0(m.a);
             gBump = octDecode(imageLoad(gShadeNormal, px).rg);

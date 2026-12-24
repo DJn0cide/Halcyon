@@ -44,7 +44,15 @@ the water/glass walk (`transparentWalk`), shading normal = geometry normal, refr
 - **Settings** (World page): "PBR resource packs" (off gives the two images back, switches while playing: `PbrAtlas.switched`), "Relief strength" 0 to 200 %. In test scenes:
   `@pbr=false`, `@relief=2`.
 - **Cost:** +0.04 ms in the forest, +0.06 ms in the berry cave, about 140 MB; without packs as before. `debug/pbr-packs/profile.md`.
-- **Not in it:** mobs, held items, the AO channel, porosity.
+- **Not in it:** the AO channel, porosity (mobs and held items: below).
+
+### Mobs, block entities and held items (branch `final-image`, 2026-12-24)
+- `EntityMaps`: the `_s` and `_n` of whatever texture a mesh is drawn with, a single picture or an atlas (chests, beds, signs); read in the background, the plain material until then. Block-atlas items use the blocks' maps.
+- The vertex's info word carries both maps' numbers in `entityTex` (256 per frame) and a glow level of 0 to 15, which is also the number of a material row (rows 1-15: plain material with that much light).
+- Glow comes from the pack's emission channel, from textures the game draws fully bright (eyes, a warden's heart), from mobs that light themselves (`EntityGlowM`) and from items of glowing blocks (`ItemGlowM`).
+- A mob that lights itself glows at half its level (a quarter of the light): a whole body as bright as a lamp was plain white.
+- They light what is around them through bounced rays that happen to hit them, not as lamps the light tree knows: right close by, weak and slower to settle further away.
+- **Not in it:** parallax; animated `_s`/`_n` play their first frame.
 
 ## 5b.2 Parallax with self-shadowing (user request)
 What other games do (not documented officially; community analysis): Crimson Desert's surface detail is identified by community developers as *silhouette

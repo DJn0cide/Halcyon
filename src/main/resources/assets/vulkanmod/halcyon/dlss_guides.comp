@@ -17,7 +17,7 @@ layout(set = 0, binding = 11, rgba16f) uniform writeonly image2D outNormal;    /
 layout(set = 0, binding = 12, r32f) uniform writeonly image2D outDistance;
 #include "packlight.glsl"
 
-const uint KIND_SKY = 0u, KIND_WATER = 2u, KIND_GLASS = 3u, KIND_HAND = 5u;   // rtcommon.glsl
+const uint KIND_SKY = 0u, KIND_WATER = 2u, KIND_GLASS = 3u;   // rtcommon.glsl
 
 vec3 octDecode(vec2 e) {
     vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
@@ -32,8 +32,7 @@ void main() {
     vec3 c = unpackLight(texelFetch(extra, px, 0).r);
     vec3 cd = vec3(0.0), cs = vec3(0.0), n = vec3(0.0, 1.0, 0.0);
     float rough = 1.0, dist = 0.0;
-    if (kind == KIND_HAND) cd = texelFetch(albedo, px, 0).rgb;
-    else if (kind != KIND_SKY) {
+    if (kind != KIND_SKY) {
         bool clear = kind == KIND_WATER || kind == KIND_GLASS;
         uvec2 m = texelFetch(colours, px, 0).rg, l = texelFetch(light, px, 0).rg, d = texelFetch(direct, px, 0).rg;
         cd = unpackColour(m.x); cs = unpackColour(m.y);

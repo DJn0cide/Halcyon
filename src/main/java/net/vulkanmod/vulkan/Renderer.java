@@ -620,6 +620,13 @@ public class Renderer {
         return swapChain;
     }
 
+    /** Other work was recorded between two render passes (docs/base): the next draw binds its pipeline again. */
+    public void forgetPipeline() {
+        boundPipeline = null;
+        boundPipelineHandle = 0;
+        resetDynamicState(currentCmdBuffer);
+    }
+
     private static void resetDynamicState(VkCommandBuffer commandBuffer) {
         vkCmdSetDepthBias(commandBuffer, 0.0F, 0.0F, 0.0F);
 

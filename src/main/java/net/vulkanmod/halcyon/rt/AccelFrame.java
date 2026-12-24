@@ -259,6 +259,7 @@ public final class AccelFrame {
         try {
             UpscalePass.shutdown();
             PrimaryPass.shutdown();
+            FinalImage.shutdown();
             if (scene != null) scene.close();
             if (scheduler != null) scheduler.close();
             if (ENTITIES) EntityCapture.get().close();

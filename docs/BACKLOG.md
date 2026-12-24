@@ -31,7 +31,7 @@ Parked ideas, one line each (date, idea). Reviewed between milestones only (`../
 | 2026-12-19 | Reference water view: surface animates between runs (MAE 3.5 floor); freeze water or accumulate against a fixed `waterSurface` time when M4 compares water |
 | 2026-12-19 | Screenshot readback raises 3 validation messages per photograph (swapchain image lacks TRANSFER_SRC usage in `Screenshots.java` path); harmless, filtered in `captures.py --validate`; fix when the swapchain is touched |
 | 2026-12-19 | User saw untextured blocks in the lit views; which ones is open - ask for a position. Mobs, held items and block entities have their textures since 2026-12-22 (M5 R6): it may have been block entities |
-| 2026-12-22 | Mobs: outer layers that are half see-through (slime, ghosts) are solid to the rays; glowing eyes are lit like the rest (layers drawn at the very same place: solved 2026-12-24, `CoincidentQuads`); at most 127 textures per frame (later ones are grey) |
+| 2026-12-22 | Mobs: outer layers that are half see-through (slime, ghosts) are solid to the rays; at most 255 textures and maps per frame (later ones are grey) |
 | 2026-12-22 | Bench: now and then a scene waits minutes in SETTLING (209 s and 187 s on 2026-12-22, twice the full 600 s on 2026-12-21) with nothing in the log; the cause is open |
 | 2026-12-22 | A mob seen in water or a mirror has no motion vector of its own there |
 | 2026-12-20 | 4.1: bounce rays (diffuse and specular secondary rays) pass through water and glass as if absent; reflections of a pool in a bounce, light through a window onto the room by bounces, are missing | decide in 4.4 with the signal split |
@@ -44,4 +44,5 @@ Parked ideas, one line each (date, idea). Reviewed between milestones only (`../
 | 2026-12-22 | Rays miss new chunks for a moment when hundreds of sections are rebuilt every frame (`chunks-storm`: up to 2.35 % of the picture, worst wait 0.45 s) | far above normal play; look again if holes show in flight |
 | 2026-12-23 | Rasterised first hit instead of primary rays: the raster draws the same terrain in 0.23 ms, the rays take 0.85 (forest). Needs water, foliage in the wind and entities to match the rays exactly | a project of its own |
 | 2026-12-23 | Smooth ice under a glass wall shows a stronger mirror image live than in the reference (there before frosted ice, too; `ice-types-live`) |
-| 2026-12-23 | Resource pack maps: mobs, held items and the AO channel do not use them yet |
+| 2026-12-23 | Resource pack maps: the AO channel is not used yet (mobs and held items: done 2026-12-24, `plans/M5/pbr.md`) |
+| 2026-12-24 | Glowing mobs, dropped and held torches are not in the light list: they only light what bounced rays carry, a held torch hardly anything; enchantment glint is missing from the picture (`plans/M5/final-image.md`) |

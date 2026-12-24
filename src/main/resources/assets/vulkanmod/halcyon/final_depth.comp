@@ -1,0 +1,45 @@
+#version 460
+// The depth of the ray traced picture as the game's raster would have written it, for what is drawn over the picture afterwards (Overlay.java): one value per
+// pixel of the screen, copied into the depth buffer. The rays ran at the render size with a jittered sample, so each pixel looks up the surface
+// its nearest sample met and is put on that surface's plane; otherwise cracks and outlines would sink in and out of the block they lie on.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D hitT;
+layout(set = 0, binding = 1) uniform sampler2D behindT;
+layout(set = 0, binding = 2) uniform sampler2D normals;
+layout(set = 0, binding = 3) uniform usampler2D ids;
+layout(set = 0, binding = 4, std430) writeonly buffer Depth { uint d[]; } D;
+layout(set = 0, binding = 5, std140) uniform Camera { mat4 viewProj, invViewProj; vec4 eye; vec4 jitter; ivec4 size; } C;   // size: screen, 1 = 24 bits
+
+vec3 octDecode(vec2 e) {
+    vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(n);
+}
+vec3 ray(vec2 uv) {
+    vec4 far = C.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
+    return normalize(far.xyz / far.w - C.eye.xyz);
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(px, C.size.xy))) return;
+    ivec2 small = textureSize(hitT, 0);
+    vec2 uv = (vec2(px) + 0.5) / vec2(C.size.xy);
+    ivec2 q = clamp(ivec2(floor(uv * vec2(small) - C.jitter.xy)), ivec2(0), small - 1);
+    float t = texelFetch(hitT, q, 0).r, depth = 1.0;
+    uint kind = texelFetch(ids, q, 0).r & 255u;
+    bool clear = kind == 2u || kind == 3u;   // water and glass: what lies behind them is seen, so what is drawn there must be, too
+    if (clear) t = texelFetch(behindT, q, 0).r;
+    if (t >= 0.0) {
+        vec3 d = ray(uv);
+        float at = t;
+        if (!clear) {
+            vec3 n = octDecode(texelFetch(normals, q, 0).rg);
+            float along = dot(d, n), plane = dot(ray((vec2(q) + 0.5 + C.jitter.xy) / vec2(small)) * t, n) / along;
+            if (abs(along) > 0.01 && abs(plane - t) < 0.1 * t) at = plane;
+        }
+        vec4 p = C.viewProj * vec4(C.eye.xyz + d * (at * 1.0005), 1.0);
+        depth = clamp(p.z / p.w, 0.0, 1.0);
+    }
+    D.d[px.y * C.size.x + px.x] = C.size.z != 0 ? uint(depth * 16777215.0 + 0.5) : floatBitsToUint(depth);
+}
