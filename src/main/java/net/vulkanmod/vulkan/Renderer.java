@@ -227,7 +227,7 @@ public class Renderer {
         p.pop();
         p.push("Frame_fence");
 
-        if (swapChainUpdate) {
+        if (swapChainUpdate && !recordingCmds) {   // a frame being recorded is submitted first
             recreateSwapChain();
             swapChainUpdate = false;
 
@@ -323,10 +323,11 @@ public class Renderer {
         p.push("Post_rendering");
     }
 
+    /**
+     * Also when the window changed meanwhile (events are read just before this): the swapchain is made again in beginFrame, so its images are still good here.
+     * Upstream dropped the frame. Structures and uploads recorded in it then counted as done, rays went through garbage and the card was lost (docs/base).
+     */
     private void submitFrame() {
-        if (swapChainUpdate)
-            return;
-
         try (MemoryStack stack = stackPush()) {
             int vkResult;
 

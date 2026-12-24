@@ -3119,49 +3119,49 @@ Upstream VulkanMod.
 - L225 `beginFrame()`
 - L285 `beginRenderPass(stack)`
 - L304 `endFrame()`
-- L326 `submitFrame()`
-- L375 `flushCmds()` — Called in case draw results are needed before the end of the frame
-- L407 `endRenderPass()`
-- L411 `endRenderPass(commandBuffer)`
-- L426 `beginRendering(renderPass, framebuffer)`
-- L442 `addUsedPipeline(pipeline)`
-- L446 `removeUsedPipeline(pipeline)`
-- L450 `waitFences()`
-- L457 `resetDescriptors()`
-- L467 `waitForSwapChain()`
-- L484 `recreateSwapChain()`
-- L521 `cleanUpResources()`
-- L534 `destroySyncObjects()`
-- L542 `addOnResizeCallback(runnable)`
-- L546 `bindGraphicsPipeline(pipeline)`
-- L562 `uploadAndBindUBOs(pipeline)`
-- L567 `pushConstants(pipeline)`
-- L582 `getBoundPipeline()`
-- L586 `setBoundFramebuffer(framebuffer)`
-- L590 `getBoundFramebuffer()`
-- L594 `setBoundRenderPass(boundRenderPass)`
-- L598 `getBoundRenderPass()`
-- L602 `setMainPass(mainPass)`
-- L606 `getMainPass()`
-- L610 `getSwapChain()`
-- L614 `resetDynamicState(commandBuffer)`
-- L620 `setDepthBias(constant, slope)`
-- L626 `clearAttachments(v)`
-- L634 `clearAttachments(v, width, height)`
-- L693 `setInvertedViewport(x, y, width, height)`
-- L697 `resetViewport()`
-- L704 `setViewportState(x, y, width, height)`
-- L708 `setViewport(x, y, width, height)`
-- L714 `setViewport(x, y, width, height, stack)`
-- L729 `setScissor(x, y, width, height)`
-- L746 `resetScissor()`
-- L756 `pushDebugSection(s)`
-- L770 `popDebugSection()`
-- L778 `popPushDebugSection(s)`
-- L783 `getFramesNum()`
-- L787 `getCommandBuffer()`
-- L791 `isRecording()`
-- L795 `scheduleSwapChainUpdate()`
+- L330 `submitFrame()` — Also when the window changed meanwhile (events are read just before this): the swapchain is made again in b...
+- L376 `flushCmds()` — Called in case draw results are needed before the end of the frame
+- L408 `endRenderPass()`
+- L412 `endRenderPass(commandBuffer)`
+- L427 `beginRendering(renderPass, framebuffer)`
+- L443 `addUsedPipeline(pipeline)`
+- L447 `removeUsedPipeline(pipeline)`
+- L451 `waitFences()`
+- L458 `resetDescriptors()`
+- L468 `waitForSwapChain()`
+- L485 `recreateSwapChain()`
+- L522 `cleanUpResources()`
+- L535 `destroySyncObjects()`
+- L543 `addOnResizeCallback(runnable)`
+- L547 `bindGraphicsPipeline(pipeline)`
+- L563 `uploadAndBindUBOs(pipeline)`
+- L568 `pushConstants(pipeline)`
+- L583 `getBoundPipeline()`
+- L587 `setBoundFramebuffer(framebuffer)`
+- L591 `getBoundFramebuffer()`
+- L595 `setBoundRenderPass(boundRenderPass)`
+- L599 `getBoundRenderPass()`
+- L603 `setMainPass(mainPass)`
+- L607 `getMainPass()`
+- L611 `getSwapChain()`
+- L615 `resetDynamicState(commandBuffer)`
+- L621 `setDepthBias(constant, slope)`
+- L627 `clearAttachments(v)`
+- L635 `clearAttachments(v, width, height)`
+- L694 `setInvertedViewport(x, y, width, height)`
+- L698 `resetViewport()`
+- L705 `setViewportState(x, y, width, height)`
+- L709 `setViewport(x, y, width, height)`
+- L715 `setViewport(x, y, width, height, stack)`
+- L730 `setScissor(x, y, width, height)`
+- L747 `resetScissor()`
+- L757 `pushDebugSection(s)`
+- L771 `popDebugSection()`
+- L779 `popPushDebugSection(s)`
+- L784 `getFramesNum()`
+- L788 `getCommandBuffer()`
+- L792 `isRecording()`
+- L796 `scheduleSwapChainUpdate()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/Synchronization.java`
