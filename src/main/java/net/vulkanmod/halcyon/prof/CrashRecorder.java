@@ -204,7 +204,7 @@ public final class CrashRecorder {
             if (e == null) return "below every buffer";
             Made m = e.getValue();
             String it = m.by + "'s " + m.bytes + " bytes (made in frame " + m.frame + ")";
-            return m.end > from ? "in or once in " + it : (from - m.end) + " bytes behind the end of " + it;
+            return m.end > from ? "in or once in " + it : from - m.end < 1 << 28 ? (from - m.end) + " bytes behind the end of " + it : "far from every buffer: a wrong address, not a wrong index";
         }
     }
 

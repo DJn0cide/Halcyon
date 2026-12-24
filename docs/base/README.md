@@ -49,7 +49,8 @@ When the card is lost (`VK_ERROR_DEVICE_LOST`, "driver timeout") the log says wh
 - **Steps of the frame** (`VK_AMD_buffer_marker`): the card notes when it begins a step and when everything before it has ended. What lies between the two in the oldest unfinished frame was running. New pass: one
   `CrashRecorder.step(cb, "name")` before it.
 - **The driver's report** (`VK_EXT_device_fault`): kind of fault and address. The address is matched with the buffers that have one, by their maker's class; freed ones are kept until another takes their place.
-- Whatever the driver lacks is left out (NVIDIA has no buffer marker). Always on; `-PhalcyonCrashRecorder=false` to compare. Cost 0.01 ms a frame (`far-coast`, `m4-cost-f`, two launches each).
+- Whatever the driver lacks is left out (NVIDIA has no buffer marker). Always on; `-PhalcyonCrashRecorder=false` to compare. Cost 0.01 ms a frame (`far-coast`, `m4-cost-f`, two launches each). Tried by losing the card on purpose (a wrong address for
+  far land's tables, 2026-12-24): names the light pass and the address. **Gotcha:** never ignore the result of a fence wait: after a loss the next `vkAcquireNextImageKHR` without a time limit froze the game.
 
 ## Build and run
 - `./gradlew build -q` (JDK 21). `./gradlew test` for unit tests.

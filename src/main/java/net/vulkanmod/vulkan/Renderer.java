@@ -244,7 +244,8 @@ public class Renderer {
         if (skipRendering || recordingCmds)
             return;
 
-        vkWaitForFences(device, inFlightFences.get(currentFrame), true, VUtil.UINT64_MAX);
+        // a lost card is told here first; asking for an image after that may wait for ever (2026-12-24: a frozen window, no report)
+        Vulkan.checkResult(vkWaitForFences(device, inFlightFences.get(currentFrame), true, VUtil.UINT64_MAX), "Waiting for the frame before");
 
         p.pop();
         p.push("Begin_rendering");
@@ -261,8 +262,13 @@ public class Renderer {
 
             IntBuffer pImageIndex = stack.mallocInt(1);
 
-            int vkResult = vkAcquireNextImageKHR(device, swapChain.getId(), VUtil.UINT64_MAX,
+            int vkResult;
+            do {
+                vkResult = vkAcquireNextImageKHR(device, swapChain.getId(), 1_000_000_000L,
                                                  imageAvailableSemaphores.get(currentFrame), VK_NULL_HANDLE, pImageIndex);
+                if (vkResult == VK_TIMEOUT)        // the card may have been lost meanwhile: its fences know
+                    for (long fence : inFlightFences) if (vkGetFenceStatus(device, fence) == VK_ERROR_DEVICE_LOST) vkResult = VK_ERROR_DEVICE_LOST;
+            } while (vkResult == VK_TIMEOUT);
 
             if (vkResult == VK_SUBOPTIMAL_KHR || vkResult == VK_ERROR_OUT_OF_DATE_KHR || swapChainUpdate) {
                 swapChainUpdate = true;
