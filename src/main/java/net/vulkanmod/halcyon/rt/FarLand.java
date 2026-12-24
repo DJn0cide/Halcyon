@@ -139,7 +139,7 @@ final class FarLand {
         while (!old.isEmpty() && old.peek().frame + frames + 1 < frame) free(old.poll().buffer);
         var level = Minecraft.getInstance().level;
         FarWorld now = here(level);
-        if (now != world) { forget(); world = now; threads = -1; colours.roofed = level != null && SkyPass.around(level) == SkyPass.Around.NOTHING; }
+        if (now != world) { forget(); world = now; threads = -1; colours.roofed = level != null && SkyPass.around(level) == SkyPass.Around.NOTHING; if (now != null) colours.plant = now::plant; }
         if (world == null) return false;
         if (threads != FarQuality.threads) world.threads(threads = FarQuality.threads);
         if (tableBuf == null) create();
@@ -154,6 +154,7 @@ final class FarLand {
         fresh = false;
         take(cb, slot, stack);
         settle();
+        seasons(cb, t0, level.getSeaLevel());
         if (mask.update(level, Minecraft.getInstance().options.getEffectiveRenderDistance(), x, z, structures)) {
             System.arraycopy(mask.bits, 0, table, maskAt, NearMask.WORDS);
             views++;
@@ -173,6 +174,46 @@ final class FarLand {
         double ms = (System.nanoTime() - t0) * 1e-6;
         cpuMsMax = Math.max(cpuMsMax, ms); cpuMsSum += ms; cpuFrames++;
         return drawnAt != null;
+    }
+
+    // ---- seasons
+    private static final long LOOK_AGAIN = 2_000_000_000L;
+    private record Season(FarWorld world, int[] words) {}
+    private volatile Season season;            // from the worker
+    private int[] seasonUp;                    // what the card has, null: nothing of this world
+    private int[] seasonOf;                    // the view it was asked for
+    private long seasonAt;
+    private volatile boolean asking;
+
+    /** Every two seconds, and at once for another view: a few ms on the lamps' thread, and an upload only if something is new (eight times a day). */
+    private void seasons(VkCommandBuffer cb, long now, int sea) {
+        Season s = season;
+        if (s != null) {
+            season = null;
+            if (s.world == world && !Arrays.equals(s.words, seasonUp)) {
+                for (int at = 0; at < FarSeasons.WORDS; at += 16384) words(cb, colourBuf, FarSeasons.AT + at, Arrays.copyOfRange(s.words, at, Math.min(at + 16384, FarSeasons.WORDS)));
+                seasonUp = s.words;
+            }
+        }
+        if (asking || drawnAt == null || seasonOf == drawnAt && now - seasonAt < LOOK_AGAIN) return;
+        asking = true;
+        seasonOf = drawnAt;
+        seasonAt = now;
+        FarWorld of = world;
+        int l = levels - 1, blocks = FarLayout.N << l;
+        int x0 = view.first(l, drawnAt[0]) * blocks, z0 = view.first(l, drawnAt[1]) * blocks, rise = Math.max(1, Math.ceilDiv(highest - sea, 256)) * 256;
+        lamplighter.execute(() -> {
+            try { season = new Season(of, FarSeasons.grid(of, x0, z0, (float) (wide * (double) blocks / (FarSeasons.ACROSS - 1)), sea, rise / (FarSeasons.HIGH - 1f))); }
+            finally { asking = false; }
+        });
+    }
+
+    /** At most 16,384. */
+    private static void words(VkCommandBuffer cb, long[] to, long at, int[] words) {
+        ByteBuffer b = MemoryUtil.memAlloc(words.length * 4);
+        b.asIntBuffer().put(words);
+        vkCmdUpdateBuffer(cb, to[0], at * 4L, b);
+        MemoryUtil.memFree(b);
     }
 
     // ---- which tiles
@@ -311,10 +352,8 @@ final class FarLand {
         int known = colours.count();
         for (; coloursUp < known; ) {        // before the land that uses them is drawn: a tile's colours exist before it arrives
             int n = Math.min(known - coloursUp, 16384);
-            ByteBuffer b = MemoryUtil.memAlloc(n * 4);
-            b.asIntBuffer().put(colours.range(coloursUp, coloursUp + n));
-            vkCmdUpdateBuffer(cb, colourBuf[0], coloursUp * 4L, b);
-            MemoryUtil.memFree(b);
+            words(cb, colourBuf, coloursUp, colours.range(coloursUp, coloursUp + n));
+            words(cb, colourBuf, FarColours.MOST + coloursUp, colours.plants(coloursUp, coloursUp + n));
             coloursUp += n;
         }
         if (pool.size() - pool.used() < ahead) prepare(0);
@@ -525,7 +564,7 @@ final class FarLand {
     void resetStats() { cpuMsMax = cpuMsSum = 0; cpuFrames = uploaded = 0; }
 
     private long bytes() {
-        return tableBuf == null ? 0 : (long) tileCount * TILE_BYTES + pool.size() * 4L + FarColours.MOST * 4L + tableWords * 4L + (long) lit * FarLamps.WORDS * 4 + (long) frames * STAGING;
+        return tableBuf == null ? 0 : (long) tileCount * TILE_BYTES + pool.size() * 4L + (FarSeasons.AT + FarSeasons.WORDS) * 4L + tableWords * 4L + (long) lit * FarLamps.WORDS * 4 + (long) frames * STAGING;
     }
 
     // ---- life
@@ -539,7 +578,7 @@ final class FarLand {
         baseBuf = onCard(tileCount * 8L);
         lightBuf = onCard((long) lit * FarLamps.WORDS * 4);
         for (int i = 1; i < lit; i++) freeLights.add(i);
-        colourBuf = onCard(FarColours.MOST * 4L);
+        colourBuf = onCard((FarSeasons.AT + FarSeasons.WORDS) * 4L);
         pool = new RunPool(share(14 << 20));
         runBuf = onCard(pool.size() * 4L);
         for (int i = 0; i < frames; i++) staging[i] = createBuffer(Vulkan.getAllocator(), STAGING, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
@@ -552,6 +591,7 @@ final class FarLand {
         vkCmdFillBuffer(cb, heightBuf[0], 0, FarLayout.HEIGHT_WORDS * 4L, 0);
         vkCmdFillBuffer(cb, columnBuf[0], 0, FarLayout.COLUMNS * 4L, 0);
         vkCmdFillBuffer(cb, baseBuf[0], 0, 8, 0);
+        vkCmdFillBuffer(cb, colourBuf[0], FarSeasons.AT * 4L, FarSeasons.HEAD * 4L, 0);
     }
 
     /** Everything goes: another world, or the textures changed. */
@@ -565,8 +605,12 @@ final class FarLand {
         missing = 0;
         cavesMs = nearMs = roughMs = fullMs = builtMs = -1;
         askedAt = 0;
-        colours = new FarColours();
+        FarColours before = colours;
+        colours = new FarColours();             // the textures may be new, the world the same
+        colours.plant = before.plant;
+        colours.roofed = before.roofed;
         coloursUp = 0;
+        seasonUp = seasonOf = null;
         Arrays.fill(table, 0, maskAt, 0);
         Arrays.fill(table, cavesAt, tableWords, 0);
         below = deep = false;

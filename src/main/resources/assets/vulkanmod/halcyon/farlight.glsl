@@ -46,6 +46,42 @@ FarLamp farSky() {
     return FarLamp(day ? sky.sunDir.xyz : sky.moonDir.xyz, day ? sunLight() : moonLight());
 }
 vec3 farColour(uint i) { uint w = fp.colours.v[i]; return farSrgb(vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) / 255.0); }
+// Plants take the colour of the season (docs/plans/M7/far-seasons.md). The numbers are those of Geoforge's PlantSeason.mix (FarSeasonsTest).
+const uint FAR_PLANTS = 65536u, FAR_SEASONS = 131072u;
+const float TREE_STRAW = 0.25, GRASS_STRAW = 0.55, AUTUMN_MOST = 0.85, GREY_MOST = 0.45, EVERGREEN_GREY = 0.2;
+const vec3 FAR_STRAW = vec3(194.0, 176.0, 74.0) / 255.0, FAR_BRIGHT = vec3(0.30, 0.59, 0.11);
+// Yellow, orange, grey at a place: x and z from the eye, y world height.
+vec3 farSeason(vec3 x) {
+    float step_ = uintBitsToFloat(fp.colours.v[FAR_SEASONS + 3u]), low = uintBitsToFloat(fp.colours.v[FAR_SEASONS + 4u]), rise = uintBitsToFloat(fp.colours.v[FAR_SEASONS + 5u]);
+    vec2 at = (vec2(fp.origin[0].xy - ivec2(int(fp.colours.v[FAR_SEASONS + 1u]), int(fp.colours.v[FAR_SEASONS + 2u]))) + fp.level[0].xy + x.xz) / step_;
+    vec3 p = clamp(vec3(at, (x.y - low) / rise), vec3(0.0), vec3(62.999, 62.999, 6.999)), sum = vec3(0.0);
+    uvec3 c = uvec3(p);
+    vec3 f = p - vec3(c);
+    for (uint i = 0u; i < 8u; i++) {
+        uvec3 o = uvec3(i & 1u, i >> 1u & 1u, i >> 2u), q = c + o;
+        uint w = fp.colours.v[FAR_SEASONS + 8u + (q.z * 64u + q.y) * 64u + q.x];
+        vec3 s = mix(1.0 - f, f, vec3(o));
+        sum += vec3(w & 255u, w >> 8 & 255u, w >> 16 & 255u) * (s.x * s.y * s.z / 255.0);
+    }
+    return sum;
+}
+// c in sRGB; plant: 1 autumn, 2 evergreen, 3 grass, its autumn colour from bit 8 on.
+vec3 farTurned(vec3 c, uint plant, vec3 s) {
+    uint kind = plant & 255u;
+    float light = dot(c, FAR_BRIGHT);
+    vec3 own = vec3(plant >> 24 & 255u, plant >> 16 & 255u, plant >> 8 & 255u) / 255.0;
+    float straw = kind == 1u ? s.x * TREE_STRAW : kind == 3u ? max(s.x, 0.8 * s.y) * GRASS_STRAW : 0.0;
+    c = mix(c, FAR_STRAW * (light / dot(FAR_STRAW, FAR_BRIGHT)), straw);
+    c = mix(c, own * (light / max(1.0 / 255.0, dot(own, FAR_BRIGHT))), kind == 1u ? s.y * AUTUMN_MOST : 0.0);
+    return clamp(mix(c, vec3(light), s.z * (kind == 2u ? EVERGREEN_GREY : GREY_MOST)), 0.0, 1.0);
+}
+// A block's colour where it stands. Plants only read the season, and only where there is one.
+vec3 farColourAt(uint i, vec3 x) {
+    uint plant = fp.colours.v[FAR_PLANTS + i];
+    if (plant == 0u || fp.colours.v[FAR_SEASONS] == 0u) return farColour(i);
+    uint w = fp.colours.v[i];
+    return farSrgb(farTurned(vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) / 255.0, plant, farSeason(x)));
+}
 const uint FAR_WATER = 1u, FAR_SHINY = 2u, FAR_LEAF = 4u, FAR_GRASS = 8u;      // the colours' highest byte (FarColours.java)
 
 // What falls on the side of a block: from the sun if nothing stands before it, and from all around.
@@ -129,7 +165,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
     x += n * max(0.02, h.t * 2e-5);
     uint kind = fp.colours.v[h.colour] >> 24, under = farUnder, at = farAt;
     float wide = farWide;
-    vec3 c = farColour(h.colour);
+    vec3 c = farColourAt(h.colour, x);
     FarLamp s = farSky();
     bool top = h.side == 0u, water = (kind & FAR_WATER) != 0u && top;
     if ((kind & FAR_GRASS) != 0u && top) c *= GRASS_COVER;
@@ -148,7 +184,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
     vec3 sum = c * (open + sun + FAR_EMIT * glow * glow);
     if (steps > 0.0) {
         uint first = fp.runs.v[fp.runBase.v[2u * (at >> 12u)] + (fp.columns.v[at] & 0xFFFFFu)] >> 12;
-        vec3 ground = farColour(first), mean = vec3(0.0), s1, o1, lamps = farLamps(at, wide, x.y - fp.bend.z, 0u);
+        vec3 ground = farColourAt(first, x), mean = vec3(0.0), s1, o1, lamps = farLamps(at, wide, x.y - fp.bend.z, 0u);
         uint k1 = fp.colours.v[first] >> 24;
         for (uint i = 0u; i < 3u; i++) {
             if (share[i] <= 0.0) continue;
@@ -170,7 +206,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
         FarHit m;
         if (water && farWalk(x, r, 0.0, fp.bend.w, m)) {
             uint mk = fp.colours.v[m.colour] >> 24;
-            vec3 mc = farColour(m.colour), msun, mopen;
+            vec3 mc = farColourAt(m.colour, x + r * m.t), msun, mopen;
             farFalls(FAR_NORMAL[m.side], m.side, mk, mc, s, msun, mopen);
             mopen += farLamps(farAt, farWide, x.y + r.y * m.t - fp.bend.z, m.side);
             float mg = float(mk >> 4) / 15.0, passes = airTo(vec3(r.x, max(r.y, 0.0), r.z), vec2(0.5), m.t).a;

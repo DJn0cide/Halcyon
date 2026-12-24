@@ -17,6 +17,6 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     FarWords columns; // [tile] 4096 in Morton order: first run (20 bits, from the tile's own) and number of runs
     FarWords runBase; // [tile] where its runs begin, where its light from lamps is (0: none)
     FarWords runs;    // top above the floor (12 bits), colour (20 bits, 0 = air); from the top down, the last goes on to the floor
-    FarWords colours; // sRGB, what it is in the highest byte
+    FarWords colours; // [65536] sRGB, what it is in the highest byte; [65536] what plant it is (FarColours.java); the season's grid (FarSeasons.java)
     FarWords lights;  // [light] two words a column in Morton order (FarLamps.java); of caves a grid (CaveSpace.java)
 };

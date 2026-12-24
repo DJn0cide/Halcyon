@@ -882,27 +882,31 @@ Test-only far tile (one flat square, own BLAS, mask FAR) proving the scene accep
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarColours.java`
 One colour a block for far land: mean of its top texture times its own tint, and whether it is water, glows, is leaves or grass.
 <!-- auto -->
-- L31 class `FarColours` — The colours of far land: the mean of the texture on a block's top, with the biome's tint, as sRGB in 24 bit...
-- L37 record `Block_` — tint: 0 none, 1 grass, 2 foliage, 3 water; the mean colour in linear light.
-- L44 `clear(colour)`
-- L46 `roofed()`
-- L47 `lamp(colour)`
-- L48 `count()`
-- L49 `range(from, to)`
-- L51 `colour(state, tints)`
-- L59 `add(c, lamp)`
-- L74 `getBlockTint(pos, r)`
-- L77 `getShade(d, shade)`
-- L78 `getLightEngine()`
-- L79 `getBlockEntity(pos)`
-- L80 `getBlockState(pos)`
-- L81 `getFluidState(pos)`
-- L82 `getHeight()`
-- L83 `getMinBuildHeight()`
-- L86 `look(id)`
-- L123 `mean(sprite, out)` — Mean colour in linear light; returns how much of the picture is not a hole.
-- L136 `linear(code)`
-- L141 `code(v)`
+- L32 class `FarColours` — The colours of far land: the mean of the texture on a block's top, with the biome's tint, as sRGB in 24 bit...
+- L38 record `Block_` — tint: 0 none, 1 grass, 2 foliage, 3 water; the mean colour in linear light; plant: FarWorld.plant, for what...
+- L46 `clear(colour)`
+- L48 `roofed()`
+- L49 `lamp(colour)`
+- L52 `count()`
+- L53 `plants(from, to)`
+- L54 `range(from, to)`
+- L56 `colour(state, tints)`
+- L63 `number(c, plant, lamp)`
+- L67 `key(c, plant)`
+- L69 `add(c, plant, lamp)`
+- L85 `getBlockTint(pos, r)`
+- L88 `getShade(d, shade)`
+- L89 `getLightEngine()`
+- L90 `getBlockEntity(pos)`
+- L91 `getBlockState(pos)`
+- L92 `getFluidState(pos)`
+- L93 `getHeight()`
+- L94 `getMinBuildHeight()`
+- L97 `look(id)`
+- L136 `mean(sprite, out)` — Mean colour in linear light; returns how much of the picture is not a hole.
+- L150 `through(plant, c)` — An autumn colour as it looks on a texture that is not grey (c: its mean in linear light): loaded leaves are...
+- L159 `linear(code)`
+- L164 `code(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLamps.java`
@@ -937,54 +941,58 @@ Far land's tiles on the card: which are wanted, uploads per frame, the table the
 - L130 — what the bench asks
 - L136 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
 - L151 `follow(below, (int)`
-- L178 — which tiles
-- L180 `deep(level, x, y, z)` — ---- which tiles The big caves begin 40 blocks under the ground: they are asked for a little before.
-- L186 `follow(turned, x, z)`
-- L221 `same(at, x, z)`
-- L227 `show()` — Draw the wanted view from now on.
-- L234 `drop()`
-- L243 `release(t)`
-- L253 `settle()` — Is everything asked for there?
-- L258 `settled()`
-- L260 — uploads
-- L261 `take(cb, slot, stack)` — ---- uploads
-- L325 — light of lamps
-- L326 `lampsChanged(t, lamps)` — ---- light of lamps
-- L343 `beside(t, i)`
-- L344 `beside(t, x, z)`
-- L347 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
-- L389 `copy(cb, outer, from, at, words, to, toAt)`
-- L400 `share(runs)` — Of what 1600 tiles need.
-- L402 `prepare(need)`
-- L409 `grow(cb, outer, need)` — False: the bigger buffer is not there yet.
-- L428 `views()` — Changes with everything that is drawn.
-- L429 `complete()`
-- L431 `rebuildTable()`
-- L440 `enter(t)` — A tile that is drawn takes its place in the table.
-- L448 `rebuildHeights()` — Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them.
-- L468 `measure()`
-- L487 — the pass's parameters
-- L489 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
-- L506 `levels()`
-- L507 `haze()`
-- L508 `wide()`
-- L509 `reach()`
-- L510 `highest()`
-- L511 `floor()`
-- L513 `report()`
-- L525 `resetStats()`
-- L527 `bytes()`
-- L531 — life
-- L533 `onCard(bytes)`
-- L535 `create()`
-- L551 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
-- L558 `forget()` — Everything goes: another world, or the textures changed.
-- L576 `texturesChanged()`
-- L578 `begin(cb, stack)`
-- L582 `end(cb, stack)`
-- L586 `barrier(cb, outer, from, fromAccess, to, toAc...)`
-- L592 `free(b)`
-- L595 `close()` — No frame may be using it any more.
+- L179 — seasons
+- L181 record `Season`
+- L189 `seasons(cb, now, sea)` — Every two seconds, and at once for another view: a few ms on the lamps' thread, and an upload only if somet...
+- L212 `words(cb, to, at, words)` — At most 16,384.
+- L219 — which tiles
+- L221 `deep(level, x, y, z)` — ---- which tiles The big caves begin 40 blocks under the ground: they are asked for a little before.
+- L227 `follow(turned, x, z)`
+- L262 `same(at, x, z)`
+- L268 `show()` — Draw the wanted view from now on.
+- L275 `drop()`
+- L284 `release(t)`
+- L294 `settle()` — Is everything asked for there?
+- L299 `settled()`
+- L301 — uploads
+- L302 `take(cb, slot, stack)` — ---- uploads
+- L364 — light of lamps
+- L365 `lampsChanged(t, lamps)` — ---- light of lamps
+- L382 `beside(t, i)`
+- L383 `beside(t, x, z)`
+- L386 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
+- L428 `copy(cb, outer, from, at, words, to, toAt)`
+- L439 `share(runs)` — Of what 1600 tiles need.
+- L441 `prepare(need)`
+- L448 `grow(cb, outer, need)` — False: the bigger buffer is not there yet.
+- L467 `views()` — Changes with everything that is drawn.
+- L468 `complete()`
+- L470 `rebuildTable()`
+- L479 `enter(t)` — A tile that is drawn takes its place in the table.
+- L487 `rebuildHeights()` — Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them.
+- L507 `measure()`
+- L526 — the pass's parameters
+- L528 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
+- L545 `levels()`
+- L546 `haze()`
+- L547 `wide()`
+- L548 `reach()`
+- L549 `highest()`
+- L550 `floor()`
+- L552 `report()`
+- L564 `resetStats()`
+- L566 `bytes()`
+- L570 — life
+- L572 `onCard(bytes)`
+- L574 `create()`
+- L590 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
+- L598 `forget()` — Everything goes: another world, or the textures changed.
+- L620 `texturesChanged()`
+- L622 `begin(cb, stack)`
+- L626 `end(cb, stack)`
+- L630 `barrier(cb, outer, from, fromAccess, to, toAc...)`
+- L636 `free(b)`
+- L639 `close()` — No frame may be using it any more.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLayout.java`
@@ -1050,6 +1058,14 @@ The player's choices for far land (distance, detail, caverns, threads) and the l
 - L75 `levels(half, chunks)` — Squares of tiles for a distance: the first reaches 64 * half blocks, every further one twice as far.
 - L82 `caveLevels(half)` — Squares with caves under them: 2048 blocks, with LOW 1024.
 - L85 `problem()` — Why far land cannot be shown, or null.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FarSeasons.java`
+The grid of what the season does to plants of far land, as the shader reads it.
+<!-- auto -->
+- L12 class `FarSeasons` — What the season does to plants of far land: a grid of 64 x 64 points over the whole view and 8 heights, ask...
+- L13 `FarSeasons()`
+- L19 `grid(world, x0, z0, step, y0, yStep)` — Words for the card: 1 (0: no seasons), corner x, z, blocks between points, lowest height, blocks between he...
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FfxRuntime.java`
@@ -4601,11 +4617,14 @@ Light of a far hit (sun, sky table, lamps, water, steps thinner than a pixel), s
 - L27 `airAlong(d, t)` — The air on t blocks along any direction: from the picture's table where it lies in the picture (last frame'...
 - L37 `airFrom(d, a, b)` — The air between a and b blocks along a way that began at the eye: far.comp puts that up to a over the surfa...
 - L44 `farSky()`
-- L52 `farFalls(n, side, kind, c, s, sun, open)` — What falls on the side of a block: from the sun if nothing stands before it, and from all around.
-- L63 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
-- L75 `farCaveLit(tile, p)` — The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor.
-- L101 `farSteps(at, wide, d, slope, h, share)`
-- L120 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
+- L54 `farSeason(x)` — Yellow, orange, grey at a place: x and z from the eye, y world height.
+- L69 `farTurned(c, plant, s)` — c in sRGB; plant: 1 autumn, 2 evergreen, 3 grass, its autumn colour from bit 8 on.
+- L79 `farColourAt(i, x)` — A block's colour where it stands.
+- L88 `farFalls(n, side, kind, c, s, sun, open)` — What falls on the side of a block: from the sun if nothing stands before it, and from all around.
+- L99 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
+- L111 `farCaveLit(tile, p)` — The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor.
+- L137 `farSteps(at, wide, d, slope, h, share)`
+- L156 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/farparams.glsl`
@@ -6195,6 +6214,25 @@ Far land settings: every distance is reached at every detail, odd distances roun
 - L19 `assertEquals(8, FarQuality.levels(8, FarQuality.USUAL)`
 - L23 `oddDistancesGoToOneThatIsOffered()`
 - L32 `littleMemoryGivesLowDetail()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/FarSeasonsTest.java`
+Far plants: colour numbers, the grid, the shader's mix against Geoforge's own answers.
+<!-- auto -->
+- L15 class `FarSeasonsTest` — Plants of far land in the colours of the season: numbers of colours, the grid, and the shader's formula aga...
+- L16 `plantsOfOneGreenThatTurnDifferentlyHaveTwoNumbers()`
+- L26 `theTexturesOwnHueStaysInAutumn()` — A leaf's texture need not be grey: a loaded larch is its blueish texture times gold.
+- L39 class `Fake`
+- L41 `planetRadius()`
+- L42 `floor()`
+- L43 `request(q, f, b, r)`
+- L44 `threads(count)`
+- L45 `seasons(x0, z0, step, across, y0, yStep, high...)`
+- L51 `theGridAndItsPlace()`
+- L63 `number(name)`
+- L70 `turned(c, kind, autumn, yellow, orange, grey)` — farTurned in farlight.glsl, line by line, with the numbers that stand there.
+- L83 `light(c)`
+- L85 `theShaderMixesAsGeoforge()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/JitterMotionTest.java`

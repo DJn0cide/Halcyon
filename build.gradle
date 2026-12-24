@@ -140,7 +140,7 @@ dependencies {
 if (project.hasProperty('withGeoforge')) {
 	dependencies {
 		def gf = file('../../ModCreation/mod')
-		modLocalRuntime files("$gf/build/libs/geoforge-0.1.0.jar")
+		modLocalRuntime files(project.findProperty('geoforgeJar') ?: "$gf/build/libs/geoforge-0.1.0.jar")
 		fileTree("$gf/libs/compat").include('*.jar', 'nested/*.jar').each { modLocalRuntime files(it) }
 		def renderMods = ['sodium', 'iris', 'immediatelyfast', 'entityculling', 'moreculling', 'badoptimizations', 'trender', 'transition', 'glsl-transformer']
 		fileTree("$gf/libs/perf").include('*.jar', 'nested/*.jar')
