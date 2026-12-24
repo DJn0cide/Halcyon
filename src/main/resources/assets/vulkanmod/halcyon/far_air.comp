@@ -35,6 +35,10 @@ void main() {
         return;
     }
     if (id.x >= 32 || id.y >= 32) return;
+    if (space()) {          // no air: nothing is lost, nothing is added
+        for (int i = 0; i < 32; i++) imageStore(outAir, ivec2(i * 32 + id.x, id.y), vec4(0.0, 0.0, 0.0, 1.0));
+        return;
+    }
     vec2 ndc = (vec2(id) + 0.5) / 32.0 * 2.0 - 1.0;
     ndc.y = -ndc.y;
     vec4 far = fp.invViewProj * vec4(ndc, 0.5, 1.0);

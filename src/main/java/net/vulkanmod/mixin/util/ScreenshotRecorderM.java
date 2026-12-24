@@ -19,6 +19,9 @@ public class ScreenshotRecorderM {
         int width = target.width;
         int height = target.height;
 
+        // docs/base: a minimised window has no images to read (the game takes one by itself for a new world's icon): black instead of a crash in the driver
+        if (Renderer.skipRendering) return new NativeImage(Math.max(width, 1), Math.max(height, 1), true);
+
         NativeImage nativeimage = new NativeImage(width, height, false);
         VkGlTexture.bindTexture(target.getColorTextureId());
 

@@ -20,6 +20,8 @@ final class FarLayout {
         default boolean clear(int colour) { return false; }
         /** The light it throws: colour (linear, 3 x 8 bits), light level in the highest byte. 0: no lamp. */
         default int lamp(int colour) { return 0; }
+        /** A world without a sky: everything hangs under a roof, so a lamp counts wherever there is air above or below it. */
+        default boolean roofed() { return false; }
     }
 
     final int level, x, z;
@@ -45,7 +47,7 @@ final class FarLayout {
     /** @param floor world height of the lowest block */
     FarLayout(FarTile f, int floor, Look look) {
         level = f.level; x = f.x; z = f.z;
-        boolean caves = level >= FarTile.CAVES;
+        boolean caves = level >= FarTile.CAVES, inside = caves || look.roofed();
         Room room = ROOM.get();
         int space = f.runs() * 2 + 1, colours = f.palette.length * f.tints.length;
         if (room.run.length < space) { room.run = new int[space + space / 4]; room.out = new int[space + space / 4]; }
@@ -80,7 +82,7 @@ final class FarLayout {
             for (int k = start[c]; k < start[c + 1]; k++) {
                 out[n++] = run[k];
                 int light = look.lamp(run[k] >>> 12);
-                if (light != 0 && (caves ? k > start[c] && run[k - 1] >>> 12 == 0 || k + 1 < start[c + 1] && run[k + 1] >>> 12 == 0 : k == start[c] || cx > 0 && lower(run, start, c - 1, run[k]) || cx < 63 && lower(run, start, c + 1, run[k])
+                if (light != 0 && (inside ? k > start[c] && run[k - 1] >>> 12 == 0 || k + 1 < start[c + 1] && run[k + 1] >>> 12 == 0 : k == start[c] || cx > 0 && lower(run, start, c - 1, run[k]) || cx < 63 && lower(run, start, c + 1, run[k])
                         || cz > 0 && lower(run, start, c - N, run[k]) || cz < 63 && lower(run, start, c + N, run[k]))) {
                     if (lamp == lit.length) lit = room.lit = Arrays.copyOf(lit, 2 * lamp);
                     lit[lamp++] = FarLamps.place(cx, cz, run[k] & 4095);

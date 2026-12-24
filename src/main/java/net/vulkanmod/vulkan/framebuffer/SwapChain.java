@@ -107,7 +107,8 @@ public class SwapChain extends Framebuffer {
             createInfo.imageExtent(extent);
             createInfo.imageArrayLayers(1);
             createInfo.imageUsage(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
-                    | VK_IMAGE_USAGE_TRANSFER_DST_BIT);   // docs/base: debug views are blitted onto the swapchain image
+                    | VK_IMAGE_USAGE_TRANSFER_DST_BIT   // docs/base: debug views are blitted onto the swapchain image
+                    | surfaceProperties.capabilities.supportedUsageFlags() & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);   // docs/base: screenshots read it
 
             Queue.QueueFamilyIndices indices = Queue.getQueueFamilies();
 

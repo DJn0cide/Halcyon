@@ -6,7 +6,7 @@
   python tools/bench.py compare <dirA> <dirB>
   python tools/bench.py noise <dir>                            spread between repeats
 """
-import argparse, json, subprocess, sys
+import argparse, json, os, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,7 +57,7 @@ def run(args):
             files.append(f.relative_to(ROOT).as_posix())
         for name in names:
             (out_dir / f"{name}.json").unlink(missing_ok=True)
-        cmd = [gradlew, "runClient", "-q", "-PwithGeoforge", f"-Pbench={','.join(files)}",
+        cmd = [gradlew, "runClient", "-q", os.environ.get("BENCH_MODS", "-PwithGeoforge"), f"-Pbench={','.join(files)}",
                f"-PbenchOut={out_dir}", f"-PbenchCommit={commit}"]
         log_path = out_dir / f"batch{suffix}.log"
         with open(log_path, "w", encoding="utf-8") as log:

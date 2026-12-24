@@ -33,6 +33,7 @@ loom {
 			// far land (halcyon/rt/FarQuality.java): chunks, auto|low|high|ultra, threads
 			['farDistance', 'farDetail', 'farThreads'].each { def p = 'halcyon' + it.capitalize(); if (project.hasProperty(p)) vmArg "-Dhalcyon.${it}=${project.property(p)}" }
 			if (project.hasProperty('halcyonFar')) vmArg "-Dhalcyon.far=${project.property('halcyonFar')}"   // dev: false = no far land
+			if (project.hasProperty('farfieldNoise')) vmArg "-Dfarfield.noise=${project.property('farfieldNoise')}"   // dev: Farfield compares its land with chunks (its docs/any-world.md)
 			if (project.hasProperty('halcyonNoRt')) vmArg "-Dhalcyon.rt.forceOff=true"
 			// -PhalcyonNoOffView: only mesh what the camera sees, as upstream does (to compare)
 			if (project.hasProperty('halcyonNoOffView')) vmArg "-Dhalcyon.rt.offView=false"
@@ -153,7 +154,8 @@ sourceSets { farfieldApi }
 dependencies {
 	compileOnly sourceSets.farfieldApi.output
 	testImplementation sourceSets.farfieldApi.output
-	if (project.hasProperty('withGeoforge') && !project.hasProperty('noFarfield')) modLocalRuntime files(project.findProperty('farfieldJar') ?: '../../Farfield/mod/build/libs/farfield-0.1.0.jar')
+	// -PwithFarfield: Farfield alone, for the game's own worlds
+	if (project.hasProperty('withFarfield') || project.hasProperty('withGeoforge') && !project.hasProperty('noFarfield')) modLocalRuntime files(project.findProperty('farfieldJar') ?: '../../Farfield/mod/build/libs/farfield-0.1.0.jar')
 }
 
 // Unit tests for the pure parts (no game needed).

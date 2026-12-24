@@ -42,6 +42,8 @@ final class FarColours implements FarLayout.Look {
     private volatile int count = 1;           // 0 is air; raised after the entry is written, so the render thread needs no lock
 
     @Override public boolean clear(int colour) { return (table[colour] >>> 24 & WATER) != 0; }
+    volatile boolean roofed;
+    @Override public boolean roofed() { return roofed; }
     @Override public int lamp(int colour) { return lamps[colour]; }
     int count() { return count; }
     int[] range(int from, int to) { return Arrays.copyOfRange(table, from, to); }

@@ -1,0 +1,43 @@
+{
+ "name": "geo-fresh",
+ "position": [
+  0.5,
+  320,
+  0.5,
+  0,
+  14
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear"
+ ],
+ "views": [
+  {
+   "name": "y0",
+   "yaw": 0,
+   "pitch": 14
+  },
+  {
+   "name": "y90",
+   "yaw": 90,
+   "pitch": 14
+  },
+  {
+   "name": "y180",
+   "yaw": 180,
+   "pitch": 14
+  },
+  {
+   "name": "y270",
+   "yaw": 270,
+   "pitch": 14
+  }
+ ],
+ "world": "halcyon-geo-fresh",
+ "seed": 20261224
+}

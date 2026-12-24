@@ -16,8 +16,8 @@ Agreed 2026-12-17. Changing it is the user's call (`../CLAUDE.md`, Scope control
 - Upscaler, exposure and tonemapping, settings screen.
 
 ## Out
-Full subsurface scattering (snow, ice, thick materials; only its material fields are reserved). Multiplayer far terrain and client-side upload (Farfield F5, F6), clouds, volumetrics, weather, particle lights/shadows/reflections, ray-traced Nether and End (drawn by
-the plain rasteriser).
+Full subsurface scattering (snow, ice, thick materials; only its material fields are reserved). Multiplayer far terrain and client-side upload (Farfield F5, F6), clouds, volumetrics, weather, particle lights/shadows/reflections.
+(Nether and End are traced since 2026-12-24, by the user's word: `plans/M5/other-worlds.md`.)
 
 ## Planet curve and Geoforge
 - In Geoforge worlds the curve is always on. No setting.

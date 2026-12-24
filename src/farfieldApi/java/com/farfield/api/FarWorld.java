@@ -6,7 +6,7 @@ import com.farfield.core.FarView;
 import java.util.List;
 
 /**
- * The far terrain of the Overworld being played, for whoever draws it. Null while there is none (no Geoforge planet, or a world on another machine).
+ * The far terrain of one of the worlds (dimensions) being played, for whoever draws it. There is none on another machine's worlds.
  * Every method may be called from any thread.
  */
 public interface FarWorld {
@@ -17,7 +17,7 @@ public interface FarWorld {
     /** Tiles of coarser levels have no structures. */
     int LAST_WITH_STRUCTURES = 4;
 
-    /** The planet's radius in blocks: at a distance d the land lies d * d / (2 * radius) lower. */
+    /** The planet's radius in blocks: at a distance d the land lies d * d / (2 * radius) lower. So large that nothing bends where there is no planet. */
     double planetRadius();
 
     /** Degrees north of the equator at a block's z. */
@@ -45,13 +45,17 @@ public interface FarWorld {
     /** How many threads make tiles, from now on; 0: as many as suit the processor. One that is at a tile finishes it first. */
     void threads(int count);
 
-    static FarWorld current() { return Current.world; }
+    /** The caves of {@link FarTile#CAVES} are there. */
+    default boolean caves() { return true; }
 
-    /** Farfield's side. */
-    static void set(FarWorld world) { Current.world = world; }
+    /** @param dimension its id, as "minecraft:overworld"; null when there is no far land there */
+    static FarWorld of(String dimension) { return Worlds.ALL.get(dimension); }
 
-    final class Current {
-        private static volatile FarWorld world;
-        private Current() {}
+    /** Farfield's side; null takes it away. */
+    static void set(String dimension, FarWorld world) { if (world == null) Worlds.ALL.remove(dimension); else Worlds.ALL.put(dimension, world); }
+
+    final class Worlds {
+        private static final java.util.Map<String, FarWorld> ALL = new java.util.concurrent.ConcurrentHashMap<>();
+        private Worlds() {}
     }
 }

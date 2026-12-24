@@ -1,0 +1,40 @@
+{
+ "name": "van-nether",
+ "position": [
+  0.5,
+  160,
+  0.5,
+  45,
+  12
+ ],
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 25,
+ "recordSeconds": 2,
+ "views": [
+  {
+   "name": "a",
+   "yaw": -90,
+   "pitch": 8
+  },
+  {
+   "name": "b",
+   "yaw": 30,
+   "pitch": 12
+  }
+ ],
+ "rig": [
+  "difficulty normal",
+  "gamemode spectator @p",
+  "execute in minecraft:the_nether run tp @p 60.5 75 40.5 -90 8"
+ ],
+ "cleanup": [
+  "execute in minecraft:overworld run tp @p 0.5 160 0.5 45 12"
+ ],
+ "world": "halcyon-vanilla",
+ "preset": "minecraft:normal",
+ "seed": 20261224,
+ "renderDistance": 12
+}

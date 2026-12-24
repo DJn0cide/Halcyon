@@ -245,19 +245,19 @@ Unattended scene run: join, set up, settle, warm up, record, quit.
 - L88 `load(i)`
 - L100 `next(mc)` — The next scene of the list in the same world, everything a scene left behind put back.
 - L120 `frame()` — Once per frame, at the top of Minecraft.runTick.
-- L156 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
-- L168 `setUp(mc)`
-- L203 `ready(mc, now)` — Everything meshed and in the ray tracing structures for READY_FRAMES in a row: a picture taken earlier can ...
-- L216 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
-- L240 `ping(mc, now)`
-- L251 `sampleCpu()`
-- L260 `startRecording()`
-- L272 `remesh()`
-- L284 `fly(mc, t)`
-- L290 `finish(mc)`
-- L307 `run(mc, command)`
-- L312 `enter(next)`
-- L318 `fail(why)`
+- L157 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
+- L169 `setUp(mc)`
+- L204 `ready(mc, now)` — Everything meshed and in the ray tracing structures for READY_FRAMES in a row: a picture taken earlier can ...
+- L217 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
+- L241 `ping(mc, now)`
+- L252 `sampleCpu()`
+- L261 `startRecording()`
+- L273 `remesh()`
+- L285 `fly(mc, t)`
+- L291 `finish(mc)`
+- L308 `run(mc, command)`
+- L313 `enter(next)`
+- L319 `fail(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/EditProbe.java`
@@ -885,23 +885,24 @@ One colour a block for far land: mean of its top texture times its own tint, and
 - L31 class `FarColours` — The colours of far land: the mean of the texture on a block's top, with the biome's tint, as sRGB in 24 bit...
 - L37 record `Block_` — tint: 0 none, 1 grass, 2 foliage, 3 water; the mean colour in linear light.
 - L44 `clear(colour)`
-- L45 `lamp(colour)`
-- L46 `count()`
-- L47 `range(from, to)`
-- L49 `colour(state, tints)`
-- L57 `add(c, lamp)`
-- L72 `getBlockTint(pos, r)`
-- L75 `getShade(d, shade)`
-- L76 `getLightEngine()`
-- L77 `getBlockEntity(pos)`
-- L78 `getBlockState(pos)`
-- L79 `getFluidState(pos)`
-- L80 `getHeight()`
-- L81 `getMinBuildHeight()`
-- L84 `look(id)`
-- L121 `mean(sprite, out)` — Mean colour in linear light; returns how much of the picture is not a hole.
-- L134 `linear(code)`
-- L139 `code(v)`
+- L46 `roofed()`
+- L47 `lamp(colour)`
+- L48 `count()`
+- L49 `range(from, to)`
+- L51 `colour(state, tints)`
+- L59 `add(c, lamp)`
+- L74 `getBlockTint(pos, r)`
+- L77 `getShade(d, shade)`
+- L78 `getLightEngine()`
+- L79 `getBlockEntity(pos)`
+- L80 `getBlockState(pos)`
+- L81 `getFluidState(pos)`
+- L82 `getHeight()`
+- L83 `getMinBuildHeight()`
+- L86 `look(id)`
+- L123 `mean(sprite, out)` — Mean colour in linear light; returns how much of the picture is not a hole.
+- L136 `linear(code)`
+- L141 `code(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLamps.java`
@@ -910,10 +911,11 @@ Light of glowing blocks on the far columns around them: worked out per tile on i
 - L7 class `FarLamps` — What the lamps of far land throw on the columns around them, worked out once per tile and kept for each col...
 - L12 `FarLamps()`
 - L15 `place(x, z, y)` — A lamp is two ints: column (6 + 6 bits), height above the floor (12); its colour and level as FarLayout.Loo...
-- L17 `reach(level)`
-- L24 `light(around, level)` — @param around the lamps of the tile and its neighbours, 3 x 3, the tile itself in the middle; null where th...
-- L47 `add(sum, lamps, l, x, z, reach, power)`
-- L65 `together(lamps)` — x, z, height, red, green, blue of each.
+- L18 `reach(level, roofed)` — In a world without a sky lamps are all the light there is: seas of lava are to reach the walls around them.
+- L20 `light(around, level)`
+- L27 `light(around, level, roofed)` — @param around the lamps of the tile and its neighbours, 3 x 3, the tile itself in the middle; null where th...
+- L50 `add(sum, lamps, l, x, z, reach, power)`
+- L68 `together(lamps)` — x, z, height, red, green, blue of each.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLand.java`
@@ -922,66 +924,67 @@ Far land's tiles on the card: which are wanted, uploads per frame, the table the
 - L30 class `FarLand` — The far land on the graphics card: asks Farfield for the tiles around the camera, uploads what arrives, and...
 - L33 `get()`
 - L35 `outdated()` — The settings ask for something else than what is there.
-- L42 `latitude(z)`
-- L43 `planetRadius()`
-- L45 — sizes
-- L62 class `Tile`
-- L71 `Tile(p)`
-- L74 record `Arrived` — A tile, or only the word that a place's tile lacks nothing (layout null).
-- L79 record `Lit`
-- L121 — memory on the card: {buffer, allocation, pointer}, addresses
-- L124 record `Old`
-- L128 — what the bench asks
-- L134 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
-- L149 `follow(below, (int)`
-- L176 — which tiles
-- L178 `deep(level, x, y, z)` — ---- which tiles The big caves begin 40 blocks under the ground: they are asked for a little before.
-- L184 `follow(turned, x, z)`
-- L219 `same(at, x, z)`
-- L225 `show()` — Draw the wanted view from now on.
-- L232 `drop()`
-- L241 `release(t)`
-- L251 `settle()` — Is everything asked for there?
-- L256 `settled()`
-- L258 — uploads
-- L259 `take(cb, slot, stack)` — ---- uploads
-- L323 — light of lamps
-- L324 `lampsChanged(t, lamps)` — ---- light of lamps
-- L341 `beside(t, i)`
-- L342 `beside(t, x, z)`
-- L345 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
-- L386 `copy(cb, outer, from, at, words, to, toAt)`
-- L397 `share(runs)` — Of what 1600 tiles need.
-- L399 `prepare(need)`
-- L406 `grow(cb, outer, need)` — False: the bigger buffer is not there yet.
-- L425 `views()` — Changes with everything that is drawn.
-- L426 `complete()`
-- L428 `rebuildTable()`
-- L437 `enter(t)` — A tile that is drawn takes its place in the table.
-- L445 `rebuildHeights()` — Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them.
-- L465 `measure()`
-- L484 — the pass's parameters
-- L486 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
-- L503 `levels()`
-- L504 `haze()`
-- L505 `wide()`
-- L506 `reach()`
-- L507 `highest()`
-- L508 `floor()`
-- L510 `report()`
-- L522 `resetStats()`
-- L524 `bytes()`
-- L528 — life
-- L530 `onCard(bytes)`
-- L532 `create()`
-- L548 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
-- L555 `forget()` — Everything goes: another world, or the textures changed.
-- L573 `texturesChanged()`
-- L575 `begin(cb, stack)`
-- L579 `end(cb, stack)`
-- L583 `barrier(cb, outer, from, fromAccess, to, toAc...)`
-- L589 `free(b)`
-- L592 `close()` — No frame may be using it any more.
+- L43 `here(level)` — Of the world (dimension) one is in.
+- L44 `latitude(z)`
+- L45 `planetRadius()`
+- L47 — sizes
+- L64 class `Tile`
+- L73 `Tile(p)`
+- L76 record `Arrived` — A tile, or only the word that a place's tile lacks nothing (layout null).
+- L81 record `Lit`
+- L123 — memory on the card: {buffer, allocation, pointer}, addresses
+- L126 record `Old`
+- L130 — what the bench asks
+- L136 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
+- L151 `follow(below, (int)`
+- L178 — which tiles
+- L180 `deep(level, x, y, z)` — ---- which tiles The big caves begin 40 blocks under the ground: they are asked for a little before.
+- L186 `follow(turned, x, z)`
+- L221 `same(at, x, z)`
+- L227 `show()` — Draw the wanted view from now on.
+- L234 `drop()`
+- L243 `release(t)`
+- L253 `settle()` — Is everything asked for there?
+- L258 `settled()`
+- L260 — uploads
+- L261 `take(cb, slot, stack)` — ---- uploads
+- L325 — light of lamps
+- L326 `lampsChanged(t, lamps)` — ---- light of lamps
+- L343 `beside(t, i)`
+- L344 `beside(t, x, z)`
+- L347 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
+- L389 `copy(cb, outer, from, at, words, to, toAt)`
+- L400 `share(runs)` — Of what 1600 tiles need.
+- L402 `prepare(need)`
+- L409 `grow(cb, outer, need)` — False: the bigger buffer is not there yet.
+- L428 `views()` — Changes with everything that is drawn.
+- L429 `complete()`
+- L431 `rebuildTable()`
+- L440 `enter(t)` — A tile that is drawn takes its place in the table.
+- L448 `rebuildHeights()` — Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them.
+- L468 `measure()`
+- L487 — the pass's parameters
+- L489 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
+- L506 `levels()`
+- L507 `haze()`
+- L508 `wide()`
+- L509 `reach()`
+- L510 `highest()`
+- L511 `floor()`
+- L513 `report()`
+- L525 `resetStats()`
+- L527 `bytes()`
+- L531 — life
+- L533 `onCard(bytes)`
+- L535 `create()`
+- L551 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
+- L558 `forget()` — Everything goes: another world, or the textures changed.
+- L576 `texturesChanged()`
+- L578 `begin(cb, stack)`
+- L582 `end(cb, stack)`
+- L586 `barrier(cb, outer, from, fromAccess, to, toAc...)`
+- L592 `free(b)`
+- L595 `close()` — No frame may be using it any more.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLayout.java`
@@ -991,11 +994,12 @@ One far tile as arrays for farwalk.glsl; layers nobody can see are left out.
 - L17 interface `Look` — Which colour a block with these tints (grass, foliage, water) has: a number above 0, below 2^20.
 - L20 `clear(colour)` — Water: what lies under it is seen.
 - L22 `lamp(colour)` — The light it throws: colour (linear, 3 x 8 bits), light level in the highest byte.
-- L39 class `Room` — Working room of a thread that makes tiles.
-- L46 `FarLayout(f, floor, look)` — @param floor world height of the lowest block
-- L109 `lower(run, start, c, top)` — Is column c no higher than a run's top?
-- L111 `morton(x, z)`
-- L113 `spread(v)`
+- L24 `roofed()` — A world without a sky: everything hangs under a roof, so a lamp counts wherever there is air above or below...
+- L41 class `Room` — Working room of a thread that makes tiles.
+- L48 `FarLayout(f, floor, look)` — @param floor world height of the lowest block
+- L111 `lower(run, start, c, top)` — Is column c no higher than a run's top?
+- L113 `morton(x, z)`
+- L115 `spread(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarPass.java`
@@ -1587,11 +1591,15 @@ The sky (M3 3.2, docs/plans/M3/sky.md): builds the Hillaire 2020 transmittance, 
 - L78 `gpuMsPerFrame()`
 - L79 `gpuMsMax()`
 - L81 `init()`
-- L155 `sky(level)` — Where everything stands now, from the game's day count and clock and the latitude the camera is at.
-- L175 `jumped()`
-- L177 `put(p, x, y, z, w)`
-- L182 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
-- L262 `shutdown()`
+- L155 enum `Around` — What is around a world.
+- L157 `airless()`
+- L158 `inSpace()`
+- L160 `around(level)`
+- L167 `sky(level)` — Where everything stands now, from the game's day count and clock and the latitude the camera is at.
+- L187 `jumped()`
+- L189 `put(p, x, y, z, w)`
+- L194 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
+- L286 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SlRuntime.java`
@@ -3660,25 +3668,25 @@ Upstream VulkanMod.
 - L43 `SwapChain()`
 - L53 `recreate()`
 - L67 `createSwapChain()`
-- L164 `createFramebuffers(renderPass)`
-- L194 `createDepthResources()`
-- L202 `getFramebufferId(renderPass)`
-- L207 `cleanUp()`
-- L221 `getId()`
-- L225 `getImages()`
-- L229 `getImageId(i)`
-- L233 `getExtent()`
-- L237 `getDepthAttachment()`
-- L241 `getColorAttachment()`
-- L245 `getImageView(i)`
-- L249 `getFormat(availableFormats)`
-- L268 `getPresentMode(availablePresentModes)`
-- L285 `getDisplayModeString(requestedMode)`
-- L294 `getExtent(capabilities)`
-- L317 `checkPresentMode(requestedModes)`
-- L331 `isVsync()`
-- L335 `setVsync(vsync)`
-- L339 `getImagesNum()`
+- L165 `createFramebuffers(renderPass)`
+- L195 `createDepthResources()`
+- L203 `getFramebufferId(renderPass)`
+- L208 `cleanUp()`
+- L222 `getId()`
+- L226 `getImages()`
+- L230 `getImageId(i)`
+- L234 `getExtent()`
+- L238 `getDepthAttachment()`
+- L242 `getColorAttachment()`
+- L246 `getImageView(i)`
+- L250 `getFormat(availableFormats)`
+- L269 `getPresentMode(availablePresentModes)`
+- L286 `getDisplayModeString(requestedMode)`
+- L295 `getExtent(capabilities)`
+- L318 `checkPresentMode(requestedModes)`
+- L332 `isVsync()`
+- L336 `setVsync(vsync)`
+- L340 `getImagesNum()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/memory/`
@@ -4594,10 +4602,10 @@ Light of a far hit (sun, sky table, lamps, water, steps thinner than a pixel), s
 - L37 `airFrom(d, a, b)` — The air between a and b blocks along a way that began at the eye: far.comp puts that up to a over the surfa...
 - L44 `farSky()`
 - L52 `farFalls(n, side, kind, c, s, sun, open)` — What falls on the side of a block: from the sun if nothing stands before it, and from all around.
-- L62 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
-- L72 `farCaveLit(tile, p)` — The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor.
-- L98 `farSteps(at, wide, d, slope, h, share)`
-- L117 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
+- L63 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
+- L75 `farCaveLit(tile, p)` — The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor.
+- L101 `farSteps(at, wide, d, slope, h, share)`
+- L120 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/farparams.glsl`
@@ -4868,10 +4876,10 @@ Scattering integration shared by the multiple scattering and sky view kernels.
 ### `src/main/resources/assets/vulkanmod/halcyon/skylookup.glsl`
 What shade.comp takes from the sky tables: skyRadiance, sunLight, moonLight, celestial (discs and stars).
 <!-- auto -->
-- L13 `skyTable(r, mu, hs, hv, table)`
-- L20 `skyOf(d, r, table)`
-- L36 `aboveHorizon(mu, r)` — 1 when a direction with elevation sine mu is above the planet's horizon seen from the camera, else 0.
-- L51 `airStart(d)` — Blocks along d until the air gets thicker (40 km up): the tables of far land's haze spend none of their ste...
+- L17 `skyTable(r, mu, hs, hv, table)`
+- L24 `skyOf(d, r, table)`
+- L41 `aboveHorizon(mu, r)` — 1 when a direction with elevation sine mu is above the planet's horizon seen from the camera, else 0.
+- L57 `airStart(d)` — Blocks along d until the air gets thicker (40 km up): the tables of far land's haze spend none of their ste...
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sway.comp`

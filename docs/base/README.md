@@ -55,6 +55,7 @@ When the card is lost (`VK_ERROR_DEVICE_LOST`, "driver timeout") the log says wh
 ## Build and run
 - `./gradlew build -q` (JDK 21). `./gradlew test` for unit tests.
 - Suite: `./gradlew runClient -PwithGeoforge` (needs `ModCreation/mod/build/libs/geoforge-0.1.0.jar`).
+- Far land without Geoforge and the pack: `-PwithFarfield`; `bench.py` with `BENCH_MODS=-PwithFarfield`. `-PfarfieldNoise="x:z;x:z"` compares its guesses with real chunks (Farfield's `docs/any-world.md`).
 - Garbage collector: generational ZGC, 10 GB (`-Pheap=16G` for more); `-Pg1` for Java's default (why: `docs/plans/M7/far-land.md`, gotchas).
 - Validation layers: `-PhalcyonValidation=true`.
 - Left out of the suite: Sodium, Iris and the other render mods (they cannot run on Vulkan).

@@ -1,6 +1,10 @@
 // What shade.comp takes from the sky LUTs (docs/plans/M3/sky.md). The including shader declares SkyParams sky,
 // sampler2D skyViewLut and transLut, and includes skycommon.glsl, before this file. All values are linear radiance in render units.
 
+// A world without air: the End hangs in space, the Nether has nothing around it at all (SkyPass.Around; its sun, moon and stars are 0).
+bool space() { return sky.geo.x > 1e5; }
+vec3 throughAir(float r, float mu) { return space() ? vec3(1.0) : transmittanceTo(r, mu); }
+
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 // Atmosphere radiance seen along world direction d (a ray that leaves the world), from the camera's sky view LUT.
@@ -18,6 +22,7 @@ vec3 skyTable(float r, float mu, vec2 hs, vec2 hv, float table) {
 }
 const vec3 MOON_TINT = vec3(0.7, 0.82, 1.0);
 vec3 skyOf(vec3 d, float r, float table) {
+    if (space()) return vec3(0.0);
     float cosBeta = sqrt(max(0.0, r * r - BOTTOM * BOTTOM)) / r;
     float mu = d.y, scale = 1.0;
     if (mu < -cosBeta) { mu = -cosBeta; scale = 0.35; }
@@ -34,6 +39,7 @@ vec3 skyLight(vec3 d) { return skyOf(d, min(sky.geo.x, LIGHT_TOP), sky.geo.w) + 
 
 // 1 when a direction with elevation sine mu is above the planet's horizon seen from the camera, else 0.
 float aboveHorizon(float mu, float r) {
+    if (space()) return 1.0;
     float cosBeta = sqrt(max(0.0, r * r - BOTTOM * BOTTOM)) / r;
     return mu > -cosBeta ? 1.0 : 0.0;
 }
@@ -42,8 +48,8 @@ float aboveHorizon(float mu) { return aboveHorizon(mu, sky.geo.x); }
 
 // The sun and the moon as directional lights: radiance of a surface facing them, already divided by pi (diffuse out =
 // albedo * this * cos). Through the atmosphere's transmittance, so the sun reddens towards the horizon and fades below it.
-vec3 sunAt(float r) { return sky.geo.y / PI * transmittanceTo(r, sky.sunDir.y) * aboveHorizon(sky.sunDir.y, r); }
-vec3 moonAt(float r) { return sky.geo.y / PI * sky.moonDir.w * MOON_TINT * transmittanceTo(r, sky.moonDir.y) * aboveHorizon(sky.moonDir.y, r); }
+vec3 sunAt(float r) { return sky.geo.y / PI * throughAir(r, sky.sunDir.y) * aboveHorizon(sky.sunDir.y, r); }
+vec3 moonAt(float r) { return sky.geo.y / PI * sky.moonDir.w * MOON_TINT * throughAir(r, sky.moonDir.y) * aboveHorizon(sky.moonDir.y, r); }
 vec3 sunLight() { return sunAt(min(sky.geo.x, LIGHT_TOP)); }        // on the land
 vec3 moonLight() { return moonAt(min(sky.geo.x, LIGHT_TOP)); }
 

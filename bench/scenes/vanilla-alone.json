@@ -1,0 +1,35 @@
+{
+ "name": "vanilla-alone",
+ "position": [
+  0.5,
+  160,
+  0.5,
+  45,
+  12
+ ],
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 25,
+ "recordSeconds": 2,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 45,
+   "pitch": 12
+  },
+  {
+   "name": "b",
+   "yaw": -135,
+   "pitch": 6
+  }
+ ],
+ "rig": [
+  "gamemode spectator @p"
+ ],
+ "cleanup": [],
+ "world": "halcyon-alone",
+ "preset": "minecraft:normal",
+ "seed": 20261224
+}

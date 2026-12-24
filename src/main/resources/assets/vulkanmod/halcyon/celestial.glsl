@@ -43,7 +43,7 @@ vec3 starSky(vec3 d) {
 // skyLum: the air's own light along d. eye: what the camera itself sees, not a mirror image.
 vec3 celestial(vec3 d, vec3 skyLum, bool eye) {
     if (aboveHorizon(d.y) == 0.0) return vec3(0.0);
-    vec3 c = vec3(0.0), T = transmittanceTo(sky.geo.x, d.y);
+    vec3 c = vec3(0.0), T = throughAir(sky.geo.x, d.y);
     vec3 md = sky.moonDir.xyz;
     float px = F.camPos.w, mR = sky.eq0.w, sR = sky.sunDir.w, off = length(d - md), hidden = 1.0 - smoothstep(mR - 0.5 * px, mR + 0.5 * px, off);
 
