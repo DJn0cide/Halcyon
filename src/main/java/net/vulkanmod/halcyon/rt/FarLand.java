@@ -31,15 +31,28 @@ final class FarLand {
     private static FarLand land;
 
     static FarLand get() { return land == null ? land = new FarLand() : land; }
+    /** The settings ask for something else than what is there. */
+    static boolean outdated() {
+        if (land == null) return false;
+        if (FarQuality.chunks == 0) return land.tableBuf != null;
+        int half = FarQuality.detail().half, levels = FarQuality.levels(half, FarQuality.chunks);
+        return land.half != half || land.levels != levels || land.caveLevels != Math.min(FarQuality.caveLevels(half), levels);
+    }
+
     static double planetRadius() { FarWorld w = FarWorld.current(); return w == null ? 0 : w.planetRadius(); }
 
     // ---- sizes
-    private static final FarView VIEW = new FarView(8, 8);
-    private static final int WIDE = 2 * VIEW.half(), SQUARE = WIDE * WIDE, LEVELS = VIEW.levels();
+    /** From the settings, fixed for the life of this object: {@link #outdated}. */
+    private final int half = FarQuality.detail().half;
+    private final FarView view = new FarView(half, FarQuality.levels(half, FarQuality.chunks));
+    /** Caves lie under the first levels, in the same squares: nobody sees farther below ground. */
+    private static final int CAVES = FarTile.CAVES;
+    private final int wide = 2 * half, square = wide * wide, levels = view.levels(), caveLevels = Math.min(FarQuality.caveLevels(half), levels);
     /** Tile numbers, highest blocks of tiles and of 2 x 2 tiles, the chunks in the scene (farwalk.glsl). */
-    private static final int MASK_AT = LEVELS * SQUARE * 9 / 4, TABLE_WORDS = MASK_AT + NearMask.WORDS;
-    /** A view has 1600 tiles; while a new one is loading the old one stays. Number 0 is the empty tile. */
-    private static final int TILES = 2400;
+    private final int maskAt = levels * square * 9 / 4, cavesAt = maskAt + NearMask.WORDS, tableWords = cavesAt + caveLevels * square;
+    /** Of a view, above and below ground: 1600 and 640 with HIGH at the full distance. While a new view is loading the old one stays. Number 0 is the empty tile. */
+    private final int landTiles = square + (levels - 1) * square * 3 / 4, caveTiles = caveLevels == 0 ? 0 : square + (caveLevels - 1) * square * 3 / 4,
+            tileCount = landTiles + caveTiles + Math.max(64, (landTiles + caveTiles) / 7);
     private static final int TILE_BYTES = (FarLayout.HEIGHT_WORDS + FarLayout.COLUMNS + 1) * 4;
     private static final int STAGING = 3 << 20;
     /** From this many missing tiles on a rough version comes first. */
@@ -49,6 +62,7 @@ final class FarLand {
         final FarView.Place place;
         int number, runAt, runs, highest;
         int[] lamps;
+        long[] open;
         int light;                 // where its light is kept, 0: dark
         long asked;                // the last request for its light
         int stage;                 // FarWorld.ROUGH, LAND, DONE
@@ -59,7 +73,8 @@ final class FarLand {
     private record Arrived(FarLayout layout, FarView.Place place, int stage, int round) {}
 
     /** Tiles with light from lamps: beyond this many the last ones stay dark. */
-    private static final int LIT = 256, LAST_LIT = FarWorld.LAST_WITH_STRUCTURES + 1;
+    private final int lit = Math.min(768, tileCount);
+    private static final int LAST_LIT = FarWorld.LAST_WITH_STRUCTURES + 1;
     private record Lit(Tile tile, int[] words, long asked) {}
     private final ConcurrentLinkedQueue<Lit> litBox = new ConcurrentLinkedQueue<>();
     private final LinkedHashSet<Tile> relight = new LinkedHashSet<>();
@@ -79,15 +94,21 @@ final class FarLand {
     private final ArrayDeque<Integer> freeNumbers = new ArrayDeque<>();
     private FarColours colours = new FarColours();
     private RunPool pool;
+    /** The next, bigger buffer of runs, made on a thread of its own: 3 to 9 ms that a frame does not have. */
+    private java.util.concurrent.CompletableFuture<long[]> next;
+    private int nextSize;
     private final NearMask mask = new NearMask();
     private FarWorld world;
+    private int threads;                       // what it was told
     /** Counts what was thrown away: tiles of an earlier round are of another world or have old colours. */
     private volatile int round;
     /** The camera's block when the view was laid out: where it should be, and what is drawn. Null: nothing drawn yet. */
     private int[] wantedAt, drawnAt;
     private volatile Set<FarView.Place> wanted = Set.of(), drawn = Set.of();       // never changed once they are here: Farfield's threads look, too
     private int missing;                       // of the wanted
-    private final int[] table = new int[TABLE_WORDS], tops = new int[LEVELS * SQUARE];   // tops: each tile's own highest block
+    /** The camera is below ground: caves are wanted, too. */
+    private boolean below;
+    private final int[] table = new int[tableWords], tops = new int[levels * square];   // tops: each tile's own highest block
     private boolean tableNew, fresh;
     private int highest, coloursUp, coloursAt;
 
@@ -100,7 +121,7 @@ final class FarLand {
 
     // ---- what the bench asks
     private long askedAt;
-    double nearMs = -1, roughMs = -1, fullMs = -1, builtMs = -1, cpuMsMax, cpuMsSum;
+    double cavesMs = -1, nearMs = -1, roughMs = -1, fullMs = -1, builtMs = -1, cpuMsMax, cpuMsSum;
     long cpuFrames, uploaded;
 
     /** Once per frame before the far pass: true when there is land to draw. */
@@ -110,26 +131,32 @@ final class FarLand {
         while (!old.isEmpty() && old.peek().frame + frames + 1 < frame) free(old.poll().buffer);
         var level = Minecraft.getInstance().level;
         FarWorld now = level != null && level.dimension() == Level.OVERWORLD ? FarWorld.current() : null;
-        if (now != world) { forget(); world = now; }
+        if (now != world) { forget(); world = now; threads = -1; }
         if (world == null) return false;
+        if (threads != FarQuality.threads) world.threads(threads = FarQuality.threads);
         if (tableBuf == null) create();
-        follow((int) Math.floor(x) + (FarPass.mode == 3 ? 20 : 0), (int) Math.floor(z));      // 3: the squares as they lie for someone 20 blocks on, to see what changes with them
+        boolean was = below;
+        below = below(level, x, y, z);
+        follow(was != below, (int) Math.floor(x) + (FarPass.mode == 3 ? 20 : 0), (int) Math.floor(z));      // 3: the squares as they lie for someone 20 blocks on, to see what changes with them
         begin(cb, stack);
         if (fresh) clearTile0(cb);
         fresh = false;
         take(cb, slot, stack);
         settle();
         if (mask.update(level, Minecraft.getInstance().options.getEffectiveRenderDistance(), x, z, structures)) {
-            System.arraycopy(mask.bits, 0, table, MASK_AT, NearMask.WORDS);
+            System.arraycopy(mask.bits, 0, table, maskAt, NearMask.WORDS);
             views++;
             tableNew = true;
         }
         if (tableNew) {
             tableNew = false;
-            ByteBuffer b = MemoryUtil.memAlloc(TABLE_WORDS * 4);
-            b.asIntBuffer().put(table);
-            vkCmdUpdateBuffer(cb, tableBuf[0], 0, b);
-            MemoryUtil.memFree(b);
+            for (int at = 0; at < tableWords; at += 16384) {          // 64 KB is the most a command takes
+                int n = Math.min(tableWords - at, 16384);
+                ByteBuffer b = MemoryUtil.memAlloc(n * 4);
+                b.asIntBuffer().put(table, at, n);
+                vkCmdUpdateBuffer(cb, tableBuf[0], at * 4L, b);
+                MemoryUtil.memFree(b);
+            }
         }
         end(cb, stack);
         double ms = (System.nanoTime() - t0) * 1e-6;
@@ -138,14 +165,26 @@ final class FarLand {
     }
 
     // ---- which tiles
-    private void follow(int x, int z) {
-        if (wantedAt != null && same(wantedAt, x, z)) return;
+    /** The big caves begin 40 blocks under the ground: they are asked for a little before. */
+    private boolean below(net.minecraft.client.multiplayer.ClientLevel level, double x, double y, double z) {
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+        if (caveLevels == 0 || !level.hasChunk(bx >> 4, bz >> 4)) return below && caveLevels > 0;
+        return y < CaveCut.ground(level.getChunk(bx >> 4, bz >> 4), bx & 15, bz & 15) - (below ? 8 : 24);
+    }
+
+    private void follow(boolean turned, int x, int z) {
+        if (!turned && wantedAt != null && same(wantedAt, x, z)) return;
         wantedAt = new int[]{x, z};
-        List<FarView.Place> all = VIEW.tiles(x, z);
+        List<FarView.Place> land = view.tiles(x, z), all = land;
+        if (below) {                             // first: they are all one sees
+            all = new ArrayList<>();
+            for (var p : land) if (p.level() < caveLevels) all.add(new FarView.Place(CAVES + p.level(), p.x(), p.z()));
+            all.addAll(land);
+        }
         wanted = new HashSet<>(all);
         int kept = 0;
         for (var p : all) if (drawn.contains(p)) kept++;
-        if (drawnAt == null || kept < all.size() / 2) show();       // another part of the world: fill it as it comes
+        if (drawnAt == null || kept < all.size() / 2 || turned && same(drawnAt, x, z)) show();       // another part of the world: fill it as it comes
         drop();
         List<FarView.Place> none = new ArrayList<>(), full = new ArrayList<>(), built = new ArrayList<>();
         for (var p : all) {
@@ -155,7 +194,7 @@ final class FarLand {
             if (p.level() <= FarWorld.LAST_WITH_STRUCTURES && (t == null || t.stage < FarWorld.DONE)) built.add(p);
         }
         missing = none.size();
-        if (missing > MANY) { askedAt = System.nanoTime(); nearMs = roughMs = fullMs = builtMs = -1; }
+        if (missing > MANY) { askedAt = System.nanoTime(); cavesMs = nearMs = roughMs = fullMs = builtMs = -1; }
         int mine = round, floor = world.floor();
         FarColours look = colours;
         world.request(missing > MANY ? none : List.of(), full, built, new FarWorld.Ready() {
@@ -168,8 +207,8 @@ final class FarLand {
         if (missing == 0) show();
     }
 
-    private static boolean same(int[] at, int x, int z) {
-        for (int l = 0; l < LEVELS; l++) if (VIEW.first(l, at[0]) != VIEW.first(l, x) || VIEW.first(l, at[1]) != VIEW.first(l, z)) return false;
+    private boolean same(int[] at, int x, int z) {
+        for (int l = 0; l < levels; l++) if (view.first(l, at[0]) != view.first(l, x) || view.first(l, at[1]) != view.first(l, z)) return false;
         return true;
     }
 
@@ -224,14 +263,18 @@ final class FarLand {
             var place = a.place;
             Tile t = tiles.get(place);
             if (t != null && t.writtenIn == frame) break;       // never two copies to one place in a frame
+            if (a.round != round || !wanted.contains(place) && !drawn.contains(place) || t != null && a.stage != FarWorld.NEWER && a.stage <= t.stage) { inbox.poll(); continue; }     // no longer wanted, or older than what is there
+            if (need > STAGING - 16) { inbox.poll(); System.out.println("[Halcyon] far tile left out: " + f.runs.length + " runs"); continue; }
+            int runAt = pool.take(f.runs.length);
+            if (runAt < 0) {
+                if (!grow(cb, stack, f.runs.length)) break;        // it waits for a few frames
+                runAt = pool.take(f.runs.length);
+            }
             inbox.poll();
-            if (a.round != round) continue;
-            if (!wanted.contains(place) && !drawn.contains(place) || t != null && a.stage != FarWorld.NEWER && a.stage <= t.stage) continue;     // no longer wanted, or older than what is there
-            if (need > STAGING - 16) { System.out.println("[Halcyon] far tile left out: " + f.runs.length + " runs"); continue; }
             if (t == null) {
                 if (freeNumbers.isEmpty()) {          // the old view gives way: a tile is asked for only once, none may be lost
                     show();
-                    if (!wanted.contains(place) || freeNumbers.isEmpty()) continue;
+                    if (!wanted.contains(place) || freeNumbers.isEmpty()) { pool.give(runAt, f.runs.length); continue; }
                 }
                 t = new Tile(place);
                 t.number = freeNumbers.poll();
@@ -239,12 +282,12 @@ final class FarLand {
                 if (wanted.contains(place)) missing--;
             } else pool.give(t.runAt, t.runs);
             t.runs = f.runs.length;
-            t.runAt = pool.take(t.runs);
-            if (t.runAt < 0) { grow(cb, stack, t.runs); t.runAt = pool.take(t.runs); }
+            t.runAt = runAt;
             t.stage = Math.min(a.stage, FarWorld.DONE);
             t.writtenIn = frame;
             news = true;
             t.highest = f.highest;
+            t.open = f.open;
             lampsChanged(t, f.lamps);
             long[] s = staging[slot];
             at = copy(cb, stack, s, at, f.heights, heightBuf, (long) t.number * FarLayout.HEIGHT_WORDS * 4);
@@ -263,6 +306,7 @@ final class FarLand {
             MemoryUtil.memFree(b);
             coloursUp += n;
         }
+        if (pool.size() - pool.used() < ahead) prepare(0);
         if (anyDrawn) rebuildHeights();
         if (news) measure();
     }
@@ -271,7 +315,12 @@ final class FarLand {
     private void lampsChanged(Tile t, int[] lamps) {
         boolean before = t.lamps != null;
         t.lamps = lamps;
-        if (t.place.level() > LAST_LIT) return;
+        if (FarTile.plain(t.place.level()) > LAST_LIT) return;
+        if (t.open != null) {
+            int r = CaveSpace.around(t.place.level());
+            for (int z = -r; z <= r; z++) for (int x = -r; x <= r; x++) { Tile n = beside(t, x, z); if (n != null) relight.add(n); }
+            return;
+        }
         for (int i = 0; i < 9; i++) {
             Tile n = beside(t, i);
             if (n == null) continue;
@@ -280,18 +329,29 @@ final class FarLand {
         }
     }
 
-    private Tile beside(Tile t, int i) { return i == 4 ? t : tiles.get(new FarView.Place(t.place.level(), t.place.x() + i % 3 - 1, t.place.z() + i / 3 - 1)); }
+    private Tile beside(Tile t, int i) { return i == 4 ? t : beside(t, i % 3 - 1, i / 3 - 1); }
+    private Tile beside(Tile t, int x, int z) { return tiles.get(new FarView.Place(t.place.level(), t.place.x() + x, t.place.z() + z)); }
 
     /** Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready. Returns how much of the staging buffer it took. */
     private long lamps(VkCommandBuffer cb, int slot, MemoryStack stack) {
         for (var it = relight.iterator(); lighting < 8 && it.hasNext(); ) {
             Tile t = it.next();
             it.remove();
-            int[][] around = new int[9][];
-            for (int i = 0; i < 9; i++) { Tile n = beside(t, i); around[i] = n == null ? null : n.lamps; }
+            int r = t.open == null ? 1 : CaveSpace.around(t.place.level()), side = 2 * r + 1;
+            int[][] around = new int[side * side][];
+            long[][] open = t.open == null ? null : new long[side * side][];
+            boolean wait = false;
+            for (int i = 0; i < side * side; i++) {
+                Tile n = beside(t, i % side - r, i / side - r);
+                around[i] = n == null ? null : n.lamps;
+                if (open == null) continue;
+                if (n != null) open[i] = n.open;
+                else if (wanted.contains(new FarView.Place(t.place.level(), t.place.x() + i % side - r, t.place.z() + i / side - r))) wait = true;      // its arrival puts this one on the list again
+            }
+            if (wait) continue;
             long asked = t.asked = ++requests;
             lighting++;
-            lamplighter.execute(() -> litBox.add(new Lit(t, FarLamps.light(around, t.place.level()), asked)));
+            lamplighter.execute(() -> litBox.add(new Lit(t, open == null ? FarLamps.light(around, t.place.level()) : CaveSpace.light(around, open, t.place.level()), asked)));
         }
         long at = 0;
         for (Lit l; at < STAGING / 8 && (l = litBox.poll()) != null; ) {
@@ -323,9 +383,23 @@ final class FarLand {
     }
 
     /** More room for runs: a larger buffer, the old one copied over and freed when no frame reads it any more. */
-    private void grow(VkCommandBuffer cb, MemoryStack outer, int need) {
-        int before = pool.size(), to = Math.max(before + before / 2, before + need);
-        long[] bigger = onCard(to * 4L);
+    private final int step = share(6 << 20), ahead = share(2 << 20);      // runs
+    /** Of what 1600 tiles need. */
+    private int share(int runs) { return (int) ((long) runs * landTiles / 1600); }
+
+    private void prepare(int need) {
+        if (next != null) return;
+        int to = nextSize = pool.size() + Math.max(step, need);
+        next = java.util.concurrent.CompletableFuture.supplyAsync(() -> onCard(to * 4L), r -> { Thread t = new Thread(r, "Halcyon far memory"); t.setDaemon(true); t.start(); });
+    }
+
+    /** False: the bigger buffer is not there yet. */
+    private boolean grow(VkCommandBuffer cb, MemoryStack outer, int need) {
+        prepare(need);
+        if (!next.isDone()) return false;
+        int before = pool.size(), to = nextSize;
+        long[] bigger = next.join();
+        next = null;
         try (MemoryStack stack = outer.push()) {
             barrier(cb, stack, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
             vkCmdCopyBuffer(cb, runBuf[0], bigger[0], VkBufferCopy.calloc(1, stack).size(before * 4L));
@@ -334,6 +408,7 @@ final class FarLand {
         old.add(new Old(runBuf, frame));
         runBuf = bigger;
         pool.grow(to);
+        return pool.canTake(need);
     }
 
     private int views;
@@ -342,7 +417,8 @@ final class FarLand {
     int complete() { return mask.complete; }
 
     private void rebuildTable() {
-        Arrays.fill(table, 0, LEVELS * SQUARE, 0);
+        Arrays.fill(table, 0, levels * square, 0);
+        Arrays.fill(table, cavesAt, tableWords, 0);
         Arrays.fill(tops, 0);
         for (Tile t : tiles.values()) if (drawn.contains(t.place)) enter(t);
         rebuildHeights();
@@ -350,7 +426,8 @@ final class FarLand {
 
     /** A tile that is drawn takes its place in the table. */
     private void enter(Tile t) {
-        int l = t.place.level(), i = (l * WIDE + t.place.z() - VIEW.first(l, drawnAt[1])) * WIDE + t.place.x() - VIEW.first(l, drawnAt[0]);
+        int l = FarTile.plain(t.place.level()), i = (l * wide + t.place.z() - view.first(l, drawnAt[1])) * wide + t.place.x() - view.first(l, drawnAt[0]);
+        if (t.place.level() >= CAVES) { table[cavesAt + i] = t.number; return; }
         table[i] = t.number;
         tops[i] = t.highest;
     }
@@ -358,17 +435,17 @@ final class FarLand {
     /** Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them. */
     private void rebuildHeights() {
         views++;
-        System.arraycopy(tops, 0, table, LEVELS * SQUARE, LEVELS * SQUARE);
-        Arrays.fill(table, 2 * LEVELS * SQUARE, MASK_AT, 0);
+        System.arraycopy(tops, 0, table, levels * square, levels * square);
+        Arrays.fill(table, 2 * levels * square, maskAt, 0);
         int most = 0;
-        for (int l = 0; l < LEVELS; l++) for (int z = 0; z < WIDE; z++) for (int x = 0; x < WIDE; x++) {
-            int i = LEVELS * SQUARE + (l * WIDE + z) * WIDE + x;
+        for (int l = 0; l < levels; l++) for (int z = 0; z < wide; z++) for (int x = 0; x < wide; x++) {
+            int i = levels * square + (l * wide + z) * wide + x;
             if (l > 0) {                         // where the finer square lies: its highest
-                int fx = 2 * (x + VIEW.first(l, drawnAt[0])) - VIEW.first(l - 1, drawnAt[0]), fz = 2 * (z + VIEW.first(l, drawnAt[1])) - VIEW.first(l - 1, drawnAt[1]);
-                if (fx >= 0 && fx < WIDE && fz >= 0 && fz < WIDE)
-                    for (int j = 0; j < 4; j++) table[i] = Math.max(table[i], table[LEVELS * SQUARE + ((l - 1) * WIDE + fz + (j >> 1)) * WIDE + fx + (j & 1)]);
+                int fx = 2 * (x + view.first(l, drawnAt[0])) - view.first(l - 1, drawnAt[0]), fz = 2 * (z + view.first(l, drawnAt[1])) - view.first(l - 1, drawnAt[1]);
+                if (fx >= 0 && fx < wide && fz >= 0 && fz < wide)
+                    for (int j = 0; j < 4; j++) table[i] = Math.max(table[i], table[levels * square + ((l - 1) * wide + fz + (j >> 1)) * wide + fx + (j & 1)]);
             }
-            int up = 2 * LEVELS * SQUARE + (l * WIDE / 2 + z / 2) * WIDE / 2 + x / 2;
+            int up = 2 * levels * square + (l * wide / 2 + z / 2) * wide / 2 + x / 2;
             table[up] = Math.max(table[up], table[i]);
             most = Math.max(most, table[i]);
         }
@@ -379,6 +456,7 @@ final class FarLand {
     private void measure() {
         if (askedAt == 0 || builtMs >= 0) return;
         double ms = (System.nanoTime() - askedAt) * 1e-6;
+        if (below && cavesMs < 0 && wanted.stream().allMatch(p -> p.level() < CAVES || tiles.containsKey(p))) cavesMs = ms;
         boolean near = true, all = missing == 0, full = all, built = all;
         for (var p : wanted) {
             Tile t = tiles.get(p);
@@ -397,33 +475,36 @@ final class FarLand {
     // ---- the pass's parameters
     /** Writes the part of FarParams (farwalk.glsl) after the camera, from {@code level} on. */
     void put(ByteBuffer b, double x, double z) {
-        for (int l = 0; l < LEVELS; l++) {
-            int step = 1 << l, cx = VIEW.first(l, drawnAt[0]) * FarLayout.N, cz = VIEW.first(l, drawnAt[1]) * FarLayout.N;
+        int at = b.position();
+        for (int l = 0; l < levels; l++) {
+            int step = 1 << l, cx = view.first(l, drawnAt[0]) * FarLayout.N, cz = view.first(l, drawnAt[1]) * FarLayout.N;
             b.putFloat((float) (x - (double) cx * step)).putFloat((float) (z - (double) cz * step)).putFloat(step).putFloat(1f / step);
         }
-        for (int l = 0; l < LEVELS; l++) {
-            int cx = VIEW.first(l, drawnAt[0]) * FarLayout.N, cz = VIEW.first(l, drawnAt[1]) * FarLayout.N;
+        b.position(at + 16 * FarQuality.MOST_LEVELS);       // the arrays have room for the most there can be
+        for (int l = 0; l < levels; l++) {
+            int cx = view.first(l, drawnAt[0]) * FarLayout.N, cz = view.first(l, drawnAt[1]) * FarLayout.N;
             b.putInt(cx).putInt(cz);
-            if (l == 0) b.putInt(0).putInt(0);
-            else b.putInt(VIEW.first(l - 1, drawnAt[0]) * FarLayout.N / 2 - cx).putInt(VIEW.first(l - 1, drawnAt[1]) * FarLayout.N / 2 - cz);
+            if (l == 0) b.putInt(below ? caveLevels : 0).putInt(cavesAt);
+            else b.putInt(view.first(l - 1, drawnAt[0]) * FarLayout.N / 2 - cx).putInt(view.first(l - 1, drawnAt[1]) * FarLayout.N / 2 - cz);
         }
+        b.position(at + 32 * FarQuality.MOST_LEVELS);
         for (long[] q : new long[][]{tableBuf, heightBuf, columnBuf, baseBuf, runBuf, colourBuf, lightBuf}) b.putLong(AccelUtil.bufferAddress(Vulkan.getVkDevice(), q[0]));
     }
 
-    static int levels() { return LEVELS; }
-    static int wide() { return WIDE; }
-    static int reach() { return VIEW.reach(); }
+    int levels() { return levels; }
+    int wide() { return wide; }
+    int reach() { return view.reach(); }
     int highest() { return highest; }
     int floor() { return world.floor(); }
 
     Map<String, Object> report() {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("tiles", tiles.size());
-        m.put("nearMs", Math.round(nearMs)); m.put("roughMs", Math.round(roughMs)); m.put("fullMs", Math.round(fullMs)); m.put("builtMs", Math.round(builtMs));
+        m.put("tiles", tiles.size()); m.put("below", below);
+        m.put("cavesMs", Math.round(cavesMs)); m.put("nearMs", Math.round(nearMs)); m.put("roughMs", Math.round(roughMs)); m.put("fullMs", Math.round(fullMs)); m.put("builtMs", Math.round(builtMs));
         m.put("megabytes", bytes() >> 20);
         m.put("runsUsed", pool == null ? 0 : pool.used()); m.put("colours", colours.count()); m.put("chunksShown", mask.shown);
         m.put("cpuMsAverage", cpuFrames == 0 ? 0 : Math.round(cpuMsSum / cpuFrames * 1000) / 1000.0); m.put("cpuMsMax", Math.round(cpuMsMax * 1000) / 1000.0);
-        m.put("lit", lightBuf == null ? 0 : LIT - 1 - freeLights.size());
+        m.put("lit", lightBuf == null ? 0 : lit - 1 - freeLights.size());
         m.put("uploaded", uploaded); m.put("waiting", missing);
         return m;
     }
@@ -431,7 +512,7 @@ final class FarLand {
     void resetStats() { cpuMsMax = cpuMsSum = 0; cpuFrames = uploaded = 0; }
 
     private long bytes() {
-        return tableBuf == null ? 0 : (long) TILES * TILE_BYTES + pool.size() * 4L + FarColours.MOST * 4L + TABLE_WORDS * 4L + (long) LIT * FarLamps.WORDS * 4 + (long) frames * STAGING;
+        return tableBuf == null ? 0 : (long) tileCount * TILE_BYTES + pool.size() * 4L + FarColours.MOST * 4L + tableWords * 4L + (long) lit * FarLamps.WORDS * 4 + (long) frames * STAGING;
     }
 
     // ---- life
@@ -439,17 +520,17 @@ final class FarLand {
     private static long[] onCard(long bytes) { return createBuffer(Vulkan.getAllocator(), bytes, USE, false); }
 
     private void create() {
-        tableBuf = onCard(TABLE_WORDS * 4L);
-        heightBuf = onCard((long) TILES * FarLayout.HEIGHT_WORDS * 4);
-        columnBuf = onCard((long) TILES * FarLayout.COLUMNS * 4);
-        baseBuf = onCard(TILES * 8L);
-        lightBuf = onCard((long) LIT * FarLamps.WORDS * 4);
-        for (int i = 1; i < LIT; i++) freeLights.add(i);
+        tableBuf = onCard(tableWords * 4L);
+        heightBuf = onCard((long) tileCount * FarLayout.HEIGHT_WORDS * 4);
+        columnBuf = onCard((long) tileCount * FarLayout.COLUMNS * 4);
+        baseBuf = onCard(tileCount * 8L);
+        lightBuf = onCard((long) lit * FarLamps.WORDS * 4);
+        for (int i = 1; i < lit; i++) freeLights.add(i);
         colourBuf = onCard(FarColours.MOST * 4L);
-        pool = new RunPool(14 << 20);
+        pool = new RunPool(share(14 << 20));
         runBuf = onCard(pool.size() * 4L);
         for (int i = 0; i < frames; i++) staging[i] = createBuffer(Vulkan.getAllocator(), STAGING, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
-        for (int i = 1; i < TILES; i++) freeNumbers.add(i);
+        for (int i = 1; i < tileCount; i++) freeNumbers.add(i);
         tableNew = fresh = true;
     }
 
@@ -469,11 +550,13 @@ final class FarLand {
         wanted = drawn = Set.of();
         wantedAt = drawnAt = null;
         missing = 0;
-        nearMs = roughMs = fullMs = builtMs = -1;
+        cavesMs = nearMs = roughMs = fullMs = builtMs = -1;
         askedAt = 0;
         colours = new FarColours();
         coloursUp = 0;
-        Arrays.fill(table, 0, MASK_AT, 0);
+        Arrays.fill(table, 0, maskAt, 0);
+        Arrays.fill(table, cavesAt, tableWords, 0);
+        below = false;
         tableNew = true;
     }
 
@@ -493,14 +576,21 @@ final class FarLand {
         }
     }
 
-    private static void free(long[] b) { Vma.vmaDestroyBuffer(Vulkan.getAllocator(), b[0], b[1]); }
+    private static void free(long[] b) { if (b != null) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), b[0], b[1]); }
 
+    /** No frame may be using it any more. The next {@link #get} makes one from the settings as they are then. */
     static void close() {
-        if (land == null || land.tableBuf == null) return;
+        if (land == null) return;
+        if (land.world != null) land.world.request(List.of(), List.of(), List.of(), new FarWorld.Ready() {      // nothing more: its threads rest
+            @Override public void tile(FarTile t, int stage) {}
+            @Override public boolean wants(FarView.Place p) { return false; }
+            @Override public void done(FarView.Place p) {}
+        });
         for (long[] b : new long[][]{land.tableBuf, land.heightBuf, land.columnBuf, land.baseBuf, land.runBuf, land.colourBuf, land.lightBuf}) free(b);
         land.lamplighter.shutdownNow();
         for (long[] b : land.staging) free(b);
         for (Old o : land.old) free(o.buffer);
+        if (land.next != null) free(land.next.join());
         land.round++;
         land = null;
     }

@@ -35,9 +35,12 @@ public interface FarWorld {
     /**
      * Makes tiles: first a rough version of every place in {@code quick} (a few milliseconds each), then the land of those in {@code full}, then the structures of
      * those in {@code built} (seconds), each list in its order. A place may be in several. Whatever was asked for before and has not been started is dropped.
-     * A tile that could not be made comes empty.
+     * A tile that could not be made comes empty. Places of level {@link FarTile#CAVES} + l are caves; they come whole at once ({@link #DONE}).
      */
     void request(List<FarView.Place> quick, List<FarView.Place> full, List<FarView.Place> built, Ready ready);
+
+    /** How many threads make tiles, from now on; 0: as many as suit the processor. One that is at a tile finishes it first. */
+    void threads(int count);
 
     static FarWorld current() { return Current.world; }
 

@@ -42,9 +42,10 @@ void main() {
     ivec2 way = ivec2(greaterThan(dh, vec2(0.0)));
     int L = 0, m = 4, levels = fp.dims.z, wide = fp.dims.w, S = wide * 64;
     ivec2 c = ivec2(floor((o + fp.level[0].xy) * fp.level[0].w));
-    vec2 need = vec2(fp.sunAt.w - 400.0);
+    // nothing in the way: far below all land, not below the eye. From 500 blocks up the loaded chunks lay lower than that and were black (2026-12-24)
+    vec2 need = vec2(min(fp.bend.z, fp.sunAt.w) - 400.0);
     float s = 0.0;
-    if (highTan <= 0.0 || up > 1.4) { imageStore(outSun, id, vec4(-400.0)); return; }
+    if (highTan <= 0.0 || up > 1.4) { imageStore(outSun, id, vec4(need.x - fp.sunAt.w)); return; }
     for (int i = 0; i < 1024; i++) {
         if (((c.x | c.y) & ~(S - 1)) != 0) {
             if (++L >= levels) break;

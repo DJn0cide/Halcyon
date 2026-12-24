@@ -49,7 +49,7 @@ final class FarPass {
     static boolean ranLastRecord() { return ran; }
     static void newRecord() { ran = prepared = rowsLeft = false; }
     /** The shading may look at far land: compiled in (FARLAND in shade.comp) from the start, so nothing has to be compiled when the first tiles arrive. */
-    static boolean inShading() { return MOD && !failed && mode != 0; }
+    static boolean inShading() { return MOD && !failed && mode != 0 && FarQuality.chunks > 0; }
     /** Where the shading finds the parameters, 0 before {@link #prepare} had anything. */
     static long paramsAddress(int slot) { return params == null ? 0 : AccelUtil.bufferAddress(Vulkan.getVkDevice(), params[slot]); }
     static long airView() { return airTable == null ? 0 : airTable[2]; }
@@ -60,7 +60,7 @@ final class FarPass {
     static void addTableMs(double ms) { tableMsSum += ms; }
     static double tableMsPerFrame() { return gpuSamples == 0 ? 0 : tableMsSum / gpuSamples; }
     static void resetStats() { gpuSamples = 0; gpuMsSum = gpuMsMax = tableMsSum = 0; if (MOD) FarLand.get().resetStats(); }
-    static boolean settled() { return !MOD || failed || mode == 0 || FarLand.get().settled(); }
+    static boolean settled() { return !inShading() || !FarLand.outdated() && FarLand.get().settled(); }
 
     private static void init() {
         int frames = Math.max(1, Renderer.getFramesNum());
@@ -99,10 +99,17 @@ final class FarPass {
      */
     static void prepare(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, Matrix4f invViewProj, Matrix4f prevViewProj, double[] cam,
                         boolean hasPrev, org.joml.Vector3f eye, float jitterX, float jitterY) {
+        if (MOD && FarLand.outdated()) {           // a setting changed: a still moment is fine
+            net.vulkanmod.vulkan.Vulkan.waitIdle();
+            FarLand.close();
+            sunLies = null;
+            failed = false;                        // what did not fit may fit now
+        }
         if (!inShading()) return;
         try (MemoryStack stack = outer.push()) {
             if (land == null) init();
             AccelFrame.stamp(cb, slot, AccelFrame.FAR + 2);
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "far land: new tiles and tables");
             FarLand far = FarLand.get();
             double x = cam[0] + eye.x, y = cam[1] + eye.y, z = cam[2] + eye.z;
             boolean any = far.update(cb, slot, stack, x, y, z, AccelFrame.scheduler());
@@ -115,8 +122,8 @@ final class FarPass {
             b.putFloat(eye.x).putFloat(eye.y).putFloat(eye.z).putFloat((float) y);
             b.putFloat((float) cam[3]).putFloat((float) cam[4]).putFloat((float) cam[5]).putFloat(hasPrev ? 1f : 0f);
             b.putFloat(jitterX).putFloat(jitterY).putFloat((float) (x - cx * 16.0)).putFloat((float) (z - cz * 16.0));
-            b.putInt(g.width).putInt(g.height).putInt(FarLand.levels()).putInt(FarLand.wide());
-            b.putFloat((float) (0.5 / PlanetModel.radiusBlocks())).putFloat(any ? far.highest() : 0).putFloat(any ? far.floor() : 0).putFloat(FarLand.reach() * 1.5f);
+            b.putInt(g.width).putInt(g.height).putInt(far.levels()).putInt(far.wide());
+            b.putFloat((float) (0.5 / PlanetModel.radiusBlocks())).putFloat(any ? far.highest() : 0).putFloat(any ? far.floor() : 0).putFloat(far.reach() * 1.5f);
             b.putInt(cx).putInt(cz).putInt(reach).putInt(mode);
             // the table of the sun: its spots stay where they are in the world while the camera moves
             int spot = 1;
@@ -179,6 +186,7 @@ final class FarPass {
             ByteBuffer push = stack.calloc(16).putLong(0, paramsAddress(slot)).putInt(8, signals == null ? 0 : 1);
             long none = g.view[GBuffer.IDS];
             AccelFrame.stamp(cb, slot, AccelFrame.FAR);
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "far land");
             var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)
                     .dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);

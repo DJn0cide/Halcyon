@@ -60,6 +60,29 @@ vec3 farLamps(uint at, float wide, float y, uint side) {
     float facing = side == 0u ? max(0.3, up * inversesqrt(d2) * slant) : side == 1u ? max(0.3, -up * inversesqrt(d2) * slant) : 0.6 * slant;
     return vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) * (exp2(float(w >> 24) / 8.0 - 20.0) / 255.0 * LAMP_POWER / 3.1415927 * slant * slant * facing);
 }
+// The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor. Places in rock have none and do not count.
+vec3 farCaveLit(uint tile, vec3 p) {
+    uint light = fp.runBase.v[2u * tile + 1u];
+    if (light == 0u) return vec3(0.0);
+    p = clamp(p * vec3(0.125, 0.05, 0.125), vec3(0.0), vec3(7.999, 99.999, 7.999));
+    uvec3 c = uvec3(p);
+    vec3 f = p - vec3(c), sum = vec3(0.0);
+    float all_ = 1e-4;
+    for (uint i = 0u; i < 8u; i++) {
+        uvec3 o = uvec3(i & 1u, i >> 1u & 1u, i >> 2u);
+        uint w = fp.lights.v[light * 8192u + ((c.y + o.y) * 9u + c.z + o.z) * 9u + c.x + o.x];
+        if (w == 0u) continue;
+        vec3 q = mix(1.0 - f, f, vec3(o));
+        float share = q.x * q.y * q.z;
+        sum += vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) * (exp2(float(w >> 24) / 8.0 - 20.0) / 255.0 * share);
+        all_ += share;
+    }
+    return sum * (LAMP_POWER / 3.1415927 / all_);
+}
+// How much of it a side gets: more where most lamps hang, and never two sides the same, or blocks lose their edges.
+const float FAR_CAVE_SIDE[6] = float[](1.0, 0.7, 0.8, 0.8, 0.6, 0.6);
+const float FAR_CAVE_BOUNCE = 1.5;
+
 // Steps of a slope that lie closer together than pixels: how much of a pixel shows their mean instead of the one that was hit (0 to 1), and what
 // share of that mean are tops, sides across x, sides across z. The slope comes from the columns two to each side.
 uint farTop(uint tile, uvec2 c) { uint m = farMorton(c), pair = fp.heights.v[tile * 2730u + (m >> 1)]; return (m & 1u) != 0u ? pair >> 16 : pair & 0xFFFFu; }
@@ -84,7 +107,12 @@ float farMirror(float down) { return 0.02 + 0.98 * pow(1.0 - max(down, 0.08), 5.
 
 // o, d, h, from as in farSee; what h left in farUnder is needed, too.
 vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
-    if (!farInWater && from > 0.0 && h.t <= from + 1e-3 && h.deep > 8.0) return vec3(0.0);        // land cut open where the loaded chunks end: inside it is dark
+    if (farCave) {      // no sky down here: lamps, lava and what glows
+        if (h.colour == 0u) return vec3(0.0);
+        float y = o.y + h.t * (d.y + fp.bend.x * dot(d.xz, d.xz) * h.t) - fp.bend.z, shine = float(fp.colours.v[h.colour] >> 28) / 15.0;
+        return farColour(h.colour) * (farCaveLit(farAt >> 12u, vec3(float(farEven(farAt & 4095u)) + 0.5, y, float(farEven((farAt & 4095u) >> 1u)) + 0.5) + FAR_NORMAL[h.side] * vec3(4.0 / farWide + 0.5, 6.0, 4.0 / farWide + 0.5)) * (FAR_CAVE_SIDE[h.side] * FAR_CAVE_BOUNCE) + FAR_EMIT * shine * shine);
+    }
+    if (!farInWater && from > 0.0 && h.t <= from + 1e-3 && h.deep > 8.0) { farCave = fp.origin[0].z > 0; return vec3(0.0); }       // land cut open where the loaded chunks end: inside it is dark
     vec3 n = FAR_NORMAL[h.side], x = o + d * h.t, sun, open;
     x.y += fp.bend.x * dot(d.xz, d.xz) * h.t * h.t;
     x += n * max(0.02, h.t * 2e-5);

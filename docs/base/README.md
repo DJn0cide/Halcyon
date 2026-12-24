@@ -9,9 +9,10 @@ Mod id stays `vulkanmod`.
 |---|---|
 | `vulkan/Renderer.java` | `GpuTimers.frameBegin` before `mainPass.begin`, `frameEnd` before `mainPass.end`, `destroy` in `cleanUpResources` (the profiler is always on). The ray tracing calls are no longer here: `RendererM` (below) |
 | `vulkan/Vulkan.java` | validation layers follow `-Dhalcyon.validation`; frees leftovers at exit; allocator gives device addresses |
-| `vulkan/Renderer.java` | one render-finished semaphore per swapchain image (not per frame slot) |
+| `vulkan/Renderer.java` | one render-finished semaphore per swapchain image (not per frame slot); a recorded frame is always submitted, also when the window was resized meanwhile (upstream dropped it: structures and far tiles recorded in it were never made, and tracing them lost the card, 2026-12-24) |
 | `vulkan/Synchronization.java`, `Vulkan.java`, `Renderer.java`, `queue/GraphicsQueue.java`, `render/texture/ImageUploadHelper.java`, `texture/VulkanImage.java`, `memory/MemoryManager.java` | graphics queue uploads are retired per epoch instead of waited for at the end of the frame; image barriers include compute shaders; `VulkanImage.doFree` frees its mip views (`uploads.md`) |
-| `vulkan/device/DeviceManager.java` | no device layers; `RtSupport.check`, ray tracing extensions and features |
+| `vulkan/device/DeviceManager.java` | no device layers; `RtSupport.check`, ray tracing extensions and features; `CrashRecorder.choose` |
+| `vulkan/Renderer.java`, `Vulkan.java`, `pass/DefaultMainPass.java`, `memory/MemoryManager.java` | `CrashRecorder` (below): `begin`, `step`, `made`, and `lost` in the exceptions' texts |
 | `vulkan/memory/MemoryManager.java` | `freeLeftovers` |
 | `vulkan/memory/MemoryManager.java`, `render/chunk/buffer/AreaBuffer.java` | a freed vertex segment stays reserved while a ray structure reads it (`AreaBuffer.stillTraced`, `rt/VertexPins`) |
 | `render/chunk/SectionGrid.java` | `freeAllBuffers` tells ray tracing that all sections are gone (`AccelFrame.sectionsDiscarded`) |
@@ -35,6 +36,7 @@ Mod id stays `vulkanmod`.
 | `vulkanmod.accesswidener` | `SpriteContents.originalImage` (the texel check) |
 | `render/chunk/build/task/BuildTask.java` | debug only: `WaterVolumeCheck.check` after the quads are written |
 | `render/chunk/build/RenderRegionBuilder.java`, `RenderRegion.java`, `build/biome/BiomeData.java`, `render/chunk/WorldRenderer.java` | copies of blocks, light and biomes are shared by all sections built in one frame (`newFrame`), working arrays kept per builder thread |
+| `render/chunk/build/color/TintCache.java`, `render/chunk/build/task/TaskDispatcher.java` | a tint asked outside the cached block range comes from the level (Nature's Spirit reads y -64 at any height and crashed every builder); a section that throws is logged (first 5) and skipped, the thread lives on |
 | `mixin/util/CubicSamplerM.java`, `WeightedRandomM.java` | ours: the game's sky colour and weighted model choice without throwaway objects, same results |
 | `vulkanmod.mixins.json` | lists our `halcyon.*` mixins; the ray tracing ones are `halcyon.accel.*` |
 | `mixin/MixinPlugin.java` | `halcyon.accel.*` mixins apply only with `-Dhalcyon.rt.accel` (see "Ray tracing mixins") |
@@ -42,10 +44,18 @@ Mod id stays `vulkanmod`.
 | `build.gradle` | pack's Loader and Fabric API, Loom 1.19.7, suite and bench flags, unit tests |
 | `gradle.properties`, `settings.gradle`, Gradle wrapper (9.9) | toolchain and names |
 
+## Crash recorder (`halcyon/prof/CrashRecorder.java`, 2026-12-24)
+When the card is lost (`VK_ERROR_DEVICE_LOST`, "driver timeout") the log says what it was doing, and the crash report's first line has the short version:
+- **Steps of the frame** (`VK_AMD_buffer_marker`): the card notes when it begins a step and when everything before it has ended. What lies between the two in the oldest unfinished frame was running. New pass: one
+  `CrashRecorder.step(cb, "name")` before it.
+- **The driver's report** (`VK_EXT_device_fault`): kind of fault and address. The address is matched with the buffers that have one, by their maker's class; freed ones are kept until another takes their place.
+- Whatever the driver lacks is left out (NVIDIA has no buffer marker). Always on; `-PhalcyonCrashRecorder=false` to compare. Cost 0.01 ms a frame (`far-coast`, `m4-cost-f`, two launches each). Tried by losing the card on purpose (a wrong address for
+  far land's tables, 2026-12-24): names the light pass and the address. **Gotcha:** never ignore the result of a fence wait: after a loss the next `vkAcquireNextImageKHR` without a time limit froze the game.
+
 ## Build and run
 - `./gradlew build -q` (JDK 21). `./gradlew test` for unit tests.
 - Suite: `./gradlew runClient -PwithGeoforge` (needs `ModCreation/mod/build/libs/geoforge-0.1.0.jar`).
-- Garbage collector: generational ZGC, 10 GB; `-Pg1` for Java's default (why: `docs/plans/M7/far-land.md`, gotchas).
+- Garbage collector: generational ZGC, 10 GB (`-Pheap=16G` for more); `-Pg1` for Java's default (why: `docs/plans/M7/far-land.md`, gotchas).
 - Validation layers: `-PhalcyonValidation=true`.
 - Left out of the suite: Sodium, Iris and the other render mods (they cannot run on Vulkan).
 

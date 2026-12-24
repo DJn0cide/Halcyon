@@ -81,6 +81,7 @@ public class DefaultMainPass implements MainPass {
             framebuffer.getColorAttachment().transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
         }
 
+        net.vulkanmod.halcyon.prof.CrashRecorder.step(commandBuffer, "end of the frame");   // the last one always: docs/base
         int result = vkEndCommandBuffer(commandBuffer);
         if (result != VK_SUCCESS) {
             throw new RuntimeException("Failed to record command buffer:" + result);

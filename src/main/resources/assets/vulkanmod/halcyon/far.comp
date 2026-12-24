@@ -60,7 +60,7 @@ void main() {
     vec3 o = vec3(0.0, fp.eye.w, 0.0);
     if (!farSee(o, d, h, from)) return;
     vec3 sum = farLight(o, d, h, from);
-    vec4 a = airTo(uv, hazed(h.t));
+    vec4 a = farCave ? vec4(0, 0, 0, 1) : airTo(uv, hazed(h.t));
     imageStore(colour, px, vec4(sum * a.a + a.rgb, 1.0));
     imageStore(gHitT, px, vec4(h.t));
     move(px, d, h.t, ndc);

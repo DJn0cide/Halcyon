@@ -6,6 +6,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | File | What it does |
 |---|---|
 | `FarPass` | the pass: after the denoiser, before the upscaler, only pixels whose ray hit nothing. Writes colour, depth and motion. Off under water. `mode` is for test scenes (`@far=0/1/2`; 2 draws far land over the loaded chunks too, to compare the two; 3 lays the squares out as for someone 20 blocks on: scenes `far-step-*` stand 20 blocks before a level change) |
+| `FarQuality` | the player's choices, and the layout they give (`far-settings.md`) |
 | `FarLand` | which tiles are wanted, uploads (3 MB or 0.7 ms a frame), the table of tiles, `report()` for the bench |
 | `FarLayout` | one tile as arrays for the shader; layers nobody can look into are left out, the bed under water is kept |
 | `FarColours` | a block's one colour: mean of its top texture times its own tint. Asks the block's colour rule through a fake world (`ASK`), so other mods' trees are right; leaves are darkened by their holes. The top byte: water (ice too: loaded ice is as clear), packed ice, leaves, grass, and how strongly it glows (light level times the pack's emission map) |
@@ -13,6 +14,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | `RunPool` | places in the buffer of runs |
 | `CaveCut.heights` | the highest solid block of each column of a loaded chunk, measured once for `NearMask`, `GroundMap` and `CaveCut` until a block changes there |
 | `FarLamps` | light of lamps on the columns around them, worked out on its own thread when a tile or its neighbour arrives |
+| `CaveSpace` | caves: open space to cross in one step, and light in a grid (`far-caves.md`) |
 | `farparams.glsl`, `farlight.glsl` | what the shaders read; the light of a far hit, shared by `far.comp` and `shade.comp` |
 | `far_sun.comp` | table around the camera: from which height on the sun clears far land; read by `shade.comp` |
 | `far_air.comp` | table of the haze (32 x 32 directions, 32 distances) and of the sky's light on a block's six sides |
@@ -31,6 +33,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 - A new view is drawn once all of its tiles are there; until then the old one stays. After a teleport (less than half kept) tiles show as they come.
 - First every missing tile roughly (a sample every 8 blocks or more), nearest first, then the real ones, then the structures up to level 4 (`Tile.stage`).
 - Tile 0 is an empty tile, for places without one.
+- Below ground the big caverns are drawn in place of the land: `far-caves.md` (T5).
 
 ## Numbers (RX 9070 XT, 1440p, FSR Quality)
 | Scene | Frame before | Frame now | Far pass, average / most |
@@ -49,7 +52,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 - Loading, 6 threads: first 512 blocks 0.2 to 1.1 s, everything roughly 2.5 to 7.3 s (goal 5), everything in full 8 to 19 s. T2: all land 7 to 11 s, with structures 9 to 15 s, first view after the start of the game 15 to 16 s (goal 15).
 
 ## Left for later
-- T4 (real chunks, builds, saved to disk) is all on Farfield's side, `docs/real-chunks.md` there; here only `NEWER` and `wants` in `FarLand`. Later: far land in polished metal. T6: settings; until then `-PhalcyonFar=false` (developer switch) turns it off.
+- T4 (real chunks, builds, saved to disk) is all on Farfield's side, `docs/real-chunks.md` there; here only `NEWER` and `wants` in `FarLand`. Later: far land in polished metal. T6: settings, `far-settings.md`.
 
 ## Gotchas
 - **Every index the shader reads through a buffer address must be valid: nothing checks it.** A ray that meets water a hair below its surface left `farUnder` unset, the colour table was read

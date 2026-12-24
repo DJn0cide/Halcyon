@@ -31,7 +31,7 @@ public final class AccelUtil {
     }
 
     public static void check(int result, String what) {
-        if (result != VK_SUCCESS) throw new IllegalStateException("G0 spike: " + what + " failed: " + result);
+        if (result != VK_SUCCESS) throw new IllegalStateException("G0 spike: " + what + " failed: " + result + net.vulkanmod.halcyon.prof.CrashRecorder.lost(result));
     }
 
     public static void buildBarrier(VkCommandBuffer cb) {
@@ -80,6 +80,7 @@ public final class AccelUtil {
             PointerBuffer pa = stack.mallocPointer(1);
             var info = VmaAllocationInfo.calloc(stack);
             check(Vma.vmaCreateBuffer(allocator, bi, ai, pb, pa, info), "create buffer");
+            net.vulkanmod.halcyon.prof.CrashRecorder.made(net.vulkanmod.vulkan.Vulkan.getVkDevice(), pb.get(0), size, usage);
             return new long[]{pb.get(0), pa.get(0), info.pMappedData()};
         }
     }

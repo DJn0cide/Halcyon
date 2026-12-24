@@ -73,8 +73,10 @@ public final class AccelFrame {
             if (ENTITIES) EntityCapture.get().beginFrame();
             SwayClock.frame(cam.x, cam.y, cam.z, Minecraft.getInstance().isPaused() || PrimaryPass.debugView == 13);
             long s0 = System.nanoTime();
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "structures of chunks");
             scheduler.record(cb, slot, cam.x, cam.y, cam.z);
             GpuTimers.mark("accel");
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "the game's own picture");
             Prof.add("cpu.scheduler", (System.nanoTime() - s0) * 1e-6);
             if (SLOW_LOG && (System.nanoTime() - t0) * 1e-6 > 4)
                 System.out.printf("AccelFrame slow: scheduler %.2f ms (gc %d ms)%n", (System.nanoTime() - t0) * 1e-6,
@@ -91,16 +93,20 @@ public final class AccelFrame {
             var cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
             long t0 = System.nanoTime();
             long gc0 = SLOW_LOG ? gcMillis() : 0;
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "structures of mobs");
             stampBegin(cb, slot);
             if (ENTITIES) EntityCapture.get().recordLate(cb, slot);
             vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stampPools[slot], 1);
             long t1 = System.nanoTime();
             long rebases = scene.rebases;
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "structure of the scene");
             scene.record(cb, slot, cam.x, cam.y, cam.z);
             stampEnd(cb, slot);
             vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, stampPools[slot], 3);
             long t2 = System.nanoTime();
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "first rays");
             PrimaryPass.record(cb, slot, scene);
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "after the ray tracing");
             long t3 = System.nanoTime();
             Prof.add("cpu.entities", (t1 - t0) * 1e-6);
             Prof.add("cpu.tlas", (t2 - t1) * 1e-6);

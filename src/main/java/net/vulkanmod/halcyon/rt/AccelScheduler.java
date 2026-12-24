@@ -410,6 +410,7 @@ public final class AccelScheduler implements AccelSource {
         pendingQueries[slot] = pending;
         pendingCopies[slot] = copies;
         net.vulkanmod.halcyon.prof.GpuTimers.mark("accel");
+        net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "structures of moving plants");
         recordSway(cb, camX, camY, camZ);
         net.vulkanmod.halcyon.prof.GpuTimers.mark("sway");
         stats.maxBacklog = Math.max(stats.maxBacklog, dirty.size());

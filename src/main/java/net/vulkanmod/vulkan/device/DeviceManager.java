@@ -227,6 +227,7 @@ public abstract class DeviceManager {
                     }
                 }
             }
+            net.vulkanmod.halcyon.prof.CrashRecorder.choose(physicalDevice, extensions, createInfo, stack);
             createInfo.ppEnabledExtensionNames(asPointerBuffer(extensions));
 
 //            Configuration.DEBUG_FUNCTIONS.set(true);

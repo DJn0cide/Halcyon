@@ -227,7 +227,7 @@ public class Renderer {
         p.pop();
         p.push("Frame_fence");
 
-        if (swapChainUpdate) {
+        if (swapChainUpdate && !recordingCmds) {   // a frame being recorded is submitted first
             recreateSwapChain();
             swapChainUpdate = false;
 
@@ -244,7 +244,8 @@ public class Renderer {
         if (skipRendering || recordingCmds)
             return;
 
-        vkWaitForFences(device, inFlightFences.get(currentFrame), true, VUtil.UINT64_MAX);
+        // a lost card is told here first; asking for an image after that may wait for ever (2026-12-24: a frozen window, no report)
+        Vulkan.checkResult(vkWaitForFences(device, inFlightFences.get(currentFrame), true, VUtil.UINT64_MAX), "Waiting for the frame before");
 
         p.pop();
         p.push("Begin_rendering");
@@ -261,8 +262,13 @@ public class Renderer {
 
             IntBuffer pImageIndex = stack.mallocInt(1);
 
-            int vkResult = vkAcquireNextImageKHR(device, swapChain.getId(), VUtil.UINT64_MAX,
+            int vkResult;
+            do {
+                vkResult = vkAcquireNextImageKHR(device, swapChain.getId(), 1_000_000_000L,
                                                  imageAvailableSemaphores.get(currentFrame), VK_NULL_HANDLE, pImageIndex);
+                if (vkResult == VK_TIMEOUT)        // the card may have been lost meanwhile: its fences know
+                    for (long fence : inFlightFences) if (vkGetFenceStatus(device, fence) == VK_ERROR_DEVICE_LOST) vkResult = VK_ERROR_DEVICE_LOST;
+            } while (vkResult == VK_TIMEOUT);
 
             if (vkResult == VK_SUBOPTIMAL_KHR || vkResult == VK_ERROR_OUT_OF_DATE_KHR || swapChainUpdate) {
                 swapChainUpdate = true;
@@ -271,7 +277,7 @@ public class Renderer {
 
                 return;
             } else if (vkResult != VK_SUCCESS) {
-                throw new RuntimeException("Cannot acquire next swap chain image: %s".formatted(VkResult.decode(vkResult)));
+                throw new RuntimeException("Cannot acquire next swap chain image: %s".formatted(VkResult.decode(vkResult)) + net.vulkanmod.halcyon.prof.CrashRecorder.lost(vkResult));
             }
 
             imageIndex = pImageIndex.get(0);
@@ -296,6 +302,7 @@ public class Renderer {
 
         recordingCmds = true;
         net.vulkanmod.halcyon.prof.GpuTimers.frameBegin(commandBuffer);   // docs/base
+        net.vulkanmod.halcyon.prof.CrashRecorder.begin(commandBuffer);
         mainPass.begin(commandBuffer, stack);
 
         resetDynamicState(commandBuffer);
@@ -323,10 +330,11 @@ public class Renderer {
         p.push("Post_rendering");
     }
 
+    /**
+     * Also when the window changed meanwhile (events are read just before this): the swapchain is made again in beginFrame, so its images are still good here.
+     * Upstream dropped the frame. Structures and uploads recorded in it then counted as done, rays went through garbage and the card was lost (docs/base).
+     */
     private void submitFrame() {
-        if (swapChainUpdate)
-            return;
-
         try (MemoryStack stack = stackPush()) {
             int vkResult;
 
@@ -343,7 +351,7 @@ public class Renderer {
 
             if ((vkResult = vkQueueSubmit(DeviceManager.getGraphicsQueue().queue(), submitInfo, inFlightFences.get(currentFrame))) != VK_SUCCESS) {
                 vkResetFences(device, inFlightFences.get(currentFrame));
-                throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)));
+                throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)) + net.vulkanmod.halcyon.prof.CrashRecorder.lost(vkResult));
             }
 
             VkPresentInfoKHR presentInfo = VkPresentInfoKHR.calloc(stack);
@@ -362,7 +370,7 @@ public class Renderer {
                 swapChainUpdate = true;
                 return;
             } else if (vkResult != VK_SUCCESS) {
-                throw new RuntimeException("Failed to present rendered frame: %s".formatted(VkResult.decode(vkResult)));
+                throw new RuntimeException("Failed to present rendered frame: %s".formatted(VkResult.decode(vkResult)) + net.vulkanmod.halcyon.prof.CrashRecorder.lost(vkResult));
             }
 
             currentFrame = (currentFrame + 1) % framesNum;
@@ -393,7 +401,7 @@ public class Renderer {
 
             if ((vkResult = vkQueueSubmit(DeviceManager.getGraphicsQueue().queue(), submitInfo, inFlightFences.get(currentFrame))) != VK_SUCCESS) {
                 vkResetFences(device, inFlightFences.get(currentFrame));
-                throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)));
+                throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)) + net.vulkanmod.halcyon.prof.CrashRecorder.lost(vkResult));
             }
 
             vkWaitForFences(device, inFlightFences.get(currentFrame), true, VUtil.UINT64_MAX);
@@ -520,6 +528,7 @@ public class Renderer {
 
     public void cleanUpResources() {
         net.vulkanmod.halcyon.prof.GpuTimers.destroy();   // docs/base
+        net.vulkanmod.halcyon.prof.CrashRecorder.destroy();
         WorldRenderer.getInstance().cleanUp();
         destroySyncObjects();
 

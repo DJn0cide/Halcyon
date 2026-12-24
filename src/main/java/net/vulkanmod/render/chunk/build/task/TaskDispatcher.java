@@ -16,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Queue;
 
 public class TaskDispatcher {
+    private volatile int failures;
     private final Queue<CompileResult> compileResults = Queues.newLinkedBlockingDeque();
     public final ThreadBuilderPack fixedBuffers;
 
@@ -88,7 +89,14 @@ public class TaskDispatcher {
             if(task == null)
                 continue;
 
-            task.runTask(builderResources);
+            // Halcyon: one failing section must not end the thread; with every builder gone
+            // no chunk is meshed again (docs/base/README.md).
+            try {
+                task.runTask(builderResources);
+            } catch (Throwable t) {
+                if (failures++ < 5)
+                    net.vulkanmod.Initializer.LOGGER.error("Chunk build failed for section {}, skipped", task.section, t);
+            }
         }
     }
 

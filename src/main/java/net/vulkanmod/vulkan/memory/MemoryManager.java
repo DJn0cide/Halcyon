@@ -151,6 +151,7 @@ public class MemoryManager {
             }
 
             buffers.putIfAbsent(buffer.getId(), buffer);
+            net.vulkanmod.halcyon.prof.CrashRecorder.made(Vulkan.getVkDevice(), buffer.getId(), size, usage);
         }
     }
 

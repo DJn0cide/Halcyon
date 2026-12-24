@@ -1,0 +1,28 @@
+{
+ "name": "far-above",
+ "position": [
+  0,
+  1000,
+  0,
+  0,
+  60
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 4,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode creative @p",
+  "tp @p 0 1000 0 0 60"
+ ],
+ "views": [
+  {
+   "name": "down",
+   "yaw": 0,
+   "pitch": 70
+  }
+ ]
+}

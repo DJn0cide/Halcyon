@@ -26,6 +26,11 @@ final class RunPool {
         return -1;
     }
 
+    boolean canTake(int n) {
+        for (int length : free.values()) if (length >= n) return true;
+        return false;
+    }
+
     void give(int at, int n) {
         used -= n;
         join(at, n);

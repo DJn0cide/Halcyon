@@ -10,13 +10,13 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     ivec4 near;       // xy the camera's chunk, z chunks around it that can be in the scene, w FarPass.mode
     vec4 sunAt;       // farSun's table: xy the eye minus its corner in blocks, z 1 / its width (0: no land yet), w: the height its heights count from
     vec4 lens;        // x: how wide a pixel is one block away, y: within that many chunks to every side all are in the scene (-1: not even the camera's)
-    vec4 level[8];    // xy: eye minus the square's corner in blocks, z: blocks a column, w: 1 / z
-    ivec4 origin[8];  // xy: the square's corner in columns of the level, zw: corner of the finer square inside it
-    FarWords tables;  // tile numbers [level][tile] (0: an empty one), highest blocks [level][tile], [level][2 x 2 tiles], then the chunks in the scene
-    FarWords heights; // [tile] 2730 words, two numbers each: highest block of 1, 2, 4 .. 32 columns, each size in Morton order
+    vec4 level[10];   // xy: eye minus the square's corner in blocks, z: blocks a column, w: 1 / z
+    ivec4 origin[10]; // xy: the square's corner in columns of the level, zw: corner of the finer square inside it; of the first: levels of caves (0: above ground), where in tables they begin
+    FarWords tables;  // tile numbers [level][tile] (0: an empty one), highest blocks [level][tile], [level][2 x 2 tiles], then the chunks in the scene, last the caves' tile numbers [level][tile]
+    FarWords heights; // [tile] 2730 words, two numbers each: highest block of 1, 2, 4 .. 32 columns, each size in Morton order; of caves from 2 columns on: the two highest slabs in which all is open (CaveSpace.java)
     FarWords columns; // [tile] 4096 in Morton order: first run (20 bits, from the tile's own) and number of runs
     FarWords runBase; // [tile] where its runs begin, where its light from lamps is (0: none)
     FarWords runs;    // top above the floor (12 bits), colour (20 bits, 0 = air); from the top down, the last goes on to the floor
     FarWords colours; // sRGB, what it is in the highest byte
-    FarWords lights;  // [light] two words a column in Morton order (FarLamps.java)
+    FarWords lights;  // [light] two words a column in Morton order (FarLamps.java); of caves a grid (CaveSpace.java)
 };

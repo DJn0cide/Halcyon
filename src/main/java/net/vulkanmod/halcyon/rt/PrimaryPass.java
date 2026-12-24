@@ -400,6 +400,7 @@ public final class PrimaryPass {
             // view) it is not shown, or the screen would vanish under it.
             if (ShadePass.denoise && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 12);
+                net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "denoiser");
                 DenoisePass.record(cb, slot, stack, new Denoiser.Inputs(ShadePass.signals(), gbuffer, UpscalePass.sceneColorImage(), UpscalePass.sceneColorView(),
                         new Denoiser.Frame(w, h, view, proj, viewProj, invViewProj, prevViewProj, (float) cam[3], (float) cam[4], (float) cam[5],
                                 jitterX, jitterY, prevJitterX, prevJitterY, upscaleReset || !hasPrev[0], ShadePass.cameraInWater())));
@@ -408,6 +409,7 @@ public final class PrimaryPass {
             if (up && ShadePass.dispatchedLastRecord()) FarPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), ShadePass.denoise ? ShadePass.signals() : null);
             if (up && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 9);
+                net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "upscaler and exposure");
                 UpscalePass.record(cb, slot, stack, gbuffer, proj, jitterX, jitterY, upscaleReset);
                 AccelFrame.stamp(cb, slot, 10);
                 upscaleReset = false;
