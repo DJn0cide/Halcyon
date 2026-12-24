@@ -206,6 +206,7 @@ const float MOST_LIT = 25.0;       // a lamp picked against the odds counts for 
 const float FAR_TRACED = 0.3333333;   // share of the rays to far lamps that are traced where a bounce lands
 const uint BOUNCE_PICKS = 10u;     // near lamps and groups compared where a bounce lands, evenly spread like the far ones (the surface seen compares all: it would flicker)
 const uint FAR_PICKS = 6u;         // far lamps and groups compared per point
+const float HELD_R = 0.08, HELD_PAD = 0.3;   // a held light's size; rays to it stop this far short, or the item would shade itself
 const float EMITTER_R = 0.4;       // an emitting block is sampled as a sphere this big, centred on the block
 
 // What a light, or the lights in a box, can bring to a point: v leads to its centre, h is half its size, n the surface's normal. Never 0 where some arrives.
@@ -353,6 +354,34 @@ vec3 blockLight(vec3 o, vec3 n) {
 #endif
 }
 
+// Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi. They are at most eight, move freely and are never in the tree or the
+// radiance cache, which would keep a trail of them; so where a bounce lands they get a ray as well. As bright as the same block put down; close by softer, as from
+// something half a block large. One is picked by what it can bring, one ray goes to it. beside: the other light there; what adds less than a quarter of that gets a ray only now
+// and then and counts for more (0: always one).
+vec3 heldLight(vec3 o, vec3 n, bool seen, float beside) {
+    if (lights.heldCount == 0u) return vec3(0.0);
+    uint best = 0u;
+    float wsum = 0.0, wsel = 0.0;
+    for (uint i = 0u; i < lights.heldCount; i++) {
+        vec4 a = lights.held[2u * i];
+        vec3 v = a.xyz - o;
+        float d2 = dot(v, v), q2 = d2 / (a.w * a.w * lights.reach * lights.reach), win = max(1.0 - q2 * q2, 0.0);
+        float w = a.w * a.w * win * win * max(dot(n, v), 0.0) * inversesqrt(max(d2, 1e-6)) / (d2 + 0.25);
+        wsum += w;
+        if (rnd() * wsum < w) { best = i; wsel = w; }
+    }
+    if (wsum <= 0.0) return vec3(0.0);
+    vec3 v = lights.held[2u * best].xyz - o, light = lights.held[2u * best + 1u].rgb * (lights.origin.w * wsum / 3.1415927);
+    float worth = 4.0 * lum(light);
+    if (worth < beside) { if (rnd() * beside >= worth) return vec3(0.0); light *= beside / worth; }
+    float cz = 2.0 * rnd() - 1.0, ph = 6.2831853 * rnd(), sz = sqrt(max(0.0, 1.0 - cz * cz));
+    v += HELD_R * vec3(sz * cos(ph), sz * sin(ph), cz);
+    float d = length(v);
+    v /= d;
+    if (seen && inRelief(v)) return vec3(0.0);
+    return d <= HELD_PAD ? light : light * visibility(o, v, d - HELD_PAD);      // the item itself is no shadow
+}
+
 // Does a ray that found nothing end in the open? It stopped after len blocks or left the loaded chunks: below ground there that is a cave whose
 // walls lie further on, not the sky.
 int groundTop(vec3 e) {
@@ -361,6 +390,7 @@ int groundTop(vec3 e) {
     return bitfieldExtract(int(ground.h[i >> 1u]), int(i & 1u) * 16, 16);
 }
 // The sky as seen from o: from up in the air the black one, from the land the ground's (skylookup.glsl).
+bool straight(vec3 d, vec3 looks) { return distance(d, looks) < 1e-3; }      // past a pane of glass light goes on as it came: the eye still sees the stars there
 vec3 skyFrom(vec3 o, vec3 d) { return (o.y + pc.groundY - 63.0) * sky.geo.z > 40.0 ? skyRadiance(d) : skyLight(d); }
 bool aboveGround(vec3 e) { return e.y + pc.groundY > float(groundTop(e)) + 1.0; }
 #if defined(SUN_PASS) || defined(CACHE_UPDATE)
@@ -464,8 +494,10 @@ bool traceHit(vec3 o, vec3 d, uint mask, float tmax, out Hit h) {
 #endif
     } else {
         h.albedo = srgbToLinear(entityTexel(wd, c0, c1, c2, bary).rgb);
+        h.row = entityRow(wd, c0);
+        vec4 pm = entityMap(wd, c0, c1, c2, bary, 16u);
+        h.pack = pm.a > 0.0 ? packUnorm4x8(pm) : 0u;
         uint b0 = c0 * 7u, b1 = c1 * 7u, b2 = c2 * 7u;
-        h.row = 0u;
         vec3 p0 = vec3(uintBitsToFloat(wd.w[b0]), uintBitsToFloat(wd.w[b0 + 1u]), uintBitsToFloat(wd.w[b0 + 2u]));
         vec3 p1 = vec3(uintBitsToFloat(wd.w[b1]), uintBitsToFloat(wd.w[b1 + 1u]), uintBitsToFloat(wd.w[b1 + 2u]));
         vec3 p2 = vec3(uintBitsToFloat(wd.w[b2]), uintBitsToFloat(wd.w[b2 + 1u]), uintBitsToFloat(wd.w[b2 + 2u]));
@@ -638,7 +670,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     vec3 diffuse = s.albedo * (1.0 - s.metal) * (vec3(1.0) - specAlbedo);
     gFlatLeaf = !gSeen;
     // block light first: its one result waits for the sun's ray, not the sun's many for the lamp's (registers, see blockLight)
-    vec3 blk = (skip & 1u) == 0u ? diffuse * blockLight(o, n) : vec3(0.0);
+    vec3 blk = (skip & 1u) == 0u ? diffuse * (blockLight(o, n) + heldLight(o, n, gSeen, 0.0)) : vec3(0.0);
 #ifdef SIGNALS
     gPartBlk = blk;
 #endif
@@ -826,7 +858,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 #ifdef REST_SPLIT
         vec3 known;
         if (cached && rcRead(h.p - S * RC_OFF, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known))
-            sum += throughput * (wholeAlbedo(cur, -dot(h.n, S)) * known + (specPrev ? cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis) : vec3(0.0)));
+            sum += throughput * (wholeAlbedo(cur, -dot(h.n, S)) * (known + heldLight(h.p + (h.n - S) * gPad, h.n, false, lum(known))) + (specPrev ? cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis) : vec3(0.0)));
         else {
             uint at = atomicAdd(rest.count, 1u);
             if ((at & 31u) == 0u) atomicAdd(rest.groups, 1u);
@@ -845,7 +877,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
         else if (!rcRead(h.p - S * RC_OFF, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known)) rcStat(2u);
         else {
             rcStat(0u);
-            sum += throughput * (wholeAlbedo(cur, -dot(h.n, S)) * known + (specPrev ? cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis) : vec3(0.0)));
+            sum += throughput * (wholeAlbedo(cur, -dot(h.n, S)) * (known + heldLight(h.p + (h.n - S) * gPad, h.n, false, lum(known))) + (specPrev ? cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis) : vec3(0.0)));
             break;
         }
 #endif
@@ -868,7 +900,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 // exit surface. Radiance is not scaled by the index of refraction squared: entering and leaving cancel.
 #ifndef OPAQUE
 vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
-    vec3 sum = vec3(0.0), thr = vec3(1.0), sig = WATER_SIGMA;
+    vec3 sum = vec3(0.0), thr = vec3(1.0), sig = WATER_SIGMA, looks = d;
     uint crossings = 0u;
     float dist = 0.0;
     bool gone = false, wet = inM;      // wet: the medium it is in is water
@@ -886,7 +918,7 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
 #endif
             if (inM && wet && !furnace()) break;      // water without an end is dark: no sky behind it
             vec3 s = furnace() ? vec3(1.0) : skyFrom(o, d);
-            if (!furnace()) s += celestial(d, s, dist == 0.0);
+            if (!furnace()) s += celestial(d, s, straight(d, looks));
             sum += thr * s;
 #ifdef SIGNALS
             gSigX = thr * s;
@@ -952,7 +984,7 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         if (furnace()) land = vec3(1.0);
         else if (farBeyond(o, d, inM, dist, lightReach(thr, sig), land, t)) { if (inM) thr *= exp(-sig * t); }
         else if (inM && wet) land = vec3(0.0);      // water without an end is dark: no sky behind it
-        else { land = skyFrom(o, d); land += celestial(d, land, false); }
+        else { land = skyFrom(o, d); land += celestial(d, land, straight(d, looks)); }
         sum += thr * land;
 #ifdef SIGNALS
         gSigX = thr * land;
@@ -1043,7 +1075,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
 #ifdef FARLAND
                 w.gone = true; w.albedo = at; w.n = w.d; break;      // looked up at the end: here it would cost everybody 46 registers (0.4 to 0.9 ms)
 #else
-                if (!(w.inM && w.wet)) { vec3 s = skyFrom(at, w.d); w.light = s + celestial(w.d, s, false); }
+                if (!(w.inM && w.wet)) { vec3 s = skyFrom(at, w.d); w.light = s + celestial(w.d, s, straight(w.d, d)); }
                 w.dist = FAR_AWAY; break;
 #endif
             }
@@ -1110,7 +1142,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             e[i].dist = min(e[i].dist + t * camIor / (e[i].inM ? WATER_IOR : 1.0), FAR_AWAY - 8.0);      // below FAR_AWAY: far.comp gives it its motion
         } else {
             if (e[i].inM && e[i].wet) e[i].light = vec3(0.0);      // water without an end is dark: no sky behind it
-            else { vec3 s = skyFrom(at, way); e[i].light = s + celestial(way, s, false); }
+            else { vec3 s = skyFrom(at, way); e[i].light = s + celestial(way, s, straight(way, d)); }
             e[i].dist = FAR_AWAY;
         }
     }
@@ -1399,7 +1431,7 @@ void main() {
     if (gl_GlobalInvocationID.x >= F.dims.x || gl_GlobalInvocationID.y >= F.dims.y) return;
     float t = imageLoad(gHitT, px).r;
     uint ids = imageLoad(gIds, px).r, kind = ids & 255u;
-    if (t < 0.0 || kind == KIND_HAND || kind == KIND_WATER || kind == KIND_GLASS) return;
+    if (t < 0.0 || kind == KIND_WATER || kind == KIND_GLASS) return;
     vec3 sl = sunLight(), ml = moonLight(), T = vec3(0.0);
     bool useSun = lum(sl) >= lum(ml);
     rngState = sunSeed();
@@ -1464,11 +1496,7 @@ void main() {
 #ifdef SIGNALS
     gSigD = gSigS = gSigB = gSigX = vec3(0.0); gSigVis = 0.0; gSpecDist = gDiffDist = 0.0;
 #endif
-    if (t >= 0.0 && kind == KIND_HAND) {
-        rad = srgbToLinear(imageLoad(gAlbedo, px).rgb);   // the hand is not in the scene's lighting yet
-#ifdef SIGNALS
-        gSigX = rad;
-#endif
+    if (false) {   // the next two come and go with the pass
 #ifdef SPLIT_WALK
     } else if (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS)) {
         splitWalk(F.camPos.xyz, dir, camWater(), t);
@@ -1476,7 +1504,7 @@ void main() {
         rad = vec3(0.0);   // the denoiser writes the picture
 #endif
 #ifndef OPAQUE
-    } else if (camWater() || (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS))) {
+    } else if (camWater() && kind != KIND_HAND || (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS))) {
         rad = transparentWalk(F.camPos.xyz, dir, camWater());   // the G-buffer's first hit is not used: the walk traces its own
 #endif
     } else if (t < 0.0) {
@@ -1493,7 +1521,7 @@ void main() {
 
         uint row0 = (imageLoad(gIds, px).r >> 8) & 0xFFFFu;
         Surf cur = surfOf(row0, albedo, 0u);
-        if (F.histInfo.z != 0u) {   // with a pack every texel has its own (a table value stays the same through the image)
+        if (F.histInfo.z != 0u || kind == KIND_ENTITY || kind == KIND_HAND) {   // with a pack every texel has its own (a table value stays the same through the image)
             vec4 m = imageLoad(gMaterial, px);
             cur.rough = m.r; cur.metal = m.g; cur.emis = m.b; cur.f0 = packF0(m.a);
             gBump = octDecode(imageLoad(gShadeNormal, px).rg);

@@ -55,9 +55,9 @@ public abstract class VRenderSystem {
 
     public static float alphaCutout = 0.0f;
 
-    private static boolean depthBiasEnabled = false;
-    private static float depthBiasConstant = 0.0f;
-    private static float depthBiasSlope = 0.0f;
+    public static boolean depthBiasEnabled = false;
+    public static float depthBiasConstant = 0.0f;
+    public static float depthBiasSlope = 0.0f;
 
     public static void initRenderer() {
         Vulkan.initVulkan(window);

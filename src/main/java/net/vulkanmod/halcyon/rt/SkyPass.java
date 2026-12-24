@@ -151,6 +151,18 @@ final class SkyPass {
         initialized = true;
     }
 
+    /** What is around a world. AIR: the Earth's sky; NOTHING: neither sky nor sun, all light is lamps' and lava's (Nether); SPACE: sun and stars in the black, no air (End). */
+    enum Around { AIR, NOTHING, SPACE }
+
+    static boolean airless() { var l = Minecraft.getInstance().level; return l != null && around(l) != Around.AIR; }
+    static boolean inSpace() { var l = Minecraft.getInstance().level; return l != null && around(l) == Around.SPACE; }
+
+    static Around around(net.minecraft.world.level.Level level) {
+        var type = level.dimensionType();
+        if (type.effectsLocation().equals(net.minecraft.world.level.dimension.BuiltinDimensionTypes.END_EFFECTS)) return Around.SPACE;
+        return type.hasSkyLight() ? Around.AIR : Around.NOTHING;
+    }
+
     /** Where everything stands now, from the game's day count and clock and the latitude the camera is at. */
     static Astronomy sky(net.minecraft.world.level.Level level) {
         double hour = level.getTimeOfDay(1f) * 2.0 * Math.PI;
@@ -165,6 +177,19 @@ final class SkyPass {
         }
         return astronomy.at(Astronomy.earthDays(level.getDayTime() / 24000.0), hour, PlanetModel.latitude(FrameCamera.z));
     }
+
+    /** An eye used to the dark sees the night sky up to this many times brighter (EV), when no moon and no dusk light the air. */
+    private static final double EYES_MOST = 5.5;
+    /** Log2 of the night sky's own light (AIRGLOW * NIGHT), the full moon's in the air against it, and how much darker than the exposure's middle grey a sky has to be. */
+    private static double nightEyes(double sunY, double moonY, double moonLight) {
+        double air = 2.5e-4 * NIGHT + 6e-4 * moonLight * Math.clamp(moonY * 4 + 0.2, 0, 1);
+        double missing = (Math.log(0.18 / air) / Math.log(2)) * 0.75;
+        double most = Math.clamp((missing - 6.6) * 2.4, 0, EYES_MOST), dusk = Math.clamp((-0.08 - sunY) / 0.14, 0, 1);
+        return Math.pow(2, most * dusk * ExposurePass.darkAdapted());
+    }
+
+    /** 0 to 1: how much of the game's own light at night there really is. What the game draws over the picture (particles, rain) is lit by it, without knowing of the moon. */
+    static float overlaySky = 1f;
 
     /** The sun has jumped when it moved more than 1.5 degrees (100 ticks) between two frames: a time command, or a night slept through. Light kept from before is then wrong. */
     private static final float JUMP = (float) Math.cos(Math.toRadians(1.5));
@@ -202,12 +227,24 @@ final class SkyPass {
             float night = (float) Math.clamp((0.05 - sun.y) / 0.15, 0, 1);
             night = Math.max(night, 1f - Math.min(left * 5f, 1f));
             if (!high) night = 1f;
+            Around around = around(level);
+            if (around != Around.AIR) {         // skylookup.glsl: space()
+                camR = 1e6;
+                high = true;
+                left = 1f;
+                night = around == Around.SPACE ? 1f : 0f;
+                moonSky = false;
+                moonlight = 0f;
+            }
+            double eyes = around == Around.AIR ? nightEyes(sun.y, moon.y, a.moonLight) : 1;
+            overlaySky = around != Around.AIR ? 1f : (float) Math.max(Math.clamp((sun.y + 0.15) / 0.2, 0, 1), Math.sqrt(a.moonLight) * Math.clamp(moon.y * 4 + 0.2, 0, 1));
+            float strength = around == Around.NOTHING ? 0f : SUN_ILLUMINANCE;
             long p = uboPtr[slot];
             put(p, sun.x, sun.y, sun.z, a.sunRadius);
-            put(p + 16, camR, SUN_ILLUMINANCE * left, PlanetModel.blockKm(), high ? 1 : 0);
+            put(p + 16, camR, strength * left, PlanetModel.blockKm(), high ? 1 : 0);
             put(p + 32, moon.x, moon.y, moon.z, moonlight / left);
-            put(p + 48, left, NIGHT * Math.max(night, 1f / 740f), moonSky ? 1 : 0, Math.min(MOON_DISC, MOON_SHOWN / ExposurePass.exposure()));
-            for (int i = 0; i < 3; i++) put(p + 64 + 16 * i, a.stars[i][0], a.stars[i][1], a.stars[i][2], i == 0 ? a.moonRadius : i == 1 ? a.sunSeen : 0);
+            put(p + 48, left, around == Around.NOTHING ? 0 : NIGHT * Math.max(night, 1f / 740f), moonSky ? 1 : 0, around != Around.AIR ? 0 : Math.min(MOON_DISC, MOON_SHOWN / ExposurePass.exposure()));
+            for (int i = 0; i < 3; i++) put(p + 64 + 16 * i, a.stars[i][0], a.stars[i][1], a.stars[i][2], i == 0 ? around == Around.AIR ? a.moonRadius : -1 : i == 1 ? around == Around.AIR ? a.sunSeen : 1 : eyes);
             put(p + 112, a.moonNorth[0], a.moonNorth[1], a.moonNorth[2], Astronomy.UMBRA);
             for (int i = 0; i < 5; i++) put(p + 128 + 16 * i, a.planets[i][0], a.planets[i][1], a.planets[i][2], 2.54e-6 * Math.pow(10, -0.4 * a.planets[i][3]));
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO);
@@ -243,12 +280,14 @@ final class SkyPass {
                 transDone = true;
                 lastRadius = radius;
             }
+            if (around == Around.AIR) {      // no air, no tables of it
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline[1]);
             vkCmdDispatch(cb, MS, MS, 1);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline[2]);
             vkCmdDispatch(cb, (SKY_W + 7) / 8, ((moonSky ? SKY_H : high ? SKY_H / 2 : SKY_H / 4) + 7) / 8, 1);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
+            }
             AccelFrame.stamp(cb, slot, 8);
             dispatched = true;
             return true;

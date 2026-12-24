@@ -35,8 +35,8 @@ public final class LightList {
     private static final boolean ON = Integer.getInteger("halcyon.rt.blockLights", 1) != 0;
     /** -Dhalcyon.rt.blockLightPower: intensity of one level-15 block of white light; 14 lights a white wall 2 blocks from a torch to radiance 1. */
     static final float POWER = Float.parseFloat(System.getProperty("halcyon.rt.blockLightPower", "14"));
-    /** Buffer layout, in vec4 (shade.comp): root (address, length, reach, unused), origin of the scene wrapped as the tree is + power of a level 1 block, colours, their strength, the tree. */
-    private static final int COLOURS = 1024, POOL_BYTES = (2 + COLOURS / 2) * 16;
+    /** Buffer layout, in vec4 (shade.comp): root (address, length, reach, number of held lights), origin of the scene wrapped as the tree is + power of a level 1 block, colours, their strength, the held lights, the tree. */
+    private static final int COLOURS = 1024, HELD_AT = (2 + COLOURS / 2) * 16, POOL_BYTES = HELD_AT + HeldLights.BYTES;
     /** Chunks looked at per frame while some may be new, and when a whole round found none; time for searching new ones. */
     private static final int LOOKS = 128, IDLE_LOOKS = 12;
     private static final long NANOS = 1_000_000;
@@ -77,9 +77,9 @@ public final class LightList {
     /** A block changed: its section, and those it touches, are searched again before the next frame if light can change there. */
     public static void blockChanged(int x, int y, int z, BlockState before, BlockState after) {
         if (before == after) return;
-        boolean glow = before.getLightEmission() > 0 || after.getLightEmission() > 0;
+        boolean glow = net.vulkanmod.halcyon.material.Materials.light(before) > 0 || net.vulkanmod.halcyon.material.Materials.light(after) > 0;
         // only a change of brightness: a glow berry vine that grows is a new state of the same lamp, and that happens all the time
-        if (before.getLightEmission() != after.getLightEmission()) RadianceCache.lampChanged(x, y, z, Math.max(before.getLightEmission(), after.getLightEmission()));
+        if (net.vulkanmod.halcyon.material.Materials.light(before) != net.vulkanmod.halcyon.material.Materials.light(after)) RadianceCache.lampChanged(x, y, z, Math.max(net.vulkanmod.halcyon.material.Materials.light(before), net.vulkanmod.halcyon.material.Materials.light(after)));
         else if (before.canOcclude() != after.canOcclude() || opened(before, after)) RadianceCache.changed(x, y, z, 8, 12);
         synchronized (CHANGED) {
             for (int d = -1; d < 6; d++) {   // the block's own section, then its neighbours': a block that covers a light next door counts too
@@ -112,6 +112,7 @@ public final class LightList {
             recolour = false;
             forget();
             STATE_COLOUR.clear();
+            HeldLights.recolour();
             COLOUR_INDEX.clear();
             used = 0;
             RadianceCache.restart();
@@ -153,7 +154,9 @@ public final class LightList {
         MemoryUtil.memPutInt(p + 4, TREE.rootCount);
         float reach = TraceQuality.reach();
         MemoryUtil.memPutFloat(p + 8, reach > 0 ? reach : 1e6f);
-        MemoryUtil.memPutInt(p + 12, 0);
+        HeldLights.update(lastLevel, originX, originY, originZ);
+        MemoryUtil.memPutInt(p + 12, ON ? HeldLights.count() : 0);
+        HeldLights.write(p + HELD_AT);
         MemoryUtil.memPutFloat(p + 16, wrap(originX));
         MemoryUtil.memPutFloat(p + 20, wrap(originY));
         MemoryUtil.memPutFloat(p + 24, wrap(originZ));
@@ -271,7 +274,7 @@ public final class LightList {
         if (idx < 0 || idx >= c.chunk.getSectionsCount()) return;
         LevelChunkSection section = c.chunk.getSection(idx);
         boolean open = false;
-        if (!section.hasOnlyAir() && section.maybeHas(s -> s.getLightEmission() > 0)) {
+        if (!section.hasOnlyAir() && section.maybeHas(s -> net.vulkanmod.halcyon.material.Materials.light(s) > 0)) {
             rescans++;
             var data = section.getStates().data;
             Palette<BlockState> palette = data.palette();
@@ -297,7 +300,7 @@ public final class LightList {
 
     /** 0: light passes; 1: closed; from 2 on its light level + 1. */
     private static byte kind(BlockState s) {
-        int light = s.getLightEmission();
+        int light = net.vulkanmod.halcyon.material.Materials.light(s);
         return (byte) (light > 0 ? Math.min(light, 15) + 1 : s.canOcclude() ? 1 : 0);
     }
 

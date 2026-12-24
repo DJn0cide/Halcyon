@@ -26,7 +26,7 @@ import static org.lwjgl.vulkan.VK10.*;
 public final class UpscalePass {
     /** The upscalers built in. FSR comes in 4.5b and 4.5c, through AMD's runtime supplied by the player. */
     public enum Kind {
-        OFF("Off"), BILINEAR("Bilinear"), FSR3("FSR 3.1"), FSR4("FSR 4.1 ML");
+        OFF("Off"), BILINEAR("Bilinear"), FSR3("FSR 3.1"), FSR4("FSR 4.1 ML"), DLSS("DLSS 4.5");
         public final String label;
         Kind(String label) { this.label = label; }
         public static Kind parse(String s) {
@@ -36,6 +36,7 @@ public final class UpscalePass {
 
         /** Why this choice cannot be used, or null. FSR needs AMD's runtime, supplied by the player (never shipped). */
         public String problem() {
+            if (this == DLSS) return SlRuntime.problem(SlRuntime.DLSS);   // NVIDIA's files, supplied by the player too (SlRuntime)
             if (this != FSR3 && this != FSR4) return null;
             if (!FfxRuntime.load()) return FfxRuntime.problem();
             if (RtSupport.fsrProblem() != null) return RtSupport.fsrProblem();
@@ -46,6 +47,8 @@ public final class UpscalePass {
 
     /** Where the player puts AMD's runtime files (for the tooltip). */
     public static String runtimeHint() { return FfxRuntime.hint(); }
+    /** The same for NVIDIA's. */
+    public static String dlssHint() { return SlRuntime.hint(); }
 
     public static volatile Kind kind = Kind.parse(System.getProperty("halcyon.upscaler", "off"));
     public static volatile UpscaleQuality quality = UpscaleQuality.parse(System.getProperty("halcyon.quality", "quality"));
@@ -71,7 +74,7 @@ public final class UpscalePass {
     private static boolean upscaling() { return active() && PrimaryPass.drawnView() == 12; }
 
     /** One axis of the size the passes render at for this display size. */
-    public static int renderSize(int display, boolean width) { return upscaling() ? quality.size(display) : display; }
+    public static int renderSize(int display, boolean width) { return !upscaling() ? display : kind == Kind.DLSS && quality == UpscaleQuality.BALANCED ? Math.round(display * 0.58f) : quality.size(display); }   // Balanced: DLSS has its own size, the rest are the same
 
     /** Views that go through the HDR display path (exposure and tone curve): shaded and reference. Not the raw furnace test. */
     public static boolean wanted(int view) { return !failed && !NO_POST && !ShadePass.FURNACE && (view == 12 || view == 13); }
@@ -108,7 +111,7 @@ public final class UpscalePass {
                 System.out.println("[Halcyon] " + kind.label + " unavailable: " + kind.problem() + "; using Bilinear");
                 UpscalePass.kind = kind = Kind.BILINEAR;
             }
-            upscaler = kind == Kind.FSR3 ? new FsrUpscaler(false) : kind == Kind.FSR4 ? new FsrUpscaler(true) : kind == Kind.OFF ? new Native() : new Bilinear();
+            upscaler = kind == Kind.FSR3 ? new FsrUpscaler(false) : kind == Kind.FSR4 ? new FsrUpscaler(true) : kind == Kind.DLSS ? new DlssUpscaler() : kind == Kind.OFF ? new Native() : new Bilinear();
             upscalerKind = kind;
         }
         return upscaler;
@@ -191,7 +194,10 @@ public final class UpscalePass {
     }
 
     /** The upscale and the tonemap, after the shading pass. The picture is then {@link #pictureImage()}. */
-    static void record(VkCommandBuffer cb, int slot, MemoryStack stack, GBuffer g, Matrix4f proj, float jitterX, float jitterY, boolean reset) {
+    static void record(VkCommandBuffer cb, int slot, MemoryStack stack, GBuffer g, Denoiser.Frame frame) {
+        Matrix4f proj = frame.proj();
+        float jitterX = frame.jitterX(), jitterY = frame.jitterY();
+        boolean reset = frame.reset();
         var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
         long now = System.nanoTime();
@@ -215,7 +221,8 @@ public final class UpscalePass {
         boolean passthrough = up instanceof Native;
         try {
             if (!passthrough) up.record(cb, slot, stack, new Upscaler.Inputs(colorImg[0], colorView[0], colorImg[1], colorView[1], rw, rh, dw, dh,
-                    jitterX, jitterY, reset, colorImg[3], g.image[GBuffer.MOTION], near, far, fov, frameMs, exposure.fsrImage()));
+                    jitterX, jitterY, reset, colorImg[3], g.image[GBuffer.MOTION], near, far, fov, frameMs, exposure.fsrImage(),
+                    colorView[3], g.view[GBuffer.MOTION], frame));
         } catch (RuntimeException e) {
             System.out.println("[Halcyon] " + up.name() + " failed: " + e.getMessage() + "; switching to Bilinear");
             kind = Kind.BILINEAR;

@@ -58,6 +58,7 @@ void farFalls(vec3 n, uint side, uint kind, vec3 c, FarLamp s, out vec3 sun, out
     open = texelFetch(air, ivec2(side, 32), 0).rgb + land * (side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);
     if ((kind & FAR_LEAF) != 0u) open *= LEAF_OPEN;                     // twigs shade each other
 }
+const float FAR_ROOFED = 0.5;
 // What lamps throw on a column (FarLamps.java). y: height above the land's floor.
 vec3 farLamps(uint at, float wide, float y, uint side) {
     uint light = fp.runBase.v[2u * (at >> 12u) + 1u];
@@ -66,7 +67,9 @@ vec3 farLamps(uint at, float wide, float y, uint side) {
     if (w == 0u) return vec3(0.0);
     float up = (float(v & 4095u) - 0.5 - y) / wide, d2 = float(v >> 12u) / 8.0, slant = inversesqrt(1.0 + up * up / d2);      // d2: across, up: to the lamp's height
     float facing = side == 0u ? max(0.3, up * inversesqrt(d2) * slant) : side == 1u ? max(0.3, -up * inversesqrt(d2) * slant) : 0.6 * slant;
-    return vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) * (exp2(float(w >> 24) / 8.0 - 20.0) / 255.0 * LAMP_POWER / 3.1415927 * slant * slant * facing);
+    float falls = slant * slant * facing;
+    if (space() && sunLight().g <= 0.0) falls = max(falls, FAR_ROOFED * (side == 1u ? 1.0 : side == 0u ? 0.6 : 0.8) * slant);      // no sky: a sea of lava lights a roof far above it, and what it lights lights the rest
+    return vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) * (exp2(float(w >> 24) / 8.0 - 20.0) / 255.0 * LAMP_POWER / 3.1415927 * falls);
 }
 // The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor. Places in rock have none and do not count.
 vec3 farCaveLit(uint tile, vec3 p) {

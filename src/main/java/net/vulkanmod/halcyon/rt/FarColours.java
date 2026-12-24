@@ -42,6 +42,8 @@ final class FarColours implements FarLayout.Look {
     private volatile int count = 1;           // 0 is air; raised after the entry is written, so the render thread needs no lock
 
     @Override public boolean clear(int colour) { return (table[colour] >>> 24 & WATER) != 0; }
+    volatile boolean roofed;
+    @Override public boolean roofed() { return roofed; }
     @Override public int lamp(int colour) { return lamps[colour]; }
     int count() { return count; }
     int[] range(int from, int to) { return Arrays.copyOfRange(table, from, to); }
@@ -85,7 +87,7 @@ final class FarColours implements FarLayout.Look {
         BlockState s = Block.stateById(id);
         if (s.is(Blocks.WATER) || s.is(Blocks.ICE)) return new Block_(1, 1, 1, 3, WATER, 0);     // loaded ice is as clear and as dark over deep water
         float[] c = {0, 0, 0};
-        int tint = 0, kind = s.getBlock() instanceof LeavesBlock ? LEAVES : s.is(Blocks.GRASS_BLOCK) ? GRASS : s.is(BlockTags.ICE) ? ICE : 0, level = s.getLightEmission();
+        int tint = 0, kind = s.getBlock() instanceof LeavesBlock ? LEAVES : s.is(Blocks.GRASS_BLOCK) ? GRASS : s.is(BlockTags.ICE) ? ICE : 0, level = net.vulkanmod.halcyon.material.Materials.light(s);
         float glow = 1;
         try {
             var model = Minecraft.getInstance().getBlockRenderer().getBlockModelShaper().getBlockModel(s);

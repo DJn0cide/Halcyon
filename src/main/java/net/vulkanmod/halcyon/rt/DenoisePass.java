@@ -12,7 +12,7 @@ import static org.lwjgl.vulkan.VK10.vkDeviceWaitIdle;
 /** Picks and runs the denoiser (docs/plans/M5/denoiser.md). Off builds and allocates nothing: the shading pass then runs without its signal targets. */
 public final class DenoisePass {
     public enum Kind {
-        OFF("Off"), HALCYON("Halcyon"), RAY_REGENERATION("FSR Ray Regeneration");
+        OFF("Off"), HALCYON("Halcyon"), RAY_REGENERATION("FSR Ray Regeneration"), RAY_RECONSTRUCTION("DLSS Ray Reconstruction");
         public final String label;
         Kind(String label) { this.label = label; }
 
@@ -23,13 +23,14 @@ public final class DenoisePass {
 
         /** Why this choice cannot be used, or null. */
         public String problem() {
+            if (this == RAY_RECONSTRUCTION) return SlRuntime.problem(SlRuntime.DLSS_RR);
             if (this != RAY_REGENERATION) return null;
             for (Path dir : FfxRuntime.searchDirs()) if (Files.isRegularFile(dir.resolve("amd_fidelityfx_denoiser_vk.dll")))
                 return "AMD's Vulkan runtime for it is there, but this Halcyon version cannot drive it yet";
             return "AMD ships it for DirectX 12 only so far (FSR SDK 2.4)";
         }
 
-        Denoiser create() { return new HalcyonDenoiser(); }   // RAY_REGENERATION gets its own class here
+        Denoiser create() { return this == RAY_RECONSTRUCTION ? new RayReconstruction() : new HalcyonDenoiser(); }   // RAY_REGENERATION gets its own class here
     }
 
     public static volatile Kind kind = Kind.parse(System.getProperty("halcyon.denoiser", "halcyon"));
@@ -61,11 +62,13 @@ public final class DenoisePass {
     static void record(VkCommandBuffer cb, int slot, MemoryStack stack, Denoiser.Inputs in) {
         ran = true;   // its two timestamps are written whatever happens
         try {
+            // Ray Reconstruction is a part of DLSS: with any other upscaler (or once DLSS failed) ours does the work and the choice stays
+            Kind kind = DenoisePass.kind == Kind.RAY_RECONSTRUCTION && UpscalePass.kind != UpscalePass.Kind.DLSS ? Kind.HALCYON : DenoisePass.kind;
             if (denoiser == null || denoiserKind != kind) {
                 close();
                 if (kind.problem() != null) {   // a choice that cannot run falls back to ours, once, with the reason on the console
                     System.out.println("[Halcyon] " + kind.label + " unavailable: " + kind.problem() + "; using " + Kind.HALCYON.label);
-                    kind = Kind.HALCYON;
+                    DenoisePass.kind = kind = Kind.HALCYON;
                 }
                 denoiser = kind.create();
                 denoiserKind = kind;
@@ -76,6 +79,9 @@ public final class DenoisePass {
             t.printStackTrace();
         }
     }
+
+    /** What Ray Reconstruction reads this frame, or null when another denoiser did the work. */
+    static StorageImages reconstructionGuides() { return ran && !failed && denoiser instanceof RayReconstruction r ? r.guides : null; }
 
     /** Frees the denoiser in use (switched, turned off or shut down). */
     static void close() {

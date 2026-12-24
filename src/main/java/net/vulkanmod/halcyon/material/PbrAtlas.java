@@ -61,6 +61,9 @@ public final class PbrAtlas {
     public static VulkanImage material() { ensure(); return material; }
     public static VulkanImage normal() { ensure(); return normal; }
 
+    static VulkanImage materialOrNull() { return material; }
+    static VulkanImage normalOrNull() { return normal; }
+
     private static void ensure() { if (material == null) replace(1, 1, 1, null, null); }
 
     /** One texture's maps, level 0 at the size of the sprite; averaged down level by level before anything is rounded. */
@@ -184,7 +187,7 @@ public final class PbrAtlas {
         return to;
     }
 
-    private static NativeImage image(ResourceManager packs, ResourceLocation sprite, String suffix) {
+    private static NativeImage open(ResourceManager packs, ResourceLocation sprite, String suffix) {
         ResourceLocation at = sprite.withPath(p -> "textures/" + p + suffix + ".png");
         var found = packs.getResource(at);
         if (found.isEmpty()) return null;
@@ -198,21 +201,78 @@ public final class PbrAtlas {
         }
     }
 
+    /** The maps of one picture at the size w x h, null when no pack has any. */
+    private static Maps read(ResourceManager packs, ResourceLocation name, int w, int h) {
+        Maps m = new Maps();
+        m.w = w;
+        m.h = h;
+        try (NativeImage s = open(packs, name, "_s"); NativeImage n = open(packs, name, "_n")) {
+            if (s != null) m.s = fit(s, w, h, true);
+            if (n != null) m.n = fit(n, w, h, false);
+        }
+        if (m.s == null && m.n == null) return null;
+        if (m.s != null) for (int i = 2; i < m.s.length; i += 4) m.glows |= m.s[i] > 0f;
+        return m;
+    }
+
+    /** Material and normal texels of a texture that is not in the block atlas (EntityMaps), w x h words each in native memory; 0 when there are none. */
+    record Pixels(int width, int height, long material, long normal) implements AutoCloseable {
+        @Override public void close() {
+            MemoryUtil.nmemFree(material);
+            MemoryUtil.nmemFree(normal);
+        }
+
+        private static Pixels empty(int w, int h, boolean s, boolean n) {
+            return new Pixels(w, h, s ? MemoryUtil.nmemCallocChecked(1, 4L * w * h) : 0, n ? MemoryUtil.nmemCallocChecked(1, 4L * w * h) : 0);
+        }
+
+        private void put(Maps m, int x0, int y0) {
+            for (int y = 0; y < m.h; y++) for (int x = 0; x < m.w; x++) {
+                long at = 4L * ((long) (y0 + y) * width + x0 + x);
+                if (m.s != null || m.n != null && material != 0) MemoryUtil.memPutInt(material + at, m.material(y * m.w + x));
+                if (m.n != null) MemoryUtil.memPutInt(normal + at, m.normal(y * m.w + x));
+            }
+        }
+    }
+
+    /** For one picture. Null without maps. Any thread. */
+    static Pixels pixels(ResourceManager packs, ResourceLocation name, int w, int h) {
+        Maps m = read(packs, name, w, h);
+        if (m == null) return null;
+        Pixels p = Pixels.empty(w, h, m.s != null, m.n != null);
+        p.put(m, 0, 0);
+        return p;
+    }
+
+    /** For an atlas (chests, beds, armour trims ...). Null without maps. Any thread. */
+    static Pixels pixels(ResourceManager packs, Collection<TextureAtlasSprite> sprites, int w, int h) {
+        record Found(TextureAtlasSprite sprite, Maps maps) {}
+        var found = new java.util.ArrayList<Found>();
+        boolean s = false, n = false;
+        for (TextureAtlasSprite sprite : sprites) {
+            var c = sprite.contents();
+            Maps m = read(packs, c.name(), c.width(), c.height());
+            if (m == null) continue;
+            found.add(new Found(sprite, m));
+            s |= m.s != null;
+            n |= m.n != null;
+        }
+        if (found.isEmpty()) return null;
+        Pixels p = Pixels.empty(w, h, s, n);
+        for (Found f : found) p.put(f.maps, f.sprite.getX(), f.sprite.getY());
+        return p;
+    }
+
+    static VulkanImage image(String name, int w, int h, long texels) { return create(name, w, h, 1, new long[]{texels}); }
+
     private static Maps read(ResourceManager packs, TextureAtlasSprite sprite) {
         var c = sprite.contents();
         String path = c.name().getPath();
         if (path.endsWith("_s") || path.endsWith("_n")) return null;
-        Maps m = new Maps();
-        m.w = c.width();
-        m.h = c.height();
-        try (NativeImage s = image(packs, c.name(), "_s"); NativeImage n = image(packs, c.name(), "_n")) {
-            if (s != null) m.s = fit(s, m.w, m.h, true);
-            if (n != null) m.n = fit(n, m.w, m.h, false);
-        }
-        if (m.s == null && m.n == null) return null;
+        Maps m = read(packs, c.name(), c.width(), c.height());
+        if (m == null) return null;
         m.size = sizeCode(m.w, m.h, sprite.getX(), sprite.getY());
         if (m.n == null || c.originalImage.getWidth() != m.w || c.originalImage.getHeight() != m.h || !level(m.n) || holes(c.originalImage)) m.size = 0;   // moving pictures: their relief would stand still
-        if (m.s != null) for (int i = 2; i < m.s.length; i += 4) m.glows |= m.s[i] > 0f;
         if (m.glows) {
             Glow g = glowOf(c.originalImage, m.w, m.h, m.s);
             if (g.sum > 0f) GLOW.put(c.name(), g);
@@ -257,6 +317,7 @@ public final class PbrAtlas {
         if (!AccelFrame.ENABLED) return;
         long t0 = System.nanoTime();
         any = false;
+        EntityMaps.clear();
         GLOW.clear();
         lastPacks = packs; lastSprites = sprites; lastWidth = width; lastHeight = height; lastLevels = levels;
         net.vulkanmod.halcyon.rt.LightList.recolour();

@@ -14,7 +14,7 @@ shade (linear RGBA16F) -> `ExposurePass` -> upscaler (optional) -> `tonemap.comp
 - **Used to the dark** (`S.dark`, 0 to 1, read by the sky pass a frame or two later): 1 when the plain mean luminance (`S.glare`) is under 2^-8.8 and no lamp is in view, 0 over 2^-7.2 or when
   0.15 % of the view is lamp-bright (over 2^-3; the exposure's own mean leaves the brightest 5 % out, so it cannot tell). Seven seconds to get used, a third of one to lose it. Bench: `darkAdapted`, `glareLog2`.
 - Writes two 1x1 R32F images: the tone mapper's exposure, and FSR 4.1's (that times `0.012`).
-- **Moonless nights** (2026-12-24): under the open sky and used to the dark, the exposure goes past +4 by up to 5.5 EV (`NIGHT_*`), so the Milky Way shows. Not in caves, not beside lamps.
+- **Moonless nights:** +4 is the limit there, too. `S.dark` (0 where no sky light reaches the camera) makes the sky pass draw the stars brighter instead (`../M3/astronomy.md`).
 - Gotcha: at night the sky fills the histogram's lowest bin, so exposure sits at the +4 limit.
 
 ## Curve (`tonemap.glsl`)

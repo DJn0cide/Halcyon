@@ -110,6 +110,10 @@
 
     "voxel.VoxelShapeMixin",
     "halcyon.accel.EntityHandM",
+    "halcyon.accel.EntityGlowM",
+    "halcyon.accel.ItemGlowM",
+    "halcyon.accel.FinalImageM",
+    "halcyon.accel.FirstWorldM",
     "halcyon.accel.EntityLevelM",
     "halcyon.accel.RendererM",
     "halcyon.accel.MainPassM",

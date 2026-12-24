@@ -1,0 +1,52 @@
+{
+ "name": "m5-villagers",
+ "position": [
+  3952.5,
+  234.5,
+  -1717.5,
+  -90,
+  8
+ ],
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 2,
+ "views": [
+  {
+   "name": "a",
+   "yaw": -90,
+   "pitch": 8
+  },
+  {
+   "name": "b",
+   "yaw": -89,
+   "pitch": 9
+  }
+ ],
+ "rig": [
+  "weather clear",
+  "fill 3950 230 -1725 3990 245 -1710 deepslate",
+  "fill 3951 233 -1724 3989 244 -1711 air",
+  "setblock 3955 236 -1724 shroomlight",
+  "setblock 3964 236 -1711 shroomlight",
+  "summon villager 3956 233 -1721.0 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[54f,0f],VillagerData:{type:\"minecraft:plains\",profession:\"minecraft:farmer\",level:1}}",
+  "summon villager 3958 233 -1719.8 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[66f,0f],VillagerData:{type:\"minecraft:desert\",profession:\"minecraft:librarian\",level:2}}",
+  "summon villager 3956 233 -1718.6 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[78f,0f],VillagerData:{type:\"minecraft:jungle\",profession:\"minecraft:butcher\",level:3}}",
+  "summon villager 3958 233 -1717.4 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[90f,0f],VillagerData:{type:\"minecraft:savanna\",profession:\"minecraft:cleric\",level:4}}",
+  "summon villager 3956 233 -1716.2 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[102f,0f],VillagerData:{type:\"minecraft:snow\",profession:\"minecraft:weaponsmith\",level:5}}",
+  "summon villager 3958 233 -1715.0 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[114f,0f],VillagerData:{type:\"minecraft:swamp\",profession:\"minecraft:fletcher\",level:1}}",
+  "summon villager 3956 233 -1713.8 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[126f,0f],VillagerData:{type:\"minecraft:taiga\",profession:\"minecraft:shepherd\",level:2}}",
+  "summon zombie_villager 3961 233 -1719 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[90f,0f],VillagerData:{type:\"minecraft:desert\",profession:\"minecraft:mason\",level:3}}",
+  "summon enderman 3961 233 -1717 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[90f,0f]}",
+  "summon horse 3962 233 -1714 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[60f,0f],Variant:770}",
+  "tp @p 3952.5 234.5 -1717.5 -90 8",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "kill @e[type=!player,x=3950,y=230,z=-1725,dx=41,dy=16,dz=16]",
+  "fill 3950 230 -1725 3990 245 -1710 air",
+  "kill @e[type=item,x=3950,y=225,z=-1725,dx=41,dy=21,dz=16]"
+ ]
+}

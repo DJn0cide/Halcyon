@@ -16,7 +16,7 @@ public class MainPassM {
     @Inject(method = "end", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
             target = "Lnet/vulkanmod/vulkan/Renderer;endRenderPass(Lorg/lwjgl/vulkan/VkCommandBuffer;)V"))
     private void halcyon$late(VkCommandBuffer commandBuffer, CallbackInfo ci) {
-        AccelFrame.recordLate(commandBuffer, Renderer.getCurrentFrame());
-        ProfilerOverlay.draw((DefaultMainPass) (Object) this);   // after the ray traced picture was copied over the frame
+        if (!net.vulkanmod.halcyon.rt.FinalImage.ranThisFrame()) AccelFrame.recordLate(commandBuffer, Renderer.getCurrentFrame());
+        ProfilerOverlay.draw((DefaultMainPass) (Object) this);
     }
 }

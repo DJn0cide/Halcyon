@@ -17,7 +17,7 @@ Contract: `contract.md` (internal-size targets, jitter, motion). Jitter and moti
 | Bilinear (internal, dev/fallback) | nothing | runs the pipeline with no runtime; also the reference of what the others should beat |
 | FSR 3.1 | runtime found | analytic, any ray-tracing GPU; the default fallback |
 | FSR 4.1 ML | runtime found and the runtime's query says the GPU runs it | RX 6000+ INT8 and RX 9000 per AMD; NVIDIA: whatever the query says (never a GPU name list; greyed with the reason) |
-| DLSS (later) | NVIDIA runtime | same interface, not now |
+| DLSS 4.5 | NVIDIA's runtime found and it takes the card | `dlss.md`; untested on a real card |
 Quality: Native, Quality (1.5x per axis), Balanced (1.7x), Performance (2.0x), Ultra Performance (3.0x); the render size is display / factor. Jitter phases follow AMD's rule from the factor.
 
 ## Interface (small, so a third upscaler is a class)

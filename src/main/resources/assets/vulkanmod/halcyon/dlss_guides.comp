@@ -1,0 +1,51 @@
+#version 460
+// What DLSS Ray Reconstruction reads instead of our denoiser's result (docs/plans/M4/dlss.md): the noisy picture, put together from the shading pass's
+// signals, and the surfaces it shows: colour of the diffuse and of the specular lobe, normal and roughness, how far the reflected ray went.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform usampler2D ids;
+layout(set = 0, binding = 1) uniform sampler2D shadeNormal;
+layout(set = 0, binding = 2) uniform sampler2D material;
+layout(set = 0, binding = 3) uniform sampler2D albedo;
+layout(set = 0, binding = 4) uniform usampler2D light;      // bounced (or seen through), specular (or reflected)
+layout(set = 0, binding = 5) uniform usampler2D direct;     // direct light, distances of the two rays
+layout(set = 0, binding = 6) uniform usampler2D extra;      // sky, glow, hand
+layout(set = 0, binding = 7) uniform usampler2D colours;    // of the two lobes
+layout(set = 0, binding = 8, rgba16f) uniform writeonly image2D outColor;
+layout(set = 0, binding = 9, rgba8) uniform writeonly image2D outDiffuse;
+layout(set = 0, binding = 10, rgba8) uniform writeonly image2D outSpecular;
+layout(set = 0, binding = 11, rgba16f) uniform writeonly image2D outNormal;    // a: roughness
+layout(set = 0, binding = 12, r32f) uniform writeonly image2D outDistance;
+#include "packlight.glsl"
+
+const uint KIND_SKY = 0u, KIND_WATER = 2u, KIND_GLASS = 3u;   // rtcommon.glsl
+
+vec3 octDecode(vec2 e) {
+    vec3 n = vec3(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(n);
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(px, imageSize(outColor)))) return;
+    uint kind = texelFetch(ids, px, 0).r & 7u;
+    vec3 c = unpackLight(texelFetch(extra, px, 0).r);
+    vec3 cd = vec3(0.0), cs = vec3(0.0), n = vec3(0.0, 1.0, 0.0);
+    float rough = 1.0, dist = 0.0;
+    if (kind != KIND_SKY) {
+        bool clear = kind == KIND_WATER || kind == KIND_GLASS;
+        uvec2 m = texelFetch(colours, px, 0).rg, l = texelFetch(light, px, 0).rg, d = texelFetch(direct, px, 0).rg;
+        cd = unpackColour(m.x); cs = unpackColour(m.y);
+        vec3 i = unpackLight(l.x);
+        if (!clear) i += unpackLight(d.x);   // there the word holds something else (shade.comp splitWalk)
+        c += cd * i + cs * unpackLight(l.y);
+        n = octDecode(texelFetch(shadeNormal, px, 0).rg);
+        rough = texelFetch(material, px, 0).r;
+        dist = abs(unpackHalf2x16(d.y).y);
+    }
+    imageStore(outColor, px, vec4(c, 1.0));
+    imageStore(outDiffuse, px, vec4(min(cd, vec3(1.0)), 1.0));
+    imageStore(outSpecular, px, vec4(min(cs, vec3(1.0)), 1.0));
+    imageStore(outNormal, px, vec4(n, rough));
+    imageStore(outDistance, px, vec4(dist));
+}

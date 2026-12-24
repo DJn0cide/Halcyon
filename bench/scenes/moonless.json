@@ -1,0 +1,50 @@
+{
+ "name": "moonless",
+ "position": [
+  3906,
+  202,
+  -1722,
+  0,
+  5
+ ],
+ "time": 690000,
+ "hideGui": true,
+ "warmupSeconds": 6,
+ "recordSeconds": 2,
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "rig": [
+  "weather clear",
+  "fill 3880 199 -1745 3945 240 -1690 air",
+  "fill 3880 198 -1745 3945 199 -1690 grass_block",
+  "fill 3900 199 -1715 3912 199 -1700 water",
+  "fill 3914 200 -1705 3917 203 -1705 glass",
+  "fill 3893 200 -1706 3893 205 -1706 oak_log",
+  "fill 3891 204 -1708 3895 207 -1704 oak_leaves",
+  "setblock 3893 205 -1706 oak_log",
+  "gamemode creative @p",
+  "item replace entity @p weapon.mainhand with air",
+  "item replace entity @p weapon.offhand with air",
+  "tp @p 3906 200 -1722 0 5"
+ ],
+ "cleanup": [
+  "fill 3880 198 -1745 3945 240 -1690 air"
+ ],
+ "views": [
+  {
+   "name": "level",
+   "yaw": 0,
+   "pitch": 5
+  },
+  {
+   "name": "down",
+   "yaw": 0,
+   "pitch": 25
+  },
+  {
+   "name": "up",
+   "yaw": 0,
+   "pitch": -25
+  }
+ ]
+}

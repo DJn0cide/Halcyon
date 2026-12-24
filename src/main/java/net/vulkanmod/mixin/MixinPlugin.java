@@ -20,9 +20,9 @@ public class MixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        // The ray tracing frame work is not compiled in unless it is switched on (CLAUDE.md, docs/base).
+        // The ray tracing frame work is not compiled in when it is switched off (CLAUDE.md, docs/base).
         if (mixinClassName.contains(".halcyon.accel."))
-            return Boolean.getBoolean("halcyon.rt.accel");
+            return !"false".equals(System.getProperty("halcyon.rt.accel"));   // RtSupport.wanted, whose class must not load this early
         return true;
     }
 

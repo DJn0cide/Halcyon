@@ -1,0 +1,36 @@
+{
+ "name": "end",
+ "position": [
+  3952.5,
+  234.5,
+  -1717.5,
+  -90,
+  8
+ ],
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 25,
+ "recordSeconds": 2,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 90,
+   "pitch": 12
+  },
+  {
+   "name": "sun",
+   "yaw": 0,
+   "pitch": -45
+  }
+ ],
+ "rig": [
+  "difficulty normal",
+  "gamemode spectator @p",
+  "execute in minecraft:the_end run tp @p 90.5 90 0.5 90 12"
+ ],
+ "cleanup": [
+  "execute in minecraft:overworld run tp @p 3952.5 234.5 -1717.5 -90 8"
+ ]
+}

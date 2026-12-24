@@ -45,7 +45,8 @@ public final class PrimaryPass {
             "sigdiff", "sigdiffuse", "sigspec", "sigblock", "sigvis", "dnage", "dnnoise", "cells"};
     /** The views from here on show the denoiser's state in the shaded view's place: frames averaged, noise left (denoise_filter.comp, VIEW). */
     private static final int DENOISE_VIEWS = 21;
-    public static volatile int debugView = parseView(System.getProperty("halcyon.rt.debugView", "off"));
+    /** The ray traced picture ("shaded") is what the game shows; "off" is the raster one. Bench scenes say what they want and start from "off". */
+    public static volatile int debugView = parseView(System.getProperty("halcyon.rt.debugView", System.getProperty("halcyon.bench.scene") == null ? "shaded" : "off"));
     private static final boolean PRIMARY = Boolean.getBoolean("halcyon.rt.primary");
     private static final float RAY_LENGTH = 4096f;
     /** -PhalcyonJitter: the primary sample moves inside its pixel each frame (Halton 2,3), motion vectors stay jitter free (docs/plans/M4/motion.md). */
@@ -79,7 +80,10 @@ public final class PrimaryPass {
         public double gpuMsSum, gpuMsMax;   // the pass on the GPU: counter clear, dispatch, debug blit (AccelFrame's own span)
     }
 
-    private static boolean dispatched;
+    private static boolean dispatched, shown, announced;
+
+    /** True when the last record() put its picture on the screen (FinalImage). */
+    static boolean shownLastRecord() { return shown; }
 
     /** True when the last record() put a dispatch in the command buffer (AccelFrame reads its timestamps then). */
     public static boolean dispatchedLastRecord() { return dispatched; }
@@ -260,7 +264,7 @@ public final class PrimaryPass {
 
     /** Records the pass into the frame's command buffer, after the top level is built and before the present transition. */
     public static void record(VkCommandBuffer cb, int slot, SceneAccel scene) {
-        dispatched = false;
+        dispatched = shown = false;
         ShadePass.newRecord();
         SkyPass.newRecord();
         if (!enabled() || failed || !FrameCamera.valid || scene.liveTable() == 0 || !Float.isFinite(FrameCamera.proj.m00())
@@ -396,25 +400,33 @@ public final class PrimaryPass {
                 ShadePass.record(cb, slot, scene, gbuffer, debugView, invViewProj, cam, uboBuf[slot], UBO_BYTES, matBuf[slot], areaBuf[slot],
                         AREA_TABLE * 8L, atlasImage, stack);
             }
-            // The debug image replaces the picture, GUI included: with a screen open (the settings screen that picks the
-            // view) it is not shown, or the screen would vanish under it.
+            Denoiser.Frame frame = new Denoiser.Frame(w, h, view, proj, viewProj, invViewProj, prevViewProj, (float) cam[3], (float) cam[4], (float) cam[5],
+                    jitterX, jitterY, prevJitterX, prevJitterY, upscaleReset || !hasPrev[0], ShadePass.cameraInWater());
             if (ShadePass.denoise && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 12);
                 net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "denoiser");
-                DenoisePass.record(cb, slot, stack, new Denoiser.Inputs(ShadePass.signals(), gbuffer, UpscalePass.sceneColorImage(), UpscalePass.sceneColorView(),
-                        new Denoiser.Frame(w, h, view, proj, viewProj, invViewProj, prevViewProj, (float) cam[3], (float) cam[4], (float) cam[5],
-                                jitterX, jitterY, prevJitterX, prevJitterY, upscaleReset || !hasPrev[0], ShadePass.cameraInWater())));
+                DenoisePass.record(cb, slot, stack, new Denoiser.Inputs(ShadePass.signals(), gbuffer, UpscalePass.sceneColorImage(), UpscalePass.sceneColorView(), frame));
                 AccelFrame.stamp(cb, slot, 13);
             }
             if (up && ShadePass.dispatchedLastRecord()) FarPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), ShadePass.denoise ? ShadePass.signals() : null);
             if (up && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 9);
                 net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "upscaler and exposure");
-                UpscalePass.record(cb, slot, stack, gbuffer, proj, jitterX, jitterY, upscaleReset);
+                UpscalePass.record(cb, slot, stack, gbuffer, frame);
                 AccelFrame.stamp(cb, slot, 10);
                 upscaleReset = false;
             }
-            if (debugView != 0 && net.minecraft.client.Minecraft.getInstance().screen == null) {
+            if (debugView != 0) {   // the interface is drawn after this (FinalImage)
+                shown = true;
+                if (!announced) {
+                    announced = true;
+                    net.vulkanmod.Initializer.LOGGER.info("Halcyon: the ray traced picture is on screen (view {}, {}x{} to {}x{})", VIEWS[debugView], w, h, dw, dh);
+                }
+                FinalImage.viewProj.set(viewProj);
+                FinalImage.invViewProj.set(invViewProj);
+                FinalImage.eye.set(eye);
+                FinalImage.jitterX = jitterX;
+                FinalImage.jitterY = jitterY;
                 if (UpscalePass.ranLastRecord()) blitDebug(cb, swap, UpscalePass.pictureImage(), dw, dh, dw, dh, stack);
                 else blitDebug(cb, swap, gbuffer.image[GBuffer.DEBUG], w, h, dw, dh, stack);   // the other views are blitted up to the display size as they are
             }
@@ -452,11 +464,11 @@ public final class PrimaryPass {
     private static boolean depthWanted() { return DEPTH_CHECK || debugView == 7 || debugView == 10; }
 
     /**
-     * The traced picture will cover this frame's raster one, so terrain need not be drawn twice. False with a screen open (the raster picture is what lies under it), when a view
+     * The traced picture will cover this frame's raster one, so terrain need not be drawn twice. False when a view
      * compares with the raster's depth, and until the last frame's picture was really shown.
      */
     public static boolean coversTerrain() {
-        return !failed && dispatched && debugView != 0 && !depthWanted() && enabled() && net.minecraft.client.Minecraft.getInstance().screen == null;
+        return !failed && shown && debugView != 0 && !depthWanted() && enabled();
     }
 
     /** Rows of a workgroup in primary.comp without DEPTH_CHECK. */
@@ -591,7 +603,7 @@ public final class PrimaryPass {
                 .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).imageView(view).imageLayout(VK_IMAGE_LAYOUT_GENERAL));
     }
 
-    private static void depthBarrier(VkCommandBuffer cb, VulkanImage depth, int from, int to, int srcStage, int srcAccess,
+    static void depthBarrier(VkCommandBuffer cb, VulkanImage depth, int from, int to, int srcStage, int srcAccess,
                                      int dstStage, int dstAccess, MemoryStack stack) {
         int aspect = VulkanImage.getAspect(depth.format);
         var b = VkImageMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(srcAccess).dstAccessMask(dstAccess)

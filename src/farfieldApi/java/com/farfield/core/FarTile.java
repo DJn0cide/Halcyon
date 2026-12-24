@@ -37,6 +37,8 @@ public final class FarTile {
     public int blockZ() { return z * N << plain(level); }
     public int runs() { return start[COLUMNS]; }
 
+    public static FarTile empty(int level, int x, int z) { return new Builder().begin().build(level, x, z); }
+
     /** Collects columns in order. One per thread, used again for tile after tile. */
     public static final class Builder {
         private final int[] start = new int[COLUMNS + 1];

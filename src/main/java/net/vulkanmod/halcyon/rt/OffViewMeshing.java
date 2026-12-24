@@ -30,8 +30,8 @@ public final class OffViewMeshing {
     /** Block changes the client has seen (the bench times reactions from it). */
     public static int changes;
 
-    /** Part of the ray tracing frame work: only with -Dhalcyon.rt.accel (its hooks are the halcyon.accel mixins). */
-    private static final boolean WANTED = Boolean.getBoolean("halcyon.rt.accel")
+    /** Part of the ray tracing frame work: not with -Dhalcyon.rt.accel=false (its hooks are the halcyon.accel mixins). */
+    private static final boolean WANTED = RtSupport.wanted()
             && !"false".equals(System.getProperty("halcyon.rt.offView"));
     /** Builds started per second (about 25 ms of render thread), the most saved up, and columns looked at per frame. */
     private static final int BUILDS_PER_SECOND = 1000, MOST_SAVED = 16, COLUMNS = 128;

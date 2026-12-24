@@ -228,7 +228,7 @@ void pixel() {
     if (any(greaterThanEqual(px, size))) return;
     float t = texelFetch(hitT, px, 0).r;
     uint id = texelFetch(ids, px, 0).r, kind = id & 255u;
-    uint cls = t < 0.0 || kind == 0u || kind == 5u ? NONE : kind == 2u || kind == 3u ? CLEAR : kind == 4u ? ENTITY : (id >> 24u & 3u) != 0u ? FOLIAGE : SOLID;
+    uint cls = t < 0.0 || kind == 0u ? NONE : kind == 2u || kind == 3u ? CLEAR : kind == 4u || kind == 5u ? ENTITY : (id >> 24u & 3u) != 0u ? FOLIAGE : SOLID;
     if (cls == NONE) {
         imageStore(outGuide, px, uvec4(0u));
         imageStore(outIndirect, px, vec4(0.0)); imageStore(outDirect, px, vec4(0.0)); imageStore(outSpecular, px, vec4(0.0)); imageStore(outMoments, px, vec4(0.0));

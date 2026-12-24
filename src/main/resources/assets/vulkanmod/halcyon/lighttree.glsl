@@ -1,7 +1,8 @@
 // The glowing blocks of the loaded world in a tree (LightTree.java): root (address, length), reach; origin of the scene wrapped like the tree, power of a
 // level 1 block; 1,024 colours and their red + green + blue; then the lists: entries of 4 words, or a section's place and up to 7 glowing blocks.
+// held: glowing items in hands (HeldLights.java), two each: place in the scene and light level, colour.
 // Included by shade.comp and lightcells.comp; LIGHT_BINDING says where it is bound.
-layout(set = 0, binding = LIGHT_BINDING, std430) readonly buffer Lights { uvec2 root; float reach; float unused; vec4 origin; uint colour[1024]; float glow[1024]; uvec4 d[]; } lights;
+layout(set = 0, binding = LIGHT_BINDING, std430) readonly buffer Lights { uvec2 root; float reach; uint heldCount; vec4 origin; uint colour[1024]; float glow[1024]; vec4 held[16]; uvec4 d[]; } lights;
 
 // A list as one word: place (22 bits), LIGHT_LEAF, entries left (4 bits), blocks of a leaf already seen (3 bits)
 const uint LIGHT_PLACE = (1u << 22u) - 1u, LIGHT_LEAF = 1u << 22u, LIGHT_ONE = 1u << 23u, LIGHT_COUNT = 15u << 23u, LIGHT_SEEN = 1u << 27u, LIGHT_LIST = (1u << 27u) - 1u;

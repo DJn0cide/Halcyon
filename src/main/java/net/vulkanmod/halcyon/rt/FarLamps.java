@@ -14,15 +14,18 @@ final class FarLamps {
     /** A lamp is two ints: column (6 + 6 bits), height above the floor (12); its colour and level as {@link FarLayout.Look#lamp}. */
     static int place(int x, int z, int y) { return x | z << 6 | y << 12; }
 
-    static int reach(int level) { return Math.max(4, (int) Math.round(20 / Math.sqrt(1 << level))); }
+    /** In a world without a sky lamps are all the light there is: seas of lava are to reach the walls around them. */
+    static int reach(int level, boolean roofed) { return Math.max(roofed ? 8 : 4, (int) Math.round((roofed ? 32 : 20) / Math.sqrt(1 << level))); }
+
+    static int[] light(int[][] around, int level) { return light(around, level, false); }
 
     /**
      * @param around the lamps of the tile and its neighbours, 3 x 3, the tile itself in the middle; null where there are none
      * @return two words a column in Morton order: colour (3 x 8 bits, the strongest 255) and strength (8 bits, eighths of a doubling from 2^-20);
      *         the lamps' height (12 bits) and how far away they are, squared, in eighths. Null when all is dark.
      */
-    static int[] light(int[][] around, int level) {
-        int reach = reach(level);
+    static int[] light(int[][] around, int level, boolean roofed) {
+        int reach = reach(level, roofed);
         float[] sum = new float[FarLayout.COLUMNS * 5];
         boolean any = false;
         for (int i = 0; i < 9; i++) {

@@ -52,6 +52,7 @@ public final class Materials {
 
     static {
         row(Material.DEFAULT);
+        for (int level = 1; level < 16; level++) row(Material.DEFAULT.withEmission(level));   // row = level: how a mob or an item glows (EntityCapture)
     }
 
     private Materials() {}
@@ -111,13 +112,13 @@ public final class Materials {
 
     /** The word for the solid cube inside a block with a clear shell (slime): the quads no neighbour can hide. -1: this block has none. */
     public static int wordForCore(BlockState state) {
-        return state.getBlock() instanceof net.minecraft.world.level.block.SlimeBlock ? row(SLIME_CORE.withEmission(state.getLightEmission())) : -1;
+        return state.getBlock() instanceof net.minecraft.world.level.block.SlimeBlock ? row(SLIME_CORE.withEmission(light(state))) : -1;
     }
 
     /** The word for the fluid part of a block (water gets its own medium; lava is a plain emitter). */
     public static int wordForFluid(BlockState state, FluidState fluid) {
         if (fluid.is(FluidTags.WATER)) return row(WATER);
-        return row(Material.DEFAULT.withEmission(state.getLightEmission()));
+        return row(Material.DEFAULT.withEmission(light(state)));
     }
 
     /**
@@ -163,7 +164,7 @@ public final class Materials {
 
     private static Material classify(BlockState state) {
         var block = state.getBlock();
-        int emission = state.getLightEmission();
+        int emission = light(state);
         String path = BuiltInRegistries.BLOCK.getKey(block).getPath();
 
         if (block instanceof LeavesBlock || state.is(BlockTags.LEAVES))
@@ -187,5 +188,24 @@ public final class Materials {
                 || path.equals("obsidian") || path.equals("crying_obsidian") || path.contains("prismarine_bricks") || path.equals("dark_prismarine"))
             return new Material(path.contains("obsidian") ? 30 : 77, 0, emission, Material.Medium.NONE, 0, 0, 0, 0, 0);
         return emission == 0 ? Material.DEFAULT : Material.DEFAULT.withEmission(emission);
+    }
+
+    /** The light level of an item: that of the block it places, 0 for anything else. */
+    public static int light(net.minecraft.world.item.ItemStack stack) {
+        return stack.getItem() instanceof net.minecraft.world.item.BlockItem b ? light(b.getBlock().defaultBlockState()) : 0;
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<net.minecraft.world.level.block.Block, Boolean> DARK = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The light level a block glows and shines with. The game's own, except for mushrooms: it gives brown ones level 1, only so they show up in the dark,
+     * which the rays turned into glowing caps. Mushrooms made to glow (the name says so) and shroomlights keep their light.
+     */
+    public static int light(BlockState state) {
+        int level = state.getLightEmission();
+        return level > 0 && DARK.computeIfAbsent(state.getBlock(), b -> {
+            String path = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(b).getPath();
+            return path.contains("mushroom") && !path.contains("glow");
+        }) ? 0 : level;
     }
 }

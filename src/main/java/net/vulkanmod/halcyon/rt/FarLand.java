@@ -39,8 +39,10 @@ final class FarLand {
         return land.half != half || land.levels != levels || land.caveLevels != Math.min(FarQuality.caveLevels(half), levels);
     }
 
-    static double latitude(double z) { FarWorld w = FarWorld.current(); return w == null ? Double.NaN : w.latitude(z); }
-    static double planetRadius() { FarWorld w = FarWorld.current(); return w == null ? 0 : w.planetRadius(); }
+    /** Of the world (dimension) one is in. */
+    private static FarWorld here(Level level) { return level == null ? null : FarWorld.of(level.dimension().location().toString()); }
+    static double latitude(double z) { FarWorld w = here(Minecraft.getInstance().level); return w == null ? Double.NaN : w.latitude(z); }
+    static double planetRadius() { FarWorld w = here(Minecraft.getInstance().level); return w == null ? 0 : w.planetRadius(); }
 
     // ---- sizes
     /** From the settings, fixed for the life of this object: {@link #outdated}. */
@@ -74,7 +76,7 @@ final class FarLand {
     private record Arrived(FarLayout layout, FarView.Place place, int stage, int round) {}
 
     /** Tiles with light from lamps: beyond this many the last ones stay dark. */
-    private final int lit = Math.min(768, tileCount);
+    private final int lit = Math.min(1024, tileCount);
     private static final int LAST_LIT = FarWorld.LAST_WITH_STRUCTURES + 1;
     private record Lit(Tile tile, int[] words, long asked) {}
     private final ConcurrentLinkedQueue<Lit> litBox = new ConcurrentLinkedQueue<>();
@@ -136,14 +138,14 @@ final class FarLand {
         frame++;
         while (!old.isEmpty() && old.peek().frame + frames + 1 < frame) free(old.poll().buffer);
         var level = Minecraft.getInstance().level;
-        FarWorld now = level != null && level.dimension() == Level.OVERWORLD ? FarWorld.current() : null;
-        if (now != world) { forget(); world = now; threads = -1; }
+        FarWorld now = here(level);
+        if (now != world) { forget(); world = now; threads = -1; colours.roofed = level != null && SkyPass.around(level) == SkyPass.Around.NOTHING; }
         if (world == null) return false;
         if (threads != FarQuality.threads) world.threads(threads = FarQuality.threads);
         if (tableBuf == null) create();
         boolean was = below;
         deep = deep(level, x, y, z);
-        below = deep && caveLevels > 0;
+        below = deep && caveLevels > 0 && world.caves();
         haze = Math.clamp(haze + (deep ? -1 : 1) * Math.min(t0 - hazeAt, 1_000_000_000L) * 1e-9f, 0f, 1f);
         hazeAt = t0;
         follow(was != below, (int) Math.floor(x) + (FarPass.mode == 3 ? 20 : 0), (int) Math.floor(z));      // 3: the squares as they lie for someone 20 blocks on, to see what changes with them
@@ -359,8 +361,9 @@ final class FarLand {
             }
             if (wait) continue;
             long asked = t.asked = ++requests;
+            boolean roofed = colours.roofed;
             lighting++;
-            lamplighter.execute(() -> litBox.add(new Lit(t, open == null ? FarLamps.light(around, t.place.level()) : CaveSpace.light(around, open, t.place.level()), asked)));
+            lamplighter.execute(() -> litBox.add(new Lit(t, open == null ? FarLamps.light(around, t.place.level(), roofed) : CaveSpace.light(around, open, t.place.level()), asked)));
         }
         long at = 0;
         for (Lit l; at < STAGING / 8 && (l = litBox.poll()) != null; ) {
@@ -501,7 +504,7 @@ final class FarLand {
     }
 
     int levels() { return levels; }
-    float haze() { return haze; }
+    float haze() { return SkyPass.airless() ? 0 : haze; }
     int wide() { return wide; }
     int reach() { return view.reach(); }
     int highest() { return highest; }

@@ -136,11 +136,13 @@ public class Vulkan {
     private static int DEFAULT_DEPTH_FORMAT = 0;
 
     public static void initVulkan(long window) {
+        net.vulkanmod.halcyon.rt.SlRuntime.start();   // DLSS wants to be there before Vulkan (docs/plans/M4/dlss.md)
         createInstance();
         setupDebugMessenger();
         createSurface(window);
 
         DeviceManager.init(instance);
+        net.vulkanmod.halcyon.rt.SlRuntime.deviceReady(instance, DeviceManager.vkDevice, getQueueFamilies().graphicsFamily, getQueueFamilies().computeFamily);
 
         createVma();
         MemoryTypes.createMemoryTypes();
@@ -195,6 +197,7 @@ public class Vulkan {
         vmaDestroyAllocator(allocator);
 
         SamplerManager.cleanUp();
+        net.vulkanmod.halcyon.rt.SlRuntime.shutdown();
         DeviceManager.destroy();
         destroyDebugUtilsMessengerEXT(instance, debugMessenger, null);
         KHRSurface.vkDestroySurfaceKHR(instance, surface, null);
@@ -234,7 +237,7 @@ public class Vulkan {
 
             createInfo.sType(VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO);
             createInfo.pApplicationInfo(appInfo);
-            createInfo.ppEnabledExtensionNames(getRequiredInstanceExtensions());
+            createInfo.ppEnabledExtensionNames(withDlss(getRequiredInstanceExtensions(), stack));
 
             if (ENABLE_VALIDATION_LAYERS) {
 
@@ -372,6 +375,15 @@ public class Vulkan {
 
             commandPool = pCommandPool.get(0);
         }
+    }
+
+    /** The game's instance extensions and, with NVIDIA's files there, those DLSS wants. */
+    private static PointerBuffer withDlss(PointerBuffer names, MemoryStack stack) {
+        Set<String> have = new java.util.LinkedHashSet<>();
+        for (int i = names.position(); i < names.limit(); i++) have.add(org.lwjgl.system.MemoryUtil.memUTF8(names.get(i)));
+        int n = have.size();
+        net.vulkanmod.halcyon.rt.SlRuntime.instanceExtensions(have);
+        return have.size() == n ? names : asPointerBuffer(have);
     }
 
     private static PointerBuffer getRequiredInstanceExtensions() {

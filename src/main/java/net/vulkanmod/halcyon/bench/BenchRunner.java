@@ -122,6 +122,7 @@ public final class BenchRunner {
         long now = System.nanoTime();
         double ms = (now - lastFrame) * 1e-6;
         lastFrame = now;
+        if (net.vulkanmod.vulkan.Renderer.skipRendering) { stateStart += (long) (ms * 1e6); return; }   // minimised: nothing is drawn, so nothing to measure or photograph
         Minecraft mc = Minecraft.getInstance();
 
         if (state == State.JOINING) {

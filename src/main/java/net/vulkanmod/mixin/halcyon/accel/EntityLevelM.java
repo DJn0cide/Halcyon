@@ -25,6 +25,17 @@ public class EntityLevelM {
                                LightTexture light, Matrix4f view, Matrix4f projection, CallbackInfo ci) {
         EntityCapture.setPhase(EntityCapture.PHASE_WORLD);
         FrameCamera.capture(camera, view, projection);
+        net.vulkanmod.halcyon.rt.FinalImage.worldBegins();
+    }
+
+    @Inject(method = {"renderSky", "renderClouds"}, at = @At("HEAD"))
+    private void halcyon$skyBegins(CallbackInfo ci) {
+        net.vulkanmod.halcyon.rt.FinalImage.sky(true);
+    }
+
+    @Inject(method = {"renderSky", "renderClouds"}, at = @At("RETURN"))
+    private void halcyon$skyEnds(CallbackInfo ci) {
+        net.vulkanmod.halcyon.rt.FinalImage.sky(false);
     }
 
     @Inject(method = "renderEntity", at = @At("HEAD"))

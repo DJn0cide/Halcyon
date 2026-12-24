@@ -163,7 +163,7 @@ public final class ExposurePass {
 
         if (snapFrames > 0) { snapFrames--; reset = true; }
         ByteBuffer push = stack.malloc(PUSH);
-        push.putInt(0, 0).putInt(4, (reset ? 1 : 0) | (PlanetModel.cameraRadiusKm(FrameCamera.y) > PlanetModel.EARTH_RADIUS_KM + 40 ? 2 : 0) | (openSky() ? 4 : 0)).putFloat(8, dt).putFloat(12, manual ? (float) Math.pow(2, compensation) : 0f).putFloat(16, manual ? 0f : compensation).putFloat(20, FSR_SCALE).putFloat(24, FSR_FIXED);
+        push.putInt(0, 0).putInt(4, (reset ? 1 : 0) | (PlanetModel.cameraRadiusKm(FrameCamera.y) > PlanetModel.EARTH_RADIUS_KM + 40 || SkyPass.inSpace() ? 2 : 0) | (openSky() ? 4 : 0)).putFloat(8, dt).putFloat(12, manual ? (float) Math.pow(2, compensation) : 0f).putFloat(16, manual ? 0f : compensation).putFloat(20, FSR_SCALE).putFloat(24, FSR_FIXED);
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(sets[slot]), null);
         vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, push);

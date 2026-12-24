@@ -264,7 +264,7 @@ public class Renderer {
 
             int vkResult;
             do {
-                vkResult = vkAcquireNextImageKHR(device, swapChain.getId(), 1_000_000_000L,
+                vkResult = net.vulkanmod.halcyon.rt.SlRuntime.acquire(device, swapChain.getId(), 1_000_000_000L,
                                                  imageAvailableSemaphores.get(currentFrame), VK_NULL_HANDLE, pImageIndex);
                 if (vkResult == VK_TIMEOUT)        // the card may have been lost meanwhile: its fences know
                     for (long fence : inFlightFences) if (vkGetFenceStatus(device, fence) == VK_ERROR_DEVICE_LOST) vkResult = VK_ERROR_DEVICE_LOST;
@@ -364,7 +364,7 @@ public class Renderer {
 
             presentInfo.pImageIndices(stack.ints(imageIndex));
 
-            vkResult = vkQueuePresentKHR(DeviceManager.getPresentQueue().queue(), presentInfo);
+            vkResult = net.vulkanmod.halcyon.rt.SlRuntime.present(DeviceManager.getPresentQueue().queue(), presentInfo);
 
             if (vkResult == VK_ERROR_OUT_OF_DATE_KHR || vkResult == VK_SUBOPTIMAL_KHR || swapChainUpdate) {
                 swapChainUpdate = true;
@@ -618,6 +618,13 @@ public class Renderer {
 
     public SwapChain getSwapChain() {
         return swapChain;
+    }
+
+    /** Other work was recorded between two render passes (docs/base): the next draw binds its pipeline again. */
+    public void forgetPipeline() {
+        boundPipeline = null;
+        boundPipelineHandle = 0;
+        resetDynamicState(currentCmdBuffer);
     }
 
     private static void resetDynamicState(VkCommandBuffer commandBuffer) {

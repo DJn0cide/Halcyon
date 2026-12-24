@@ -33,6 +33,7 @@ loom {
 			// far land (halcyon/rt/FarQuality.java): chunks, auto|low|high|ultra, threads
 			['farDistance', 'farDetail', 'farThreads'].each { def p = 'halcyon' + it.capitalize(); if (project.hasProperty(p)) vmArg "-Dhalcyon.${it}=${project.property(p)}" }
 			if (project.hasProperty('halcyonFar')) vmArg "-Dhalcyon.far=${project.property('halcyonFar')}"   // dev: false = no far land
+			if (project.hasProperty('farfieldNoise')) vmArg "-Dfarfield.noise=${project.property('farfieldNoise')}"   // dev: Farfield compares its land with chunks (its docs/any-world.md)
 			if (project.hasProperty('halcyonNoRt')) vmArg "-Dhalcyon.rt.forceOff=true"
 			// -PhalcyonNoOffView: only mesh what the camera sees, as upstream does (to compare)
 			if (project.hasProperty('halcyonNoOffView')) vmArg "-Dhalcyon.rt.offView=false"
@@ -44,9 +45,10 @@ loom {
 			if (project.hasProperty('halcyonBakedShading')) vmArg "-Dhalcyon.rt.bakedShading=true"
 			// -PhalcyonAccelSpike: G0, build and compact a BLAS for every meshed section once, log memory (docs/plans/M2)
 			if (project.hasProperty('halcyonAccelSpike')) vmArg "-Dhalcyon.rt.accelSpike=true"
-			// -PhalcyonAccel: the acceleration structure scheduler and top level run in the frame loop (docs/plans/M2, 2.4);
+			// Ray tracing is on by default; -PhalcyonAccel=false: without it. Bench runs keep it off unless they ask (-PhalcyonAccel).
+			// The acceleration structure scheduler and top level run in the frame loop (docs/plans/M2, 2.4);
 			// -PhalcyonAccelBucket=<sections>, -PhalcyonAccelMaxBuilds=<n>, -PhalcyonAccelCpuMs=<ms> tune it
-			if (project.hasProperty('halcyonAccel')) vmArg "-Dhalcyon.rt.accel=true"
+			if (project.hasProperty('halcyonAccel') || project.hasProperty('bench')) vmArg "-Dhalcyon.rt.accel=${project.hasProperty('halcyonAccel') && project.property('halcyonAccel') != 'false'}"
 			if (project.hasProperty('halcyonAccelSlowLog')) vmArg "-Dhalcyon.rt.accelSlowLog=true"   // logs frames where the structure work took over 4 ms
 			// -PhalcyonNoEntities: leave entities, block entities and the held item out of the ray tracing scene (to compare)
 			if (project.hasProperty('halcyonNoEntities')) vmArg "-Dhalcyon.rt.noEntities=true"
@@ -58,6 +60,10 @@ loom {
 			if (project.hasProperty('halcyonQuality')) vmArg "-Dhalcyon.quality=${project.property('halcyonQuality')}"
 			// -PhalcyonFsrDir=<folder>: where AMD's FSR runtime files are (default <game dir>/halcyon/fsr); -PhalcyonFsrCheck: the runtime's own API checks
 			if (project.hasProperty('halcyonFsrDir')) vmArg "-Dhalcyon.fsr.dir=${project.property('halcyonFsrDir')}"
+			// -PhalcyonDlssDir=<folder>: where NVIDIA's Streamline and DLSS files are (default <game dir>/halcyon/dlss); -PhalcyonDlssVerbose: all of Streamline's messages
+			if (project.hasProperty('halcyonDlssDir')) vmArg "-Dhalcyon.dlss.dir=${project.property('halcyonDlssDir')}"
+			if (project.hasProperty('halcyonDlssVerbose')) vmArg "-Dhalcyon.dlss.verbose=true"
+			if (project.hasProperty('halcyonDlssJitterSign')) vmArg "-Dhalcyon.dlss.jitterSign=${project.property('halcyonDlssJitterSign')}"
 			if (project.hasProperty('halcyonFsrCheck')) vmArg "-Dhalcyon.fsr.check=true"
 			if (project.hasProperty('halcyonFsrExposure')) vmArg "-Dhalcyon.fsr.exposure=${project.property('halcyonFsrExposure')}"   // dev: fixed exposure instead of auto (4.5c)
 			['halcyonLatitude': 'halcyon.rt.latitude', 'halcyonPlainSky': 'halcyon.rt.plainSky', 'halcyonMonthDays': 'halcyon.rt.monthDays', 'halcyonMoonSlant': 'halcyon.rt.moonSlant', 'halcyonExposure': 'halcyon.exposure', 'halcyonExposureBias': 'halcyon.exposureBias', 'halcyonTonemap': 'halcyon.tonemap', 'halcyonFsrExposureScale': 'halcyon.fsr.exposureScale', 'halcyonNoPost': 'halcyon.noPost', 'halcyonSway': 'halcyon.sway', 'halcyonSwayTime': 'halcyon.swayTime', 'halcyonSwayStep': 'halcyon.swayStep', 'halcyonProfiler': 'halcyon.profiler', 'halcyonShortBounce': 'halcyon.rt.shortBounce', 'halcyonSolidFarLeaves': 'halcyon.rt.solidFarLeaves', 'halcyonDepthCheck': 'halcyon.rt.depthCheck', 'halcyonLeafLight': 'halcyon.rt.leafLight', 'halcyonLeafScatter': 'halcyon.rt.leafScatter', 'halcyonNoLightGrid': 'halcyon.rt.noLightGrid', 'halcyonProfilerPage': 'halcyon.profilerPage', 'halcyonSwaySpike': 'halcyon.rt.swaySpike', 'halcyonBenchSamples': 'halcyon.bench.samples', 'halcyonBenchRecord': 'halcyon.bench.record', 'halcyonBenchFlight': 'halcyon.bench.flight', 'halcyonBenchProbe': 'halcyon.bench.probe', 'halcyonRadianceCache': 'halcyon.rt.radianceCache', 'halcyonCacheStats': 'halcyon.rt.cacheStats', 'halcyonCacheAlarm': 'halcyon.rt.cacheAlarm', 'halcyonCacheBudget': 'halcyon.rt.cacheBudget'].each { prop, sys ->   // dev: 4.6 exposure and tone curve
@@ -148,7 +154,8 @@ sourceSets { farfieldApi }
 dependencies {
 	compileOnly sourceSets.farfieldApi.output
 	testImplementation sourceSets.farfieldApi.output
-	if (project.hasProperty('withGeoforge') && !project.hasProperty('noFarfield')) modLocalRuntime files(project.findProperty('farfieldJar') ?: '../../Farfield/mod/build/libs/farfield-0.1.0.jar')
+	// -PwithFarfield: Farfield alone, for the game's own worlds
+	if (project.hasProperty('withFarfield') || project.hasProperty('withGeoforge') && !project.hasProperty('noFarfield')) modLocalRuntime files(project.findProperty('farfieldJar') ?: '../../Farfield/mod/build/libs/farfield-0.1.0.jar')
 }
 
 // Unit tests for the pure parts (no game needed).
