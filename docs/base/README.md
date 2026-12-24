@@ -35,6 +35,7 @@ Mod id stays `vulkanmod`.
 | `vulkanmod.accesswidener` | `SpriteContents.originalImage` (the texel check) |
 | `render/chunk/build/task/BuildTask.java` | debug only: `WaterVolumeCheck.check` after the quads are written |
 | `render/chunk/build/RenderRegionBuilder.java`, `RenderRegion.java`, `build/biome/BiomeData.java`, `render/chunk/WorldRenderer.java` | copies of blocks, light and biomes are shared by all sections built in one frame (`newFrame`), working arrays kept per builder thread |
+| `render/chunk/build/color/TintCache.java`, `render/chunk/build/task/TaskDispatcher.java` | a tint asked outside the cached block range comes from the level (Nature's Spirit reads y -64 at any height and crashed every builder); a section that throws is logged (first 5) and skipped, the thread lives on |
 | `mixin/util/CubicSamplerM.java`, `WeightedRandomM.java` | ours: the game's sky colour and weighted model choice without throwaway objects, same results |
 | `vulkanmod.mixins.json` | lists our `halcyon.*` mixins; the ray tracing ones are `halcyon.accel.*` |
 | `mixin/MixinPlugin.java` | `halcyon.accel.*` mixins apply only with `-Dhalcyon.rt.accel` (see "Ray tracing mixins") |

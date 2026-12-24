@@ -2,6 +2,7 @@ package net.vulkanmod.render.chunk.build.color;
 
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ColorResolver;
@@ -74,6 +75,15 @@ public class TintCache {
 
     public int getColor(BlockPos blockPos, ColorResolver colorResolver) {
         int relY = blockPos.getY() - this.minY;
+
+        // Halcyon: some mods ask for a tint far from the section being built (Nature's Spirit
+        // reads y -64 at any height); the level computes those, as the game would (docs/base/README.md).
+        if (relY < 0 || relY >= LAYER_COUNT || blockPos.getY() > this.maxY
+                || blockPos.getX() < this.minX || blockPos.getX() > this.maxX
+                || blockPos.getZ() < this.minZ || blockPos.getZ() > this.maxZ) {
+            ClientLevel level = Minecraft.getInstance().level;
+            return level != null ? level.getBlockTint(blockPos, colorResolver) : -1;
+        }
 
         if (!this.layers.containsKey(colorResolver)) {
             addResolver(colorResolver);
