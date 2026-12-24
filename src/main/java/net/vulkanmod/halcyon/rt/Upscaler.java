@@ -26,8 +26,9 @@ public interface Upscaler {
 
     void close();
 
-    /** The inputs of one frame. Views for a shader, images for a runtime that wants them. */
+    /** The inputs of one frame. Views for a shader, images for a runtime that wants them; {@code frame}: the camera, for one that wants matrices. */
     record Inputs(long colorImage, long colorView, long outImage, long outView, int renderWidth, int renderHeight,
                   int displayWidth, int displayHeight, float jitterX, float jitterY, boolean reset,
-                  long depthImage, long motionImage, float cameraNear, float cameraFar, float fovY, float frameMs, long exposureImage) {}
+                  long depthImage, long motionImage, float cameraNear, float cameraFar, float fovY, float frameMs, long exposureImage,
+                  long depthView, long motionView, Denoiser.Frame frame) {}
 }

@@ -73,6 +73,8 @@ public final class RtSupport {
     public static final String COOP = "VK_KHR_cooperative_matrix", FLOAT8 = "VK_EXT_shader_float8", SUBGROUP = "VK_EXT_subgroup_size_control";
     /** VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT8_FEATURES_EXT (no LWJGL class yet): sType, pNext, shaderFloat8 @16, shaderFloat8CooperativeMatrix @20. */
     private static final int FLOAT8_STYPE = 1000567000;
+    /** What this card has, for DLSS ({@link SlRuntime#addToDevice}). */
+    private static Set<String> cardExtensions = Set.of(), cardFeatures12 = Set.of();
     private static boolean vmmDeviceScope, variablePointersSB, variablePointers;
 
     /** True when the card has what FSR 4.1's machine-learning shaders declare (cooperative matrix, float8, 16-bit storage, subgroup control...). */
@@ -131,6 +133,11 @@ public final class RtSupport {
             var features = VkPhysicalDeviceFeatures2.calloc(stack).sType$Default().pNext(core12.address());
             vkGetPhysicalDeviceFeatures2(device, features);
 
+            cardExtensions = extensions;
+            cardFeatures12 = new HashSet<>();
+            if (core12.timelineSemaphore()) cardFeatures12.add("timelineSemaphore");
+            if (core12.descriptorIndexing()) cardFeatures12.add("descriptorIndexing");
+            if (core12.bufferDeviceAddress()) cardFeatures12.add("bufferDeviceAddress");
             List<String> missing = missing(extensions, structures.accelerationStructure(), rayQuery.rayQuery(),
                     core12.bufferDeviceAddress());
             if (!extensions.contains(DERIVATIVES)) fsrProblem = "this graphics card or driver lacks " + DERIVATIVES;
@@ -169,7 +176,7 @@ public final class RtSupport {
     }
 
     /** Puts the features in front of the create info's chain. Only when {@link #enabled()}. */
-    public static void addFeatures(VkDeviceCreateInfo createInfo, MemoryStack stack) {
+    public static void addFeatures(VkDeviceCreateInfo createInfo, Set<String> extensions, MemoryStack stack) {
         var rayQuery = VkPhysicalDeviceRayQueryFeaturesKHR.calloc(stack).sType$Default().rayQuery(true)
                 .pNext(createInfo.pNext());
         var structures = VkPhysicalDeviceAccelerationStructureFeaturesKHR.calloc(stack).sType$Default()
@@ -194,6 +201,7 @@ public final class RtSupport {
             var exec = VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR.calloc(stack).sType$Default().pipelineExecutableInfo(true).pNext(tail);
             tail = exec.address();
         }
+        SlRuntime.addToDevice(cardExtensions, cardFeatures12, extensions, core12);
         core12.pNext(tail);
         createInfo.pNext(core12.address());
     }

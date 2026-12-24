@@ -76,7 +76,7 @@ public class SwapChain extends Framebuffer {
             if (extent.width() == 0 && extent.height() == 0) {
                 if (this.swapChainId != VK_NULL_HANDLE) {
                     this.swapChainImages.forEach(image -> vkDestroyImageView(device, image.getImageView(), null));
-                    vkDestroySwapchainKHR(device, this.swapChainId, null);
+                    net.vulkanmod.halcyon.rt.SlRuntime.destroySwapchain(device, this.swapChainId);
                     this.swapChainId = VK_NULL_HANDLE;
                 }
 
@@ -127,21 +127,21 @@ public class SwapChain extends Framebuffer {
 
             LongBuffer pSwapChain = stack.longs(VK_NULL_HANDLE);
 
-            int result = vkCreateSwapchainKHR(device, createInfo, null, pSwapChain);
+            int result = net.vulkanmod.halcyon.rt.SlRuntime.createSwapchain(device, createInfo, pSwapChain);
             Vulkan.checkResult(result, "Failed to create swap chain");
 
             if (this.swapChainId != VK_NULL_HANDLE) {
                 this.swapChainImages.forEach(image -> vkDestroyImageView(device, image.getImageView(), null));
-                vkDestroySwapchainKHR(device, this.swapChainId, null);
+                net.vulkanmod.halcyon.rt.SlRuntime.destroySwapchain(device, this.swapChainId);
             }
 
             this.swapChainId = pSwapChain.get(0);
 
-            vkGetSwapchainImagesKHR(device, this.swapChainId, imageCount, null);
+            net.vulkanmod.halcyon.rt.SlRuntime.swapchainImages(device, this.swapChainId, imageCount, null);
 
             LongBuffer pSwapchainImages = stack.mallocLong(imageCount.get(0));
 
-            vkGetSwapchainImagesKHR(device, this.swapChainId, imageCount, pSwapchainImages);
+            net.vulkanmod.halcyon.rt.SlRuntime.swapchainImages(device, this.swapChainId, imageCount, pSwapchainImages);
 
             this.swapChainImages = new ArrayList<>(imageCount.get(0));
 
@@ -212,7 +212,7 @@ public class SwapChain extends Framebuffer {
             this.FBO_map.clear();
         }
 
-        vkDestroySwapchainKHR(device, this.swapChainId, null);
+        net.vulkanmod.halcyon.rt.SlRuntime.destroySwapchain(device, this.swapChainId);
         this.swapChainImages.forEach(image -> vkDestroyImageView(device, image.getImageView(), null));
 
         this.depthAttachment.free();

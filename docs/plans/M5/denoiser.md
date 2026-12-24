@@ -26,6 +26,7 @@ Code: `Denoiser` (interface, inputs), `DenoisePass` (choice, fallback, timing), 
 - Sky and the hand pass through. NaN and infinity never enter the history.
 
 ## Adding another denoiser (AMD Ray Regeneration, DLSS Ray Reconstruction)
+DLSS Ray Reconstruction is in since 2026-12-24 (`RayReconstruction`, `../M4/dlss.md`), untested on a real card: the example to copy.
 One class that implements `Denoiser`, one line in `DenoisePass.Kind` (`create`, `problem`). The settings list, saving, fallback to ours with the reason, timing and
 the bench work from there. A choice that cannot run is not offered; the tooltip says why.
 **AMD Ray Regeneration, state 2026-12 (FSR SDK 2.4, manual 1.2.1): DirectX 12 only, RX 9000 and later.** What it asks for and where it is here:

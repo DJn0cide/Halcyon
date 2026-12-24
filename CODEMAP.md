@@ -372,6 +372,7 @@ The material table, block state to row lookup, and the "baked shading" switch.
 - L150 `isPlant(state)` — Plants thin enough for sunlight to come through from behind (FLAG_FOLIAGE; leaves have their own branch).
 - L160 `packedIce(state)` — Packed and blue ice: solid blocks to the game, frosted glass to the rays.
 - L164 `classify(state)`
+- L198 `light(state)` — The light level a block glows and shines with.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/material/OpaqueQuads.java`
@@ -700,6 +701,20 @@ How chunk vertices are read as R16G16B16A16_SNORM ray geometry: transform scale/
 - L25 `asDecode(s)` — What the acceleration structure computes: SNORM conversion, then the geometry transform.
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/CoincidentQuads.java`
+Moves layers of a mob drawn at the very same place apart, so rays always meet the last one drawn first.
+<!-- auto -->
+- L10 class `CoincidentQuads` — Takes layers of a mob apart that are drawn at the very same place.
+- L20 `clear()` — Forgets the last frame's quads.
+- L26 `part(at, quads)` — Looks at quads quads of EntityCapture's vertices from at on and moves those drawn on top of an earlier one.
+- L34 `key(quad)` — The same for the same four corners in any order (a flat part is drawn from both sides), from their exact bits.
+- L47 `count(key)` — How many quads with this key came before, this one then counted.
+- L58 `slot(key)`
+- L64 `grow()`
+- L81 `lift(quad, by)` — Moves a quad along its face normal: the cross product of its diagonals, which points out of the side it is ...
+- L97 `x(vertex, offset)`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/ComputeStage.java`
 A full-screen compute pass of one sampled image in and one storage image out, one descriptor set per frame slot; the bilinear upscaler and the tonemap are two of these.
 <!-- auto -->
@@ -721,19 +736,20 @@ Chooses the denoiser (Off, Halcyon, FSR Ray Regeneration when it can run), falls
 - L17 `Kind(label)`
 - L19 `parse(s)`
 - L25 `problem()` — Why this choice cannot be used, or null.
-- L32 `create()`
-- L46 `DenoisePass()`
-- L49 `wanted(view)` — Only the shaded view is denoised; the reference and the debug views show what they always did.
-- L51 `ranLastRecord()`
-- L52 `newRecord()`
-- L53 `addGpuMs(ms)`
-- L54 `resetStats()`
-- L55 `gpuMsPerFrame()`
-- L57 `passStamps()` — Whether the denoiser in use wrote a timestamp after each of its passes.
-- L58 `passMsPerFrame()`
-- L59 `bytes()`
-- L61 `record(cb, slot, stack, in)`
-- L81 `close()` — Frees the denoiser in use (switched, turned off or shut down).
+- L33 `create()`
+- L47 `DenoisePass()`
+- L50 `wanted(view)` — Only the shaded view is denoised; the reference and the debug views show what they always did.
+- L52 `ranLastRecord()`
+- L53 `newRecord()`
+- L54 `addGpuMs(ms)`
+- L55 `resetStats()`
+- L56 `gpuMsPerFrame()`
+- L58 `passStamps()` — Whether the denoiser in use wrote a timestamp after each of its passes.
+- L59 `passMsPerFrame()`
+- L60 `bytes()`
+- L62 `record(cb, slot, stack, in)`
+- L84 `reconstructionGuides()` — What Ray Reconstruction reads this frame, or null when another denoiser did the work.
+- L87 `close()` — Frees the denoiser in use (switched, turned off or shut down).
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/Denoiser.java`
@@ -746,6 +762,23 @@ The interface every denoiser implements, with its inputs (signals, guides, camer
 - L22 `close()` — Frees everything; the device is idle or about to be destroyed.
 - L25 record `Inputs` — signals: light by lobe with ray distances and lobe colours; guides: distance, normal, material, ids, motion.
 - L31 record `Frame` — The camera of the frame.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/DlssUpscaler.java`
+DLSS 4.5 as an upscaler, with or without Ray Reconstruction; errors fall back to Bilinear.
+<!-- auto -->
+- L18 class `DlssUpscaler` — DLSS Super Resolution, and Ray Reconstruction when DenoisePass has it chosen, through NVIDIA's Streamline (...
+- L30 `name()`
+- L31 `needsMotionAndDepth()`
+- L34 `jitterPhases(renderWidth, displayWidth)` — NVIDIA's rule is FSR's: 8 x (display / render)^2 phases.
+- L39 `mode(q)`
+- L43 `viewport(stack)`
+- L45 `options(stack, viewport, in)`
+- L51 `optionsRr(stack, viewport, in)`
+- L60 `constants(c, in)`
+- L78 `tag(stack, tags, i, type, image, view, fo...)` — Writes tag i: a whole image in GENERAL layout, valid until DLSS has run.
+- L86 `record(cb, slot, stack, in)`
+- L123 `close()` — The device is idle or about to be destroyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/EntityCapture.java`
@@ -764,30 +797,30 @@ Entities, block entities and the held item as ray tracing geometry: draw-time ca
 - L134 `offView(on)` — While on, meshes are taken for the rays only: #captureOnly takes them before the draw.
 - L137 `captureOnly(mesh)` — True when the mesh was one for the rays only (taken and freed): the draw must not happen.
 - L146 `beginFrame()` — Start of a frame: forget last frame's capture.
-- L167 `capture(mesh)` — Called by the draw hook with the mesh about to be drawn (render thread).
-- L174 `captureImpl(mesh)`
-- L269 `inward(v, opposite)` — 16 bits, rounded towards the opposite corner and one step further: rounded outwards, an edge shows texels o...
-- L275 `textureNumber(image)` — The number of a texture in this frame's list (from 1); 0 when there is none or the list is full.
-- L284 `writeTextures(w, set, binding, stack)` — This frame's texture list as descriptors for binding binding of a compute pass; unused places hold plain wh...
-- L298 `follow(d)` — Finds last frame's vertices of a mesh, for motion vectors.
-- L314 `link(now, was, quad, prevQuad, prevStart)`
-- L324 `note(why)`
-- L330 — build (end of frame)
-- L333 `recordLate(cb, slot)` — Uploads the capture into the slot and records the builds.
-- L422 `ensure(b, n)` — (Re)allocates a kind's buffers for n vertices; a regrowth frees the old ones (this slot's last use has fini...
-- L466 `free(b)`
-- L477 `bytes()` — Video memory held by the entity buffers, structures and scratch (all slots, bytes).
-- L485 `resetStats()`
-- L494 `close()`
-- L510 — AccelSource
-- L511 — history for motion vectors (M4 4.3b, docs/plans/M4/motion.md)
-- L517 `historyAddress(kind)` — Device address of last frame's vertices of a kind (allocated on first use; positions relative to last frame...
-- L529 `historyMatches()` — Bit k set when last frame's vertices of kind k are there (each vertex names its own, #follow).
-- L539 `prevCount(kind)`
-- L546 `recordHistory(cb, stack)` — After the pass that reads the history: keeps this frame's vertices for the next one.
-- L566 `name()`
-- L569 `dynamic()`
-- L572 `collect(out, rx, ry, rz)`
+- L168 `capture(mesh)` — Called by the draw hook with the mesh about to be drawn (render thread).
+- L175 `captureImpl(mesh)`
+- L273 `inward(v, opposite)` — 16 bits, rounded towards the opposite corner and one step further: rounded outwards, an edge shows texels o...
+- L279 `textureNumber(image)` — The number of a texture in this frame's list (from 1); 0 when there is none or the list is full.
+- L288 `writeTextures(w, set, binding, stack)` — This frame's texture list as descriptors for binding binding of a compute pass; unused places hold plain wh...
+- L302 `follow(d)` — Finds last frame's vertices of a mesh, for motion vectors.
+- L318 `link(now, was, quad, prevQuad, prevStart)`
+- L328 `note(why)`
+- L334 — build (end of frame)
+- L337 `recordLate(cb, slot)` — Uploads the capture into the slot and records the builds.
+- L426 `ensure(b, n)` — (Re)allocates a kind's buffers for n vertices; a regrowth frees the old ones (this slot's last use has fini...
+- L470 `free(b)`
+- L481 `bytes()` — Video memory held by the entity buffers, structures and scratch (all slots, bytes).
+- L489 `resetStats()`
+- L498 `close()`
+- L514 — AccelSource
+- L515 — history for motion vectors (M4 4.3b, docs/plans/M4/motion.md)
+- L521 `historyAddress(kind)` — Device address of last frame's vertices of a kind (allocated on first use; positions relative to last frame...
+- L533 `historyMatches()` — Bit k set when last frame's vertices of kind k are there (each vertex names its own, #follow).
+- L543 `prevCount(kind)`
+- L550 `recordHistory(cb, stack)` — After the pass that reads the history: keeps this frame's vertices for the next one.
+- L570 `name()`
+- L573 `dynamic()`
+- L576 `collect(out, rx, ry, rz)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ExposurePass.java`
@@ -1342,6 +1375,16 @@ Radiance cache (M5 5.8): GPU hash table of light on block faces; buffer, per-fra
 - L145 `close()`
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/RayReconstruction.java`
+The Denoiser that hands NVIDIA's Ray Reconstruction its guide images instead of filtering.
+<!-- auto -->
+- L13 class `RayReconstruction` — Stands in for the denoiser when DLSS Ray Reconstruction does the denoising (docs/plans/M4/dlss.md).
+- L20 `name()`
+- L21 `bytes()`
+- L23 `record(cb, slot, stack, in)`
+- L37 `close()`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
 Can the card ray trace; extensions, features, buffer usage; fallback reason.
 <!-- auto -->
@@ -1351,15 +1394,15 @@ Can the card ray trace; extensions, features, buffer usage; fallback reason.
 - L45 `geometryUsage()` — Extra usage for buffers that hold geometry, so acceleration structures can be built from them.
 - L50 `missing(extensions, accelerationStructure, ra...)`
 - L69 `statsEnabled()`
-- L79 `mlFeatures()` — True when the card has what FSR 4.1's machine-learning shaders declare (cooperative matrix, float8, 16-bit ...
-- L82 `mlProblem()` — Why FSR 4.1 ML cannot run on this device, or null.
-- L85 `mlExtensions()` — Device extensions the ML build asks for.
-- L88 `addMlCore11(v11)` — The Vulkan 1.1 features the ML shaders declare (16-bit storage, variable pointers); DeviceManager owns that...
-- L94 `fsrFeatures()` — True when the card has what AMD's FSR shaders declare, so the device was created with it.
-- L97 `fsrProblem()` — Why FSR cannot run on this device, or null.
-- L99 `check(device)`
-- L172 `addFeatures(createInfo, stack)` — Puts the features in front of the create info's chain.
-- L201 `off(why)`
+- L81 `mlFeatures()` — True when the card has what FSR 4.1's machine-learning shaders declare (cooperative matrix, float8, 16-bit ...
+- L84 `mlProblem()` — Why FSR 4.1 ML cannot run on this device, or null.
+- L87 `mlExtensions()` — Device extensions the ML build asks for.
+- L90 `addMlCore11(v11)` — The Vulkan 1.1 features the ML shaders declare (16-bit storage, variable pointers); DeviceManager owns that...
+- L96 `fsrFeatures()` — True when the card has what AMD's FSR shaders declare, so the device was created with it.
+- L99 `fsrProblem()` — Why FSR cannot run on this device, or null.
+- L101 `check(device)`
+- L179 `addFeatures(createInfo, extensions, stack)` — Puts the features in front of the create info's chain.
+- L209 `off(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RunPool.java`
@@ -1486,6 +1529,50 @@ The sky (M3 3.2, docs/plans/M3/sky.md): builds the Hillaire 2020 transmittance, 
 - L262 `shutdown()`
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/SlRuntime.java`
+Loads NVIDIA's Streamline from the player's files and holds every call into it; without the files nothing changes.
+<!-- auto -->
+- L23 class `SlRuntime` — NVIDIA's Streamline, the way to DLSS (docs/plans/M4/dlss.md), loaded from files the PLAYER supplies: Halcyo...
+- L50 `SlRuntime()`
+- L52 `searchDirs()`
+- L59 `hint()` — Where the files should go, for the tooltip.
+- L62 `problem(feature)` — Why this feature cannot run, or null.
+- L68 `active()`
+- L70 `describe(result)`
+- L72 — structs
+- L75 `struct(stack, bytes, version, d1, d2, d3, d4)` — A zeroed struct with its header: the GUID as {data1, data2 << 16 | data3 (as Windows writes them), the last...
+- L82 — start: before the Vulkan instance
+- L85 `start()` — Starts Streamline when the player supplied its files.
+- L127 class `LogCallback`
+- L131 `LogCallback()`
+- L132 `getCallInterface()`
+- L133 `address()`
+- L135 `callback(ret, args)`
+- L143 `instanceExtensions(wanted)` — Asks what the features want of Vulkan; adds the instance extensions to wanted when the driver has them.
+- L171 `why(rc, r)`
+- L176 `names(r, count, list)`
+- L183 `fail(t)`
+- L189 — the device
+- L195 `addToDevice(available, has, extensions, core12)` — Adds what DLSS wants to the device about to be made (extensions, and core12, the struct already in its chai...
+- L214 `deviceReady(instance, device, graphicsFamily, com...)` — Hands the finished device over and asks which features run on it.
+- L246 `proxy(stack, device, get, name)`
+- L252 — the swapchain calls: Streamline's when DLSS is available, plain Vulkan otherwise
+- L254 `present(queue, info)`
+- L258 `acquire(device, swapchain, timeout, semaphore...)`
+- L263 `createSwapchain(device, info, out)`
+- L268 `destroySwapchain(device, swapchain)`
+- L273 `swapchainImages(device, swapchain, count, images)`
+- L279 `shutdown()` — Before the device goes.
+- L286 — a frame
+- L288 `newFrame(stack)`
+- L293 `constants(consts, frame, viewport)`
+- L294 `tag(frame, viewport, tags, n, cmd)`
+- L295 `evaluate(feature, frame, inputs, n, cmd)`
+- L296 `free(feature, viewport)`
+- L299 `function(feature, name)` — A function only the feature's own file has (slDLSSSetOptions...).
+- L307 `check(rc, what)`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/StableArea.java`
 Interface AreaBuffer gets through AreaBufferM: its area number that survives reallocation.
 <!-- auto -->
@@ -1590,41 +1677,42 @@ Upscaling state (kind, quality), the render/display images, the built-in bilinea
 - L31 `Kind(label)`
 - L32 `parse(s)`
 - L38 `problem()` — Why this choice cannot be used, or null.
-- L48 `runtimeHint()` — Where the player puts AMD's runtime files (for the tooltip).
-- L66 `UpscalePass()`
-- L68 `active()`
-- L71 `upscaling()` — Whether this view's rays run below the display size: only the shaded view, with an upscaler on (the referen...
-- L74 `renderSize(display, width)` — One axis of the size the passes render at for this display size.
-- L77 `wanted(view)` — Views that go through the HDR display path (exposure and tone curve): shaded and reference.
-- L82 `jitterPhases(displayWidth)` — The jitter phases the upscaler in use asks for at this display size; 0 when none is needed.
-- L87 `ranLastRecord()`
-- L88 `newRecord()`
-- L89 `sceneColorImage()`
-- L90 `sceneColorView()`
-- L91 `pictureImage()`
-- L93 `addGpuMs(ms)`
-- L94 `resetStats()`
-- L95 `gpuMsPerFrame()`
-- L96 `gpuMsMax()`
-- L98 `exposureStats()` — {exposure, mean scene luminance} as last measured, or null before the first frame.
-- L100 `current()`
-- L118 `ensure(renderW, renderH, displayW, displayH)` — Makes the images for this render and display size (before the shading pass writes into them).
-- L146 `create(i, w, h, format, usage)`
-- L165 `free()`
-- L168 `vkDeviceWaitIdle(dev)`
-- L179 `recordInit(cb, stack)` — Moves the images to GENERAL, once per (re)creation; PrimaryPass calls it before the shading pass.
-- L194 `record(cb, slot, stack, g, proj, jitterX, ji...)` — The upscale and the tonemap, after the shading pass.
-- L229 `shutdown()`
-- L242 class `Native` — No upscaling (render size = display size): the tone curve reads the scene colour itself.
-- L243 `name()`
-- L244 `jitterPhases(renderWidth, displayWidth)`
-- L245 `record(cb, slot, stack, in)`
-- L246 `close()`
-- L250 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
-- L253 `name()`
-- L254 `jitterPhases(renderWidth, displayWidth)`
-- L256 `record(cb, slot, stack, in)`
-- L260 `close()`
+- L49 `runtimeHint()` — Where the player puts AMD's runtime files (for the tooltip).
+- L51 `dlssHint()` — The same for NVIDIA's.
+- L69 `UpscalePass()`
+- L71 `active()`
+- L74 `upscaling()` — Whether this view's rays run below the display size: only the shaded view, with an upscaler on (the referen...
+- L77 `renderSize(display, width)` — One axis of the size the passes render at for this display size.
+- L80 `wanted(view)` — Views that go through the HDR display path (exposure and tone curve): shaded and reference.
+- L85 `jitterPhases(displayWidth)` — The jitter phases the upscaler in use asks for at this display size; 0 when none is needed.
+- L90 `ranLastRecord()`
+- L91 `newRecord()`
+- L92 `sceneColorImage()`
+- L93 `sceneColorView()`
+- L94 `pictureImage()`
+- L96 `addGpuMs(ms)`
+- L97 `resetStats()`
+- L98 `gpuMsPerFrame()`
+- L99 `gpuMsMax()`
+- L101 `exposureStats()` — {exposure, mean scene luminance} as last measured, or null before the first frame.
+- L103 `current()`
+- L121 `ensure(renderW, renderH, displayW, displayH)` — Makes the images for this render and display size (before the shading pass writes into them).
+- L149 `create(i, w, h, format, usage)`
+- L168 `free()`
+- L171 `vkDeviceWaitIdle(dev)`
+- L182 `recordInit(cb, stack)` — Moves the images to GENERAL, once per (re)creation; PrimaryPass calls it before the shading pass.
+- L197 `record(cb, slot, stack, g, frame)` — The upscale and the tonemap, after the shading pass.
+- L236 `shutdown()`
+- L249 class `Native` — No upscaling (render size = display size): the tone curve reads the scene colour itself.
+- L250 `name()`
+- L251 `jitterPhases(renderWidth, displayWidth)`
+- L252 `record(cb, slot, stack, in)`
+- L253 `close()`
+- L257 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
+- L260 `name()`
+- L261 `jitterPhases(renderWidth, displayWidth)`
+- L263 `record(cb, slot, stack, in)`
+- L267 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/UpscaleQuality.java`
@@ -1702,13 +1790,13 @@ The pages of the Halcyon settings screen (Debug only at the end of M2), measured
 - L77 `pages()`
 - L88 `available()`
 - L92 `upscaling()`
-- L137 `post()`
-- L154 `world()`
-- L190 `farLand()`
-- L223 `performance()`
-- L267 `debug()`
-- L286 `grey(option, reason)`
-- L291 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L139 `post()`
+- L156 `world()`
+- L192 `farLand()`
+- L225 `performance()`
+- L269 `debug()`
+- L288 `grey(option, reason)`
+- L293 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -3334,27 +3422,28 @@ Upstream VulkanMod.
 - L113 `getVkDevice()`
 - L117 `getAllocator()`
 - L138 `initVulkan(window)`
-- L154 `createStagingBuffers()`
-- L168 `setupDepthFormat()`
-- L172 `waitIdle()`
-- L176 `cleanUp()`
-- L204 `freeStagingBuffers()`
-- L208 `createInstance()`
-- L258 `checkValidationLayerSupport()`
-- L278 `populateDebugMessengerCreateInfo(debugCreateInfo)`
-- L287 `setupDebugMessenger()`
-- L308 `setDebugLabel(stack, objectType, handle, label)`
-- L319 `createSurface(handle)`
-- L333 `createVma()`
-- L357 `createCommandPool()`
-- L377 `getRequiredInstanceExtensions()`
-- L397 `checkResult(result, errorMessage)`
-- L403 `setVsync(b)`
-- L411 `getDefaultDepthFormat()`
-- L415 `getSurface()`
-- L419 `getCommandPool()`
-- L423 `getStagingBuffer()`
-- L427 `getDevice()`
+- L156 `createStagingBuffers()`
+- L170 `setupDepthFormat()`
+- L174 `waitIdle()`
+- L178 `cleanUp()`
+- L207 `freeStagingBuffers()`
+- L211 `createInstance()`
+- L261 `checkValidationLayerSupport()`
+- L281 `populateDebugMessengerCreateInfo(debugCreateInfo)`
+- L290 `setupDebugMessenger()`
+- L311 `setDebugLabel(stack, objectType, handle, label)`
+- L322 `createSurface(handle)`
+- L336 `createVma()`
+- L360 `createCommandPool()`
+- L381 `withDlss(names, stack)` — The game's instance extensions and, with NVIDIA's files there, those DLSS wants.
+- L389 `getRequiredInstanceExtensions()`
+- L409 `checkResult(result, errorMessage)`
+- L415 `setVsync(b)`
+- L423 `getDefaultDepthFormat()`
+- L427 `getSurface()`
+- L431 `getCommandPool()`
+- L435 `getStagingBuffer()`
+- L439 `getDevice()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/device/`
@@ -4304,6 +4393,27 @@ Finds each surface in the last frame and averages its light over time.
 - L250 — where this surface was
 - L343 — light that changed
 - L374 — reflections: on smooth surfaces the picture moves with the reflected object, behind the surface
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/dlss_guides.comp`
+Noisy picture, lobe colours, normal + roughness and reflected distance for Ray Reconstruction.
+<!-- auto -->
+- L5 binding 0: usampler2D `ids`
+- L6 binding 1: sampler2D `shadeNormal`
+- L7 binding 2: sampler2D `material`
+- L8 binding 3: sampler2D `albedo`
+- L9 binding 4: usampler2D `light`
+- L10 binding 5: usampler2D `direct`
+- L11 binding 6: usampler2D `extra`
+- L12 binding 7: usampler2D `colours`
+- L13 binding 8: image2D `outColor`
+- L14 binding 9: image2D `outDiffuse`
+- L15 binding 10: image2D `outSpecular`
+- L16 binding 11: image2D `outNormal`
+- L17 binding 12: image2D `outDistance`
+- L18 include packlight.glsl
+- L22 `octDecode(e)`
+- L28 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/exposure.comp`
@@ -5903,6 +6013,16 @@ Unit test: the structure decode matches the vertex shader decode for every store
 - L8 class `ChunkAccelMathTest` — The acceleration structure must see chunk vertices where the vertex shader draws them.
 - L10 `asDecodeMatchesShaderDecodeEverywhereVerticesCanBe()`
 - L18 `transformIsRowMajorScaleAndOffset()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/CoincidentQuadsTest.java`
+Layers of a mob at the same place come apart outward, others stay.
+<!-- auto -->
+- L9 class `CoincidentQuadsTest` — Layers of a mob drawn at the very same place come apart, everything else stays where it was.
+- L14 `put(at, q, first)`
+- L18 `z(at, quad)`
+- L24 `laterLayersLieOutside()`
+- L42 `growsPastItsFirstSize()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/DenoiserBasisTest.java`

@@ -98,13 +98,15 @@ public final class HalcyonPages {
                 : "FSR is unavailable: " + UpscalePass.Kind.FSR3.problem();
         if (UpscalePass.Kind.FSR3.problem() == null && UpscalePass.Kind.FSR4.problem() != null)
             fsrNote += " FSR 4.1 ML is unavailable here: " + UpscalePass.Kind.FSR4.problem();
+        String dlss = UpscalePass.Kind.DLSS.problem();
+        String dlssNote = " DLSS 4.5 is NVIDIA's (RTX cards), loaded from their files, which you supply" + (dlss == null ? " (" + UpscalePass.dlssHint() + ")." : ". It is unavailable: " + dlss + ".");
         CyclingOption<String> upscaler = new CyclingOption<>(Component.literal("Upscaler"), kinds,
                 v -> { UpscalePass.kind = UpscalePass.Kind.parse(v); HalcyonSettings.save(); }, () -> UpscalePass.kind.label);
         upscaler.setTranslator(Component::literal);
         upscaler.setTooltip(tooltip("Renders the ray traced picture at a smaller size and scales it up to the window. Off draws at the "
                 + "window size. Bilinear is a plain spatial scale-up that needs nothing else and is the floor the better upscalers "
                 + "have to beat. FSR 3.1 is AMD's temporal upscaler (any ray tracing GPU); FSR 4.1 ML is its machine-learning upscaler (needs a card that runs the model, better quality, dearer). Both use jitter and motion vectors; Halcyon does not ship them, "
-                + "you supply AMD's runtime. " + fsrNote + " Only the shaded debug view is scaled; the others are stretched as they are. "
+                + "you supply AMD's runtime. " + fsrNote + dlssNote + " Only the shaded debug view is scaled; the others are stretched as they are. "
                 + "Cost: the scale-up and the tonemap pass are Negligible; the saving is the rays, about the pixel count ratio.",
                 UPSCALE_COST_MS, "bilinear upscale + tonemap, measured, 1440p"));
         grey(upscaler, unavailable());
@@ -129,7 +131,7 @@ public final class HalcyonPages {
         denoiser.setTranslator(Component::literal);
         denoiser.setTooltip(tooltip("Turns the grainy ray traced light into a clean picture, by averaging over the last frames and over neighbouring "
                 + "pixels of the same surface. Halcyon is the built-in one and runs on every ray tracing card. Off shows the raw light, one sample per "
-                + "pixel: very noisy." + rest, DENOISE_COST_MS, "Halcyon against off, forest, FSR Quality, 1440p"));
+                + "pixel: very noisy." + (DenoisePass.Kind.RAY_RECONSTRUCTION.problem() == null ? " DLSS Ray Reconstruction denoises and scales up in one go; it needs DLSS as the upscaler, otherwise Halcyon does the work." : "") + rest, DENOISE_COST_MS, "Halcyon against off, forest, FSR Quality, 1440p"));
         grey(denoiser, unavailable());
         return new OptionBlock[]{new OptionBlock("", new Option<?>[]{denoiser}), new OptionBlock("", new Option<?>[]{upscaler, quality})};
     }
