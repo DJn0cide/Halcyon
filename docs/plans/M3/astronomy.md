@@ -10,10 +10,13 @@
 
 ## Time
 - **Day:** the game's clock is the sun's hour angle, so the sun's highest point stays at noon. Its height follows the latitude (`FarWorld.latitude`, Geoforge's; 40 without) and the season.
-- **Month: 8 days**, like the game's moon phases. **Year: 98.9 days**, the real 12.4 months. Day 0 is the first day of spring with a full moon (20 March 2000).
+- **Month: 8 days**, like the game's moon phases. **Year: 60 days** (user, 2026-12-24; the real 12.4 months would be 98.9), as Geoforge's seasons,
+  which start on the same day 0; neither mod asks the other. Day 0 is the first day of spring with a full moon (20 March 2000).
+- Sun, planets and stars go by the year (`sunDays`), the moon by the month (`moonDays`); it keeps its real place **against the sun**, so phases and new moons are those of the month. With equal days
+  for both it is the real sky, which the test checks against real eclipses. Spring and summer are 1 day of 30 longer than autumn and winter, as on Earth.
 - New and full moons come at tick 10000 on average, some hours earlier or later, so both kinds of eclipse can be seen.
-- **Not real:** the moon's path is tilted against the sun's by a quarter of the real 5.1 degrees, and its disc is drawn 1.8 times real size (the sun's 1.5 times). With real values a hundred
-  years had no total eclipse. Now, at 40 degrees north: 340 eclipses of the sun, 25 of them total (1 to 5 seconds), 336 of the moon.
+- **Not real:** the moon's path is tilted against the sun's by a quarter of the real 5.1 degrees, and its disc is drawn 1.8 times real size (the sun's 1.5 times). With real values total
+  eclipses hardly ever came. Now, in 6,000 days (a hundred years) at 45 degrees north: 208 eclipses of the sun, 17 of them total, 251 of the moon (`-DeclipseDays=6000` for the test, whose limits are for 990).
 - The game does not know: monsters, sleep and daylight sensors follow its clock, also where it is polar night.
 
 ## Light
@@ -30,8 +33,8 @@ Scenes `astro-*` (`-PhalcyonLatitude=40`). Forest 4.88 ms, 4.84 on `main` the sa
 (sun straight over the equator, full moon opposite), so their pictures stay comparable by day; at night the sky is no longer black.
 
 ## Switches (dev)
-`-PhalcyonLatitude=<degrees>`, `-PhalcyonMonthDays=<days>`, `-PhalcyonMoonSlant=<share of 5.1 degrees>`, `-PhalcyonPlainSky=true`.
-See an eclipse (40 degrees north): `/time set 22186792` total sun, `6440976` total sun low in the south-west, `4237408` moon. Milky Way: `690000`.
+`-PhalcyonLatitude=<degrees>`, `-PhalcyonMonthDays=<days>`, `-PhalcyonYearDays=<days>`, `-PhalcyonMoonSlant=<share of 5.1 degrees>`, `-PhalcyonPlainSky=true`.
+See an eclipse (45 degrees north): `/time set 22186800` total sun, `6440980` total sun, `4237440` moon. Milky Way: `498000` (worked out, not looked at).
 
 ## Sources (free to use, credit them)
 - NASA/Goddard Space Flight Center Scientific Visualization Studio, "Deep Star Maps 2020" (science.nasa.gov/svs/deep-star-maps-2020): `milkyway_2020_4k.exr`, `hiptyc_2020_4k.exr`. Made from ESA's Gaia DR2,

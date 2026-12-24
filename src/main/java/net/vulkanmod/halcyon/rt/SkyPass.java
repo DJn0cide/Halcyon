@@ -163,7 +163,8 @@ final class SkyPass {
             astronomy.sunSeen = astronomy.moonLight = 1;
             return astronomy;
         }
-        return astronomy.at(Astronomy.earthDays(level.getDayTime() / 24000.0), hour, PlanetModel.latitude(FrameCamera.z));
+        double days = level.getDayTime() / 24000.0;
+        return astronomy.at(Astronomy.sunDays(days), Astronomy.moonDays(days), hour, PlanetModel.latitude(FrameCamera.z));
     }
 
     /** The sun has jumped when it moved more than 1.5 degrees (100 ticks) between two frames: a time command, or a night slept through. Light kept from before is then wrong. */
