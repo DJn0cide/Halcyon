@@ -315,7 +315,7 @@ final class FarLand {
     private void lampsChanged(Tile t, int[] lamps) {
         boolean before = t.lamps != null;
         t.lamps = lamps;
-        if ((t.place.level() & 7) > LAST_LIT) return;
+        if (FarTile.plain(t.place.level()) > LAST_LIT) return;
         if (t.open != null) {
             int r = CaveSpace.around(t.place.level());
             for (int z = -r; z <= r; z++) for (int x = -r; x <= r; x++) { Tile n = beside(t, x, z); if (n != null) relight.add(n); }
@@ -426,7 +426,7 @@ final class FarLand {
 
     /** A tile that is drawn takes its place in the table. */
     private void enter(Tile t) {
-        int l = t.place.level() & 7, i = (l * wide + t.place.z() - view.first(l, drawnAt[1])) * wide + t.place.x() - view.first(l, drawnAt[0]);
+        int l = FarTile.plain(t.place.level()), i = (l * wide + t.place.z() - view.first(l, drawnAt[1])) * wide + t.place.x() - view.first(l, drawnAt[0]);
         if (t.place.level() >= CAVES) { table[cavesAt + i] = t.number; return; }
         table[i] = t.number;
         tops[i] = t.highest;
@@ -475,16 +475,19 @@ final class FarLand {
     // ---- the pass's parameters
     /** Writes the part of FarParams (farwalk.glsl) after the camera, from {@code level} on. */
     void put(ByteBuffer b, double x, double z) {
+        int at = b.position();
         for (int l = 0; l < levels; l++) {
             int step = 1 << l, cx = view.first(l, drawnAt[0]) * FarLayout.N, cz = view.first(l, drawnAt[1]) * FarLayout.N;
             b.putFloat((float) (x - (double) cx * step)).putFloat((float) (z - (double) cz * step)).putFloat(step).putFloat(1f / step);
         }
+        b.position(at + 16 * FarQuality.MOST_LEVELS);       // the arrays have room for the most there can be
         for (int l = 0; l < levels; l++) {
             int cx = view.first(l, drawnAt[0]) * FarLayout.N, cz = view.first(l, drawnAt[1]) * FarLayout.N;
             b.putInt(cx).putInt(cz);
             if (l == 0) b.putInt(below ? caveLevels : 0).putInt(cavesAt);
             else b.putInt(view.first(l - 1, drawnAt[0]) * FarLayout.N / 2 - cx).putInt(view.first(l - 1, drawnAt[1]) * FarLayout.N / 2 - cz);
         }
+        b.position(at + 32 * FarQuality.MOST_LEVELS);
         for (long[] q : new long[][]{tableBuf, heightBuf, columnBuf, baseBuf, runBuf, colourBuf, lightBuf}) b.putLong(AccelUtil.bufferAddress(Vulkan.getVkDevice(), q[0]));
     }
 

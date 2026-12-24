@@ -2,7 +2,7 @@
 Goal: a large cavern goes on past the loaded chunks, dark where it should be. How the tiles are made: `Farfield/docs/caves.md`. How far land is drawn at all: `far-land.md`.
 
 ## How it works
-- **Tiles of their own.** Level 8 + l lies under level l of the land (l = 0 to 2: columns of 1, 2, 4 blocks, 2048 blocks to every side, 640 tiles). Rock all the way up with the
+- **Tiles of their own.** Level 16 + l (`FarTile.CAVES`) lies under level l of the land (l = 0 to 2: columns of 1, 2, 4 blocks, 2048 blocks to every side, 640 tiles). Rock all the way up with the
   openings in it. Asked for and drawn only while the camera is below ground (`FarLand.below`: 24 blocks under it, until 8 blocks), before everything else. Above ground nothing changes.
 - **Walk** (`farwalk.glsl`, `farCave`): the table of highest blocks says nothing under a roof. In its place `CaveSpace.slabs` keeps, for squares of 2 to 32 columns, the two highest slabs in
   which all columns are open: a ray inside one crosses the square in one step. Drawn over the whole screen that is 6.5 ms a frame instead of 18.

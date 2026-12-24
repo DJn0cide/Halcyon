@@ -28,11 +28,13 @@ public final class FarTile {
     }
 
     /** A tile of level CAVES + l has the caves deep under the tile of level l: rock all the way up, with openings. */
-    public static final int CAVES = 8;
+    public static final int CAVES = 16;
+    /** The level of the land it lies at. */
+    public static int plain(int level) { return level & CAVES - 1; }
 
-    public int step() { return 1 << (level & 7); }
-    public int blockX() { return x * N << (level & 7); }
-    public int blockZ() { return z * N << (level & 7); }
+    public int step() { return 1 << plain(level); }
+    public int blockX() { return x * N << plain(level); }
+    public int blockZ() { return z * N << plain(level); }
     public int runs() { return start[COLUMNS]; }
 
     /** Collects columns in order. One per thread, used again for tile after tile. */

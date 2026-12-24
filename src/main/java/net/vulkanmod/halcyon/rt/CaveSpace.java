@@ -15,7 +15,7 @@ final class CaveSpace {
     private CaveSpace() {}
 
     /** How many tiles to every side a tile's light depends on. */
-    static int around(int level) { return (level & 7) == 0 ? 2 : 1; }
+    static int around(int level) { return com.farfield.core.FarTile.plain(level) == 0 ? 2 : 1; }
 
     /**
      * For squares of 2, 4 .. 32 columns, in the order of FarLayout's table: the two highest slabs in which all their columns are open, lowest block and the one
@@ -98,7 +98,7 @@ final class CaveSpace {
      * @param lamps, open of 3 x 3 or 5 x 5 tiles ({@link #around}), the tile itself in the middle; null where there is none
      */
     static int[] light(int[][] lamps, long[][] open, int level) {
-        level &= 7;
+        level = com.farfield.core.FarTile.plain(level);
         int side = 2 * around(level) + 1, squares = 8 * side, first = 8 * around(level);
         int wide = 8 << level;                                       // blocks a square
         float[] g = new float[squares * squares * UP * 4], high = new float[squares * squares * UP];

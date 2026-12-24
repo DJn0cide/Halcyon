@@ -33,10 +33,12 @@ public final class FarQuality {
     }
 
     /** In chunks; 0 is off. */
-    public static final int[] DISTANCES = {0, 256, 512, 1024, 2048, 4096};
-    public static final int MOST = 4096, MOST_THREADS = 8;
+    public static final int[] DISTANCES = {0, 256, 512, 1024, 2048, 4096, 8192};
+    public static final int USUAL = 4096, MOST_THREADS = 8;
+    /** level and origin in farparams.glsl have so many places; FarTile.CAVES must be more. */
+    static final int MOST_LEVELS = 10;
 
-    public static int chunks = distance(Integer.getInteger("halcyon.farDistance", MOST));
+    public static int chunks = distance(Integer.getInteger("halcyon.farDistance", USUAL));
     public static Detail detail = Detail.parse(System.getProperty("halcyon.farDetail"));
     /** Big caverns beyond the loaded chunks. */
     public static boolean caves = !"false".equals(System.getProperty("halcyon.farCaves"));
@@ -69,10 +71,10 @@ public final class FarQuality {
         return most;
     }
 
-    /** Squares of tiles for a distance: the first reaches 64 * half blocks, every further one twice as far. At most 8 (FarTile.CAVES), so LOW ends at 2048 chunks. */
+    /** Squares of tiles for a distance: the first reaches 64 * half blocks, every further one twice as far. */
     static int levels(int half, int chunks) {
         int levels = 1;
-        while (levels < 8 && (long) half * 4 << levels - 1 < chunks) levels++;
+        while (levels < MOST_LEVELS && (long) half * 4 << levels - 1 < chunks) levels++;
         return levels;
     }
 

@@ -65,7 +65,7 @@ public final class HalcyonPages {
     static final double PARALLAX_COST_MS = 0.24;
 
     /** Far land to 4096 chunks against none, and big caverns below ground against none (docs/plans/M7/far-land.md, far-caves.md). */
-    static final double FAR_COST_MS = 1.06, FAR_CAVES_COST_MS = 0.42;
+    static final double FAR_COST_MS = 1.22, FAR_CAVES_COST_MS = 0.42;
 
     private HalcyonPages() {}
 
@@ -194,15 +194,15 @@ public final class HalcyonPages {
                 v -> { FarQuality.chunks = "Off".equals(v) ? 0 : Integer.parseInt(v.substring(0, v.indexOf(' '))); HalcyonSettings.save(); },
                 () -> FarQuality.chunks == 0 ? "Off" : FarQuality.chunks + " chunks");
         distance.setTranslator(Component::literal);
-        distance.setTooltip(tooltip("How far the land behind the loaded chunks is drawn. Less loads sooner. Sun shadows on far land go to a quarter of it. Off gives its video memory back. "
+        distance.setTooltip(tooltip("How far the land behind the loaded chunks is drawn. At 8192 chunks you see more only from very high up: from lower, the planet's curve hides that land. Sun shadows on far land go to a quarter of the distance. Off gives its video memory back. "
                 + "Changing it loads the far land again.", FAR_COST_MS, "4096 chunks against off, open view, FSR Quality"));
         CyclingOption<String> detail = new CyclingOption<>(Component.literal("Far detail"), new String[]{"Automatic", "Low", "High", "Ultra"},
                 v -> { FarQuality.detail = "Automatic".equals(v) ? FarQuality.Detail.AUTO : FarQuality.Detail.parse(v); HalcyonSettings.save(); },
                 () -> switch (FarQuality.detail) { case AUTO -> "Automatic"; case LOW -> "Low"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
         detail.setTranslator(Component::literal);
         detail.setTooltip(Component.literal("How far every block of far land is drawn; beyond that the detail halves each time the distance doubles. Low 256 blocks, High 512, Ultra 1024. "
-                + "Low loads a quarter as much land as High, needs about 60 MB of video memory instead of 150, and ends at 2048 chunks. Ultra loads about four times as much as High and needs about 450 MB. "
-                + "Automatic takes Low on cards with 6 GB or less, else High. Changing it loads the far land again.\nCost: loading time and memory; frame time not measured yet"));
+                + "Low loads a quarter as much land as High, needs about 60 MB of video memory instead of 150. Ultra loads about four times as much as High and needs about 450 MB, below ground up to 800. "
+                + "Automatic takes Low on cards with 6 GB or less, else High. Changing it loads the far land again.\nCost: loading time and memory; a frame takes 0.14 ms more with Ultra than with High and 0.14 ms less with Low (open view, 1440p FSR Quality, RX 9070 XT)"));
         CyclingOption<String> caves = new CyclingOption<>(Component.literal("Far caverns"), new String[]{"On", "Off"},
                 v -> { FarQuality.caves = "On".equals(v); HalcyonSettings.save(); }, () -> FarQuality.caves ? "On" : "Off");
         caves.setTranslator(Component::literal);

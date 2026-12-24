@@ -881,25 +881,25 @@ Far land's tiles on the card: which are wanted, uploads per frame, the table the
 - L456 `measure()`
 - L475 — the pass's parameters
 - L477 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
-- L491 `levels()`
-- L492 `wide()`
-- L493 `reach()`
-- L494 `highest()`
-- L495 `floor()`
-- L497 `report()`
-- L509 `resetStats()`
-- L511 `bytes()`
-- L515 — life
-- L517 `onCard(bytes)`
-- L519 `create()`
-- L535 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
-- L542 `forget()` — Everything goes: another world, or the textures changed.
-- L560 `texturesChanged()`
-- L562 `begin(cb, stack)`
-- L566 `end(cb, stack)`
-- L570 `barrier(cb, outer, from, fromAccess, to, toAc...)`
-- L576 `free(b)`
-- L579 `close()` — No frame may be using it any more.
+- L494 `levels()`
+- L495 `wide()`
+- L496 `reach()`
+- L497 `highest()`
+- L498 `floor()`
+- L500 `report()`
+- L512 `resetStats()`
+- L514 `bytes()`
+- L518 — life
+- L520 `onCard(bytes)`
+- L522 `create()`
+- L538 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
+- L545 `forget()` — Everything goes: another world, or the textures changed.
+- L563 `texturesChanged()`
+- L565 `begin(cb, stack)`
+- L569 `end(cb, stack)`
+- L573 `barrier(cb, outer, from, fromAccess, to, toAc...)`
+- L579 `free(b)`
+- L582 `close()` — No frame may be using it any more.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLayout.java`
@@ -954,15 +954,15 @@ The player's choices for far land (distance, detail, caverns, threads) and the l
 - L19 `HIGH(8)` — 512 blocks.
 - L26 `Detail(half)`
 - L29 `parse(s)` — The name in any case; anything else gives the default.
-- L46 `FarQuality()`
-- L49 `distance(chunks)` — The nearest offered distance that is not farther; the nearest one for anything between it and off.
-- L56 `threads(n)`
-- L59 `detail()` — What is drawn: AUTO decided.
-- L61 `automatic(bytes)`
-- L63 `cardBytes()`
-- L73 `levels(half, chunks)` — Squares of tiles for a distance: the first reaches 64 * half blocks, every further one twice as far.
-- L80 `caveLevels(half)` — Squares with caves under them: 2048 blocks, with LOW 1024.
-- L83 `problem()` — Why far land cannot be shown, or null.
+- L48 `FarQuality()`
+- L51 `distance(chunks)` — The nearest offered distance that is not farther; the nearest one for anything between it and off.
+- L58 `threads(n)`
+- L61 `detail()` — What is drawn: AUTO decided.
+- L63 `automatic(bytes)`
+- L65 `cardBytes()`
+- L75 `levels(half, chunks)` — Squares of tiles for a distance: the first reaches 64 * half blocks, every further one twice as far.
+- L82 `caveLevels(half)` — Squares with caves under them: 2048 blocks, with LOW 1024.
+- L85 `problem()` — Why far land cannot be shown, or null.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FfxRuntime.java`
@@ -5876,6 +5876,16 @@ What the shader reads of a far tile is the tile; ranges of RunPool never overlap
 - L63 `assertEquals(4, at(solid, 30, 30, 39)`
 - L66 `highestBlocksCoverTheirSquares()`
 - L81 `rangesNeverOverlapAndComeBack()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/FarQualityTest.java`
+Far land settings: every distance is reached at every detail, odd distances round to an offered one, small cards get Low.
+<!-- auto -->
+- L9 class `FarQualityTest`
+- L11 `everyDistanceIsReachedAtEveryDetail()`
+- L19 `assertEquals(8, FarQuality.levels(8, FarQuality.USUAL)`
+- L23 `oddDistancesGoToOneThatIsOffered()`
+- L32 `littleMemoryGivesLowDetail()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/JitterMotionTest.java`
