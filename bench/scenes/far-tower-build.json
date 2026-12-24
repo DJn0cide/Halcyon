@@ -1,0 +1,30 @@
+{
+ "name": "far-tower-build",
+ "position": [
+  0,
+  220,
+  -60,
+  0,
+  4
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 220 -60 0 4",
+  "fill -4 100 -4 4 298 4 pink_concrete replace air",
+  "fill -4 299 -4 4 300 4 yellow_concrete replace air"
+ ],
+ "views": [
+  {
+   "name": "n",
+   "yaw": 0,
+   "pitch": 4
+  }
+ ]
+}

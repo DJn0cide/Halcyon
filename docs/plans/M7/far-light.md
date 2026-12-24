@@ -38,7 +38,7 @@ RX 9070 XT, 1440p, FSR Quality, Halcyon denoiser. "Before" is the baseline above
 - **Gotcha:** a column's number is 4096 x tile + its place; mask it before taking x and z out of it (S4 first differed from tile to tile).
 - **Gotcha:** the search for far land inside the loops of the two water walks took 46 registers from every pixel of water, also where it found nothing (+0.4 ms under water, +0.9 looking up).
   Both only note that the ray left and search after the loop: 237 to 179 registers, `far-mirror` 0.6 ms faster.
-- Single far trees come out in another kind or colour from one start of the game to the next (seen in `far-river`); goes with T4's trees.
+- Single far trees come out in another kind or colour from one start of the game to the next (seen in `far-river`): fixed after T3; where chunks exist the real trees stand (T4).
 - **Gotcha:** `CAPTURE_PROPS` are separated by commas; with a blank the second one is silently lost (a "clean" validation run without validation).
 
 ## Not in T3

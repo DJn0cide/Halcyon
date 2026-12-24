@@ -144,7 +144,7 @@ sourceSets { farfieldApi }
 dependencies {
 	compileOnly sourceSets.farfieldApi.output
 	testImplementation sourceSets.farfieldApi.output
-	if (project.hasProperty('withGeoforge') && !project.hasProperty('noFarfield')) modLocalRuntime files('../../Farfield/mod/build/libs/farfield-0.1.0.jar')
+	if (project.hasProperty('withGeoforge') && !project.hasProperty('noFarfield')) modLocalRuntime files(project.findProperty('farfieldJar') ?: '../../Farfield/mod/build/libs/farfield-0.1.0.jar')
 }
 
 // Unit tests for the pure parts (no game needed).

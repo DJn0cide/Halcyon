@@ -1,0 +1,28 @@
+{
+ "name": "far-tower",
+ "position": [
+  0,
+  220,
+  -900,
+  0,
+  2
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 220 -900 0 2"
+ ],
+ "views": [
+  {
+   "name": "n",
+   "yaw": 0,
+   "pitch": 2
+  }
+ ]
+}

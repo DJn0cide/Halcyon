@@ -62,3 +62,4 @@ sat one column outside and showed up in three scenes). Check the cleanup box cov
 **Far land:** every launch of `tests.py` runs with `-PhalcyonFar=false`, so pictures stay comparable, except
 one (`<label>-far`): coast, mountain, flight and the pictures the player sees. After a change to `farwalk.glsl` or `FarLand` add `PICTURES` to that launch (8 minutes): only that long a run found a lost card.
 `@far=0/1/2` in a scene name: none, as in the game, over the loaded chunks too. The scenes `far-*` wait until every tile is there (10 to 20 s).
+`far-tower-build` builds a tower of concrete at 0, 0, then in a new game `far-tower` (900 blocks) and `far-tower-6k`, last `far-tower-clear` takes it down again. `-PfarfieldJar=<file>`: another build of Farfield.
