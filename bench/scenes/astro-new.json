@@ -1,0 +1,38 @@
+{
+ "name": "astro-new",
+ "position": [
+  0,
+  110,
+  0,
+  0,
+  0
+ ],
+ "time": 690000,
+ "hideGui": true,
+ "warmupSeconds": 14,
+ "recordSeconds": 2,
+ "debugView": "shaded",
+ "shotFrames": 90,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 110 0 0 0"
+ ],
+ "views": [
+  {
+   "name": "south",
+   "yaw": 0,
+   "pitch": -22
+  },
+  {
+   "name": "up",
+   "yaw": 0,
+   "pitch": -70
+  },
+  {
+   "name": "east",
+   "yaw": -90,
+   "pitch": -10
+  }
+ ]
+}

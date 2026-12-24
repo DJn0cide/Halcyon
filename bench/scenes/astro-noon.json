@@ -1,0 +1,33 @@
+{
+ "name": "astro-noon",
+ "position": [
+  0,
+  110,
+  0,
+  0,
+  0
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 14,
+ "recordSeconds": 2,
+ "debugView": "shaded",
+ "shotFrames": 90,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 110 0 0 0"
+ ],
+ "views": [
+  {
+   "name": "sun",
+   "yaw": 0,
+   "pitch": -40
+  },
+  {
+   "name": "north",
+   "yaw": 180,
+   "pitch": -10
+  }
+ ]
+}

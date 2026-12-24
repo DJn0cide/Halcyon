@@ -26,6 +26,7 @@ import static org.lwjgl.vulkan.VK12.*;
 final class FarPass {
     /** Farfield is installed. Dev: -Dhalcyon.far=false draws without it. */
     static final boolean MOD = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("farfield") && !"false".equals(System.getProperty("halcyon.far"));
+    static double latitude(double z) { return MOD ? FarLand.latitude(z) : Double.NaN; }
     static double planetRadius() { return MOD ? FarLand.planetRadius() : 0; }
 
     /** Bench scenes only: 0 no far land, 1 as in the game, 2 far land over the loaded chunks as well, to compare the two. */

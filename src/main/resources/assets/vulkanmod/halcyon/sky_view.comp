@@ -11,11 +11,12 @@ layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D outSky;
 
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);
-    bool land = id.y >= 108;      // the second table: the sky from the land, when the eye is far above it (skylookup.glsl)
-    if (id.x >= 192 || id.y >= 216 || land && sky.geo.w == 0.0) return;
+    int table = id.y / 108;     // sun from the eye, sun from the land, and both again for the moon
+    bool land = (table & 1) != 0, moon = table >= 2;      // the second table: the sky from the land, when the eye is far above it (skylookup.glsl)
+    if (id.x >= 192 || id.y >= 432 || land && sky.geo.w == 0.0 || moon && sky.misc.z == 0.0) return;
     float r = land ? min(sky.geo.x, BOTTOM + 8.0) : sky.geo.x, cosZ, lvc;
-    skyUvToParams((vec2(id.x, land ? id.y - 108 : id.y) + 0.5) / SKY_RES, r, cosZ, lvc);
-    float sunCos = clamp(sky.sunDir.y, -1.0, 1.0);
+    skyUvToParams((vec2(id.x, id.y - table * 108) + 0.5) / SKY_RES, r, cosZ, lvc);
+    float sunCos = clamp(moon ? sky.moonDir.y : sky.sunDir.y, -1.0, 1.0);
     vec3 sunDir = vec3(sqrt(max(0.0, 1.0 - sunCos * sunCos)), 0.0, sunCos);
     float sinZ = sqrt(max(0.0, 1.0 - cosZ * cosZ));
     vec3 D = vec3(sinZ * lvc, sinZ * sqrt(max(0.0, 1.0 - lvc * lvc)), cosZ);

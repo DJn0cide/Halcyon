@@ -63,7 +63,7 @@ layout(set = 0, binding = 18, rg32ui) uniform writeonly uimage2D sigDirect;    /
 layout(set = 0, binding = 19, r32ui) uniform writeonly uimage2D sigExtra;      // radiance that is not path shaded: sky, glow, hand, glass tint of the end
 layout(set = 0, binding = 20, rg32ui) uniform writeonly uimage2D sigColours;   // diffuse and specular modulation colour (walk transmittance included)
 #endif
-layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; vec4 eq0, eq1, eq2, moonUp, planets[5]; } sky;
 layout(set = 0, binding = 14) uniform sampler2D skyViewLut;
 layout(set = 0, binding = 15) uniform sampler2D transLut;
 #define LIGHT_BINDING 16
@@ -103,6 +103,7 @@ vec3 gSigD, gSigS, gSigB, gSigX, gModD = vec3(1.0), gModS = vec3(1.0); float gSi
 #include "relief.glsl"
 #include "skycommon.glsl"
 #include "skylookup.glsl"
+#include "celestial.glsl"
 #ifdef FARLAND
 // Land beyond the loaded chunks (docs/plans/M7/far-light.md)
 #define fp pc.far
@@ -885,7 +886,7 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
 #endif
             if (inM && wet && !furnace()) break;      // water without an end is dark: no sky behind it
             vec3 s = furnace() ? vec3(1.0) : skyFrom(o, d);
-            if (!furnace()) s += celestial(d, s);
+            if (!furnace()) s += celestial(d, s, dist == 0.0);
             sum += thr * s;
 #ifdef SIGNALS
             gSigX = thr * s;
@@ -951,7 +952,7 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         if (furnace()) land = vec3(1.0);
         else if (farBeyond(o, d, inM, dist, lightReach(thr, sig), land, t)) { if (inM) thr *= exp(-sig * t); }
         else if (inM && wet) land = vec3(0.0);      // water without an end is dark: no sky behind it
-        else { land = skyFrom(o, d); land += celestial(d, land); }
+        else { land = skyFrom(o, d); land += celestial(d, land, false); }
         sum += thr * land;
 #ifdef SIGNALS
         gSigX = thr * land;
@@ -1042,7 +1043,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
 #ifdef FARLAND
                 w.gone = true; w.albedo = at; w.n = w.d; break;      // looked up at the end: here it would cost everybody 46 registers (0.4 to 0.9 ms)
 #else
-                if (!(w.inM && w.wet)) { vec3 s = skyFrom(at, w.d); w.light = s + celestial(w.d, s); }
+                if (!(w.inM && w.wet)) { vec3 s = skyFrom(at, w.d); w.light = s + celestial(w.d, s, false); }
                 w.dist = FAR_AWAY; break;
 #endif
             }
@@ -1109,7 +1110,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             e[i].dist = min(e[i].dist + t * camIor / (e[i].inM ? WATER_IOR : 1.0), FAR_AWAY - 8.0);      // below FAR_AWAY: far.comp gives it its motion
         } else {
             if (e[i].inM && e[i].wet) e[i].light = vec3(0.0);      // water without an end is dark: no sky behind it
-            else { vec3 s = skyFrom(at, way); e[i].light = s + celestial(way, s); }
+            else { vec3 s = skyFrom(at, way); e[i].light = s + celestial(way, s, false); }
             e[i].dist = FAR_AWAY;
         }
     }
@@ -1480,7 +1481,7 @@ void main() {
 #endif
     } else if (t < 0.0) {
         vec3 s = furnace() ? vec3(1.0) : skyRadiance(dir);
-        rad = furnace() ? s : s + celestial(dir, s);
+        rad = furnace() ? s : s + celestial(dir, s, true);
 #ifdef SIGNALS
         gSigX = rad;
 #endif

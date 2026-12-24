@@ -39,6 +39,7 @@ final class FarLand {
         return land.half != half || land.levels != levels || land.caveLevels != Math.min(FarQuality.caveLevels(half), levels);
     }
 
+    static double latitude(double z) { FarWorld w = FarWorld.current(); return w == null ? Double.NaN : w.latitude(z); }
     static double planetRadius() { FarWorld w = FarWorld.current(); return w == null ? 0 : w.planetRadius(); }
 
     // ---- sizes

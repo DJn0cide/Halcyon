@@ -116,6 +116,21 @@ public final class ExposurePass {
         return new float[]{(float) Math.pow(2, MemoryUtil.memGetFloat(state[2])), (float) Math.pow(2, MemoryUtil.memGetFloat(state[2] + 4)), MemoryUtil.memGetFloat(state[2] + 12), MemoryUtil.memGetFloat(state[2] + 16)};
     }
 
+    /** The exposure in use (a frame or two old). */
+    static float exposure() {
+        long[] s = current;
+        if (s == null) return 1f;
+        Vma.vmaInvalidateAllocation(Vulkan.getAllocator(), s[1], 0, STATE_HEAD);
+        float ev = MemoryUtil.memGetFloat(s[2]);
+        return ev > -20f && ev < 20f ? (float) Math.pow(2, ev) : 1f;
+    }
+
+    /** Does the sky reach the camera? */
+    private static boolean openSky() {
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        return level != null && level.getBrightness(net.minecraft.world.level.LightLayer.SKY, net.minecraft.core.BlockPos.containing(FrameCamera.x, FrameCamera.y, FrameCamera.z)) > 0;
+    }
+
     /** Bench: frames left in which the exposure jumps to its target instead of adapting, so a picture does not depend on how long it waited. */
     public static volatile int snapFrames;
 
@@ -148,7 +163,7 @@ public final class ExposurePass {
 
         if (snapFrames > 0) { snapFrames--; reset = true; }
         ByteBuffer push = stack.malloc(PUSH);
-        push.putInt(0, 0).putInt(4, (reset ? 1 : 0) | (PlanetModel.cameraRadiusKm(FrameCamera.y) > PlanetModel.EARTH_RADIUS_KM + 40 ? 2 : 0)).putFloat(8, dt).putFloat(12, manual ? (float) Math.pow(2, compensation) : 0f).putFloat(16, manual ? 0f : compensation).putFloat(20, FSR_SCALE).putFloat(24, FSR_FIXED);
+        push.putInt(0, 0).putInt(4, (reset ? 1 : 0) | (PlanetModel.cameraRadiusKm(FrameCamera.y) > PlanetModel.EARTH_RADIUS_KM + 40 ? 2 : 0) | (openSky() ? 4 : 0)).putFloat(8, dt).putFloat(12, manual ? (float) Math.pow(2, compensation) : 0f).putFloat(16, manual ? 0f : compensation).putFloat(20, FSR_SCALE).putFloat(24, FSR_FIXED);
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(sets[slot]), null);
         vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, push);

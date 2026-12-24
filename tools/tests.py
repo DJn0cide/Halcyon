@@ -26,12 +26,14 @@ COST = [FOREST, "m4-up-water@upscaler=fsr4", "m4-cost-under@upscaler=fsr4", "m4-
 SEEN = [s + "@upscaler=fsr4@denoiser=halcyon@view=shaded" for s in ("sun-disc", "under-up", "cave-berry", "m5-offview", "m5-offview-mirror", "night-forest", "time-jump@late=20")]
 # far land (docs/plans/M7/far-land.md) in launches of its own: everything else runs without it, so pictures stay comparable and nothing waits for tiles
 FAR = [s + "@upscaler=fsr4@denoiser=halcyon" for s in ("far-coast", "far-mountain", "far-river", "far-ice", "far-flight", "far-dusk", "far-mirror", "far-lamps", "far-cavern-big", "far-dive", "far-above")]
+# the real sky (docs/plans/M3/astronomy.md); every other scene has the sun straight over the equator and a full moon opposite, so old pictures stay comparable
+ASTRO = [s + "@upscaler=fsr4@denoiser=halcyon" for s in ("astro-new", "astro-full", "astro-crescent", "astro-noon", "astro-sun-eclipse", "astro-moon-eclipse")]
 FURNACE = ["furnace-box", "pbr-rig", "reference-forest"]
 
 
 def capture(label, scenes, props, samples, validate=False):
     start = time.time()
-    all_props = {"halcyonSwayTime": "10", "halcyonBenchSamples": str(samples), "halcyonBenchRecord": "3", "halcyonBenchFlight": "20", "halcyonFar": "false", **props}
+    all_props = {"halcyonSwayTime": "10", "halcyonBenchSamples": str(samples), "halcyonBenchRecord": "3", "halcyonBenchFlight": "20", "halcyonFar": "false", "halcyonPlainSky": "true", **props}
     if FSR.is_dir():
         all_props.setdefault("halcyonFsrDir", FSR.as_posix())
     env = dict(os.environ, CAPTURE_PROPS=",".join(f"{k}={v}" for k, v in all_props.items()))
@@ -79,6 +81,7 @@ def main():
         capture(label, PICTURES + SEEN, {"halcyonBenchRecord": "1"}, samples, validate=True)
         capture(label + "-cost", COST + ["walk-away"], {}, samples)
         capture(label + "-far", FAR + SEEN + far_pictures, {"halcyonFar": "true"}, samples, validate=True)
+        capture(label + "-astro", ASTRO, {"halcyonFar": "true", "halcyonPlainSky": "false", "halcyonLatitude": "40"}, samples, validate=True)
         compare = None   # alongside the furnace launch, which is not timed
         if "--against" in args:
             compare = subprocess.Popen([sys.executable, str(ROOT / "tools/captures.py"), "compare", args[args.index("--against") + 1], label],

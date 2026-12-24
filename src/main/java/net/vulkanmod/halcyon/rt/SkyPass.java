@@ -26,16 +26,22 @@ import static org.lwjgl.vulkan.VK10.*;
  * from {@link PlanetModel}. Its own GPU span is stamps 7 and 8 of AccelFrame's pool.
  */
 final class SkyPass {
-    static final int TRANS_W = 256, TRANS_H = 64, MS = 32, SKY_W = 192, SKY_H = 2 * 108;      // two tables: from the eye, from the land (skylookup.glsl)
+    static final int TRANS_W = 256, TRANS_H = 64, MS = 32, SKY_W = 192, SKY_H = 4 * 108;      // for the sun: from the eye, from the land; the same for the moon (skylookup.glsl)
     /** An eye further from the planet's centre than this (km) needs the second table. */
     private static final double LIGHT_TOP = PlanetModel.EARTH_RADIUS_KM + 8;
     /** Sun illuminance at the top of the atmosphere in render units: a clear noon sun gives about 2.6 radiance on white. */
     private static final float SUN_ILLUMINANCE = Float.parseFloat(System.getProperty("halcyon.rt.sunIlluminance", "10.2"));
-    private static final float SUN_ANGULAR_RADIUS = 0.00465f * 1.5f;   // the real sun is 0.267 degrees; 1.5x so it reads against the stars
     /** Moonlight against sunlight (a game choice: the real ratio is about 1/400000 and would be black). */
     private static final float MOON_STRENGTH = 1f / 540f;
-    private static final float STAR_BRIGHTNESS = 0.25f;
-    private static final float[] MOON_PHASE = {1f, 0.75f, 0.5f, 0.25f, 0.06f, 0.25f, 0.5f, 0.75f};
+    /** Radiance per cd/m2 at night: a full moon's 0.25 lux are MOON_STRENGTH of the sun, and starlight is as much stronger than real as moonlight is. */
+    private static final float NIGHT = SUN_ILLUMINANCE * MOON_STRENGTH / 0.25f;
+    /** Radiance of the moon's disc: real against the sun, but never so bright that eyes used to the dark would see nothing on it. */
+    private static final float MOON_DISC = 0.39f, MOON_SHOWN = 0.42f;
+    /** Bytes of the parameters: the first 64 for whoever reads the sky, all of them for celestial.glsl. */
+    static final int UBO = 208;
+    /** Dev: the sky of the test pictures from before the real orbits, the sun straight over the equator and a full moon opposite. */
+    private static final boolean PLAIN = Boolean.getBoolean("halcyon.rt.plainSky");
+    private static final Astronomy astronomy = new Astronomy();
 
     private static final String[] KERNELS = {"sky_transmittance.comp", "sky_multiscatter.comp", "sky_view.comp"};
     private static long layout, pipelineLayout, pool, sampler;
@@ -145,19 +151,32 @@ final class SkyPass {
         initialized = true;
     }
 
-    /** The sun's direction in world space from the game's clock: noon straight up, turning about the east-west axis. */
-    static void sunDirection(float timeOfDay, Vector3f out) {
-        double a = timeOfDay * 2.0 * Math.PI;
-        out.set((float) -Math.sin(a), (float) Math.cos(a), 0f);
+    /** Where everything stands now, from the game's day count and clock and the latitude the camera is at. */
+    static Astronomy sky(net.minecraft.world.level.Level level) {
+        double hour = level.getTimeOfDay(1f) * 2.0 * Math.PI;
+        if (PLAIN) {
+            astronomy.at(78.7, hour, 0);
+            double x = -Math.sin(hour), y = Math.cos(hour);
+            astronomy.sun[0] = x; astronomy.sun[1] = y; astronomy.sun[2] = 0;
+            astronomy.moon[0] = -x; astronomy.moon[1] = -y; astronomy.moon[2] = 0;
+            astronomy.moonNorth[0] = astronomy.moonNorth[1] = 0; astronomy.moonNorth[2] = -1;
+            astronomy.sunSeen = astronomy.moonLight = 1;
+            return astronomy;
+        }
+        return astronomy.at(Astronomy.earthDays(level.getDayTime() / 24000.0), hour, PlanetModel.latitude(FrameCamera.z));
     }
 
     /** The sun has jumped when it moved more than 1.5 degrees (100 ticks) between two frames: a time command, or a night slept through. Light kept from before is then wrong. */
     private static final float JUMP = (float) Math.cos(Math.toRadians(1.5));
-    private static final Vector3f lastSun = new Vector3f(Float.NaN);
+    private static final Vector3f lastSun = new Vector3f(Float.NaN), lastMoon = new Vector3f();
     private static boolean jumped;
     /** Counts the jumps (the bench waits for one). */
     static int jumps;
     static boolean jumped() { return jumped; }
+
+    private static void put(long p, double x, double y, double z, double w) {
+        MemoryUtil.memPutFloat(p, (float) x); MemoryUtil.memPutFloat(p + 4, (float) y); MemoryUtil.memPutFloat(p + 8, (float) z); MemoryUtil.memPutFloat(p + 12, (float) w);
+    }
 
     /** Records the table updates; false when the game has no level yet or the pass failed. */
     static boolean record(VkCommandBuffer cb, int slot, MemoryStack stack) {
@@ -167,26 +186,31 @@ final class SkyPass {
         try {
             if (!initialized) init();
             VkDevice dev = Vulkan.getVkDevice();
-            float tod = level.getTimeOfDay(1f);
-            Vector3f sun = new Vector3f();
-            sunDirection(tod, sun);
-            jumped = !Float.isNaN(lastSun.x) && lastSun.dot(sun) < JUMP;
+            Astronomy a = sky(level);
+            Vector3f sun = new Vector3f((float) a.sun[0], (float) a.sun[1], (float) a.sun[2]), moon = new Vector3f((float) a.moon[0], (float) a.moon[1], (float) a.moon[2]);
+            jumped = !Float.isNaN(lastSun.x) && (lastSun.dot(sun) < JUMP || sun.y < 0.1f && lastMoon.dot(moon) < JUMP);
+            lastMoon.set(moon);
             if (jumped) jumps++;
             lastSun.set(sun);
-            int phase = Math.floorMod(level.getMoonPhase(), 8);
             double radius = PlanetModel.radiusBlocks();
             double camR = PlanetModel.cameraRadiusKm(FrameCamera.y);
             boolean high = camR > LIGHT_TOP;
+            float left = (float) Math.max(a.sunSeen, Astronomy.DARKEST), moonlight = (float) (MOON_STRENGTH * a.moonLight);
+            // the moon's own sky, from when it is as bright as what the sun leaves
+            boolean moonSky = (sun.y < 0.02f || left < 0.02f) && moon.y > -0.3f && moonlight > 0f;
+            // stars get their strength as the sun goes; in the air skyLum does the rest (celestial.glsl), above it nothing would
+            float night = (float) Math.clamp((0.05 - sun.y) / 0.15, 0, 1);
+            night = Math.max(night, 1f - Math.min(left * 5f, 1f));
+            if (!high) night = 1f;
             long p = uboPtr[slot];
-            MemoryUtil.memPutFloat(p, sun.x); MemoryUtil.memPutFloat(p + 4, sun.y); MemoryUtil.memPutFloat(p + 8, sun.z);
-            MemoryUtil.memPutFloat(p + 12, SUN_ANGULAR_RADIUS);
-            MemoryUtil.memPutFloat(p + 16, (float) camR); MemoryUtil.memPutFloat(p + 20, SUN_ILLUMINANCE);
-            MemoryUtil.memPutFloat(p + 24, (float) PlanetModel.blockKm()); MemoryUtil.memPutFloat(p + 28, high ? 1f : 0f);
-            MemoryUtil.memPutFloat(p + 32, -sun.x); MemoryUtil.memPutFloat(p + 36, -sun.y); MemoryUtil.memPutFloat(p + 40, -sun.z);
-            MemoryUtil.memPutFloat(p + 44, MOON_STRENGTH * MOON_PHASE[phase]);
-            MemoryUtil.memPutFloat(p + 48, (float) (tod * 2.0 * Math.PI)); MemoryUtil.memPutFloat(p + 52, STAR_BRIGHTNESS);
-            MemoryUtil.memPutFloat(p + 56, ExposurePass.darkAdapted()); MemoryUtil.memPutFloat(p + 60, 0f);
-            Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, 64);
+            put(p, sun.x, sun.y, sun.z, a.sunRadius);
+            put(p + 16, camR, SUN_ILLUMINANCE * left, PlanetModel.blockKm(), high ? 1 : 0);
+            put(p + 32, moon.x, moon.y, moon.z, moonlight / left);
+            put(p + 48, left, NIGHT * Math.max(night, 1f / 740f), moonSky ? 1 : 0, Math.min(MOON_DISC, MOON_SHOWN / ExposurePass.exposure()));
+            for (int i = 0; i < 3; i++) put(p + 64 + 16 * i, a.stars[i][0], a.stars[i][1], a.stars[i][2], i == 0 ? a.moonRadius : i == 1 ? a.sunSeen : 0);
+            put(p + 112, a.moonNorth[0], a.moonNorth[1], a.moonNorth[2], Astronomy.UMBRA);
+            for (int i = 0; i < 5; i++) put(p + 128 + 16 * i, a.planets[i][0], a.planets[i][1], a.planets[i][2], 2.54e-6 * Math.pow(10, -0.4 * a.planets[i][3]));
+            Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO);
 
             var writes = VkWriteDescriptorSet.calloc(6, stack);
             long set = sets[slot];
@@ -223,7 +247,7 @@ final class SkyPass {
             vkCmdDispatch(cb, MS, MS, 1);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline[2]);
-            vkCmdDispatch(cb, (SKY_W + 7) / 8, ((high ? SKY_H : SKY_H / 2) + 7) / 8, 1);
+            vkCmdDispatch(cb, (SKY_W + 7) / 8, ((moonSky ? SKY_H : high ? SKY_H / 2 : SKY_H / 4) + 7) / 8, 1);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, 8);
             dispatched = true;
@@ -236,6 +260,7 @@ final class SkyPass {
     }
 
     static void shutdown() {
+        StarSky.shutdown();
         if (!initialized) return;
         VkDevice dev = Vulkan.getVkDevice();
         vkDeviceWaitIdle(dev);

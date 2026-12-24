@@ -7,22 +7,18 @@
 - `shade.comp` (+ `skylookup.glsl`): `skyRadiance(dir)` reads the sky view for every ray that leaves the world (primary sky
   pixels and the sky ray); `sunLight()` / `moonLight()` are the directional lights through the transmittance table (the sun
   reddens towards the horizon and is gone below it); the moon takes over while the sun is down (one directional ray either way).
-  `celestial()` draws sun disc, moon disc and stars for primary sky pixels only.
+  `celestial()` (`celestial.glsl`) draws sun, moon and stars for rays that leave the world.
 - `rt/PlanetModel.java`: the stand-in for Farfield's world interface. Radius from `-Dhalcyon.rt.planetRadius` (default 398,000
   blocks), surface at y 63. The LUT maths stays in Earth kilometres; one block is `6360 / radius` km, so the whole Earth-sized
   atmosphere is squeezed onto the smaller planet and the published coefficients stay valid.
-- Sun direction from the game clock: `(-sin a, cos a, 0)` with `a = level.getTimeOfDay() * 2 pi` (the game's own nonlinear day:
-  tick 11800 is a sun 13 degrees up, not 3). Moon opposite, brightness by the game's moon phase, 1/540 of the sun (1/60, then 1/180 until 2026-12-23, user's wish; automatic exposure is at its limit at night and does not make up for it) (a game choice,
-  the real 1/400000 would be black). Stars fixed on a sphere that turns with the sun. Few bright, many faint ones; how many show depends on how far the eye
-  is used to the dark (`../M4/exposure.md`): none with a lamp in view. Scenes `night-stars`, `night-lamps`. Own GPU span: stamps 7 and 8.
-- Sun and moon discs are 1.5x the real size (radius 0.40 degrees) so they read against the stars; stars are 3 px dots at 1440p.
+- Where the sun, moon and stars stand, their light, eclipses and the star sky: `astronomy.md` (since 2026-12-24). Own GPU span: stamps 7 and 8.
 - Dev knobs: `-Dhalcyon.rt.sunIlluminance` (default 10.2 = a clear noon sun gives 2.6 radiance on white), scenes `sky-noon`,
   `sky-sunset` (time 11800), `sky-night` (time 18000), all in reference mode with 300 frames before the photographs.
 
 ## From high up (2026-12-24)
 The air ends 100 km up = y 6314 at the default scale. Above it a ray begins where it comes into the air (`skyintegrate.glsl`, `transmittanceTo`); before, only the empty way to it was summed up and the
 haze vanished. Scenes `space-below`, `space-above`, `space-dusk`, `space-far` (y 6300, 6330, 6330 at dusk, 20000).
-- **Two sky tables** in one image (192x216) once the eye is over 500 blocks up: `skyRadiance` from the eye, `skyLight` from the land. Land is lit by the second, and `sunLight()` is the sun as it is down there.
+- **Two sky tables** in one image (192x432 with the moon's two) once the eye is over 500 blocks up: `skyRadiance` from the eye, `skyLight` from the land. Land is lit by the second, and `sunLight()` is the sun as it is down there.
   Rays use `skyFrom(o, d)` in `shade.comp`: the eye's sky from 40 km up, the land's below.
 - Far land's haze table begins at `airStart` (40 km up) instead of at the eye, with 6 steps a slice instead of 2.
 - From above 40 km the black of space does not count in the automatic exposure (bit 1 of `reset` in `exposure.comp`): it made all land too bright.

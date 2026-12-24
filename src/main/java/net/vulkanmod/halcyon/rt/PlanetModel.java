@@ -20,6 +20,15 @@ public final class PlanetModel {
         return far > 0 ? far : 398_000;
     }
 
+    /** Dev: a fixed latitude in degrees. */
+    private static final double LATITUDE = Double.parseDouble(System.getProperty("halcyon.rt.latitude", "NaN"));
+    /** Degrees north of the equator at a block's z: the planet's; 40 on a world that is none. */
+    public static double latitude(double z) {
+        if (!Double.isNaN(LATITUDE)) return LATITUDE;
+        double far = FarPass.latitude(z);
+        return Double.isNaN(far) ? 40 : far;
+    }
+
     /** Earth kilometres one block stands for: the world is a scaled-down Earth, so the Earth-sized atmosphere shrinks with it. */
     public static double blockKm() { return EARTH_RADIUS_KM / radiusBlocks(); }
 

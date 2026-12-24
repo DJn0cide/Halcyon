@@ -20,6 +20,9 @@ public interface FarWorld {
     /** The planet's radius in blocks: at a distance d the land lies d * d / (2 * radius) lower. */
     double planetRadius();
 
+    /** Degrees north of the equator at a block's z. */
+    default double latitude(double z) { return 40; }
+
     /** World height of the lowest block. */
     int floor();
 

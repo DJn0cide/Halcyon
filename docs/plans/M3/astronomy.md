@@ -1,0 +1,42 @@
+# Real sky: orbits, phases, eclipses, stars (2026-12-24, user request)
+
+## Files
+- `rt/Astronomy.java` (plain maths, `AstronomyTest`): where the sun, moon and five planets stand for a day count, an hour angle and a latitude. Formulas for the real Earth (Meeus' short ones,
+  JPL's approximate elements), checked against real eclipses of 1999, 2000 and 2001.
+- `rt/SkyPass.java`: feeds them to the shaders (`SkyParams`, 208 bytes; the first 64 for everyone, the rest for `celestial.glsl`) and builds the sky tables, at night a second pair for the moon.
+- `rt/StarSky.java` + `celestial.glsl`: what a ray that leaves the world sees. 9,096 stars of the Bright Star Catalogue as points, sorted into 6 x 32 x 32 cells of a cube map (a ray looks at 1 to 6);
+  the Milky Way (4096 x 2048, 32 MB of video memory) for everything fainter; the moon's colour and normals.
+- `tools/sky/bake.py` makes the files in `assets/vulkanmod/halcyon/sky/` from NASA's; the sources are not in the repository, their addresses are below.
+
+## Time
+- **Day:** the game's clock is the sun's hour angle, so the sun's highest point stays at noon. Its height follows the latitude (`FarWorld.latitude`, Geoforge's; 40 without) and the season.
+- **Month: 8 days**, like the game's moon phases. **Year: 98.9 days**, the real 12.4 months. Day 0 is the first day of spring with a full moon (20 March 2000).
+- New and full moons come at tick 10000 on average, some hours earlier or later, so both kinds of eclipse can be seen.
+- **Not real:** the moon's path is tilted against the sun's by a quarter of the real 5.1 degrees, and its disc is drawn 1.8 times real size (the sun's 1.5 times). With real values a hundred
+  years had no total eclipse. Now, at 40 degrees north: 340 eclipses of the sun, 25 of them total (1 to 5 seconds), 336 of the moon.
+- The game does not know: monsters, sleep and daylight sensors follow its clock, also where it is polar night.
+
+## Light
+- Moonlight: 1/540 of the sun at full moon as before (the real 1/400,000 would be black), by the real curve below that: a half moon gives a tenth. The Earth's shadow and the moon's distance count, too.
+- The moon now lights the air: a blue night sky that hides faint stars, as in reality.
+- Stars, planets and the Milky Way have their real brightness **against the moonlight** (`misc.y`: radiance per cd/m2). By day that would show them, so it fades with the light of the air.
+- Moonless ground gets starlight about four times stronger than real. Glowing gas is some fifty times stronger than the eye would see it, as in photographs.
+- **Exposure** (`exposure.comp`): under the open sky an eye used to the dark goes past the old limit of +4 EV by up to 5.5. Lamps in view, caves and full moon nights stay as they were.
+- The moon's disc is real by day (0.39) and never brighter than the exposure can show at night. In mirrors it keeps its full light, for the glitter on water.
+- Eclipse of the sun: `geo.y` falls with the free part of the disc, down to 0.4 %; then the corona and a sunset all around.
+
+## Checked (RX 9070 XT, 1440p, FSR Quality)
+Scenes `astro-*` (`-PhalcyonLatitude=40`). Forest 4.88 ms, 4.84 on `main` the same evening. Sky tables 0.03 ms by day, 0.05 at night. All other test scenes run with `-PhalcyonPlainSky=true`
+(sun straight over the equator, full moon opposite), so their pictures stay comparable by day; at night the sky is no longer black.
+
+## Switches (dev)
+`-PhalcyonLatitude=<degrees>`, `-PhalcyonMonthDays=<days>`, `-PhalcyonMoonSlant=<share of 5.1 degrees>`, `-PhalcyonPlainSky=true`.
+See an eclipse (40 degrees north): `/time set 22186792` total sun, `6440976` total sun low in the south-west, `4237408` moon. Milky Way: `690000`.
+
+## Sources (free to use, credit them)
+- NASA/Goddard Space Flight Center Scientific Visualization Studio, "Deep Star Maps 2020" (science.nasa.gov/svs/deep-star-maps-2020): `milkyway_2020_4k.exr`, `hiptyc_2020_4k.exr`. Made from ESA's Gaia DR2,
+  Hipparcos-2 and Tycho-2 (their own terms were not looked up).
+- Bright Star Catalogue, 5th edition, from NASA's HEASARC: `heasarc_bsc5p.tdat.gz`.
+- Hydrogen alpha map (VTSS, SHASSA), from NASA's SkyView, survey "H-alpha Comp", public domain: `Position=0,0&Coordinates=J2000&Projection=Car&Pixels=3600,1800&Size=360,180&Return=FITS`.
+- The moon and its normal map: the user's (`tools/sky/moon*.webp`). Turned 45 degrees so north is up; the normal map's rim is left out (it was the picture's edge).
+- Andromeda and Triangulum are drawn by formula: the star maps do not have them.
