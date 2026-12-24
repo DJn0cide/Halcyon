@@ -10,8 +10,10 @@ const vec3 GRASS_COVER = vec3(0.56, 0.48, 0.3);   // plants on it shade it
 
 vec3 farSrgb(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), greaterThan(c, vec3(0.04045))); }
 
-vec4 airTo(vec2 uv, float t) {
-    float s = pow(t / fp.bend.w, 1.0 / 3.0) * 32.0 - 1.0;
+// d: the ray's direction, uv: its place in the picture. The table's distances begin where the ray comes into thicker air (airStart).
+vec4 airTo(vec3 d, vec2 uv, float t) {
+    float t0 = airStart(d);
+    float s = pow(max(t - t0, 0.0) / max(fp.bend.w - t0, 1.0), 1.0 / 3.0) * 32.0 - 1.0;
     float i = clamp(floor(s), 0.0, 30.0), f = clamp(s - i, -1.0, 1.0);
     vec2 at = vec2(clamp(uv.x * 32.0, 0.5, 31.5), clamp(uv.y * 32.0, 0.5, 31.5)) / vec2(1024.0, 33.0);
     vec4 a = textureLod(air, at + vec2(i / 32.0, 0.0), 0.0);
@@ -25,7 +27,7 @@ float farLit(vec3 x, vec3 l) { FarHit h; return farWalk(x, l, 0.0, fp.bend.w, h)
 vec4 airAlong(vec3 d, float t) {
     vec4 q = fp.prevViewProj * vec4(d * 1e4, 1.0);
     vec2 uv = q.xy / max(q.w, 1e-3) * vec2(0.5, -0.5) + 0.5, in_ = clamp(uv, 0.0, 1.0);
-    vec4 a = airTo(in_, t);
+    vec4 a = airTo(d, in_, t);
     if (q.w <= 0.0 || any(notEqual(uv, in_))) a.rgb = skyRadiance(normalize(vec3(d.x, max(d.y, 0.0), d.z))) * (1.0 - a.a);
     return a;
 }
@@ -160,7 +162,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
         sum = bed * exp(-FAR_WATER_SIGMA * seen) * (open * exp(-FAR_WATER_SIGMA * depth * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
     }
     if (water || (kind & FAR_SHINY) != 0u && top) {
-        vec3 r = normalize(vec3(d.x, max(-slope, 0.004), d.z)), seen = skyRadiance(normalize(vec3(d.x, max(-d.y, 0.02), d.z)));
+        vec3 r = normalize(vec3(d.x, max(-slope, 0.004), d.z)), seen = skyLight(normalize(vec3(d.x, max(-d.y, 0.02), d.z)));
 #ifndef FAR_SKY_MIRROR
         FarHit m;
         if (water && farWalk(x, r, 0.0, fp.bend.w, m)) {
@@ -168,7 +170,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
             vec3 mc = farColour(m.colour), msun, mopen;
             farFalls(FAR_NORMAL[m.side], m.side, mk, mc, s, msun, mopen);
             mopen += farLamps(farAt, farWide, x.y + r.y * m.t - fp.bend.z, m.side);
-            float mg = float(mk >> 4) / 15.0, passes = airTo(vec2(0.5), m.t).a;
+            float mg = float(mk >> 4) / 15.0, passes = airTo(vec3(r.x, max(r.y, 0.0), r.z), vec2(0.5), m.t).a;
             seen = (mk & FAR_WATER) != 0u ? seen : mix(seen, mc * (mopen + msun + FAR_EMIT * mg * mg), passes);
         }
 #endif

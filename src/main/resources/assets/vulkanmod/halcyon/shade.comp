@@ -119,14 +119,15 @@ float farSun(vec3 o) {
 #define FAR_SKY_MIRROR      // far water seen in water mirrors the sky alone
 #include "farwalk.glsl"
 #include "farlight.glsl"
-// A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o. t: how far off the land is that it meets.
-bool farBeyond(vec3 o, vec3 d, bool inWater, float before, out vec3 light, out float t) {
+// A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: blocks it goes in water at most. t: how far off the land is that it meets.
+bool farBeyond(vec3 o, vec3 d, bool inWater, float before, float most, out vec3 light, out float t) {
     if (fp.sunAt.z == 0.0) return false;
     vec3 v = o - F.camPos.xyz;
     v.y += fp.eye.w;
     FarHit h;
     float from;
     farInWater = inWater;
+    farMost = inWater ? most : 1e9;
     farCave = false;
     if (!farSee(v, d, h, from)) return false;
     light = farLight(v, d, h, from);
@@ -358,6 +359,8 @@ int groundTop(vec3 e) {
     uint i = uint(c.y) * 1024u + uint(c.x);
     return bitfieldExtract(int(ground.h[i >> 1u]), int(i & 1u) * 16, 16);
 }
+// The sky as seen from o: from up in the air the black one, from the land the ground's (skylookup.glsl).
+vec3 skyFrom(vec3 o, vec3 d) { return (o.y + pc.groundY - 63.0) * sky.geo.z > 40.0 ? skyRadiance(d) : skyLight(d); }
 bool aboveGround(vec3 e) { return e.y + pc.groundY > float(groundTop(e)) + 1.0; }
 #if defined(SUN_PASS) || defined(CACHE_UPDATE)
 // Below ground nearly every ray to the sun ends at rock. One that sees nothing but solid rock finds it far sooner than one that asks about every leaf and water face on its way (lamp cave: 0.37 of 0.5 ms).
@@ -545,6 +548,9 @@ vec3 frostTurn(vec3 d, vec3 n, float spread) {   // n: the side the ray came fro
     d += t * (r * cos(a)) + b * (r * sin(a));
     return normalize(d - n * (2.0 * max(dot(d, n), 0.0)));
 }
+// How far a ray that carries thr goes in water until less than DIM of the light is left in every colour (docs/plans/M5/optimisation.md, "Rays that end in dark water").
+const float DIM = 0.005;
+float lightReach(vec3 thr, vec3 sig) { vec3 q = log(max(thr, vec3(1e-9)) / DIM) / max(sig, vec3(1e-5)); return clamp(max(q.x, max(q.y, q.z)), 0.0, F.atlas.w); }
 bool isWaterRow(uint row) { return ((mats.rows[row].x >> 24) & 255u) == 1u; }
 // The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a mirror when nearly so. Water keeps its mirror.
 vec3 offClear(vec3 d, vec3 n, uint row, uint pack) {
@@ -579,7 +585,8 @@ vec3 waterTransmit(vec3 o, vec3 d, float tmax, bool inW, vec3 sig) {
     float travelled = 0.0;
     for (uint i = 0u; i < 2u * pc.layers + 2u && travelled < tmax; i++) {
         Hit h;
-        if (!traceHit(o, d, MASK_WATER, tmax - travelled, h)) break;
+        float reach = inW ? lightReach(T, sig) : tmax;
+        if (!traceHit(o, d, MASK_WATER, min(tmax - travelled, reach), h)) { if (reach < tmax - travelled) T = vec3(0.0); break; }
         if (inW) T *= exp(-sig * h.t);
         if (hasMedium(h.row) || h.alpha >= 0.02) {
             float cosi = abs(dot(h.n, d));
@@ -805,7 +812,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 #endif
         if (!bounceHit) {
             if (furnace()) sum += throughput * weight;
-            else if (openSky(vo, S, bounceLength())) sum += throughput * weight * skyRadiance(S);
+            else if (openSky(vo, S, bounceLength())) sum += throughput * weight * skyFrom(vo, S);
             break;
         }
         throughput *= weight;
@@ -863,20 +870,21 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
     vec3 sum = vec3(0.0), thr = vec3(1.0), sig = WATER_SIGMA;
     uint crossings = 0u;
     float dist = 0.0;
-    bool gone = false;
+    bool gone = false, wet = inM;      // wet: the medium it is in is water
     for (uint it = 0u; it < 24u; it++) {
         Hit h;
         uint mask = MASK_SOLID | MASK_FAR | MASK_ENTITY | (crossings < pc.layers || inM ? MASK_WATER : 0u);
         gDielectric = true;
         gConeDist = dist;
-        bool found = traceHit(o, d, mask, F.atlas.w, h);
+        bool found = traceHit(o, d, mask, inM && pc.mode != 1u && !furnace() ? lightReach(thr, sig) : F.atlas.w, h);
         gDielectric = false;
         gConeDist = -1.0;
         if (!found) {
 #ifdef FARLAND
             gone = true; break;      // looked up after the loop, as in splitWalk
 #endif
-            vec3 s = furnace() ? vec3(1.0) : skyRadiance(d);
+            if (inM && wet && !furnace()) break;      // water without an end is dark: no sky behind it
+            vec3 s = furnace() ? vec3(1.0) : skyFrom(o, d);
             if (!furnace()) s += celestial(d, s);
             sum += thr * s;
 #ifdef SIGNALS
@@ -921,6 +929,7 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
             o = h.p + d * 0.002;
             continue;
         }
+        wet = isWaterRow(h.row);
         if (h.front) crossings++;   // an entry counts against the cap, the way out does not
         if (back) { d = onSide(h.front ? offClear(d, cn, h.row, h.pack) : reflect(d, cn), h.n); o = h.p + h.n * 0.002; }
         else {
@@ -940,8 +949,9 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         vec3 land;
         float t;
         if (furnace()) land = vec3(1.0);
-        else if (farBeyond(o, d, inM, dist, land, t)) { if (inM) thr *= exp(-sig * t); }
-        else { land = skyRadiance(d); land += celestial(d, land); }
+        else if (farBeyond(o, d, inM, dist, lightReach(thr, sig), land, t)) { if (inM) thr *= exp(-sig * t); }
+        else if (inM && wet) land = vec3(0.0);      // water without an end is dark: no sky behind it
+        else { land = skyFrom(o, d); land += celestial(d, land); }
         sum += thr * land;
 #ifdef SIGNALS
         gSigX = thr * land;
@@ -972,7 +982,7 @@ float packNormal(vec3 n) {
     return i.x + 45.0 * i.y;
 }
 const float NO_SURFACE = 2047.0, FAR_AWAY = 2000.0;
-struct End { vec3 p, n, d, thr, albedo, sig, light, skin; uint row, deep, pack; float seen, dist; bool lit, inM, mixed, milky, gone; };   // gone: out of the loaded chunks, from albedo along n
+struct End { vec3 p, n, d, thr, albedo, sig, light, skin; uint row, deep, pack; float seen, dist; bool lit, inM, wet, mixed, milky, gone; };   // gone: out of the loaded chunks, from albedo along n
 
 void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     vec3 thr = vec3(1.0), sig = WATER_SIGMA;
@@ -1002,7 +1012,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     }
     for (uint side = 0u; side < 2u; side++) {
         End w;
-        w.p = w.n = w.albedo = w.light = vec3(0.0); w.d = d; w.thr = thr; w.sig = sig; w.row = 0u; w.pack = 0u; w.deep = 0u; w.seen = dist; w.dist = 0.0; w.lit = false; w.inM = inM; w.mixed = w.milky = w.gone = false; w.skin = vec3(1.0);
+        w.p = w.n = w.albedo = w.light = vec3(0.0); w.d = d; w.thr = thr; w.sig = sig; w.row = 0u; w.pack = 0u; w.deep = 0u; w.seen = dist; w.dist = 0.0; w.lit = false; w.inM = w.wet = inM; w.mixed = w.milky = w.gone = false; w.skin = vec3(1.0);
         e[side] = w;
         if (side == 1u && !surface || side == 0u && share >= 1.0) continue;
         vec3 at = o;
@@ -1022,16 +1032,18 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             }
             w.deep = f.front ? 1u : 0u;
         }
+        if (surface) w.wet = isWaterRow(f.row);
         for (uint it = 0u; it < 16u && !w.milky; it++) {
             Hit h;
             gDielectric = true; gConeDist = w.seen;
-            bool found = traceHit(at, w.d, MASK_SOLID | MASK_FAR | MASK_ENTITY | (w.deep < pc.layers || w.inM ? MASK_WATER : 0u), F.atlas.w, h);
+            bool found = traceHit(at, w.d, MASK_SOLID | MASK_FAR | MASK_ENTITY | (w.deep < pc.layers || w.inM ? MASK_WATER : 0u), w.inM ? lightReach(w.thr, w.sig) : F.atlas.w, h);
             gDielectric = false; gConeDist = -1.0;
             if (!found) {
 #ifdef FARLAND
                 w.gone = true; w.albedo = at; w.n = w.d; break;      // looked up at the end: here it would cost everybody 46 registers (0.4 to 0.9 ms)
 #else
-                vec3 s = skyRadiance(w.d); w.light = s + celestial(w.d, s); w.dist = FAR_AWAY; break;
+                if (!(w.inM && w.wet)) { vec3 s = skyFrom(at, w.d); w.light = s + celestial(w.d, s); }
+                w.dist = FAR_AWAY; break;
 #endif
             }
             if (w.inM) w.thr *= exp(-w.sig * h.t);
@@ -1045,6 +1057,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             }
             float bend = h.front ? 1.0 / iorOf(h.row) : iorOf(h.row), back = fresnelDielectric(abs(dot(gClearN, w.d)), bend);
             if (h.front) w.deep++;
+            w.wet = isWaterRow(h.row);
             bool pane = !h.front && !isWaterRow(h.row), turn = back > 0.97;
             if (!pane && back > 0.03 && !turn) { w.mixed = true; turn = rnd() < back; }
             float dim = h.front && !turn ? frostOf(h.row) : 0.0;
@@ -1091,10 +1104,14 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         vec3 at = e[i].albedo, way = e[i].n;
         float t;
         e[i].albedo = e[i].n = vec3(0.0);
-        if (farBeyond(at, way, e[i].inM, e[i].seen, e[i].light, t)) {
+        if (farBeyond(at, way, e[i].inM, e[i].seen, lightReach(e[i].thr, WATER_SIGMA), e[i].light, t)) {
             if (e[i].inM) e[i].thr *= exp(-WATER_SIGMA * t);
             e[i].dist = min(e[i].dist + t * camIor / (e[i].inM ? WATER_IOR : 1.0), FAR_AWAY - 8.0);      // below FAR_AWAY: far.comp gives it its motion
-        } else { vec3 s = skyRadiance(way); e[i].light = s + celestial(way, s); e[i].dist = FAR_AWAY; }
+        } else {
+            if (e[i].inM && e[i].wet) e[i].light = vec3(0.0);      // water without an end is dark: no sky behind it
+            else { vec3 s = skyFrom(at, way); e[i].light = s + celestial(way, s); }
+            e[i].dist = FAR_AWAY;
+        }
     }
 #endif
     vec3 side[2], colour[2];
@@ -1296,7 +1313,7 @@ void main() {
         Hit h;
         gBounceRay = true;
         if (!traceHit(o, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, h)) {
-            if (openSky(o, S, F.atlas.w)) s += skyRadiance(S);
+            if (openSky(o, S, F.atlas.w)) s += skyFrom(o, S);
         } else {
             vec3 there = mean + farMean, known;   // a mob, or a place nothing is known about yet: as if lit like this one
             if (h.mask == MASK_SOLID && rcRead(h.p - S * RC_OFF, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known)) there = known;
@@ -1363,7 +1380,7 @@ void main() {
         vec3 S2 = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + h.n * sqrt(max(0.0, 1.0 - r * r)));
         Hit f;
         gBounceRay = true;
-        if (!traceHit(o, S2, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, f)) { if (openSky(o, S2, bounceLength())) around += skyRadiance(S2); }
+        if (!traceHit(o, S2, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, f)) { if (openSky(o, S2, bounceLength())) around += skyFrom(o, S2); }
         else if (f.mask == MASK_SOLID && rcRead(f.p - S2 * RC_OFF, f.n, rcSize(distance(f.p, F.camPos.xyz), rnd()), known))
             around += wholeAlbedo(surfOf(f.row, f.albedo, f.pack), -dot(f.n, S2)) * known;
         gBounceRay = false;

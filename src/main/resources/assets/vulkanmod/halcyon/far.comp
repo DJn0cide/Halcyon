@@ -58,7 +58,7 @@ void main() {
     if (near_) {
         if (signals != 0) throughClear(px, z, d, ndc);
         if (haze) {              // the loaded chunks: the same air as before far land, so there is no edge between them
-            vec4 a = airTo(uv, hazed(z) * fp.lens.z);
+            vec4 a = airTo(d, uv, hazed(z) * fp.lens.z);
             imageStore(colour, px, vec4(imageLoad(colour, px).rgb * a.a + a.rgb, 1.0));
         }
         return;
@@ -68,7 +68,7 @@ void main() {
     vec3 o = vec3(0.0, fp.eye.w, 0.0);
     if (!farSee(o, d, h, from)) return;
     vec3 sum = farLight(o, d, h, from);
-    vec4 a = farCave ? vec4(0, 0, 0, 1) : airTo(uv, hazed(h.t));
+    vec4 a = farCave ? vec4(0, 0, 0, 1) : airTo(d, uv, hazed(h.t));
     imageStore(colour, px, vec4(sum * a.a + a.rgb, 1.0));
     imageStore(gHitT, px, vec4(h.t));
     move(px, d, h.t, ndc);

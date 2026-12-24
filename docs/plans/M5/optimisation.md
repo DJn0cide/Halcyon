@@ -50,3 +50,20 @@ Why apart: code that is never run still takes registers, and above 96 the card r
 - The raster no longer draws terrain under the traced picture (`PrimaryPass.coversTerrain()`), except with a screen open or for the depth comparison.
 - Light rays read leaves and plants at full size: with the half size texture grass, cane and glass threw solid shadows.
 - CPU: only structures with foliage are looked at for the wind (`AccelScheduler.foliageBlases`), not all of the world's.
+
+# Rays that end in dark water (2026-12-24)
+The user's frozen sea (`earth-look`, 771949 69 -358546; scene `ice-field`) took 62 ms, 83 ms looking straight down, 164 ms from below the ice. Two causes:
+- **Geoforge had cut dry caves through the sea** (fixed there, worldgen 21): dozens of water walls one behind the other.
+- **Rays in water that left the loaded chunks walked far land for up to 2,048 steps**, though nothing can be seen that far in water.
+
+`lightReach(thr, sig)` in `shade.comp` is the distance after which less than 0.5 % (`DIM`) of a ray's light is left. Rays in water end there, also in far land (`farMost` in `farwalk.glsl`).
+Water without an end is dark: before, such a ray was given the sky, a bright blue where there is none (the reference had it, too).
+
+| 1440p, FSR Quality, frame ms | Before | Renderer fixed | New chunks as well |
+|---|---|---|---|
+| `ice-field` | 62.3 | 8.6 | 5.8 |
+| straight down | 83.2 | 9.2 | 4.5 |
+| from below | 164.4 | 9.1 | 1.3 |
+
+Tried and dropped: a limit on the number of water walls and ending a path early by chance. Up to 2 ms less in the old chunks, but the walls far down went missing in the picture.
+The scene needs a copy of `earth-look` named `claude-ice`: water slowly floods the shafts, so restore the region files before each run of old chunks.

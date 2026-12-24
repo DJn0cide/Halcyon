@@ -26,7 +26,9 @@ import static org.lwjgl.vulkan.VK10.*;
  * from {@link PlanetModel}. Its own GPU span is stamps 7 and 8 of AccelFrame's pool.
  */
 final class SkyPass {
-    static final int TRANS_W = 256, TRANS_H = 64, MS = 32, SKY_W = 192, SKY_H = 108;
+    static final int TRANS_W = 256, TRANS_H = 64, MS = 32, SKY_W = 192, SKY_H = 2 * 108;      // two tables: from the eye, from the land (skylookup.glsl)
+    /** An eye further from the planet's centre than this (km) needs the second table. */
+    private static final double LIGHT_TOP = PlanetModel.EARTH_RADIUS_KM + 8;
     /** Sun illuminance at the top of the atmosphere in render units: a clear noon sun gives about 2.6 radiance on white. */
     private static final float SUN_ILLUMINANCE = Float.parseFloat(System.getProperty("halcyon.rt.sunIlluminance", "10.2"));
     private static final float SUN_ANGULAR_RADIUS = 0.00465f * 1.5f;   // the real sun is 0.267 degrees; 1.5x so it reads against the stars
@@ -174,11 +176,12 @@ final class SkyPass {
             int phase = Math.floorMod(level.getMoonPhase(), 8);
             double radius = PlanetModel.radiusBlocks();
             double camR = PlanetModel.cameraRadiusKm(FrameCamera.y);
+            boolean high = camR > LIGHT_TOP;
             long p = uboPtr[slot];
             MemoryUtil.memPutFloat(p, sun.x); MemoryUtil.memPutFloat(p + 4, sun.y); MemoryUtil.memPutFloat(p + 8, sun.z);
             MemoryUtil.memPutFloat(p + 12, SUN_ANGULAR_RADIUS);
             MemoryUtil.memPutFloat(p + 16, (float) camR); MemoryUtil.memPutFloat(p + 20, SUN_ILLUMINANCE);
-            MemoryUtil.memPutFloat(p + 24, (float) PlanetModel.blockKm()); MemoryUtil.memPutFloat(p + 28, 0f);
+            MemoryUtil.memPutFloat(p + 24, (float) PlanetModel.blockKm()); MemoryUtil.memPutFloat(p + 28, high ? 1f : 0f);
             MemoryUtil.memPutFloat(p + 32, -sun.x); MemoryUtil.memPutFloat(p + 36, -sun.y); MemoryUtil.memPutFloat(p + 40, -sun.z);
             MemoryUtil.memPutFloat(p + 44, MOON_STRENGTH * MOON_PHASE[phase]);
             MemoryUtil.memPutFloat(p + 48, (float) (tod * 2.0 * Math.PI)); MemoryUtil.memPutFloat(p + 52, STAR_BRIGHTNESS);
@@ -220,7 +223,7 @@ final class SkyPass {
             vkCmdDispatch(cb, MS, MS, 1);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline[2]);
-            vkCmdDispatch(cb, (SKY_W + 7) / 8, (SKY_H + 7) / 8, 1);
+            vkCmdDispatch(cb, (SKY_W + 7) / 8, ((high ? SKY_H : SKY_H / 2) + 7) / 8, 1);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, 8);
             dispatched = true;

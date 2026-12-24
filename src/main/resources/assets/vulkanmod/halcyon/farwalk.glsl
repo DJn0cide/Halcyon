@@ -11,6 +11,7 @@ uint farMorton(uvec2 c) {
     return c.x | c.y << 1;
 }
 
+float farMost = 1e9;       // blocks farSee looks at most. In water the ray is below the sea's top everywhere, so farWalk can skip nothing: 2,048 steps a ray to see what no light comes back from
 bool farInWater = false;   // the ray is in water: water columns do not stop it
 bool farCave = false;     // the ray is in the caves deep under the land: tiles of their own, rock all the way up, with open space in place of the highest blocks (CaveSpace.java)
 uint farAt = 0u;      // the column that was hit: 4096 * tile + its Morton number, and how wide it is
@@ -165,7 +166,7 @@ bool farChunkShown(ivec2 c) {
 
 // A ray through far land: only where no chunk stands in the scene (NearMask.java). o as in farWalk; from: where the stretch began in which it hit.
 bool farSee(vec3 o, vec3 d, out FarHit h, out float from) {
-    float over = d.y > 0.0 ? max(fp.bend.y - o.y, 0.0) / d.y : 1e9;       // from here on it is above all land (its bend only takes it higher)
+    float over = min(d.y > 0.0 ? max(fp.bend.y - o.y, 0.0) / d.y : 1e9, farMost);       // from here on it is above all land (its bend only takes it higher)
     vec2 dh = mix(d.xz, vec2(1e-7), lessThan(abs(d.xz), vec2(1e-7))), id = 16.0 / abs(dh);
     vec2 at = (fp.jitter.zw + o.xz) / 16.0;
     ivec2 step_ = ivec2(sign(dh)), c = ivec2(floor(at));

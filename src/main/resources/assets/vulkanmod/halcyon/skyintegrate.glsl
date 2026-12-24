@@ -11,6 +11,13 @@ Scat integrateScattering(vec3 P0, vec3 D, vec3 sunDir, bool ground, int N, bool 
     Scat res;
     res.L = vec3(0.0);
     res.ms = vec3(0.0);
+    float r0 = length(P0);
+    if (r0 > TOP) {      // the eye is above all air (y = 6314 at the default scale): the way through it begins where the ray comes in
+        float enter = raySphere(P0, D, TOP);
+        if (enter < 0.0) return res;
+        P0 += D * enter;
+        P0 *= (TOP - 0.001) / length(P0);
+    }
     float tBottom = raySphere(P0, D, BOTTOM), tTop = raySphere(P0, D, TOP), tMax;
     if (tBottom < 0.0) {
         if (tTop < 0.0) return res;
@@ -30,7 +37,7 @@ Scat integrateScattering(vec3 P0, vec3 D, vec3 sunDir, bool ground, int N, bool 
         float shadow = raySphere(P + up * PLANET_OFFSET, sunDir, BOTTOM) >= 0.0 ? 0.0 : 1.0;
         vec3 ms = useMs ? msLookup(sunCos, r) : vec3(0.0);
         vec3 S = shadow * transmittanceTo(r, sunCos) * (m.scatM * mieP + m.scatR * rayP) + ms * m.scat;
-        res.L += thr * (S - S * st) / m.ext;
+        res.L += thr * (S - S * st) / max(m.ext, vec3(1e-9));
         res.ms += thr * (m.scat - m.scat * st) / m.ext;
         thr *= st;
     }

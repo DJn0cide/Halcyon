@@ -55,7 +55,15 @@ vec2 transParamsToUv(float r, float mu) {
     float dMin = TOP - r, dMax = rho + H;
     return vec2((d - dMin) / (dMax - dMin), rho / H);
 }
-vec3 transmittanceTo(float r, float mu) { return texture(transLut, transParamsToUv(r, mu)).rgb; }
+vec3 transmittanceTo(float r, float mu) {
+    if (r > TOP) {      // above all air: from where the ray comes into it, if it does
+        float disc = TOP * TOP - r * r * (1.0 - mu * mu);
+        if (mu >= 0.0 || disc <= 0.0) return vec3(1.0);
+        mu = -sqrt(disc) / TOP;
+        r = TOP;
+    }
+    return texture(transLut, transParamsToUv(r, mu)).rgb;
+}
 
 // ---- sky view LUT (192 x 108): (view zenith, angle between view and sun azimuth) <-> uv, dense at the horizon
 const vec2 SKY_RES = vec2(192.0, 108.0);

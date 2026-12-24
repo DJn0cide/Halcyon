@@ -308,7 +308,7 @@ public final class PrimaryPass {
             long entryBase = SceneAccel.tableEntryBaseWords(scene);
             bb.putInt(224, w).putInt(228, h).putInt(232, drawnView()).putInt(236, (int) entryBase);
             bb.putFloat(240, atlasImage == null ? 1f : atlasImage.width).putFloat(244, atlasImage == null ? 1f : atlasImage.height)
-                    .putFloat(248, depthCaptured && camera == null ? 1f : 0f).putFloat(252, RAY_LENGTH);
+                    .putFloat(248, depthCaptured && camera == null ? 1f : 0f).putFloat(252, (float) Math.max(RAY_LENGTH, FrameCamera.y + 2048));      // from high up the loaded chunks are further than that: they were a hole in far land
             bb.putFloat(256, eye.x).putFloat(260, eye.y).putFloat(264, eye.z).putFloat(268, 0f);
             prevJitterX = jitterX;
             prevJitterY = jitterY;

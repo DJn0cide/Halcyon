@@ -19,7 +19,7 @@ layout(set = 0, binding = 3, r32f) uniform writeonly image2D outFsr;
 
 layout(push_constant) uniform Push {
     uint pass;
-    uint reset;
+    uint reset;      // bit 0: start anew, bit 1: the eye is far above the land, the black around it does not count
     float dt;        // seconds since the last frame
     float manual;    // > 0: fixed exposure, no measuring
     float bias;      // EV added to the automatic value
@@ -44,7 +44,7 @@ void main() {
         if (p.x >= size.x || p.y >= size.y) return;
         vec3 c = texelFetch(src, p, 0).rgb;
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        if (!(l >= 0.0)) return;   // NaN
+        if (!(l >= 0.0) || (pc.reset & 2u) != 0u && l < 2e-5) return;   // NaN
         float t = clamp((log2(max(l, 1e-6)) - LOG_MIN) / (LOG_MAX - LOG_MIN), 0.0, 1.0);
         atomicAdd(S.hist[uint(t * 127.0 + 0.5)], 1u);
         return;
@@ -67,12 +67,12 @@ void main() {
     float target = clamp((log2(KEY) - avgLog) * STRENGTH, EV_MIN, EV_MAX) + pc.bias;
     float ev = S.ev;
     if (pc.manual > 0.0) ev = log2(pc.manual);
-    else if (pc.reset != 0u || S.valid == 0u) ev = target;
+    else if ((pc.reset & 1u) != 0u || S.valid == 0u) ev = target;
     else ev += (target - ev) * (1.0 - exp(-pc.dt * (target < ev ? SPEED_DOWN : SPEED_UP)));
     S.glare = log2(max(all / max(total, 1.0), 1e-6));
     float dark = 1.0 - smoothstep(DARK_LO, DARK_HI, S.glare);
     dark *= 1.0 - smoothstep(0.0, LAMP_SHARE, lamps / max(total, 1.0));
-    S.dark = pc.reset != 0u || S.valid == 0u ? dark : S.dark + (dark - S.dark) * (1.0 - exp(-pc.dt * (dark < S.dark ? EYE_BRIGHT : EYE_DARK)));
+    S.dark = (pc.reset & 1u) != 0u || S.valid == 0u ? dark : S.dark + (dark - S.dark) * (1.0 - exp(-pc.dt * (dark < S.dark ? EYE_BRIGHT : EYE_DARK)));
     S.ev = ev;
     S.avgLog = avgLog;
     S.valid = 1u;

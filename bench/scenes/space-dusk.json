@@ -1,0 +1,33 @@
+{
+ "name": "space-dusk",
+ "position": [
+  0,
+  6330,
+  0,
+  90,
+  12
+ ],
+ "time": 12300,
+ "hideGui": true,
+ "warmupSeconds": 6,
+ "recordSeconds": 2,
+ "debugView": "shaded",
+ "shotFrames": 90,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 6330 0 90 12"
+ ],
+ "views": [
+  {
+   "name": "rim",
+   "yaw": 90,
+   "pitch": 12
+  },
+  {
+   "name": "down",
+   "yaw": 90,
+   "pitch": 60
+  }
+ ]
+}

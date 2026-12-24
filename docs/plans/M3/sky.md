@@ -19,6 +19,16 @@
 - Dev knobs: `-Dhalcyon.rt.sunIlluminance` (default 10.2 = a clear noon sun gives 2.6 radiance on white), scenes `sky-noon`,
   `sky-sunset` (time 11800), `sky-night` (time 18000), all in reference mode with 300 frames before the photographs.
 
+## From high up (2026-12-24)
+The air ends 100 km up = y 6314 at the default scale. Above it a ray begins where it comes into the air (`skyintegrate.glsl`, `transmittanceTo`); before, only the empty way to it was summed up and the
+haze vanished. Scenes `space-below`, `space-above`, `space-dusk`, `space-far` (y 6300, 6330, 6330 at dusk, 20000).
+- **Two sky tables** in one image (192x216) once the eye is over 500 blocks up: `skyRadiance` from the eye, `skyLight` from the land. Land is lit by the second, and `sunLight()` is the sun as it is down there.
+  Rays use `skyFrom(o, d)` in `shade.comp`: the eye's sky from 40 km up, the land's below.
+- Far land's haze table begins at `airStart` (40 km up) instead of at the eye, with 6 steps a slice instead of 2.
+- From above 40 km the black of space does not count in the automatic exposure (bit 1 of `reset` in `exposure.comp`): it made all land too bright.
+- Rays reach at least down to the land (`PrimaryPass`, length in `atlas.w`): over y 4096 the loaded chunks were a hole in far land.
+- Beyond the end of far land the planet is plain grey ground (seen from y 20000 as a band under the rim).
+
 ## Numbers
 LUT update: 0.04-0.07 ms in the sky scenes, 0.13 ms (max 0.35) in the forest while the GPU is busy; go was under 0.2 ms.
 Shading pass in the forest with the real sky: 2.10-2.14 ms (was 2.10 with the constant sky), frame 4.37-4.44 ms avg, 1% low 8.8-9.2.

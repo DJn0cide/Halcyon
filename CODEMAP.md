@@ -1443,24 +1443,24 @@ The shading pass's signal images (M4 4.4): six RGBA16F targets (diffuse, specula
 The sky (M3 3.2, docs/plans/M3/sky.md): builds the Hillaire 2020 transmittance, multiple scattering and sky view tables; sun and moon from the game clock; stamps 7/8.
 <!-- auto -->
 - L28 class `SkyPass` — The sky (docs/plans/M3/sky.md, 3.2): the Hillaire 2020 look-up tables, built by three small compute kernels.
-- L48 `SkyPass()`
-- L50 `skyViewView()`
-- L51 `transView()`
-- L52 `scatterView()`
-- L53 `sampler()`
-- L54 `ubo(slot)`
-- L55 `ready()`
-- L56 `dispatchedLastRecord()`
-- L57 `newRecord()`
-- L59 `addGpuMs(ms)`
-- L65 `resetStats()`
-- L70 `gpuMsPerFrame()`
-- L71 `gpuMsMax()`
-- L73 `init()`
-- L147 `sunDirection(timeOfDay, out)` — The sun's direction in world space from the game's clock: noon straight up, turning about the east-west axis.
-- L158 `jumped()`
-- L161 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
-- L235 `shutdown()`
+- L50 `SkyPass()`
+- L52 `skyViewView()`
+- L53 `transView()`
+- L54 `scatterView()`
+- L55 `sampler()`
+- L56 `ubo(slot)`
+- L57 `ready()`
+- L58 `dispatchedLastRecord()`
+- L59 `newRecord()`
+- L61 `addGpuMs(ms)`
+- L67 `resetStats()`
+- L72 `gpuMsPerFrame()`
+- L73 `gpuMsMax()`
+- L75 `init()`
+- L149 `sunDirection(timeOfDay, out)` — The sun's direction in world space from the game's clock: noon straight up, turning about the east-west axis.
+- L160 `jumped()`
+- L163 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
+- L238 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/StableArea.java`
@@ -4332,15 +4332,15 @@ Table around the camera: from which height on the lower and the upper edge of th
 ### `src/main/resources/assets/vulkanmod/halcyon/farlight.glsl`
 Light of a far hit (sun, sky table, lamps, water, steps thinner than a pixel), shared by far.comp and shade.comp.
 <!-- auto -->
-- L13 `airTo(uv, t)`
-- L25 `airAlong(d, t)` — The air on t blocks along any direction: from the picture's table where it lies in the picture (last frame'...
-- L35 `airFrom(d, a, b)` — The air between a and b blocks along a way that began at the eye: far.comp puts that up to a over the surfa...
-- L42 `farSky()`
-- L50 `farFalls(n, side, kind, c, s, sun, open)` — What falls on the side of a block: from the sun if nothing stands before it, and from all around.
-- L60 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
-- L70 `farCaveLit(tile, p)` — The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor.
-- L96 `farSteps(at, wide, d, slope, h, share)`
-- L115 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
+- L14 `airTo(d, uv, t)` — d: the ray's direction, uv: its place in the picture.
+- L27 `airAlong(d, t)` — The air on t blocks along any direction: from the picture's table where it lies in the picture (last frame'...
+- L37 `airFrom(d, a, b)` — The air between a and b blocks along a way that began at the eye: far.comp puts that up to a over the surfa...
+- L44 `farSky()`
+- L52 `farFalls(n, side, kind, c, s, sun, open)` — What falls on the side of a block: from the sun if nothing stands before it, and from all around.
+- L62 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
+- L72 `farCaveLit(tile, p)` — The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor.
+- L98 `farSteps(at, wide, d, slope, h, share)`
+- L117 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/farparams.glsl`
@@ -4350,11 +4350,11 @@ What the shaders read of far land: parameters, tiles, colours, lamps.
 The walk of a ray through far columns, and where it may look.
 <!-- auto -->
 - L9 `farMorton(c)`
-- L21 `farColumn(tile, code, y0, y1, entered, y, side,...)` — Where a ray that is at height y0 when it comes into the column and y1 when it leaves meets it.
-- L46 `farWalk(o, d, t, tmax, h)` — o: from the eye in x and z, world height in y.
-- L151 `farGo(o, d, t, tmax, h)` — Where the ray leaves the loaded chunks underground: on through the caves.
-- L161 `farChunkShown(c)`
-- L167 `farSee(o, d, h, from)` — A ray through far land: only where no chunk stands in the scene (NearMask.java).
+- L22 `farColumn(tile, code, y0, y1, entered, y, side,...)` — Where a ray that is at height y0 when it comes into the column and y1 when it leaves meets it.
+- L47 `farWalk(o, d, t, tmax, h)` — o: from the eye in x and z, world height in y.
+- L152 `farGo(o, d, t, tmax, h)` — Where the ray leaves the loaded chunks underground: on through the caves.
+- L162 `farChunkShown(c)`
+- L168 `farSee(o, d, h, from)` — A ray through far land: only where no chunk stands in the scene (NearMask.java).
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/lightcells.comp`
@@ -4496,44 +4496,44 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L112 `farSun(o)` — How much of the sun (or the moon) is clear of far mountains.
 - L120 include farwalk.glsl
 - L121 include farlight.glsl
-- L123 `farBeyond(o, d, inWater, before, light, t)` — A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o.
-- L142 `octDecode(e)`
-- L148 `octEncode(n)`
-- L153 `pcg(v)`
-- L163 `basis(n, t, b)`
-- L172 include radcache.glsl
-- L215 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
-- L223 `lightWeight(v, h, n, level, power)`
-- L235 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
-- L251 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L261 `viewKey(area, e)` — Most far lamps are behind rock.
-- L266 `viewShare(area, e)`
-- L283 `blockLight(o, n)`
-- L356 `groundTop(e)` — Does a ray that found nothing end in the open?
-- L364 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
-- L372 `openSky(o, d, len)`
-- L397 `traceHit(o, d, mask, tmax, h)`
-- L500 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L508 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L521 — water and glass (docs/plans/M4/water.md)
-- L526 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L550 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
-- L576 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L602 `sunRay(lightDir, L, Lw)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
-- L614 binding 21: uimage2D `gSun`
-- L621 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L706 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
-- L717 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L862 `transparentWalk(o, d, inM)`
-- L968 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L977 `splitWalk(o, d, inM, tFirst)`
-- L1131 `farWeight(e, o, n)`
-- L1138 `farLamp(o, n, level)`
-- L1182 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
-- L1186 `main()`
-- L1339 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
-- L1379 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L1420 `main()`
+- L123 `farBeyond(o, d, inWater, before, most, light, t)` — A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: block...
+- L143 `octDecode(e)`
+- L149 `octEncode(n)`
+- L154 `pcg(v)`
+- L164 `basis(n, t, b)`
+- L173 include radcache.glsl
+- L216 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
+- L224 `lightWeight(v, h, n, level, power)`
+- L236 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
+- L252 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L262 `viewKey(area, e)` — Most far lamps are behind rock.
+- L267 `viewShare(area, e)`
+- L284 `blockLight(o, n)`
+- L357 `groundTop(e)` — Does a ray that found nothing end in the open?
+- L367 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
+- L375 `openSky(o, d, len)`
+- L400 `traceHit(o, d, mask, tmax, h)`
+- L503 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L511 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L524 — water and glass (docs/plans/M4/water.md)
+- L529 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L556 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
+- L582 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L609 `sunRay(lightDir, L, Lw)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
+- L621 binding 21: uimage2D `gSun`
+- L628 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L713 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
+- L724 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L869 `transparentWalk(o, d, inM)`
+- L978 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L987 `splitWalk(o, d, inM, tFirst)`
+- L1148 `farWeight(e, o, n)`
+- L1155 `farLamp(o, n, level)`
+- L1199 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
+- L1203 `main()`
+- L1356 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
+- L1396 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
+- L1437 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -4579,9 +4579,10 @@ Atmosphere constants, medium, phases, ray-sphere and the three LUT parameter map
 - L43 — transmittance LUT (256 x 64): (view height, view zenith cosine) <-> uv
 - L44 `transUvToParams(uv, r, mu)` — ---- transmittance LUT (256 x 64): (view height, view zenith cosine) <-> uv
 - L50 `transParamsToUv(r, mu)`
-- L60 — sky view LUT (192 x 108): (view zenith, angle between view and sun azimuth) <-> uv, dense at the horizon
-- L62 `skyUvToParams(uv, r, cosZ, lightViewCos)`
-- L75 `skyParamsToUv(r, cosZ, lightViewCos)`
+- L58 `transmittanceTo(r, mu)`
+- L68 — sky view LUT (192 x 108): (view zenith, angle between view and sun azimuth) <-> uv, dense at the horizon
+- L70 `skyUvToParams(uv, r, cosZ, lightViewCos)`
+- L83 `skyParamsToUv(r, cosZ, lightViewCos)`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/skyintegrate.glsl`
@@ -4594,10 +4595,11 @@ Scattering integration shared by the multiple scattering and sky view kernels.
 ### `src/main/resources/assets/vulkanmod/halcyon/skylookup.glsl`
 What shade.comp takes from the sky tables: skyRadiance, sunLight, moonLight, celestial (discs and stars).
 <!-- auto -->
-- L9 `skyRadiance(d)` — Atmosphere radiance seen along world direction d (a ray that leaves the world), from the camera's sky view ...
-- L21 `aboveHorizon(mu)` — 1 when a direction with elevation sine mu is above the planet's horizon seen from the camera, else 0.
-- L31 `hash13(p)`
-- L38 `celestial(d, skyLum)` — Sun disc, moon disc and stars for a primary ray that leaves the world (not for lighting: that is sunLight /...
+- L12 `skyOf(d, r, table)`
+- L26 `aboveHorizon(mu, r)` — 1 when a direction with elevation sine mu is above the planet's horizon seen from the camera, else 0.
+- L41 `airStart(d)` — Blocks along d until the air gets thicker (40 km up): the tables of far land's haze spend none of their ste...
+- L46 `hash13(p)`
+- L53 `celestial(d, skyLum)` — Sun disc, moon disc and stars for a primary ray that leaves the world (not for lighting: that is sunLight /...
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sway.comp`
