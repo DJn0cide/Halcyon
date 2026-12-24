@@ -40,12 +40,11 @@ FarLamp farSky() {
 vec3 farColour(uint i) { uint w = fp.colours.v[i]; return farSrgb(vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) / 255.0); }
 const uint FAR_WATER = 1u, FAR_SHINY = 2u, FAR_LEAF = 4u, FAR_GRASS = 8u;      // the colours' highest byte (FarColours.java)
 
-// What falls on the side of a block at x: from the sun, and from all around.
-void farFalls(vec3 x, vec3 n, uint side, uint kind, vec3 c, float t, FarLamp s, bool shadow, out vec3 sun, out vec3 open) {
+// What falls on the side of a block: from the sun if nothing stands before it, and from all around.
+void farFalls(vec3 n, uint side, uint kind, vec3 c, FarLamp s, out vec3 sun, out vec3 open) {
     float cosL = max(0.0, dot(n, s.dir));
     if ((kind & FAR_LEAF) != 0u) cosL = cosL * LEAF_TOP + LEAF_THROUGH * s.dir.y;      // light comes through a crown and out on every side
     sun = s.full * cosL;
-    if (shadow && t < fp.bend.w * SHADOWS && dot(n, s.dir) > 0.0 && max(sun.r, sun.g) > 1e-7) sun *= farLit(x, s.dir);
     // what the land around throws back: taken to look like this block, half of what a wall sees and little of what lies open
     vec3 land = mix(c, vec3(0.2), 0.5) * (texelFetch(air, ivec2(0, 32), 0).rgb + s.full * max(s.dir.y, 0.0));
     open = texelFetch(air, ivec2(side, 32), 0).rgb + land * (side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);
@@ -95,24 +94,27 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
     FarLamp s = farSky();
     bool top = h.side == 0u, water = (kind & FAR_WATER) != 0u && top;
     if ((kind & FAR_GRASS) != 0u && top) c *= GRASS_COVER;
-    farFalls(x, n, h.side, kind, c, h.t, s, true, sun, open);
+    farFalls(n, h.side, kind, c, s, sun, open);
+    float glow = float(kind >> 4) / 15.0, slope = d.y + 2.0 * fp.bend.x * dot(d.xz, d.xz) * h.t;        // the ray has bent on its way: the land there lies flat
+    vec3 share;
+    float steps = farInWater || glow > 0.0 || (kind & FAR_WATER) != 0u ? 0.0 : farSteps(at, wide, d, slope, h, share);
+    float lit = 1.0;        // one ray to the sun for the side that was hit and for the slope it is part of
+    if (h.t < fp.bend.w * SHADOWS && (dot(n, s.dir) > 0.0 && steps < 1.0 || steps > 0.0) && s.dir.y > 0.0 && max(s.full.r, s.full.g) > 1e-7) lit = farLit(x, s.dir);
+    sun *= lit;
     open += farLamps(at, wide, x.y - fp.bend.z, h.side);
     if (farInWater) {       // the bed under loaded water that ends here: light comes down to it through the water
         float down = h.deep / sqrt(1.0 - (1.0 - s.dir.y * s.dir.y) / 1.777);
         return c * (open * exp(-FAR_WATER_SIGMA * h.deep * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
     }
-    float glow = float(kind >> 4) / 15.0, slope = d.y + 2.0 * fp.bend.x * dot(d.xz, d.xz) * h.t;        // the ray has bent on its way: the land there lies flat
-    vec3 sum = c * (open + sun + FAR_EMIT * glow * glow), share;
-    float steps = glow > 0.0 || (kind & FAR_WATER) != 0u ? 0.0 : farSteps(at, wide, d, slope, h, share);
+    vec3 sum = c * (open + sun + FAR_EMIT * glow * glow);
     if (steps > 0.0) {
         uint first = fp.runs.v[fp.runBase.v[2u * (at >> 12u)] + (fp.columns.v[at] & 0xFFFFFu)] >> 12;
         vec3 ground = farColour(first), mean = vec3(0.0), s1, o1, lamps = farLamps(at, wide, x.y - fp.bend.z, 0u);
         uint k1 = fp.colours.v[first] >> 24;
-        float lit = h.t < fp.bend.w * SHADOWS && s.dir.y > 0.0 ? farLit(x, s.dir) : 1.0;
         for (uint i = 0u; i < 3u; i++) {
             if (share[i] <= 0.0) continue;
             uint side = i == 0u ? 0u : i == 1u ? (d.x > 0.0 ? 2u : 3u) : (d.z > 0.0 ? 4u : 5u);
-            farFalls(x, FAR_NORMAL[side], side, k1, ground, h.t, s, false, s1, o1);
+            farFalls(FAR_NORMAL[side], side, k1, ground, s, s1, o1);
             mean += share[i] * (s1 * lit + o1 + lamps) * (i == 0u && (k1 & FAR_GRASS) != 0u ? GRASS_COVER : vec3(1.0));
         }
         sum = mix(sum, ground * mean, steps);
@@ -130,7 +132,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
         if (water && farWalk(x, r, 0.0, fp.bend.w, m)) {
             uint mk = fp.colours.v[m.colour] >> 24;
             vec3 mc = farColour(m.colour), msun, mopen;
-            farFalls(x + r * m.t, FAR_NORMAL[m.side], m.side, mk, mc, m.t, s, false, msun, mopen);
+            farFalls(FAR_NORMAL[m.side], m.side, mk, mc, s, msun, mopen);
             mopen += farLamps(farAt, farWide, x.y + r.y * m.t - fp.bend.z, m.side);
             float mg = float(mk >> 4) / 15.0, passes = airTo(vec2(0.5), m.t).a;
             seen = (mk & FAR_WATER) != 0u ? seen : mix(seen, mc * (mopen + msun + FAR_EMIT * mg * mg), passes);

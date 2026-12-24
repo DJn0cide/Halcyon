@@ -46,6 +46,14 @@ bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
     float k = fp.bend.x * dot(d.xz, d.xz);
     vec2 dh = mix(d.xz, vec2(1e-7), lessThan(abs(d.xz), vec2(1e-7))), id = 1.0 / dh;
     ivec2 up = ivec2(greaterThan(dh, vec2(0.0)));
+    float above = o.y + t * (d.y + k * t) - fp.bend.y;
+    bool jumped = above > 0.0;
+    if (jumped) {         // it starts above all land: go straight to where it comes down to the highest, if it ever does
+        float slope = d.y + 2.0 * k * t, q = slope * slope - 4.0 * k * above;
+        if (slope >= 0.0 || q <= 0.0) return false;
+        t += 2.0 * above / (sqrt(q) - slope);
+        if (t >= tmax) return false;
+    }
     int L = 0, m = 4, levels = fp.dims.z, wide = fp.dims.w, S = wide * 64;
     ivec2 c;
     for (;; L++) {
@@ -54,7 +62,7 @@ bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
         if (all(greaterThanEqual(c, ivec2(0))) && all(lessThan(c, ivec2(S)))) break;
     }
     uint entered = 0u;
-    if (t > 0.0) {        // it comes in from land in the scene, through a chunk's side: which one
+    if (t > 0.0 && !jumped) {        // it comes in from land in the scene, through a chunk's side: which one
         vec2 e = abs(fract((o.xz + d.xz * t + fp.jitter.zw) / 16.0 + 0.5) - 0.5);
         entered = e.x < e.y ? (up.x == 1 ? 2u : 3u) : (up.y == 1 ? 4u : 5u);
     }
@@ -145,6 +153,15 @@ bool farSee(vec3 o, vec3 d, out FarHit h, out float from) {
     float t = 0.0;
     from = 0.0;
     if (fp.near.w == 2) return farWalk(o, d, 0.0, fp.bend.w, h);
+    ivec2 left = int(fp.lens.y) - c * step_;
+    if (min(left.x, left.y) >= 0) {      // so many chunks to every side of the camera are all in the scene: begin where the ray leaves them
+        vec2 out_ = next + vec2(left) * id;
+        t = min(out_.x, out_.y);
+        ivec2 n = ivec2(max(floor((t - next) / id) + 1.0, 0.0));
+        if (out_.x < out_.y) n.x = left.x + 1; else n.y = left.y + 1;
+        next += vec2(n) * id;
+        c += n * step_;
+    }
     bool open = false;
     for (int i = 0; i < 160 && t < over; i++) {
         bool outside = max(abs(c.x), abs(c.y)) > fp.near.z, shown = !outside && farChunkShown(fp.near.xy + c);

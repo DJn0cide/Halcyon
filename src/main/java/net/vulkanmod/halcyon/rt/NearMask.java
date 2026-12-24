@@ -17,6 +17,8 @@ final class NearMask {
 
     final int[] bits = new int[WORDS];
     int shown;
+    /** So many chunks to every side of the camera's are all in the scene; -1: not even its own. */
+    int complete = -1;
     private final LevelChunk[] have = new LevelChunk[SIDE * SIDE];
     private final RenderSection[] section = new RenderSection[SIDE * SIDE];
     private ClientLevel last;
@@ -31,11 +33,12 @@ final class NearMask {
             Arrays.fill(section, null);
             boolean any = shown > 0;
             Arrays.fill(bits, 0);
+            complete = -1;
             shown = 0;
             if (any || grid == null) return any;
         }
         int r = Math.min(renderDistance + 2, SIDE / 2 - 1), cx = (int) Math.floor(camX) >> 4, cz = (int) Math.floor(camZ) >> 4;
-        boolean changed = false;
+        boolean changed = false, moving = false;
         if (cx != lastX || cz != lastZ || r != lastR) {        // what the camera left behind
             for (int dz = -SIDE / 2; dz < SIDE / 2; dz++) for (int dx = -SIDE / 2; dx < SIDE / 2; dx++)
                 if (Math.abs(dx) > r || Math.abs(dz) > r) {
@@ -44,6 +47,7 @@ final class NearMask {
                     changed |= set(i, false);
                 }
             lastX = cx; lastZ = cz; lastR = r;
+            moving = true;
         }
         turn++;
         long t0 = System.nanoTime();
@@ -52,7 +56,16 @@ final class NearMask {
             if (have[i] == null && ((i + turn & 7) != 0 || System.nanoTime() - t0 > 500_000)) continue;   // one that is not there yet: every eighth frame
             changed |= set(i, inScene(level, grid, x, z, i, structures));
         }
+        if (changed || moving) complete = complete(cx, cz, r);
         return changed;
+    }
+
+    private boolean at(int x, int z) { int i = slot(x, z); return (bits[i >> 5] >>> (i & 31) & 1) != 0; }
+
+    private int complete(int cx, int cz, int r) {
+        for (int s = 0; s <= r; s++) for (int i = -s; i <= s; i++)
+            if (!at(cx + i, cz - s) || !at(cx + i, cz + s) || !at(cx - s, cz + i) || !at(cx + s, cz + i)) return s - 1;
+        return r;
     }
 
     private boolean set(int i, boolean now) {
@@ -73,8 +86,9 @@ final class NearMask {
         have[i] = null;
         if (chunk == null) return false;
         int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE;
+        short[] ground = CaveCut.heights(chunk);
         for (int c = 0; c < 256; c += 5) {
-            int y = CaveCut.ground(chunk, c & 15, c >> 4);
+            int y = ground[c];
             lo = Math.min(lo, y); hi = Math.max(hi, y);
         }
         RenderSection top = null;

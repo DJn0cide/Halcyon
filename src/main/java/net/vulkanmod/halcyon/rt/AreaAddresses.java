@@ -12,6 +12,7 @@ import java.util.Arrays;
  */
 public final class AreaAddresses {
     private static long[] handles = new long[256];     // current VkBuffer of each area, 0 when freed
+    private static long[] addresses = new long[256];   // device address of each, 0: not asked since the buffer was set
     private static int count;
     private static int[] idle = new int[64], gone = new int[64];   // numbers to hand out again; freed ones a structure may still use
     private static int idleCount, goneCount;
@@ -20,18 +21,22 @@ public final class AreaAddresses {
 
     public static synchronized int register() {
         if (idleCount > 0) return idle[--idleCount];
-        if (count == handles.length) handles = Arrays.copyOf(handles, count * 2);
+        if (count == handles.length) {
+            handles = Arrays.copyOf(handles, count * 2);
+            addresses = Arrays.copyOf(addresses, count * 2);
+        }
         return count++;
     }
 
     /** The area's vertex buffer is now this one (called on creation and on every reallocation). */
     public static synchronized void set(int area, long vkBuffer) {
         handles[area] = vkBuffer;
+        addresses[area] = 0;       // also when the handle is the same again: it may be another buffer
     }
 
     /** The area's buffer is gone for good; its number is handed out again after recycle(). */
     public static synchronized void free(int area) {
-        handles[area] = 0;
+        handles[area] = addresses[area] = 0;
         if (goneCount == gone.length) gone = Arrays.copyOf(gone, goneCount * 2);
         gone[goneCount++] = area;
     }
@@ -53,7 +58,10 @@ public final class AreaAddresses {
     /** Copies the current device address of every area into dst (two ints each: low, high); returns the count. */
     public static synchronized int snapshot(java.nio.ByteBuffer dst, java.util.function.LongUnaryOperator addressOf) {
         int n = Math.min(count, dst.capacity() / 8);
-        for (int i = 0; i < n; i++) dst.putLong(i * 8, handles[i] == 0 ? 0 : addressOf.applyAsLong(handles[i]));
+        for (int i = 0; i < n; i++) {
+            if (addresses[i] == 0 && handles[i] != 0) addresses[i] = addressOf.applyAsLong(handles[i]);
+            dst.putLong(i * 8, addresses[i]);
+        }
         return n;
     }
 

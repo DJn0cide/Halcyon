@@ -282,7 +282,7 @@ public final class PrimaryPass {
 
             // ---- per frame data: camera, materials, where each chunk area's vertex buffer is now
             if (AreaAddresses.count() > AREA_TABLE) throw new IllegalStateException("more than " + AREA_TABLE + " chunk areas");
-            AreaAddresses.snapshot(MemoryUtil.memByteBuffer(areaPtr[slot], (int) (AREA_TABLE * 8L)), buf -> AccelUtil.bufferAddress(dev, buf));   // never cached: a freed buffer's handle can come back
+            AreaAddresses.snapshot(MemoryUtil.memByteBuffer(areaPtr[slot], (int) (AREA_TABLE * 8L)), buf -> AccelUtil.bufferAddress(dev, buf));   // kept per area, never per buffer: a freed buffer's handle can come back
 
             Matrix4f view = new Matrix4f(), proj = new Matrix4f(), prevViewProj = new Matrix4f();
             double[] cam = new double[6];

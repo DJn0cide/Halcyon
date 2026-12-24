@@ -524,59 +524,59 @@ Keeps the chunk BLAS up to date: bucketed keys, nearest-first batched builds und
 - L42 class `AccelScheduler` — Builds and keeps the bottom-level structures of the chunks (docs/plans/M2, 2.4), inside the frame's command...
 - L55 class `Version` — One acceleration structure and its buffer.
 - L63 class `Blas` — A key's structure: its members, and the version that is in the top level.
-- L74 `Blas(key, water, own)`
-- L81 class `Info`
-- L86 record `Pending`
-- L87 record `Copy`
-- L88 record `Rec`
-- L120 class `Stats` — Counters for the bench report; reset when recording starts.
-- L129 `AccelScheduler()`
-- L164 `stats()`
-- L166 `resetStats()`
-- L177 — memory and structure counts for reports
-- L178 `uncompactedBytes()` — ---- memory and structure counts for reports
-- L179 `compactedBytes()`
-- L180 `peakUncompactedBytes()`
-- L181 `peakTotalBytes()`
-- L182 `structureCount()`
-- L183 `backlog()`
-- L184 `scratchTotalBytes()`
-- L187 `idle()` — True when nothing is waiting: no dirty keys and no compaction work in flight.
-- L194 `waiting(section)` — True while a section's newest mesh is not in its structure yet.
-- L199 `waiting(key)`
-- L205 — AccelSource
-- L207 `name()` — ---- AccelSource
-- L210 `consumeDirty()`
-- L220 `needsVertices(area, byteOffset)` — May this freed vertex segment go to another section?
-- L223 `collect(out, rx, ry, rz)`
-- L236 `moved()`
-- L238 — section events (main thread)
-- L239 `key(cx, cz, idx, water, own)` — ---- section events (main thread)
-- L244 `keyFor(s, tris, water, foliage)`
-- L253 `meshChanged(section)` — Called after a section's mesh was uploaded, replaced or freed.
-- L288 `discardAll()` — The game throws all its sections away (render distance, settings, another dimension): so do we.
-- L300 `refile(s, oldKey, newKey, water)`
-- L324 `markDirty(b)`
-- L328 `recenter(b)`
-- L355 `swayNear(s, already)` — Enters at the sway distance plus 8 blocks, leaves at plus 24, so a section on the edge is not rebuilt back ...
-- L365 `updateSplit(camX, camY, camZ)` — When the camera has moved a few blocks or the sway distance changed, re-files the sections that crossed the...
-- L376 — the frame
-- L378 `record(cb, slot, camX, camY, camZ)` — ---- the frame Records this frame's acceleration structure work into the command buffer; call outside any r...
-- L420 `finishCopies(slot)`
-- L433 `readQueries(slot)`
-- L458 `createVersion(bytes, compacted)`
-- L473 `retire(v)`
-- L479 `retireDue()`
-- L484 `destroy(v)`
-- L492 `recordBuilds(cb, slot, camX, camY, camZ, t0)`
-- L657 `buildFlags()`
-- L662 `sq(v)`
-- L664 `removeBlas(b)`
-- L674 `gather(b, indexBuffer)`
-- L695 `source(b, recs, geom)`
-- L712 `recordSway(cb, camX, camY, camZ)` — Moves the foliage near the camera (after this frame's builds, before the top level).
-- L721 `swayReport()` — The moving foliage, for the bench report.
-- L724 `close()` — Frees everything.
+- L76 `Blas(key, water, own)`
+- L83 class `Info`
+- L88 record `Pending`
+- L89 record `Copy`
+- L90 record `Rec`
+- L122 class `Stats` — Counters for the bench report; reset when recording starts.
+- L131 `AccelScheduler()`
+- L166 `stats()`
+- L168 `resetStats()`
+- L179 — memory and structure counts for reports
+- L180 `uncompactedBytes()` — ---- memory and structure counts for reports
+- L181 `compactedBytes()`
+- L182 `peakUncompactedBytes()`
+- L183 `peakTotalBytes()`
+- L184 `structureCount()`
+- L185 `backlog()`
+- L186 `scratchTotalBytes()`
+- L189 `idle()` — True when nothing is waiting: no dirty keys and no compaction work in flight.
+- L196 `waiting(section)` — True while a section's newest mesh is not in its structure yet.
+- L201 `waiting(key)`
+- L207 — AccelSource
+- L209 `name()` — ---- AccelSource
+- L212 `consumeDirty()`
+- L222 `needsVertices(area, byteOffset)` — May this freed vertex segment go to another section?
+- L225 `collect(out, rx, ry, rz)`
+- L241 `moved()`
+- L243 — section events (main thread)
+- L244 `key(cx, cz, idx, water, own)` — ---- section events (main thread)
+- L249 `keyFor(s, tris, water, foliage)`
+- L258 `meshChanged(section)` — Called after a section's mesh was uploaded, replaced or freed.
+- L293 `discardAll()` — The game throws all its sections away (render distance, settings, another dimension): so do we.
+- L305 `refile(s, oldKey, newKey, water)`
+- L329 `markDirty(b)`
+- L333 `recenter(b)`
+- L360 `swayNear(s, already)` — Enters at the sway distance plus 8 blocks, leaves at plus 24, so a section on the edge is not rebuilt back ...
+- L370 `updateSplit(camX, camY, camZ)` — When the camera has moved a few blocks or the sway distance changed, re-files the sections that crossed the...
+- L381 — the frame
+- L383 `record(cb, slot, camX, camY, camZ)` — ---- the frame Records this frame's acceleration structure work into the command buffer; call outside any r...
+- L425 `finishCopies(slot)`
+- L438 `readQueries(slot)`
+- L463 `createVersion(bytes, compacted)`
+- L478 `retire(v)`
+- L484 `retireDue()`
+- L489 `destroy(v)`
+- L497 `recordBuilds(cb, slot, camX, camY, camZ, t0)`
+- L662 `buildFlags()`
+- L667 `sq(v)`
+- L669 `removeBlas(b)`
+- L679 `gather(b, indexBuffer)`
+- L700 `source(b, recs, geom)`
+- L717 `recordSway(cb, camX, camY, camZ)` — Moves the foliage near the camera (after this frame's builds, before the top level).
+- L726 `swayReport()` — The moving foliage, for the bench report.
+- L729 `close()` — Frees everything.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelSource.java`
@@ -612,28 +612,31 @@ Shared Vulkan helpers for ray tracing structures: VMA buffers, device addresses,
 Stable numbers for chunk vertex buffers and a per-frame table of their current device addresses, so the shading table survives buffer growth (2.6, docs/plans/M2/gbuffer.md).
 <!-- auto -->
 - L13 class `AreaAddresses` — Stable identity for chunk vertex buffers (docs/plans/M2/gbuffer.md, "Vertex addresses").
-- L19 `AreaAddresses()`
-- L21 `register()`
-- L28 `set(area, vkBuffer)` — The area's vertex buffer is now this one (called on creation and on every reallocation).
-- L33 `free(area)` — The area's buffer is gone for good; its number is handed out again after recycle().
-- L40 `recycle(held)` — Hands out again the freed numbers no structure uses any more, so a long flight does not fill the shader's t...
-- L54 `snapshot(dst, addressOf)` — Copies the current device address of every area into dst (two ints each: low, high); returns the count.
-- L61 `handle(area)` — The area's current vertex buffer, 0 when freed.
-- L64 `count()` — The highest number of areas there were at once, about (the table size the shader may index).
-- L67 `encode(area, byteOffset)` — Shading-table encoding of "byte offset in an area's vertex buffer": high word has bit 31 set.
+- L20 `AreaAddresses()`
+- L22 `register()`
+- L32 `set(area, vkBuffer)` — The area's vertex buffer is now this one (called on creation and on every reallocation).
+- L38 `free(area)` — The area's buffer is gone for good; its number is handed out again after recycle().
+- L45 `recycle(held)` — Hands out again the freed numbers no structure uses any more, so a long flight does not fill the shader's t...
+- L59 `snapshot(dst, addressOf)` — Copies the current device address of every area into dst (two ints each: low, high); returns the count.
+- L69 `handle(area)` — The area's current vertex buffer, 0 when freed.
+- L72 `count()` — The highest number of areas there were at once, about (the table size the shader may index).
+- L75 `encode(area, byteOffset)` — Shading-table encoding of "byte offset in an area's vertex buffer": high word has bit 31 set.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/CaveCut.java`
 Which far below-ground sections are left unbuilt; ground heights.
 <!-- auto -->
-- L16 class `CaveCut` — Leaves unseen geometry far below ground out of memory: beyond a few chunks, a section wholly under the surf...
-- L21 record `Ground`
-- L27 `cut(cutChunks, chunks, sectionTop, lowest...)` — Is a section whose top block is at sectionTop, chunks away, left out?
-- L31 `underground(was, cameraY, ground)`
-- L36 `lowestAround(level, chunkX, chunkZ)` — The lowest ground in a chunk column and its 8 neighbours.
-- L44 `lowest(level, chunkX, chunkZ)`
-- L61 `ground(chunk, x, z)` — Height of the highest solid block in a column.
-- L70 `forget(chunkX, chunkZ)` — A block changed there: its ground may have moved.
+- L17 class `CaveCut` — Leaves unseen geometry far below ground out of memory: beyond a few chunks, a section wholly under the surf...
+- L23 record `Ground` — The highest solid block of each column (z, x), and the lowest of them.
+- L29 `cut(cutChunks, chunks, sectionTop, lowest...)` — Is a section whose top block is at sectionTop, chunks away, left out?
+- L33 `underground(was, cameraY, ground)`
+- L38 `lowestAround(level, chunkX, chunkZ)` — The lowest ground in a chunk column and its 8 neighbours.
+- L46 `lowest(level, chunkX, chunkZ)`
+- L48 `measured(chunk)`
+- L66 `heights(chunk)` — The ground of every column of a chunk (z, x), measured once for all who ask until a block changes there.
+- L68 `ground(chunk, x, z)`
+- L74 `measure(chunk, x, z)` — Height of the highest solid block in a column.
+- L88 `forget(chunkX, chunkZ)` — A block changed there: its ground may have moved.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ChunkAccelMath.java`
@@ -817,44 +820,47 @@ Far land's tiles on the card: which are wanted, uploads per frame, the table the
 - L116 `follow((int)`
 - L140 — which tiles
 - L141 `follow(x, z)` — ---- which tiles
-- L170 `same(at, x, z)`
-- L176 `show()` — Draw the wanted view from now on.
-- L183 `drop()`
-- L192 `release(t)`
-- L202 `settle()` — Is everything asked for there?
-- L207 `settled()`
-- L209 — uploads
-- L210 `take(cb, slot, stack)` — ---- uploads
-- L265 — light of lamps
-- L266 `lampsChanged(t, lamps)` — ---- light of lamps
-- L278 `beside(t, i)`
-- L281 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
-- L312 `copy(cb, outer, from, at, words, to, toAt)`
-- L321 `grow(cb, outer, need)` — More room for runs: a larger buffer, the old one copied over and freed when no frame reads it any more.
-- L336 `views()` — Changes with everything that is drawn.
-- L338 `rebuildTable()`
-- L362 `measure()`
-- L380 — the pass's parameters
-- L382 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
-- L396 `levels()`
-- L397 `wide()`
-- L398 `reach()`
-- L399 `highest()`
-- L400 `floor()`
-- L402 `report()`
-- L414 `resetStats()`
-- L416 `bytes()`
-- L420 — life
-- L422 `onCard(bytes)`
-- L424 `create()`
-- L440 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
-- L447 `forget()` — Everything goes: another world, or the textures changed.
-- L463 `texturesChanged()`
-- L465 `begin(cb, stack)`
-- L469 `end(cb, stack)`
-- L473 `barrier(cb, outer, from, fromAccess, to, toAc...)`
-- L479 `free(b)`
-- L481 `close()`
+- L171 `same(at, x, z)`
+- L177 `show()` — Draw the wanted view from now on.
+- L184 `drop()`
+- L193 `release(t)`
+- L203 `settle()` — Is everything asked for there?
+- L208 `settled()`
+- L210 — uploads
+- L211 `take(cb, slot, stack)` — ---- uploads
+- L270 — light of lamps
+- L271 `lampsChanged(t, lamps)` — ---- light of lamps
+- L283 `beside(t, i)`
+- L286 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
+- L317 `copy(cb, outer, from, at, words, to, toAt)`
+- L326 `grow(cb, outer, need)` — More room for runs: a larger buffer, the old one copied over and freed when no frame reads it any more.
+- L341 `views()` — Changes with everything that is drawn.
+- L342 `complete()`
+- L344 `rebuildTable()`
+- L352 `enter(t)` — A tile that is drawn takes its place in the table.
+- L359 `rebuildHeights()` — Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them.
+- L379 `measure()`
+- L397 — the pass's parameters
+- L399 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
+- L413 `levels()`
+- L414 `wide()`
+- L415 `reach()`
+- L416 `highest()`
+- L417 `floor()`
+- L419 `report()`
+- L431 `resetStats()`
+- L433 `bytes()`
+- L437 — life
+- L439 `onCard(bytes)`
+- L441 `create()`
+- L457 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
+- L464 `forget()` — Everything goes: another world, or the textures changed.
+- L480 `texturesChanged()`
+- L482 `begin(cb, stack)`
+- L486 `end(cb, stack)`
+- L490 `barrier(cb, outer, from, fromAccess, to, toAc...)`
+- L496 `free(b)`
+- L498 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLayout.java`
@@ -864,10 +870,11 @@ One far tile as arrays for farwalk.glsl; layers nobody can see are left out.
 - L17 interface `Look` — Which colour a block with these tints (grass, foliage, water) has: a number above 0, below 2^20.
 - L20 `clear(colour)` — Water: what lies under it is seen.
 - L22 `lamp(colour)` — The light it throws: colour (linear, 3 x 8 bits), light level in the highest byte.
-- L37 `FarLayout(f, floor, look)` — @param floor world height of the lowest block
-- L90 `lower(run, start, c, top)` — Is column c no higher than a run's top?
-- L92 `morton(x, z)`
-- L94 `spread(v)`
+- L37 class `Room` — Working room of a thread that makes tiles.
+- L44 `FarLayout(f, floor, look)` — @param floor world height of the lowest block
+- L104 `lower(run, start, c, top)` — Is column c no higher than a run's top?
+- L106 `morton(x, z)`
+- L108 `spread(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarPass.java`
@@ -991,8 +998,8 @@ Ground height per column around the camera, uploaded for the shading pass: a ray
 - L71 `slot(chunkX, chunkZ)`
 - L74 `offset(x, z)` — Byte offset of a column's number; shade.comp's openSky reads the same place.
 - L76 `write(chunkX, chunkZ, chunk)`
-- L82 `clear()`
-- L88 `close()`
+- L84 `clear()`
+- L90 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/HalcyonDenoiser.java`
@@ -1037,39 +1044,40 @@ Short light lists per cell of three grids around the camera: buffer, pipeline, w
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightList.java`
 Finds the glowing blocks of all loaded chunks, keeps them in the light tree, uploads changed pages.
 <!-- auto -->
-- L32 class `LightList` — The glowing blocks of every loaded chunk, kept in a LightTree for the shading pass (docs/plans/M5/lights.md...
-- L49 class `Column` — A chunk in the tree.
-- L52 `Column(chunk)`
-- L65 class `Slot`
-- L73 `LightList()`
-- L76 `blockChanged(x, y, z, before, after)` — A block changed: its section, and those it touches, are searched again before the next frame if light can c...
-- L92 `chunkLoaded(x, z)` — A chunk's blocks arrived, perhaps into a chunk object that was there before.
-- L98 `used()` — Glowing blocks in the tree.
-- L100 `entries()` — Entries the tree takes (16 bytes each).
-- L101 `rescans()`
-- L102 `scanMsPerFrame()`
-- L103 `scanMsMax()`
-- L104 `resetStats()`
-- L107 `update(slot, level, distance, camX, camZ, or...)` — Brings the tree and this frame slot's copy of it up to date.
-- L130 `version()`
-- L131 `buffer(slot)`
-- L132 `bytes(slot)`
-- L134 `upload(slot, originX, originY, originZ)`
-- L173 `wrap(v)`
-- L175 — finding the glowing blocks
-- L177 `search(level, distance, cx, cz, end)`
-- L232 `distance(key, cx, cz)`
-- L238 `column(level, key, r, cx, cz)` — Searches a chunk from top to bottom, or drops it when it is gone.
-- L254 `offsets(r)`
-- L263 `drop(key, c)`
-- L267 `section(level, c, sy)`
-- L294 `buried(level, c, section, idx, x, y, z)` — 1: a glowing or solid block on all six sides, so it can not be seen.
-- L315 `colour(s)`
-- L331 `nearest(rgb)`
-- L341 `recolour()` — What lamps look like may have changed (resource packs): every chunk is searched again.
-- L343 `forget()`
-- L351 `clear()`
-- L359 `opened(before, after)` — A door, trapdoor or gate opened or closed.
+- L33 class `LightList` — The glowing blocks of every loaded chunk, kept in a LightTree for the shading pass (docs/plans/M5/lights.md...
+- L50 class `Column` — A chunk in the tree.
+- L53 `Column(chunk)`
+- L66 class `Slot`
+- L75 `LightList()`
+- L78 `blockChanged(x, y, z, before, after)` — A block changed: its section, and those it touches, are searched again before the next frame if light can c...
+- L94 `chunkLoaded(x, z)` — A chunk's blocks arrived, perhaps into a chunk object that was there before.
+- L100 `used()` — Glowing blocks in the tree.
+- L102 `entries()` — Entries the tree takes (16 bytes each).
+- L103 `rescans()`
+- L104 `scanMsPerFrame()`
+- L105 `scanMsMax()`
+- L106 `resetStats()`
+- L109 `update(slot, level, distance, camX, camZ, or...)` — Brings the tree and this frame slot's copy of it up to date.
+- L132 `version()`
+- L133 `buffer(slot)`
+- L134 `bytes(slot)`
+- L136 `upload(slot, originX, originY, originZ)`
+- L175 `wrap(v)`
+- L177 — finding the glowing blocks
+- L179 `search(level, distance, cx, cz, end)`
+- L234 `distance(key, cx, cz)`
+- L240 `column(level, key, r, cx, cz)` — Searches a chunk from top to bottom, or drops it when it is gone.
+- L256 `offsets(r)`
+- L265 `drop(key, c)`
+- L269 `section(level, c, sy)`
+- L299 `kind(s)` — 0: light passes; 1: closed; from 2 on its light level + 1.
+- L305 `buried(level, c, section, size, idx, x, y, z)` — 1: a glowing or solid block on all six sides, so it can not be seen.
+- L327 `colour(s)`
+- L343 `nearest(rgb)`
+- L353 `recolour()` — What lamps look like may have changed (resource packs): every chunk is searched again.
+- L355 `forget()`
+- L363 `clear()`
+- L371 `opened(before, after)` — A door, trapdoor or gate opened or closed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightTree.java`
@@ -1108,10 +1116,12 @@ Tree over all glowing blocks of the loaded chunks, packed for the GPU; pure, sec
 One bit per chunk: does it stand in the ray tracing scene, so far land is left out there.
 <!-- auto -->
 - L15 class `NearMask` — Which chunks around the camera really stand in the ray tracing scene, one bit each: far land is drawn in al...
-- L26 `update(level, renderDistance, camX, camZ, st...)` — Once per frame.
-- L58 `set(i, now)`
-- L65 `slot(x, z)`
-- L67 `inScene(level, grid, x, z, i, structures)`
+- L28 `update(level, renderDistance, camX, camZ, st...)` — Once per frame.
+- L63 `at(x, z)`
+- L65 `complete(cx, cz, r)`
+- L71 `set(i, now)`
+- L78 `slot(x, z)`
+- L80 `inScene(level, grid, x, z, i, structures)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/OffViewMeshing.java`
@@ -1310,14 +1320,14 @@ Scene entry point: sources register, rebuild() gathers instances into one world-
 - L255 `tableEntryBase(sl)`
 - L258 `tableEntryBaseWords(scene)` — Where the geometry entries start in the live shading table, in 32-bit words (the shader's view of it).
 - L260 `writeInstances(sl, list, first, isStatic)`
-- L282 `ensure(sl, count)`
-- L325 `free(sl)`
-- L337 `tlas()`
-- L338 `rebaseX()`
-- L339 `rebaseY()`
-- L340 `rebaseZ()`
-- L341 `instanceCounts()`
-- L344 `close()`
+- L284 `ensure(sl, count)`
+- L327 `free(sl)`
+- L339 `tlas()`
+- L340 `rebaseX()`
+- L341 `rebaseY()`
+- L342 `rebaseZ()`
+- L343 `instanceCounts()`
+- L346 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShadePass.java`
@@ -2305,10 +2315,22 @@ Upstream VulkanMod.
 
 ## `src/main/java/net/vulkanmod/mixin/util/`
 
+### `src/main/java/net/vulkanmod/mixin/util/CubicSamplerM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `CubicSamplerM`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/mixin/util/ScreenshotRecorderM.java`
 Upstream VulkanMod.
 <!-- auto -->
 - L12 class `ScreenshotRecorderM`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/util/WeightedRandomM.java`
+Upstream VulkanMod.
+<!-- auto -->
+- L12 class `WeightedRandomM`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/mixin/vertex/`
@@ -2549,26 +2571,26 @@ Upstream VulkanMod.
 - L127 `getCameraPos()`
 - L131 `benchCallback()`
 - L135 `setupRenderer(camera, frustum, isCapturedFrustum, s...)`
-- L201 `uploadSections()`
-- L220 `isSectionCompiled(blockPos)`
-- L227 `allChanged()`
-- L259 `setLevel(level)`
-- L285 `addOnAllChangedCallback(runnable)`
-- L289 `clearOnAllChangedCallbacks()`
-- L293 `renderSectionLayer(renderType, camX, camY, camZ, modelVi...)`
-- L357 `sortTranslucentSections(camX, camY, camZ)`
-- L383 `renderBlockEntities(poseStack, camX, camY, camZ)`
-- L419 `scheduleGraphUpdate()`
-- L423 `graphNeedsUpdate()`
-- L427 `getVisibleSectionsCount()`
-- L431 `setSectionDirty(x, y, z, flag)`
-- L437 `getSectionGrid()`
-- L441 `getChunkAreaManager()`
-- L445 `getTaskDispatcher()`
-- L449 `getLastFrame()`
-- L453 `getRenderDistance()`
-- L457 `getChunkStatistics()`
-- L461 `cleanUp()`
+- L202 `uploadSections()`
+- L221 `isSectionCompiled(blockPos)`
+- L228 `allChanged()`
+- L260 `setLevel(level)`
+- L286 `addOnAllChangedCallback(runnable)`
+- L290 `clearOnAllChangedCallbacks()`
+- L294 `renderSectionLayer(renderType, camX, camY, camZ, modelVi...)`
+- L358 `sortTranslucentSections(camX, camY, camZ)`
+- L384 `renderBlockEntities(poseStack, camX, camY, camZ)`
+- L420 `scheduleGraphUpdate()`
+- L424 `graphNeedsUpdate()`
+- L428 `getVisibleSectionsCount()`
+- L432 `setSectionDirty(x, y, z, flag)`
+- L436 `getSectionGrid()`
+- L440 `getChunkAreaManager()`
+- L444 `getTaskDispatcher()`
+- L448 `getLastFrame()`
+- L452 `getRenderDistance()`
+- L456 `getChunkStatistics()`
+- L460 `cleanUp()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/render/chunk/buffer/`
@@ -4250,10 +4272,10 @@ Light of a far hit (sun, sky table, lamps, water, steps thinner than a pixel), s
 - L13 `airTo(uv, t)`
 - L25 `airAlong(d, t)` — The air on t blocks along any direction: from the picture's table where it lies in the picture (last frame'...
 - L36 `farSky()`
-- L44 `farFalls(x, n, side, kind, c, t, s, shadow, su...)` — What falls on the side of a block at x: from the sun, and from all around.
-- L55 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
-- L68 `farSteps(at, wide, d, slope, h, share)`
-- L87 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
+- L44 `farFalls(n, side, kind, c, s, sun, open)` — What falls on the side of a block: from the sun if nothing stands before it, and from all around.
+- L54 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
+- L67 `farSteps(at, wide, d, slope, h, share)`
+- L86 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/farparams.glsl`
@@ -4265,8 +4287,8 @@ The walk of a ray through far columns, and where it may look.
 - L9 `farMorton(c)`
 - L20 `farColumn(tile, code, y0, y1, entered, y, side,...)` — Where a ray that is at height y0 when it comes into the column and y1 when it leaves meets it.
 - L45 `farWalk(o, d, t, tmax, h)` — o: from the eye in x and z, world height in y.
-- L133 `farChunkShown(c)`
-- L139 `farSee(o, d, h, from)` — A ray through far land: only where no chunk stands in the scene (NearMask.java).
+- L141 `farChunkShown(c)`
+- L147 `farSee(o, d, h, from)` — A ray through far land: only where no chunk stands in the scene (NearMask.java).
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/lightcells.comp`

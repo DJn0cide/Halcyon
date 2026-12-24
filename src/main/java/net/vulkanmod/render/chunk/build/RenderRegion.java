@@ -43,7 +43,9 @@ public class RenderRegion implements BlockAndTintGetter, RenderAttachedBlockView
     private final int blendRadius;
 
     private final PalettedContainer<BlockState>[] blockDataContainers;
-    private final BlockState[] blockData;
+    /** One a builder thread: filled again for each section it builds. */
+    private static final ThreadLocal<BlockState[]> BLOCKS = ThreadLocal.withInitial(() -> new BlockState[BLOCK_COUNT]);
+    private BlockState[] blockData;
     private final DataLayer[][] lightData;
 
     private BiomeData biomeData;
@@ -72,14 +74,14 @@ public class RenderRegion implements BlockAndTintGetter, RenderAttachedBlockView
         this.biomeData = biomeData;
         this.blockEntityMap = blockEntityMap;
 
-        this.blockData = new BlockState[BLOCK_COUNT];
-
         this.blockStateGetter = level.isDebug() ? this::debugBlockState : this::defaultBlockState;
 
         this.blendRadius = Minecraft.getInstance().options.biomeBlendRadius().get();
     }
 
+    /** By the thread that builds, before anything is asked. */
     public void loadBlockStates() {
+        blockData = BLOCKS.get();
         Arrays.fill(blockData, Blocks.AIR.defaultBlockState());
 
         for (int x = 0; x <= 2; ++x) {

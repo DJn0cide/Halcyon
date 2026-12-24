@@ -10,18 +10,20 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.vulkanmod.render.chunk.build.RenderRegion;
 import org.joml.Vector3f;
 
+import java.util.Arrays;
+
 public class BiomeData {
     private static final int ZOOM_LENGTH = 4;
     private static final int BIOMES_PER_SECTION = 4 * 4 * 4;
     private static final int SIZE = RenderRegion.SIZE * BIOMES_PER_SECTION;
 
-    Biome[] biomes = new Biome[SIZE];
+    private final Biome[][] biomes = new Biome[RenderRegion.SIZE][];
     private final long biomeZoomSeed;
 
     int secX, secY, secZ;
 
     // Cached cell offsets
-    Vector3f[] offsets = new Vector3f[SIZE];
+    private Vector3f[] offsets;     // made by the thread that builds, when a colour is asked for
 
     public BiomeData(long biomeZoomSeed, int secX, int secY, int secZ) {
         this.biomeZoomSeed = biomeZoomSeed;
@@ -30,33 +32,18 @@ public class BiomeData {
         this.secZ = secZ;
     }
 
-    public void getBiomeData(Level level, LevelChunkSection chunkSection, int secX, int secY, int secZ) {
-        Biome defaultValue = level.registryAccess()
-                                  .registryOrThrow(Registries.BIOME)
-                                  .getHolderOrThrow(Biomes.PLAINS)
-                                  .value();
-
-        int baseIdx = getRelativeSectionIdx(secX, secY, secZ);
-
-        for (int x = 0; x < 4; x++) {
-            for (int y = 0; y < 4; y++) {
-                for (int z = 0; z < 4; z++) {
-                    int relIdx = getRelativeIdx(x, y, z);
-                    int idx = baseIdx + relIdx;
-
-                    if (chunkSection != null) {
-                        biomes[idx] = chunkSection.getNoiseBiome(x, y, z)
-                                                  .value();
-                    }
-                    else {
-                        biomes[idx] = defaultValue;
-                    }
-
-                }
-            }
-        }
-
+    /** The biomes of a section (x, y, z), plains where there is none. */
+    public static Biome[] biomes(Level level, LevelChunkSection section) {
+        Biome[] out = new Biome[BIOMES_PER_SECTION];
+        if (section == null)
+            Arrays.fill(out, level.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS).value());
+        else for (int x = 0; x < 4; x++)
+            for (int y = 0; y < 4; y++)
+                for (int z = 0; z < 4; z++) out[getRelativeIdx(x, y, z)] = section.getNoiseBiome(x, y, z).value();
+        return out;
     }
+
+    public void set(int secX, int secY, int secZ, Biome[] of) { biomes[getRelativeSectionIdx(secX, secY, secZ) / BIOMES_PER_SECTION] = of; }
 
     public Biome getBiome(int blockX, int blockY, int blockZ) {
         int x = blockX - 2;
@@ -99,7 +86,7 @@ public class BiomeData {
             }
         }
 
-        return this.biomes[closestCellIdx];
+        return this.biomes[closestCellIdx / BIOMES_PER_SECTION][closestCellIdx % BIOMES_PER_SECTION];
     }
 
     private int getSectionIdx(int secX, int secY, int secZ) {
@@ -112,6 +99,7 @@ public class BiomeData {
         int relCellZ = cellZ & 3;
         int idx = baseIndex + getRelativeIdx(relCellX, relCellY, relCellZ);
 
+        if (this.offsets == null) this.offsets = new Vector3f[SIZE];
         if (this.offsets[idx] == null) {
             this.offsets[idx] = computeCellOffset(this.biomeZoomSeed, cellX, cellY, cellZ);
         }

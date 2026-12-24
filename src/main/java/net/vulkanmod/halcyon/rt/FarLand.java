@@ -85,9 +85,9 @@ final class FarLand {
     private volatile int round;
     /** The camera's block when the view was laid out: where it should be, and what is drawn. Null: nothing drawn yet. */
     private int[] wantedAt, drawnAt;
-    private Set<FarView.Place> wanted = Set.of(), drawn = Set.of();
+    private volatile Set<FarView.Place> wanted = Set.of(), drawn = Set.of();       // never changed once they are here: Farfield's threads look, too
     private int missing;                       // of the wanted
-    private final int[] table = new int[TABLE_WORDS];
+    private final int[] table = new int[TABLE_WORDS], tops = new int[LEVELS * SQUARE];   // tops: each tile's own highest block
     private boolean tableNew, fresh;
     private int highest, coloursUp, coloursAt;
 
@@ -162,6 +162,7 @@ final class FarLand {
             @Override public void tile(FarTile t, int stage) {
                 if (mine == round) inbox.add(new Arrived(new FarLayout(t, floor, look), new FarView.Place(t.level, t.x, t.z), stage, mine));
             }
+            @Override public boolean wants(FarView.Place p) { return mine == round && (wanted.contains(p) || drawn.contains(p)); }
             @Override public void done(FarView.Place p) { inbox.add(new Arrived(null, p, FarWorld.DONE, mine)); }
         });
         if (missing == 0) show();
@@ -209,13 +210,13 @@ final class FarLand {
     // ---- uploads
     private void take(VkCommandBuffer cb, int slot, MemoryStack stack) {
         long at = lamps(cb, slot, stack), t0 = System.nanoTime();
-        boolean anyDrawn = false;
+        boolean anyDrawn = false, news = drawnAt != wantedAt && missing == 0;
         for (Arrived a; (a = inbox.peek()) != null; ) {
             FarLayout f = a.layout;
             if (f == null) {
                 inbox.poll();
                 Tile t = a.round == round ? tiles.get(a.place) : null;
-                if (t != null && t.stage == FarWorld.LAND) t.stage = FarWorld.DONE;
+                if (t != null && t.stage == FarWorld.LAND) { t.stage = FarWorld.DONE; news = true; }
                 continue;
             }
             long need = TILE_BYTES + f.runs.length * 4L;
@@ -225,10 +226,13 @@ final class FarLand {
             if (t != null && t.writtenIn == frame) break;       // never two copies to one place in a frame
             inbox.poll();
             if (a.round != round) continue;
-            if (!wanted.contains(place) && !drawn.contains(place) || t != null && a.stage <= t.stage) continue;     // no longer wanted, or older than what is there
+            if (!wanted.contains(place) && !drawn.contains(place) || t != null && a.stage != FarWorld.NEWER && a.stage <= t.stage) continue;     // no longer wanted, or older than what is there
             if (need > STAGING - 16) { System.out.println("[Halcyon] far tile left out: " + f.runs.length + " runs"); continue; }
             if (t == null) {
-                if (freeNumbers.isEmpty()) continue;
+                if (freeNumbers.isEmpty()) {          // the old view gives way: a tile is asked for only once, none may be lost
+                    show();
+                    if (!wanted.contains(place) || freeNumbers.isEmpty()) continue;
+                }
                 t = new Tile(place);
                 t.number = freeNumbers.poll();
                 tiles.put(place, t);
@@ -237,8 +241,9 @@ final class FarLand {
             t.runs = f.runs.length;
             t.runAt = pool.take(t.runs);
             if (t.runAt < 0) { grow(cb, stack, t.runs); t.runAt = pool.take(t.runs); }
-            t.stage = a.stage;
+            t.stage = Math.min(a.stage, FarWorld.DONE);
             t.writtenIn = frame;
+            news = true;
             t.highest = f.highest;
             lampsChanged(t, f.lamps);
             long[] s = staging[slot];
@@ -246,7 +251,7 @@ final class FarLand {
             at = copy(cb, stack, s, at, f.columns, columnBuf, (long) t.number * FarLayout.COLUMNS * 4);
             at = copy(cb, stack, s, at, f.runs, runBuf, t.runAt * 4L);
             at = copy(cb, stack, s, at, new int[]{t.runAt, t.light}, baseBuf, t.number * 8L);
-            anyDrawn |= drawn.contains(place);
+            if (drawn.contains(place)) { enter(t); anyDrawn = true; }
             uploaded++;
         }
         int known = colours.count();
@@ -258,8 +263,8 @@ final class FarLand {
             MemoryUtil.memFree(b);
             coloursUp += n;
         }
-        if (anyDrawn) rebuildTable();
-        measure();
+        if (anyDrawn) rebuildHeights();
+        if (news) measure();
     }
 
     // ---- light of lamps
@@ -334,15 +339,27 @@ final class FarLand {
     private int views;
     /** Changes with everything that is drawn. */
     int views() { return views; }
+    int complete() { return mask.complete; }
 
     private void rebuildTable() {
+        Arrays.fill(table, 0, LEVELS * SQUARE, 0);
+        Arrays.fill(tops, 0);
+        for (Tile t : tiles.values()) if (drawn.contains(t.place)) enter(t);
+        rebuildHeights();
+    }
+
+    /** A tile that is drawn takes its place in the table. */
+    private void enter(Tile t) {
+        int l = t.place.level(), i = (l * WIDE + t.place.z() - VIEW.first(l, drawnAt[1])) * WIDE + t.place.x() - VIEW.first(l, drawnAt[0]);
+        table[i] = t.number;
+        tops[i] = t.highest;
+    }
+
+    /** Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them. */
+    private void rebuildHeights() {
         views++;
-        Arrays.fill(table, 0, MASK_AT, 0);
-        for (Tile t : tiles.values()) if (drawn.contains(t.place)) {
-            int l = t.place.level(), i = (l * WIDE + t.place.z() - VIEW.first(l, drawnAt[1])) * WIDE + t.place.x() - VIEW.first(l, drawnAt[0]);
-            table[i] = t.number;
-            table[LEVELS * SQUARE + i] = t.highest;
-        }
+        System.arraycopy(tops, 0, table, LEVELS * SQUARE, LEVELS * SQUARE);
+        Arrays.fill(table, 2 * LEVELS * SQUARE, MASK_AT, 0);
         int most = 0;
         for (int l = 0; l < LEVELS; l++) for (int z = 0; z < WIDE; z++) for (int x = 0; x < WIDE; x++) {
             int i = LEVELS * SQUARE + (l * WIDE + z) * WIDE + x;

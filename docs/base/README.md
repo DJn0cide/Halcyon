@@ -34,6 +34,8 @@ Mod id stays `vulkanmod`.
 | `render/vertex/TerrainRenderType.java` | `SOLID` is in both compact draw sets, so the raster pass draws those faces |
 | `vulkanmod.accesswidener` | `SpriteContents.originalImage` (the texel check) |
 | `render/chunk/build/task/BuildTask.java` | debug only: `WaterVolumeCheck.check` after the quads are written |
+| `render/chunk/build/RenderRegionBuilder.java`, `RenderRegion.java`, `build/biome/BiomeData.java`, `render/chunk/WorldRenderer.java` | copies of blocks, light and biomes are shared by all sections built in one frame (`newFrame`), working arrays kept per builder thread |
+| `mixin/util/CubicSamplerM.java`, `WeightedRandomM.java` | ours: the game's sky colour and weighted model choice without throwaway objects, same results |
 | `vulkanmod.mixins.json` | lists our `halcyon.*` mixins; the ray tracing ones are `halcyon.accel.*` |
 | `mixin/MixinPlugin.java` | `halcyon.accel.*` mixins apply only with `-Dhalcyon.rt.accel` (see "Ray tracing mixins") |
 | `config/gui/VOptionScreen.java`, `VOptionList.java`, `config/option/Option.java` | a screen can take its pages from a supplier; a Halcyon button when Halcyon has a category; options can be greyed out with a reason (`setDisabled`) |
@@ -43,6 +45,7 @@ Mod id stays `vulkanmod`.
 ## Build and run
 - `./gradlew build -q` (JDK 21). `./gradlew test` for unit tests.
 - Suite: `./gradlew runClient -PwithGeoforge` (needs `ModCreation/mod/build/libs/geoforge-0.1.0.jar`).
+- Garbage collector: generational ZGC, 10 GB; `-Pg1` for Java's default (why: `docs/plans/M7/far-land.md`, gotchas).
 - Validation layers: `-PhalcyonValidation=true`.
 - Left out of the suite: Sodium, Iris and the other render mods (they cannot run on Vulkan).
 
