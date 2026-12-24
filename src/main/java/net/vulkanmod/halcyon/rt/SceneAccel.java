@@ -261,18 +261,20 @@ public final class SceneAccel implements AutoCloseable {
         long entryBase = tableEntryBase(sl);
         for (int i = 0; i < list.size(); i++) {
             AccelInstance in = list.get(i);
-            int n = in.geoms() == null ? 0 : in.geoms().length;
+            long[] geoms = in.geoms();
+            float[] m = in.transform();
+            int n = geoms == null ? 0 : geoms.length;
             int entry = isStatic ? sl.staticEntries : sl.staticEntries + sl.tailEntries;
             MemoryUtil.memPutInt(sl.shPtr + (first + i) * 4L, n == 0 ? -1 : entry);
             for (int g = 0; g < n; g++) {
                 long q = sl.shPtr + entryBase + (entry + g) * 16L;
-                MemoryUtil.memPutLong(q, in.geoms()[g]);
+                MemoryUtil.memPutLong(q, geoms[g]);
                 MemoryUtil.memPutInt(q + 8, in.stride());
                 MemoryUtil.memPutInt(q + 12, in.mask());
             }
             if (isStatic) sl.staticEntries += n; else sl.tailEntries += n;
             long p = sl.instPtr + (first + i) * 64L;
-            for (int k = 0; k < 12; k++) MemoryUtil.memPutFloat(p + k * 4L, in.transform()[k]);
+            for (int k = 0; k < 12; k++) MemoryUtil.memPutFloat(p + k * 4L, m[k]);
             MemoryUtil.memPutInt(p + 48, (in.customIndex() & 0xFFFFFF) | (in.mask() & 0xFF) << 24);
             MemoryUtil.memPutInt(p + 52, (in.mask() & ~3) != 0 ? VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR << 24 : 0);   // chunks (mask 1, 2) can be culled like the raster does; entities, hand and far tiles stay two sided
             MemoryUtil.memPutLong(p + 56, in.blas());

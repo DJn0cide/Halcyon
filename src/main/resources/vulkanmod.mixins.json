@@ -90,6 +90,8 @@
     "texture.MAbstractTexture",
     "texture.MTextureUtil",
 
+    "util.CubicSamplerM",
+    "util.WeightedRandomM",
     "util.ScreenshotRecorderM",
 
     "vertex.EntityOutlineGeneratorM",

@@ -1,0 +1,22 @@
+// What the far land's shaders read (written by FarPass.java and FarLand.java). The including shader enables GL_EXT_buffer_reference first.
+layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer FarWords { uint v[]; };
+layout(buffer_reference, std430) readonly buffer FarParams {
+    mat4 invViewProj, prevViewProj;
+    vec4 eye;         // xyz the eye from the camera (view bobbing), w the eye's world height
+    vec4 camDelta;    // xyz camera - previous camera, w 1 when a previous frame exists
+    vec4 jitter;      // xy as in primary.comp, zw the camera within its chunk
+    ivec4 dims;       // width, height, levels, tiles along a square
+    vec4 bend;        // x 1 / 2R, y highest block, z floor, w how far the land reaches
+    ivec4 near;       // xy the camera's chunk, z chunks around it that can be in the scene, w FarPass.mode
+    vec4 sunAt;       // farSun's table: xy the eye minus its corner in blocks, z 1 / its width (0: no land yet), w: the height its heights count from
+    vec4 lens;        // x: how wide a pixel is one block away, y: within that many chunks to every side all are in the scene (-1: not even the camera's)
+    vec4 level[8];    // xy: eye minus the square's corner in blocks, z: blocks a column, w: 1 / z
+    ivec4 origin[8];  // xy: the square's corner in columns of the level, zw: corner of the finer square inside it
+    FarWords tables;  // tile numbers [level][tile] (0: an empty one), highest blocks [level][tile], [level][2 x 2 tiles], then the chunks in the scene
+    FarWords heights; // [tile] 2730 words, two numbers each: highest block of 1, 2, 4 .. 32 columns, each size in Morton order
+    FarWords columns; // [tile] 4096 in Morton order: first run (20 bits, from the tile's own) and number of runs
+    FarWords runBase; // [tile] where its runs begin, where its light from lamps is (0: none)
+    FarWords runs;    // top above the floor (12 bits), colour (20 bits, 0 = air); from the top down, the last goes on to the floor
+    FarWords colours; // sRGB, what it is in the highest byte
+    FarWords lights;  // [light] two words a column in Morton order (FarLamps.java)
+};

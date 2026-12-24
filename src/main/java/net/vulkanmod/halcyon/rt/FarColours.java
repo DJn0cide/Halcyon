@@ -1,6 +1,7 @@
 package net.vulkanmod.halcyon.rt;
 
 import net.minecraft.tags.BlockTags;
+import net.vulkanmod.halcyon.material.LampColour;
 import net.vulkanmod.halcyon.material.PbrAtlas;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BiomeColors;
@@ -33,14 +34,15 @@ final class FarColours implements FarLayout.Look {
     static final int MOST = 1 << 16;
 
     /** tint: 0 none, 1 grass, 2 foliage, 3 water; the mean colour in linear light. */
-    private record Block_(float r, float g, float b, int tint, int kind) {}
+    private record Block_(float r, float g, float b, int tint, int kind, int lamp) {}
 
     private final ConcurrentHashMap<Integer, Block_> blocks = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Integer, Integer> numbers = new ConcurrentHashMap<>();
-    private final int[] table = new int[MOST];
+    private final int[] table = new int[MOST], lamps = new int[MOST];
     private volatile int count = 1;           // 0 is air; raised after the entry is written, so the render thread needs no lock
 
     @Override public boolean clear(int colour) { return (table[colour] >>> 24 & WATER) != 0; }
+    @Override public int lamp(int colour) { return lamps[colour]; }
     int count() { return count; }
     int[] range(int from, int to) { return Arrays.copyOfRange(table, from, to); }
 
@@ -48,14 +50,19 @@ final class FarColours implements FarLayout.Look {
         Block_ b = blocks.computeIfAbsent(state, FarColours::look);
         int t = b.tint == 0 ? 0xFFFFFF : tints[b.tint - 1];
         int c = code(b.r * linear(t >> 16 & 255)) << 16 | code(b.g * linear(t >> 8 & 255)) << 8 | code(b.b * linear(t & 255)) | b.kind << 24;
-        return numbers.computeIfAbsent(c, this::add);
+        Integer n = numbers.get(c);
+        return n != null ? n : add(c, b.lamp);
     }
 
-    private synchronized int add(int c) {
+    private synchronized int add(int c, int lamp) {
+        Integer known = numbers.get(c);
+        if (known != null) return known;
         if (count == MOST) return MOST - 1;    // never seen: a view has some thousand
         int n = count;
         table[n] = c;
+        lamps[n] = lamp;
         count = n + 1;
+        numbers.put(c, n);
         return n;
     }
 
@@ -76,7 +83,7 @@ final class FarColours implements FarLayout.Look {
 
     private static Block_ look(int id) {
         BlockState s = Block.stateById(id);
-        if (s.is(Blocks.WATER) || s.is(Blocks.ICE)) return new Block_(1, 1, 1, 3, WATER);     // loaded ice is as clear and as dark over deep water
+        if (s.is(Blocks.WATER) || s.is(Blocks.ICE)) return new Block_(1, 1, 1, 3, WATER, 0);     // loaded ice is as clear and as dark over deep water
         float[] c = {0, 0, 0};
         int tint = 0, kind = s.getBlock() instanceof LeavesBlock ? LEAVES : s.is(Blocks.GRASS_BLOCK) ? GRASS : s.is(BlockTags.ICE) ? ICE : 0, level = s.getLightEmission();
         float glow = 1;
@@ -107,7 +114,7 @@ final class FarColours implements FarLayout.Look {
             c[0] = linear(m >> 16 & 255); c[1] = linear(m >> 8 & 255); c[2] = linear(m & 255);
         }
         if (level > 0) kind |= Math.clamp(Math.round(level * glow), 1, 15) << 4;
-        return new Block_(c[0], c[1], c[2], tint, kind);
+        return new Block_(c[0], c[1], c[2], tint, kind, level == 0 ? 0 : LampColour.of(s) | level << 24);
     }
 
     /** Mean colour in linear light; returns how much of the picture is not a hole. */

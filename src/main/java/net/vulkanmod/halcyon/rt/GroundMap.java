@@ -74,9 +74,11 @@ final class GroundMap {
     static long offset(int x, int z) { return ((z & SIZE - 1) * (long) SIZE + (x & SIZE - 1)) * 2; }
 
     private static void write(int chunkX, int chunkZ, LevelChunk chunk) {
-        for (int z = 0; z < 16; z++)
-            for (int x = 0; x < 16; x++)
-                MemoryUtil.memPutShort(pointer + offset((chunkX << 4) + x, (chunkZ << 4) + z), chunk == null ? UNKNOWN : (short) CaveCut.ground(chunk, x, z));
+        short[] ground = chunk == null ? null : CaveCut.heights(chunk);
+        for (int z = 0; z < 16; z++) {
+            long row = pointer + offset(chunkX << 4, (chunkZ << 4) + z);      // a chunk's row never wraps
+            for (int x = 0; x < 16; x++) MemoryUtil.memPutShort(row + 2 * x, ground == null ? UNKNOWN : ground[z << 4 | x]);
+        }
     }
 
     private static void clear() {

@@ -1,0 +1,105 @@
+#version 460
+// Shadows of far land on the loaded chunks (docs/plans/M7/far-light.md, S1): for every spot of a square around the camera the height from which the whole
+// sun (or moon) is clear of all far land (x), and the one below which none of it is (y), both from sunAt.w. One march a spot, over the heights
+// only. Chunks in the scene are left out: their own rays do them. Things that hang in the air with a wide gap below them throw no shadow here.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D skyViewLut;
+layout(set = 0, binding = 1) uniform sampler2D transLut;
+layout(set = 0, binding = 2, rg16f) uniform writeonly image2D outSun;
+layout(set = 0, binding = 3, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#include "skycommon.glsl"
+#include "skylookup.glsl"
+#include "farparams.glsl"
+layout(push_constant) uniform FarPush { FarParams fp; int every, turn; };   // one row in every, the turn-th: the sun moves slowly
+#include "farwalk.glsl"
+const float GAP = 24.0, SHADOWS = 0.25 / 1.5;   // as far as in farlight.glsl
+
+// The top of what stands on the ground in this column, crowns of trees included.
+float standing(uint tile, uint code) {
+    uint w = fp.columns.v[tile * 4096u + code], n = w >> 20, r = fp.runBase.v[2u * tile] + (w & 0xFFFFFu);
+    float top = 0.0, under = 0.0;
+    bool solid = false;
+    for (uint i = 0u; i < n; i++) {
+        uint a = fp.runs.v[r + i];
+        float y = float(a & 4095u);
+        bool now = a >> 12 != 0u;
+        if (now && !solid && (i == 0u || under - y > GAP)) top = y;
+        if (!now && solid) under = y;
+        solid = now;
+    }
+    return top + fp.bend.z;
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.x, gl_GlobalInvocationID.y * uint(every) + uint(turn)), size = imageSize(outSun);
+    if (any(greaterThanEqual(id, size))) return;
+    vec3 l = lum(sunLight()) >= lum(moonLight()) ? sky.sunDir.xyz : sky.moonDir.xyz;     // as directLight picks it
+    vec2 o = (vec2(id) + 0.5) / (fp.sunAt.z * float(size.x)) - fp.sunAt.xy, dh = l.xz / max(length(l.xz), 1e-4);
+    dh = mix(dh, vec2(1e-6), lessThan(abs(dh), vec2(1e-6)));
+    vec2 id2 = 1.0 / dh;
+    float up = asin(clamp(l.y, -1.0, 1.0)), lowTan = tan(clamp(up - sky.sunDir.w, -1.5, 1.5)), highTan = tan(clamp(up + sky.sunDir.w, -1.5, 1.5)), k = fp.bend.x;
+    ivec2 way = ivec2(greaterThan(dh, vec2(0.0)));
+    int L = 0, m = 4, levels = fp.dims.z, wide = fp.dims.w, S = wide * 64;
+    ivec2 c = ivec2(floor((o + fp.level[0].xy) * fp.level[0].w));
+    vec2 need = vec2(fp.sunAt.w - 400.0);
+    float s = 0.0;
+    if (highTan <= 0.0 || up > 1.4) { imageStore(outSun, id, vec4(-400.0)); return; }
+    for (int i = 0; i < 1024; i++) {
+        if (((c.x | c.y) & ~(S - 1)) != 0) {
+            if (++L >= levels) break;
+            c = (c + fp.origin[L - 1].xy >> 1) - fp.origin[L].xy;
+            m = max(m - 1, 0);
+            continue;
+        }
+        vec4 lv = fp.level[L];
+        ivec2 q = c - fp.origin[L].zw;
+        bool finer = L > 0 && ((q.x | q.y) & ~(S / 2 - 1)) == 0;
+        if (finer && m < 6) {
+            ivec2 lo = 2 * (c + fp.origin[L].xy) - fp.origin[L - 1].xy;
+            L--;
+            c = clamp(ivec2(floor((o + dh * s + fp.level[L].xy) * fp.level[L].w)), lo, lo + 1);
+            continue;
+        }
+        ivec2 cm = c >> m;
+        vec2 tb = (vec2(cm + way << m) * lv.z - lv.xy - o) * id2;
+        bool alongX = tb.x < tb.y;
+        float s1 = max(alongX ? tb.x : tb.y, s);
+        uint tile = 0u, code = 0u, top;
+        if (m >= 6) top = fp.tables.v[m == 6 ? (levels + L) * wide * wide + cm.y * wide + cm.x : (2 * levels * wide * wide) + (L * wide / 2 + cm.y) * wide / 2 + cm.x];
+        else {
+            tile = fp.tables.v[(L * wide + (c.y >> 6)) * wide + (c.x >> 6)];
+            code = farMorton(uvec2(c & 63));
+            uint e = FAR_BASE[m] + (code >> 2 * m), pair = fp.heights.v[tile * 2730u + (e >> 1)];
+            top = (e & 1u) != 0u ? pair >> 16 : pair & 0xFFFFu;
+        }
+        vec2 drop = s * vec2(lowTan, highTan) + k * s * s, end = s1 * vec2(lowTan, highTan) + k * s1 * s1;
+        drop = min(drop, end);                    // the lower edge may be below the horizon
+        float H = float(top) + fp.bend.z;
+        bool over = any(greaterThan(vec2(H) - drop, need));
+        if (over) {
+            float wideAs = lv.z * float(1 << m);
+            vec2 mid = (vec2(cm) + 0.5) * wideAs - lv.xy;
+            ivec2 chunk = ivec2(floor((mid + fp.jitter.zw) / 16.0));
+            if (wideAs <= 16.0 && max(abs(chunk.x), abs(chunk.y)) <= fp.near.z && farChunkShown(fp.near.xy + chunk)) over = false;
+        }
+        if (over) {
+            if (m > 0) {
+                if (finer) { m = m == 6 ? 5 : 6; continue; }
+                m--;
+                c = clamp(ivec2(floor((o + dh * s + lv.xy) * lv.w)), cm << m + 1, (cm + 1 << m + 1) - 1);
+                continue;
+            }
+            need = max(need, vec2(standing(tile, code)) - drop);
+        }
+        s = s1;
+        if (s > fp.bend.w * SHADOWS) break;
+        if (fp.bend.y - s * highTan - k * s * s < need.y && fp.bend.y - s * lowTan - k * s * s < need.x && lowTan >= 0.0) break;     // nothing further on is that high
+        ivec2 lo = cm << m, n = clamp(ivec2(floor((o + dh * s + lv.xy) * lv.w)), lo, lo + (1 << m) - 1);
+        if (alongX) n.x = way.x == 1 ? lo.x + (1 << m) : lo.x - 1; else n.y = way.y == 1 ? lo.y + (1 << m) : lo.y - 1;
+        ivec2 parent = n >> m + 1;
+        c = n;
+        if (m < 7 && any(notEqual(parent, cm >> 1))) m++;
+    }
+    imageStore(outSun, id, vec4(max(need.x, need.y + 0.5) - fp.sunAt.w, need.y - fp.sunAt.w, 0.0, 0.0));
+}

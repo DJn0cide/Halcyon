@@ -7,6 +7,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.Palette;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.vulkanmod.halcyon.material.LampColour;
 import net.vulkanmod.vulkan.Vulkan;
@@ -68,7 +69,8 @@ public final class LightList {
     private static int rescans;
     private static double scanMsTotal, scanMsMax;
     private static long frames;
-    private static final int[] found = new int[4096];
+    private static final int[] found = new int[4096], IDS = new int[4096];
+    private static final byte[] KINDS = new byte[4096];
 
     private LightList() {}
 
@@ -271,17 +273,20 @@ public final class LightList {
         boolean open = false;
         if (!section.hasOnlyAir() && section.maybeHas(s -> s.getLightEmission() > 0)) {
             rescans++;
-            for (int y = 0; y < 16; y++)
-                for (int z = 0; z < 16; z++)
-                    for (int x = 0; x < 16; x++) {
-                        BlockState s = section.getBlockState(x, y, z);
-                        int light = s.getLightEmission();
-                        if (light <= 0) continue;
-                        int hidden = buried(level, c, section, idx, x, y, z);
-                        if (hidden == 1) continue;
-                        open |= hidden == 2;
-                        found[n++] = LightTree.pack(x, y, z, Math.min(light, 15), colour(s));
-                    }
+            var data = section.getStates().data;
+            Palette<BlockState> palette = data.palette();
+            data.storage().unpack(IDS);
+            int size = palette.getSize();
+            byte[] what = size > KINDS.length ? null : KINDS;             // null: the game's own list of all blocks, asked block by block
+            if (what != null) for (int i = 0; i < size; i++) what[i] = kind(palette.valueFor(i));
+            for (int i = 0; i < 4096; i++) {                              // y, z, x
+                int k = what != null ? what[IDS[i]] : kind(palette.valueFor(IDS[i]));
+                if (k <= 1) continue;
+                int hidden = buried(level, c, section, size, idx, i & 15, i >> 8, i >> 4 & 15);
+                if (hidden == 1) continue;
+                open |= hidden == 2;
+                found[n++] = LightTree.pack(i & 15, i >> 8, i >> 4 & 15, k - 1, colour(palette.valueFor(IDS[i])));
+            }
         }
         if (open) c.open.add(sy);
         else c.open.remove(sy);
@@ -290,8 +295,14 @@ public final class LightList {
         TREE.set(c.chunk.getPos().x, sy, c.chunk.getPos().z, Arrays.copyOf(found, n));
     }
 
+    /** 0: light passes; 1: closed; from 2 on its light level + 1. */
+    private static byte kind(BlockState s) {
+        int light = s.getLightEmission();
+        return (byte) (light > 0 ? Math.min(light, 15) + 1 : s.canOcclude() ? 1 : 0);
+    }
+
     /** 1: a glowing or solid block on all six sides, so it can not be seen. 2: it would be, but for a chunk that is not loaded. 0: seen. */
-    private static int buried(ClientLevel level, Column c, LevelChunkSection section, int idx, int x, int y, int z) {
+    private static int buried(ClientLevel level, Column c, LevelChunkSection section, int size, int idx, int x, int y, int z) {
         boolean unknown = false;
         for (int d = 0; d < 6; d++) {
             int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0), nz = z + (d == 4 ? 1 : d == 5 ? -1 : 0);
@@ -306,8 +317,9 @@ public final class LightList {
                 if (o == null) { unknown = true; continue; }
                 s = o.getSection(idx);
             }
-            BlockState b = s.getBlockState(nx & 15, ny & 15, nz & 15);
-            if (b.getLightEmission() == 0 && !b.canOcclude()) return 0;
+            if (s == section && size <= KINDS.length) {
+                if (KINDS[IDS[(ny << 4 | nz) << 4 | nx]] == 0) return 0;
+            } else if (kind(s.getBlockState(nx & 15, ny & 15, nz & 15)) == 0) return 0;
         }
         return unknown ? 2 : 1;
     }

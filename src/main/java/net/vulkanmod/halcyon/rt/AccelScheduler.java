@@ -70,6 +70,8 @@ public final class AccelScheduler implements AccelSource {
         Version current;
         long dirtyAtNanos;
         int customIndex;
+        AccelInstance made;      // as last given to the scene, for this origin
+        long madeX, madeY, madeZ;
 
         Blas(long key, boolean water, boolean own) {
             this.key = key;
@@ -224,11 +226,14 @@ public final class AccelScheduler implements AccelSource {
         for (Blas b : blases.values()) {
             Version v = b.current;
             if (v == null) continue;
-            long moving = b.foliage ? sway.addressFor(v.geom) : 0;
-            out.add(new AccelInstance(moving != 0 ? moving : v.address,
-                    new float[]{1, 0, 0, b.ox - rx, 0, 1, 0, b.oy - ry, 0, 0, 1, b.oz - rz},
-                    b.water ? SceneAccel.MASK_WATER : SceneAccel.MASK_SOLID, b.customIndex, v.geom,
-                    AccelInstance.STRIDE_CHUNK));
+            long moving = b.foliage ? sway.addressFor(v.geom) : 0, address = moving != 0 ? moving : v.address;
+            AccelInstance in = b.made;
+            if (in == null || in.blas() != address || in.geoms() != v.geom || in.customIndex() != b.customIndex || b.madeX != rx || b.madeY != ry || b.madeZ != rz) {
+                in = b.made = new AccelInstance(address, new float[]{1, 0, 0, b.ox - rx, 0, 1, 0, b.oy - ry, 0, 0, 1, b.oz - rz},
+                        b.water ? SceneAccel.MASK_WATER : SceneAccel.MASK_SOLID, b.customIndex, v.geom, AccelInstance.STRIDE_CHUNK);
+                b.madeX = rx; b.madeY = ry; b.madeZ = rz;
+            }
+            out.add(in);
         }
     }
 

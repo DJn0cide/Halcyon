@@ -13,6 +13,8 @@ base {
 loom {
 	runs {
 		client {
+			// generational ZGC: G1 stopped the game 20 to 80 ms every two seconds of flight; -Pg1 to compare
+			if (!project.hasProperty('g1')) vmArgs '-Xmx10G', '-XX:+UseZGC', '-XX:+ZGenerational'
 			// -PwithGeoforge: play in a Geoforge planet with the modpack. See docs/base/README.md.
 			// -Pbench=<scene.json> [-PbenchOut=<file>] [-PbenchCommit=<hash>]: unattended profiler run (docs/profiler)
 			if (project.hasProperty('bench')) {
@@ -142,7 +144,7 @@ sourceSets { farfieldApi }
 dependencies {
 	compileOnly sourceSets.farfieldApi.output
 	testImplementation sourceSets.farfieldApi.output
-	if (project.hasProperty('withGeoforge') && !project.hasProperty('noFarfield')) modLocalRuntime files('../../Farfield/mod/build/libs/farfield-0.1.0.jar')
+	if (project.hasProperty('withGeoforge') && !project.hasProperty('noFarfield')) modLocalRuntime files(project.findProperty('farfieldJar') ?: '../../Farfield/mod/build/libs/farfield-0.1.0.jar')
 }
 
 // Unit tests for the pure parts (no game needed).

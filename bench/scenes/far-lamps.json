@@ -1,0 +1,43 @@
+{
+ "name": "far-lamps",
+ "position": [
+  3872,
+  130,
+  -1720,
+  0,
+  3
+ ],
+ "time": 18000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 3872 130 -1720 0 3"
+ ],
+ "views": [
+  {
+   "name": "y0",
+   "yaw": 0,
+   "pitch": 3
+  },
+  {
+   "name": "y90",
+   "yaw": 90,
+   "pitch": 3
+  },
+  {
+   "name": "y180",
+   "yaw": 180,
+   "pitch": 3
+  },
+  {
+   "name": "y270",
+   "yaw": 270,
+   "pitch": 3
+  }
+ ]
+}

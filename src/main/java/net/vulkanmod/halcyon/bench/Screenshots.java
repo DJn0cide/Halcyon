@@ -53,7 +53,7 @@ final class Screenshots {
         }
         if ((SceneSettings.still ? wait == 0 : wait > 0) && (scene.shotYawPerFrame != 0 || scene.shotMovePerFrame != null)) {   // moving-camera shot (4.5b): pose = start + frame * rate, no interpolation
             double[] m = scene.shotMovePerFrame == null ? new double[3] : scene.shotMovePerFrame;
-            int at = SceneSettings.still || taken > 0 ? scene.shotFrames - 2 : wait;   // the photograph shows the frame before the one it is taken in; a burst shows how the picture settles after the stop
+            int at = SceneSettings.moving ? wait + taken * SceneSettings.gap : SceneSettings.still || taken > 0 ? scene.shotFrames - 2 : wait;   // the photograph shows the frame before the one it is taken in; a burst shows how the picture settles after the stop
             mc.player.moveTo(scene.position[0] + m[0] * at, scene.position[1] + m[1] * at, scene.position[2] + m[2] * at,
                     (float) (v.yaw() + scene.shotYawPerFrame * at), v.pitch());
             mc.player.setDeltaMovement(0, 0, 0);

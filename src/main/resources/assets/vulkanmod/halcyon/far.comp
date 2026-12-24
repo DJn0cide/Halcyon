@@ -6,83 +6,62 @@ layout(local_size_x = 8, local_size_y = 4) in;
 layout(set = 0, binding = 0) uniform sampler2D skyViewLut;
 layout(set = 0, binding = 1) uniform sampler2D transLut;
 layout(set = 0, binding = 2) uniform sampler2D air;
-layout(set = 0, binding = 3, r32f) uniform image2D gHitT;
-layout(set = 0, binding = 4, rg16f) uniform writeonly image2D gMotion;
-layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D colour;
-layout(set = 0, binding = 6, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+layout(set = 0, binding = 3) uniform usampler2D gIds;
+layout(set = 0, binding = 4) uniform sampler2D gNormal;
+layout(set = 0, binding = 5) uniform usampler2D sigDirect;     // shade.comp, splitWalk
+layout(set = 0, binding = 6) uniform usampler2D sigExtra;
+layout(set = 0, binding = 7, r32f) uniform image2D gHitT;
+layout(set = 0, binding = 8, rg16f) uniform writeonly image2D gMotion;
+layout(set = 0, binding = 9, rgba16f) uniform image2D colour;
+layout(set = 0, binding = 10, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 #include "skycommon.glsl"
 #include "skylookup.glsl"
+#include "farparams.glsl"
+layout(push_constant) uniform FarPush { FarParams fp; int signals; };   // signals: the denoiser's images are there
 #include "farwalk.glsl"
 
-const float SHADOWS = 0.25 / 1.5;   // a quarter of the land's reach (bend.w is 1.5 times it): beyond it only the sides' own shade (user's decision, 2026-12-23)
-// Matched to the loaded chunks by drawing both ways (debug/far-terrain/profile.md, T1).
-const vec3 WATER_SIGMA = vec3(100.0, 20.0, 8.0) / 255.0;   // as in shade.comp
-const float EMIT_RADIANCE = 4.0;                           // as in shade.comp
-const float LEAF_TOP = 0.85, LEAF_THROUGH = 0.35, LEAF_OPEN = 0.7;
-const vec3 GRASS_COVER = vec3(0.56, 0.48, 0.3);   // plants on it shade it
+#include "farlight.glsl"
+#include "packlight.glsl"
 
-vec3 fromSrgb(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), greaterThan(c, vec3(0.04045))); }
-
-vec4 airTo(vec2 uv, float t) {
-    float s = pow(t / p.bend.w, 1.0 / 3.0) * 32.0 - 1.0;
-    float i = clamp(floor(s), 0.0, 30.0), f = clamp(s - i, -1.0, 1.0);
-    vec2 at = vec2(clamp(uv.x * 32.0, 0.5, 31.5), clamp(uv.y * 32.0, 0.5, 31.5)) / vec2(1024.0, 33.0);
-    vec4 a = textureLod(air, at + vec2(i / 32.0, 0.0), 0.0);
-    if (f < 0.0) return mix(vec4(0, 0, 0, 1), a, clamp(s + 1.0, 0.0, 1.0));       // nearer than the first slice
-    return mix(a, textureLod(air, at + vec2((i + 1.0) / 32.0, 0.0), 0.0), f);
+vec3 octDecode(vec2 e) {
+    vec3 v = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    if (v.z < 0.0) v.xy = (1.0 - abs(v.yx)) * vec2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(v);
 }
-
-float lit(vec3 x, vec3 l) { FarHit h; return farWalk(x, l, 0.0, p.bend.w, h) ? 0.0 : 1.0; }
+void move(ivec2 px, vec3 d, float t, vec2 ndc) {
+    vec4 pc = fp.prevViewProj * vec4(fp.eye.xyz + d * t + fp.camDelta.xyz, 1.0);
+    imageStore(gMotion, px, vec4(fp.camDelta.w > 0.5 ? (pc.xy / pc.w - ndc) * vec2(0.5, -0.5) : vec2(0.0), 0.0, 0.0));
+}
+// Water and glass that show mostly far land move on the screen like that land, not like their own surface: the upscaler needs to know.
+void throughClear(ivec2 px, float z, vec3 d, vec2 ndc) {
+    uint kind = texelFetch(gIds, px, 0).r & 255u;
+    if (kind != 2u && kind != 3u) return;
+    uvec2 sig = texelFetch(sigDirect, px, 0).rg;
+    vec2 dist = unpackHalf2x16(sig.y);                                       // seen through, mirrored: 2000 is the sky
+    bvec2 land = bvec2((sig.x & 2047u) == 2047u && dist.x > 0.0 && dist.x < 1999.0, (sig.x >> 11u & 2047u) == 2047u && dist.y > 0.0 && dist.y < 1999.0);
+    if (!any(land)) return;
+    vec3 all_ = imageLoad(colour, px).rgb, unlit = unpackLight(texelFetch(sigExtra, px, 0).r);
+    if (unlit.r + unlit.g + unlit.b < 0.5 * (all_.r + all_.g + all_.b)) return;
+    bool mirror = land.y && (!land.x || abs(dot(octDecode(texelFetch(gNormal, px, 0).rg), d)) < 0.17);     // both: at this angle water mirrors half
+    move(px, d, z + (mirror ? dist.y : dist.x), ndc);
+}
 
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
-    if (px.x >= p.dims.x || px.y >= p.dims.y || (imageLoad(gHitT, px).r >= 0.0 && p.near.w != 2)) return;
-    vec2 uv = (vec2(px) + 0.5 + p.jitter.xy) / vec2(p.dims.xy), ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    vec4 far = p.invViewProj * vec4(ndc, 0.5, 1.0);
-    vec3 d = normalize(far.xyz / far.w - p.eye.xyz);
+    if (px.x >= fp.dims.x || px.y >= fp.dims.y) return;
+    float z = imageLoad(gHitT, px).r;
+    if (z >= 0.0 && fp.near.w != 2 && signals == 0) return;
+    vec2 uv = (vec2(px) + 0.5 + fp.jitter.xy) / vec2(fp.dims.xy), ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    vec4 far = fp.invViewProj * vec4(ndc, 0.5, 1.0);
+    vec3 d = normalize(far.xyz / far.w - fp.eye.xyz);
+    if (z >= 0.0 && fp.near.w != 2) { throughClear(px, z, d, ndc); return; }
     FarHit h;
     float from;
-    if (!farSee(vec3(0.0, p.eye.w, 0.0), d, h, from)) return;
-
-    vec3 n = FAR_NORMAL[h.side], x = d * h.t;
-    x.y = p.eye.w + h.t * (d.y + p.bend.x * dot(d.xz, d.xz) * h.t);
-    x += n * max(0.02, h.t * 2e-5);
-    uint w = p.colours.v[h.colour];
-    vec3 c = fromSrgb(vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) / 255.0), sum;
-    if (from > 0.0 && h.t <= from + 1e-3 && h.deep > 8.0) sum = vec3(0.0);        // land cut open where the loaded chunks end: inside it is dark
-    else {
-        bool day = sky.sunDir.y > -0.02;
-        vec3 l = day ? sky.sunDir.xyz : sky.moonDir.xyz;
-        float cosL = max(0.0, dot(n, l));
-        uint kind = w >> 24;
-        vec3 full = day ? sunLight() : moonLight(), above = texelFetch(air, ivec2(0, 32), 0).rgb;
-        if ((kind & 4u) != 0u) cosL = max(cosL, 0.0) * LEAF_TOP + LEAF_THROUGH * l.y;      // light comes through a crown and out on every side
-        vec3 sun = full * cosL;
-        if (h.t < p.bend.w * SHADOWS && dot(n, l) > 0.0 && max(sun.r, sun.g) > 1e-7) { uint u = farUnder; sun *= lit(x, l); farUnder = u; }
-        if ((kind & 8u) != 0u && h.side == 0u) c *= GRASS_COVER;
-        // what the land around throws back: taken to look like this block, half of what a wall sees and little of what lies open
-        vec3 land = mix(c, vec3(0.2), 0.5) * (above + full * max(l.y, 0.0));
-        vec3 open = texelFetch(air, ivec2(h.side, 32), 0).rgb + land * (h.side == 0u ? 0.1 : h.side == 1u ? 0.7 : 0.45);
-        if ((kind & 4u) != 0u) open *= LEAF_OPEN;                     // twigs shade each other
-        if ((kind & 1u) != 0u && h.side == 0u) {        // water: the sky's mirror, and the bed of its own column through as much water as lies on it
-            vec3 r = normalize(vec3(d.x, max(-d.y, 0.02), d.z));
-            float F = 0.02 + 0.98 * pow(1.0 - max(-d.y, 0.08), 5.0);
-            uint under = farUnder;
-            float y = p.eye.w + h.t * (d.y + p.bend.x * dot(d.xz, d.xz) * h.t), depth = max(0.0, y - (float(under & 4095u) + p.bend.z));
-            float seen = depth / sqrt(1.0 - (1.0 - d.y * d.y) / 1.777), down = depth / sqrt(1.0 - (1.0 - l.y * l.y) / 1.777);
-            uint bw = p.colours.v[under >> 12];
-            vec3 bed = under >> 12 == 0u ? vec3(0.0) : fromSrgb(vec3(bw >> 16 & 255u, bw >> 8 & 255u, bw & 255u) / 255.0);
-            sum = mix(bed * exp(-WATER_SIGMA * seen) * (open * exp(-WATER_SIGMA * depth * 1.2) + sun * exp(-WATER_SIGMA * down)), skyRadiance(r), F);
-        } else {
-            float glow = float(kind >> 4) / 15.0;
-            sum = c * (open + sun + EMIT_RADIANCE * glow * glow);
-            if ((kind & 2u) != 0u && h.side == 0u) sum = mix(sum, skyRadiance(normalize(vec3(d.x, max(-d.y, 0.02), d.z))), 0.02 + 0.98 * pow(1.0 - max(-d.y, 0.08), 5.0));   // ice shines
-        }
-    }
-    float clear = float(p.near.z) * 16.0;             // the loaded chunks have no haze: it comes in gently from their edge on
-    vec4 a = airTo(uv, h.t * h.t / (h.t + clear));
+    vec3 o = vec3(0.0, fp.eye.w, 0.0);
+    if (!farSee(o, d, h, from)) return;
+    vec3 sum = farLight(o, d, h, from);
+    vec4 a = airTo(uv, hazed(h.t));
     imageStore(colour, px, vec4(sum * a.a + a.rgb, 1.0));
     imageStore(gHitT, px, vec4(h.t));
-    vec4 pc = p.prevViewProj * vec4(p.eye.xyz + d * h.t + p.camDelta.xyz, 1.0);
-    imageStore(gMotion, px, vec4(p.camDelta.w > 0.5 ? (pc.xy / pc.w - ndc) * vec2(0.5, -0.5) : vec2(0.0), 0.0, 0.0));
+    move(px, d, h.t, ndc);
 }

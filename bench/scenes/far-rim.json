@@ -1,0 +1,43 @@
+{
+ "name": "far-rim",
+ "position": [
+  9750,
+  110,
+  -4600,
+  0,
+  18
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 9750 110 -4600 0 18"
+ ],
+ "views": [
+  {
+   "name": "y0",
+   "yaw": 0,
+   "pitch": 18
+  },
+  {
+   "name": "y90",
+   "yaw": 90,
+   "pitch": 18
+  },
+  {
+   "name": "y180",
+   "yaw": 180,
+   "pitch": 18
+  },
+  {
+   "name": "y270",
+   "yaw": 270,
+   "pitch": 18
+  }
+ ]
+}

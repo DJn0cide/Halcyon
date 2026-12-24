@@ -1,10 +1,10 @@
 package net.vulkanmod.render.chunk.build;
 
-import it.unimi.dsi.fastutil.longs.Long2ReferenceLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.SectionPos;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -17,11 +17,15 @@ public class RenderRegionBuilder {
     private static final DataLayer DEFAULT_SKY_LIGHT_DATA_LAYER = new DataLayer(15);
     private static final DataLayer DEFAULT_BLOCK_LIGHT_DATA_LAYER = new DataLayer(0);
 
-    private static final int MAX_CACHE_ENTRIES = 256;
-    private final Long2ReferenceLinkedOpenHashMap<LevelChunk> levelChunkCache = new Long2ReferenceLinkedOpenHashMap<>(MAX_CACHE_ENTRIES);
+    /** What the builder threads need of a section: copies nothing changes any more, shared by all the sections around it that are built in the same frame. */
+    private record Copy(PalettedContainer<BlockState> states, DataLayer[] light, Biome[] biomes) {}
+    private final Long2ObjectOpenHashMap<Copy> copies = new Long2ObjectOpenHashMap<>();
+
+    /** Once per frame, before anything is built: blocks may have changed since the last one. */
+    public void newFrame() { if (!copies.isEmpty()) copies.clear(); }
 
     public RenderRegion createRegion(Level level, int secX, int secY, int secZ) {
-        LevelChunk levelChunk = getLevelChunk(level, secX, secZ);
+        LevelChunk levelChunk = level.getChunk(secX, secZ);
         var sections = levelChunk.getSections();
         LevelChunkSection section = sections[level.getSectionIndexFromSectionY(secY)];
 
@@ -39,7 +43,7 @@ public class RenderRegionBuilder {
 
         PalettedContainer<BlockState>[] blockData = new PalettedContainer[RenderRegion.SIZE];
 
-        DataLayer[][] lightData = new DataLayer[RenderRegion.SIZE][2 /* Light types */];
+        DataLayer[][] lightData = new DataLayer[RenderRegion.SIZE][];
 
         long biomeZoomSeed = BiomeManagerExtended.of(level.getBiomeManager()).getBiomeZoomSeed();
         BiomeData biomeData = new BiomeData(biomeZoomSeed, minSecX, minSecY, minSecZ);
@@ -47,26 +51,26 @@ public class RenderRegionBuilder {
         final int minHeightSec = level.getMinBuildHeight() >> 4;
         for (int x = minSecX; x <= maxSecX; ++x) {
             for (int z = minSecZ; z <= maxSecZ; ++z) {
-                LevelChunk levelChunk1 = getLevelChunk(level, x, z);
-                sections = levelChunk1.getSections();
+                LevelChunk levelChunk1 = null;
 
                 for (int y = minSecY; y <= maxSecY; ++y) {
-                    int sectionIdx = y - minHeightSec;
-                    section = sectionIdx >= 0 && sectionIdx < sections.length ? sections[sectionIdx] : null;
+                    long key = SectionPos.asLong(x, y, z);
+                    Copy copy = copies.get(key);
+                    if (copy == null) {
+                        if (levelChunk1 == null) levelChunk1 = level.getChunk(x, z);
+                        sections = levelChunk1.getSections();
+                        int sectionIdx = y - minHeightSec;
+                        section = sectionIdx >= 0 && sectionIdx < sections.length ? sections[sectionIdx] : null;
+                        copy = new Copy(section == null || section.hasOnlyAir() ? null : section.getStates().copy(),
+                                getSectionDataLayers(level, SectionPos.of(x, y, z)), BiomeData.biomes(level, section));
+                        copies.put(key, copy);
+                    }
 
                     final int relX = (x - minSecX), relY = (y - minSecY), relZ = (z - minSecZ);
                     final int idx = (relY * RenderRegion.WIDTH + relZ) * RenderRegion.WIDTH + relX;
-
-                    PalettedContainer<BlockState> values = section == null || section.hasOnlyAir() ? null : section.getStates().copy();
-
-                    blockData[idx] = values;
-
-                    SectionPos pos = SectionPos.of(x, y, z);
-                    DataLayer[] dataLayers = getSectionDataLayers(level, pos);
-
-                    lightData[idx] = dataLayers;
-
-                    biomeData.getBiomeData(level, section, relX, relY, relZ);
+                    blockData[idx] = copy.states;
+                    lightData[idx] = copy.light;
+                    biomeData.set(relX, relY, relZ, copy.biomes);
                 }
             }
         }
@@ -99,28 +103,7 @@ public class RenderRegionBuilder {
         return dataLayers;
     }
 
-    private LevelChunk getLevelChunk(Level level, int x, int z) {
-        long l = ChunkPos.asLong(x, z);
-        LevelChunk chunk = this.levelChunkCache.getAndMoveToFirst(l);
-
-        if (chunk == null) {
-            chunk = level.getChunk(x, z);
-
-            while (levelChunkCache.size() >= MAX_CACHE_ENTRIES) {
-                levelChunkCache.removeLast();
-            }
-
-            this.levelChunkCache.putAndMoveToFirst(l, chunk);
-        }
-
-        return chunk;
-    }
-
-    public void remove(int x, int z) {
-        levelChunkCache.remove(ChunkPos.asLong(x, z));
-    }
-
     public void clear() {
-        this.levelChunkCache.clear();
+        this.copies.clear();
     }
 }

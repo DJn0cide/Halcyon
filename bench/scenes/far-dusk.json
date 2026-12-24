@@ -1,0 +1,38 @@
+{
+ "name": "far-dusk",
+ "position": [
+  -16000,
+  330,
+  -12000,
+  0,
+  25
+ ],
+ "time": 12100,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p -16000 330 -12000 0 25"
+ ],
+ "views": [
+  {
+   "name": "y0",
+   "yaw": 0,
+   "pitch": 25
+  },
+  {
+   "name": "y90",
+   "yaw": 90,
+   "pitch": 25
+  },
+  {
+   "name": "y270",
+   "yaw": 270,
+   "pitch": 25
+  }
+ ]
+}

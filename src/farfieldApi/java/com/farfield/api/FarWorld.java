@@ -12,6 +12,8 @@ import java.util.List;
 public interface FarWorld {
     /** How far a tile is: a rough look, the land without the structures nobody has built yet, everything. */
     int ROUGH = 0, LAND = 1, DONE = 2;
+    /** Everything, for a place that was handed over before: its real chunks have changed. Takes the place of whatever is there. */
+    int NEWER = 3;
     /** Tiles of coarser levels have no structures. */
     int LAST_WITH_STRUCTURES = 4;
 
@@ -26,6 +28,8 @@ public interface FarWorld {
         void tile(FarTile tile, int stage);
         /** The place's LAND tile lacks nothing. */
         void done(FarView.Place place);
+        /** Is this place still looked at? Only then a change is worth a new tile. */
+        boolean wants(FarView.Place place);
     }
 
     /**
