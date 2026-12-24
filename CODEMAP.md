@@ -309,9 +309,9 @@ Scene file fields and loading.
 ### `src/main/java/net/vulkanmod/halcyon/bench/SceneSettings.java`
 Per-scene runtime settings, so variants compare inside one game instance.
 <!-- auto -->
-- L16 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
-- L44 `SceneSettings()`
-- L46 `apply(Map<String, settings)`
+- L17 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
+- L47 `SceneSettings()`
+- L49 `apply(Map<String, settings)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
@@ -841,63 +841,65 @@ Far land's tiles on the card: which are wanted, uploads per frame, the table the
 <!-- auto -->
 - L30 class `FarLand` — The far land on the graphics card: asks Farfield for the tiles around the camera, uploads what arrives, and...
 - L33 `get()`
-- L34 `planetRadius()`
-- L36 — sizes
-- L50 class `Tile`
-- L59 `Tile(p)`
-- L62 record `Arrived` — A tile, or only the word that a place's tile lacks nothing (layout null).
-- L66 record `Lit`
-- L102 — memory on the card: {buffer, allocation, pointer}, addresses
-- L105 record `Old`
-- L109 — what the bench asks
-- L115 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
-- L126 `follow(below, (int)`
-- L150 — which tiles
-- L152 `below(level, x, y, z)` — ---- which tiles The big caves begin 40 blocks under the ground: they are asked for a little before.
-- L160 `follow(turned, x, z)`
-- L195 `same(at, x, z)`
-- L201 `show()` — Draw the wanted view from now on.
-- L208 `drop()`
-- L217 `release(t)`
-- L227 `settle()` — Is everything asked for there?
-- L232 `settled()`
-- L234 — uploads
-- L235 `take(cb, slot, stack)` — ---- uploads
-- L299 — light of lamps
-- L300 `lampsChanged(t, lamps)` — ---- light of lamps
-- L317 `beside(t, i)`
-- L318 `beside(t, x, z)`
-- L321 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
-- L362 `copy(cb, outer, from, at, words, to, toAt)`
-- L373 `prepare(need)`
-- L380 `grow(cb, outer, need)` — False: the bigger buffer is not there yet.
-- L399 `views()` — Changes with everything that is drawn.
-- L400 `complete()`
-- L402 `rebuildTable()`
-- L411 `enter(t)` — A tile that is drawn takes its place in the table.
-- L419 `rebuildHeights()` — Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them.
-- L439 `measure()`
-- L458 — the pass's parameters
-- L460 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
-- L474 `levels()`
-- L475 `wide()`
-- L476 `reach()`
-- L477 `highest()`
-- L478 `floor()`
-- L480 `report()`
-- L492 `resetStats()`
-- L494 `bytes()`
-- L498 — life
-- L500 `onCard(bytes)`
-- L502 `create()`
-- L518 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
-- L525 `forget()` — Everything goes: another world, or the textures changed.
-- L543 `texturesChanged()`
-- L545 `begin(cb, stack)`
-- L549 `end(cb, stack)`
-- L553 `barrier(cb, outer, from, fromAccess, to, toAc...)`
-- L559 `free(b)`
-- L561 `close()`
+- L35 `outdated()` — The settings ask for something else than what is there.
+- L42 `planetRadius()`
+- L44 — sizes
+- L61 class `Tile`
+- L70 `Tile(p)`
+- L73 record `Arrived` — A tile, or only the word that a place's tile lacks nothing (layout null).
+- L78 record `Lit`
+- L115 — memory on the card: {buffer, allocation, pointer}, addresses
+- L118 record `Old`
+- L122 — what the bench asks
+- L128 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
+- L140 `follow(below, (int)`
+- L167 — which tiles
+- L169 `below(level, x, y, z)` — ---- which tiles The big caves begin 40 blocks under the ground: they are asked for a little before.
+- L175 `follow(turned, x, z)`
+- L210 `same(at, x, z)`
+- L216 `show()` — Draw the wanted view from now on.
+- L223 `drop()`
+- L232 `release(t)`
+- L242 `settle()` — Is everything asked for there?
+- L247 `settled()`
+- L249 — uploads
+- L250 `take(cb, slot, stack)` — ---- uploads
+- L314 — light of lamps
+- L315 `lampsChanged(t, lamps)` — ---- light of lamps
+- L332 `beside(t, i)`
+- L333 `beside(t, x, z)`
+- L336 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
+- L377 `copy(cb, outer, from, at, words, to, toAt)`
+- L388 `share(runs)` — Of what 1600 tiles need.
+- L390 `prepare(need)`
+- L397 `grow(cb, outer, need)` — False: the bigger buffer is not there yet.
+- L416 `views()` — Changes with everything that is drawn.
+- L417 `complete()`
+- L419 `rebuildTable()`
+- L428 `enter(t)` — A tile that is drawn takes its place in the table.
+- L436 `rebuildHeights()` — Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them.
+- L456 `measure()`
+- L475 — the pass's parameters
+- L477 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
+- L491 `levels()`
+- L492 `wide()`
+- L493 `reach()`
+- L494 `highest()`
+- L495 `floor()`
+- L497 `report()`
+- L509 `resetStats()`
+- L511 `bytes()`
+- L515 — life
+- L517 `onCard(bytes)`
+- L519 `create()`
+- L535 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
+- L542 `forget()` — Everything goes: another world, or the textures changed.
+- L560 `texturesChanged()`
+- L562 `begin(cb, stack)`
+- L566 `end(cb, stack)`
+- L570 `barrier(cb, outer, from, fromAccess, to, toAc...)`
+- L576 `free(b)`
+- L579 `close()` — No frame may be using it any more.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLayout.java`
@@ -936,10 +938,31 @@ The far land pass (after the denoiser, before the upscaler) and its parameters; 
 - L65 `init()`
 - L79 `table(w, h, format)`
 - L100 `prepare(cb, slot, outer, g, invViewProj, prev...)` — Before the shading: new tiles, the parameters, the tables of the air and of the sun behind far land.
-- L164 `shadows(cb, slot, stack, every, turn)`
-- L170 `besideShading(cb, slot, outer)` — A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right.
-- L177 `record(cb, slot, outer, g, colourView, signals)` — Far land behind the loaded chunks, after the denoiser.
-- L200 `close()`
+- L170 `shadows(cb, slot, stack, every, turn)`
+- L176 `besideShading(cb, slot, outer)` — A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right.
+- L183 `record(cb, slot, outer, g, colourView, signals)` — Far land behind the loaded chunks, after the denoiser.
+- L206 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FarQuality.java`
+The player's choices for far land (distance, detail, caverns, threads) and the layout of tiles they give.
+<!-- auto -->
+- L11 class `FarQuality` — The player's choices for far land (docs/plans/M7/far-settings.md).
+- L13 enum `Detail` — How far the full detail goes; it halves each time the distance doubles.
+- L15 `AUTO(0)` — By the card's memory.
+- L17 `LOW(4)` — 256 blocks.
+- L19 `HIGH(8)` — 512 blocks.
+- L26 `Detail(half)`
+- L29 `parse(s)` — The name in any case; anything else gives the default.
+- L46 `FarQuality()`
+- L49 `distance(chunks)` — The nearest offered distance that is not farther; the nearest one for anything between it and off.
+- L56 `threads(n)`
+- L59 `detail()` — What is drawn: AUTO decided.
+- L61 `automatic(bytes)`
+- L63 `cardBytes()`
+- L73 `levels(half, chunks)` — Squares of tiles for a distance: the first reaches 64 * half blocks, every further one twice as far.
+- L80 `caveLevels(half)` — Squares with caves under them: 2048 blocks, with LOW 1024.
+- L83 `problem()` — Why far land cannot be shown, or null.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FfxRuntime.java`
@@ -1633,18 +1656,19 @@ Cost levels (Negligible..Extreme) from measured ms, with colour and the written-
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPages.java`
 The pages of the Halcyon settings screen (Debug only at the end of M2), measured-cost tooltips, greying from the driver.
 <!-- auto -->
-- L35 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
-- L66 `HalcyonPages()`
-- L69 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
-- L73 `pages()`
-- L83 `available()`
-- L87 `upscaling()`
-- L132 `post()`
-- L149 `world()`
-- L185 `performance()`
-- L229 `debug()`
-- L248 `grey(option, reason)`
-- L253 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L36 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
+- L70 `HalcyonPages()`
+- L73 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
+- L77 `pages()`
+- L88 `available()`
+- L92 `upscaling()`
+- L137 `post()`
+- L154 `world()`
+- L190 `farLand()`
+- L223 `performance()`
+- L267 `debug()`
+- L286 `grey(option, reason)`
+- L291 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -1662,18 +1686,18 @@ Preset tables (Low..Ultra) and match() giving Custom on any difference; the sele
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonSettings.java`
 Loads and saves the player's Halcyon settings in config/halcyon.json; dev properties win, bench runs ignore the file.
 <!-- auto -->
-- L26 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
-- L30 `HalcyonSettings()`
-- L32 `bench()`
-- L33 `file()`
-- L34 `overridden(key)`
-- L55 `load()` — At client start.
-- L65 `save()` — After a setting changed.
-- L77 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L87 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L96 `current()`
-- L118 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L156 `isString(o, key)`
+- L27 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
+- L32 `HalcyonSettings()`
+- L34 `bench()`
+- L35 `file()`
+- L36 `overridden(key)`
+- L61 `load()` — At client start.
+- L71 `save()` — After a setting changed.
+- L83 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L93 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L102 `current()`
+- L128 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L170 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`

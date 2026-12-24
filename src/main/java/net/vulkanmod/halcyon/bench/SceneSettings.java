@@ -3,6 +3,7 @@ package net.vulkanmod.halcyon.bench;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.DenoisePass;
+import net.vulkanmod.halcyon.rt.FarQuality;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
@@ -39,7 +40,9 @@ final class SceneSettings {
     /** Plants wave on a clock that counts frames and stands at -Dhalcyon.swayTime in the photograph: the pose the reference is taken in. */
     static boolean wind;
     private static OffViewMobs.Range offView;
-    private static boolean saved;
+    private static boolean saved, farCaves;
+    private static int farDistance;
+    private static FarQuality.Detail farDetail;
 
     private SceneSettings() {}
 
@@ -60,7 +63,13 @@ final class SceneSettings {
             upscaler = UpscalePass.kind;
             quality = UpscalePass.quality;
             denoiser = DenoisePass.kind;
+            farDistance = FarQuality.chunks;
+            farDetail = FarQuality.detail;
+            farCaves = FarQuality.caves;
         }
+        FarQuality.chunks = farDistance;
+        FarQuality.detail = farDetail;
+        FarQuality.caves = farCaves;
         boolean packs = TraceQuality.pbrPacks;
         TraceQuality.pbrPacks = pbr;
         TraceQuality.relief = relief;
@@ -101,6 +110,9 @@ final class SceneSettings {
                 case "denoiser" -> DenoisePass.kind = DenoisePass.Kind.parse(value);
                 case "view" -> net.vulkanmod.halcyon.rt.PrimaryPass.debugView = net.vulkanmod.halcyon.rt.PrimaryPass.parseView(value);
                 case "far" -> net.vulkanmod.halcyon.rt.PrimaryPass.farMode(Integer.parseInt(value));
+                case "farDistance" -> FarQuality.chunks = FarQuality.distance(Integer.parseInt(value));
+                case "farDetail" -> FarQuality.detail = FarQuality.Detail.parse(value);
+                case "farCaves" -> FarQuality.caves = Boolean.parseBoolean(value);
                 case "still" -> still = Boolean.parseBoolean(value);
                 case "moving" -> moving = Boolean.parseBoolean(value);
                 case "late" -> late = Integer.parseInt(value);

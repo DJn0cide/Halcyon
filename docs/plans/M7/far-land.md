@@ -6,6 +6,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | File | What it does |
 |---|---|
 | `FarPass` | the pass: after the denoiser, before the upscaler, only pixels whose ray hit nothing. Writes colour, depth and motion. Off under water. `mode` is for test scenes (`@far=0/1/2`; 2 draws far land over the loaded chunks too, to compare the two; 3 lays the squares out as for someone 20 blocks on: scenes `far-step-*` stand 20 blocks before a level change) |
+| `FarQuality` | the player's choices, and the layout they give (`far-settings.md`) |
 | `FarLand` | which tiles are wanted, uploads (3 MB or 0.7 ms a frame), the table of tiles, `report()` for the bench |
 | `FarLayout` | one tile as arrays for the shader; layers nobody can look into are left out, the bed under water is kept |
 | `FarColours` | a block's one colour: mean of its top texture times its own tint. Asks the block's colour rule through a fake world (`ASK`), so other mods' trees are right; leaves are darkened by their holes. The top byte: water (ice too: loaded ice is as clear), packed ice, leaves, grass, and how strongly it glows (light level times the pack's emission map) |
@@ -51,7 +52,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 - Loading, 6 threads: first 512 blocks 0.2 to 1.1 s, everything roughly 2.5 to 7.3 s (goal 5), everything in full 8 to 19 s. T2: all land 7 to 11 s, with structures 9 to 15 s, first view after the start of the game 15 to 16 s (goal 15).
 
 ## Left for later
-- T4 (real chunks, builds, saved to disk) is all on Farfield's side, `docs/real-chunks.md` there; here only `NEWER` and `wants` in `FarLand`. Later: far land in polished metal. T6: settings; until then `-PhalcyonFar=false` (developer switch) turns it off.
+- T4 (real chunks, builds, saved to disk) is all on Farfield's side, `docs/real-chunks.md` there; here only `NEWER` and `wants` in `FarLand`. Later: far land in polished metal. T6: settings, `far-settings.md`.
 
 ## Gotchas
 - **Every index the shader reads through a buffer address must be valid: nothing checks it.** A ray that meets water a hair below its surface left `farUnder` unset, the colour table was read

@@ -39,6 +39,9 @@ public interface FarWorld {
      */
     void request(List<FarView.Place> quick, List<FarView.Place> full, List<FarView.Place> built, Ready ready);
 
+    /** How many threads make tiles, from now on; 0: as many as suit the processor. One that is at a tile finishes it first. */
+    void threads(int count);
+
     static FarWorld current() { return Current.world; }
 
     /** Farfield's side. */

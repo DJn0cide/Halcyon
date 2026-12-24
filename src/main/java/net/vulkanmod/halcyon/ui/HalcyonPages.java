@@ -12,6 +12,7 @@ import net.vulkanmod.halcyon.material.PbrAtlas;
 import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.AccelFrame;
 import net.vulkanmod.halcyon.rt.ExposurePass;
+import net.vulkanmod.halcyon.rt.FarQuality;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
@@ -63,6 +64,9 @@ public final class HalcyonPages {
     /** Parallax with silhouettes against off (debug/parallax/profile.md). */
     static final double PARALLAX_COST_MS = 0.24;
 
+    /** Far land to 4096 chunks against none, and big caverns below ground against none (docs/plans/M7/far-land.md, far-caves.md). */
+    static final double FAR_COST_MS = 1.06, FAR_CAVES_COST_MS = 0.42;
+
     private HalcyonPages() {}
 
     /** Why the ray tracing options cannot be used, or null when they can. */
@@ -75,6 +79,7 @@ public final class HalcyonPages {
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Picture", upscaling()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Post", post()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("World", world()));
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("Far land", farLand()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Performance", performance()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Debug", debug()));
         return pages;
@@ -180,6 +185,39 @@ public final class HalcyonPages {
                 + "maker set. Needs a pack with normal maps. Cost: none.", 0.0, "one multiplication"));
         grey(relief, unavailable());
         return new OptionBlock[]{new OptionBlock("", new Option<?>[]{sway}), new OptionBlock("", new Option<?>[]{packs, parallax, relief})};
+    }
+
+    private static OptionBlock[] farLand() {
+        String[] ways = new String[FarQuality.DISTANCES.length];
+        for (int i = 0; i < ways.length; i++) ways[i] = FarQuality.DISTANCES[i] == 0 ? "Off" : FarQuality.DISTANCES[i] + " chunks";
+        CyclingOption<String> distance = new CyclingOption<>(Component.literal("Far land"), ways,
+                v -> { FarQuality.chunks = "Off".equals(v) ? 0 : Integer.parseInt(v.substring(0, v.indexOf(' '))); HalcyonSettings.save(); },
+                () -> FarQuality.chunks == 0 ? "Off" : FarQuality.chunks + " chunks");
+        distance.setTranslator(Component::literal);
+        distance.setTooltip(tooltip("How far the land behind the loaded chunks is drawn. Less loads sooner. Sun shadows on far land go to a quarter of it. Off gives its video memory back. "
+                + "Changing it loads the far land again.", FAR_COST_MS, "4096 chunks against off, open view, FSR Quality"));
+        CyclingOption<String> detail = new CyclingOption<>(Component.literal("Far detail"), new String[]{"Automatic", "Low", "High", "Ultra"},
+                v -> { FarQuality.detail = "Automatic".equals(v) ? FarQuality.Detail.AUTO : FarQuality.Detail.parse(v); HalcyonSettings.save(); },
+                () -> switch (FarQuality.detail) { case AUTO -> "Automatic"; case LOW -> "Low"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
+        detail.setTranslator(Component::literal);
+        detail.setTooltip(Component.literal("How far every block of far land is drawn; beyond that the detail halves each time the distance doubles. Low 256 blocks, High 512, Ultra 1024. "
+                + "Low loads a quarter as much land as High, needs about 60 MB of video memory instead of 150, and ends at 2048 chunks. Ultra loads about four times as much as High and needs about 450 MB. "
+                + "Automatic takes Low on cards with 6 GB or less, else High. Changing it loads the far land again.\nCost: loading time and memory; frame time not measured yet"));
+        CyclingOption<String> caves = new CyclingOption<>(Component.literal("Far caverns"), new String[]{"On", "Off"},
+                v -> { FarQuality.caves = "On".equals(v); HalcyonSettings.save(); }, () -> FarQuality.caves ? "On" : "Off");
+        caves.setTranslator(Component::literal);
+        caves.setTooltip(tooltip("Below ground, big caverns go on behind the loaded chunks. Off, they end there. Uses about 100 MB more video memory once you have been below ground.",
+                FAR_CAVES_COST_MS, "on against off, lush cavern, FSR Quality; nothing above ground"));
+        List<String> counts = new ArrayList<>(List.of("Automatic"));
+        for (int n : new int[]{1, 2, 3, 4, 6, 8}) if (n < Runtime.getRuntime().availableProcessors() || n == FarQuality.threads) counts.add(Integer.toString(n));
+        CyclingOption<String> threads = new CyclingOption<>(Component.literal("Far land threads"), counts.toArray(new String[0]),
+                v -> { FarQuality.threads = "Automatic".equals(v) ? 0 : Integer.parseInt(v); HalcyonSettings.save(); },
+                () -> FarQuality.threads == 0 ? "Automatic" : Integer.toString(FarQuality.threads));
+        threads.setTranslator(Component::literal);
+        threads.setTooltip(Component.literal("How many processor threads make far land. They have the lowest priority, the game goes first. More load it sooner; fewer keep a slow processor free and cool. "
+                + "Automatic takes three of every eight threads the processor has, at most 6.\nCost: processor time while land loads, none once it is there"));
+        for (Option<?> o : new Option<?>[]{distance, detail, caves, threads}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{distance, detail, caves, threads})};
     }
 
     private static OptionBlock[] performance() {

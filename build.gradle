@@ -30,6 +30,8 @@ loom {
 			// -PhalcyonNoRt: try the plain-raster fallback on a card that can ray trace
 			if (project.hasProperty('halcyonFarCaves')) vmArg "-Dhalcyon.farCaves=${project.property('halcyonFarCaves')}"   // dev: false = no caves beyond the loaded chunks
 			if (project.hasProperty('halcyonCrashRecorder')) vmArg "-Dhalcyon.crashRecorder=${project.property('halcyonCrashRecorder')}"   // dev: false = no crash recorder
+			// far land (halcyon/rt/FarQuality.java): chunks, auto|low|high|ultra, threads
+			['farDistance', 'farDetail', 'farThreads'].each { def p = 'halcyon' + it.capitalize(); if (project.hasProperty(p)) vmArg "-Dhalcyon.${it}=${project.property(p)}" }
 			if (project.hasProperty('halcyonFar')) vmArg "-Dhalcyon.far=${project.property('halcyonFar')}"   // dev: false = no far land
 			if (project.hasProperty('halcyonNoRt')) vmArg "-Dhalcyon.rt.forceOff=true"
 			// -PhalcyonNoOffView: only mesh what the camera sees, as upstream does (to compare)

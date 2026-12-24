@@ -7,6 +7,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.vulkanmod.Initializer;
 import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.ExposurePass;
+import net.vulkanmod.halcyon.rt.FarQuality;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
@@ -24,7 +25,8 @@ import java.util.List;
  * captures do not depend on what was last clicked. The Debug page is not saved.
  */
 public final class HalcyonSettings {
-    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser", PBR = "pbrPacks", RELIEF = "relief", PARALLAX = "parallax";
+    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser", PBR = "pbrPacks", RELIEF = "relief", PARALLAX = "parallax",
+            FAR_DISTANCE = "farDistance", FAR_DETAIL = "farDetail", FAR_CAVES = "farCaves", FAR_THREADS = "farThreads";
     private static final List<String> PARALLAX_NAMES = List.of("off", "on", "silhouettes");
 
     private HalcyonSettings() {}
@@ -47,6 +49,10 @@ public final class HalcyonSettings {
             case RELIEF -> System.getProperty("halcyon.rt.relief") != null;
             case MOBS -> System.getProperty("halcyon.rt.offViewMobs") != null;
             case LAMP_REACH -> System.getProperty("halcyon.rt.lightReach") != null;
+            case FAR_DISTANCE -> System.getProperty("halcyon.farDistance") != null;
+            case FAR_DETAIL -> System.getProperty("halcyon.farDetail") != null;
+            case FAR_CAVES -> System.getProperty("halcyon.farCaves") != null;
+            case FAR_THREADS -> System.getProperty("halcyon.farThreads") != null;
             default -> System.getProperty("halcyon.exposure") != null || System.getProperty("halcyon.exposureBias") != null;
         };
     }
@@ -111,6 +117,10 @@ public final class HalcyonSettings {
         o.addProperty(PARALLAX, PARALLAX_NAMES.get(Math.max(0, Math.min(2, TraceQuality.parallax))));
         o.addProperty(MOBS, OffViewMobs.range.name());
         o.addProperty(LAMP_REACH, TraceQuality.lightReach == TraceQuality.REACH_NEAR ? "NEAR" : "FAR");
+        o.addProperty(FAR_DISTANCE, FarQuality.chunks);
+        o.addProperty(FAR_DETAIL, FarQuality.detail.name());
+        o.addProperty(FAR_CAVES, FarQuality.caves);
+        o.addProperty(FAR_THREADS, FarQuality.threads);
         return o;
     }
 
@@ -145,6 +155,10 @@ public final class HalcyonSettings {
             case "FAR" -> TraceQuality.lightReach = TraceQuality.REACH_FAR;
             default -> {}
         }
+        if (!overridden(FAR_DISTANCE) && o.has(FAR_DISTANCE) && o.get(FAR_DISTANCE).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_DISTANCE).isNumber()) FarQuality.chunks = FarQuality.distance(o.get(FAR_DISTANCE).getAsInt());
+        if (!overridden(FAR_DETAIL) && isString(o, FAR_DETAIL)) FarQuality.detail = FarQuality.Detail.parse(o.get(FAR_DETAIL).getAsString());
+        if (!overridden(FAR_CAVES) && o.has(FAR_CAVES) && o.get(FAR_CAVES).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_CAVES).isBoolean()) FarQuality.caves = o.get(FAR_CAVES).getAsBoolean();
+        if (!overridden(FAR_THREADS) && o.has(FAR_THREADS) && o.get(FAR_THREADS).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_THREADS).isNumber()) FarQuality.threads = FarQuality.threads(o.get(FAR_THREADS).getAsInt());
         if (overridden(MANUAL)) return;
         if (o.has(MANUAL) && o.get(MANUAL).isJsonPrimitive() && o.getAsJsonPrimitive(MANUAL).isBoolean()) ExposurePass.manual = o.get(MANUAL).getAsBoolean();
         if (o.has(COMPENSATION) && o.get(COMPENSATION).isJsonPrimitive() && o.getAsJsonPrimitive(COMPENSATION).isNumber()) {
