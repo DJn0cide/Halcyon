@@ -271,7 +271,7 @@ public class Renderer {
 
                 return;
             } else if (vkResult != VK_SUCCESS) {
-                throw new RuntimeException("Cannot acquire next swap chain image: %s".formatted(VkResult.decode(vkResult)));
+                throw new RuntimeException("Cannot acquire next swap chain image: %s".formatted(VkResult.decode(vkResult)) + net.vulkanmod.halcyon.prof.CrashRecorder.lost(vkResult));
             }
 
             imageIndex = pImageIndex.get(0);
@@ -296,6 +296,7 @@ public class Renderer {
 
         recordingCmds = true;
         net.vulkanmod.halcyon.prof.GpuTimers.frameBegin(commandBuffer);   // docs/base
+        net.vulkanmod.halcyon.prof.CrashRecorder.begin(commandBuffer);
         mainPass.begin(commandBuffer, stack);
 
         resetDynamicState(commandBuffer);
@@ -344,7 +345,7 @@ public class Renderer {
 
             if ((vkResult = vkQueueSubmit(DeviceManager.getGraphicsQueue().queue(), submitInfo, inFlightFences.get(currentFrame))) != VK_SUCCESS) {
                 vkResetFences(device, inFlightFences.get(currentFrame));
-                throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)));
+                throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)) + net.vulkanmod.halcyon.prof.CrashRecorder.lost(vkResult));
             }
 
             VkPresentInfoKHR presentInfo = VkPresentInfoKHR.calloc(stack);
@@ -363,7 +364,7 @@ public class Renderer {
                 swapChainUpdate = true;
                 return;
             } else if (vkResult != VK_SUCCESS) {
-                throw new RuntimeException("Failed to present rendered frame: %s".formatted(VkResult.decode(vkResult)));
+                throw new RuntimeException("Failed to present rendered frame: %s".formatted(VkResult.decode(vkResult)) + net.vulkanmod.halcyon.prof.CrashRecorder.lost(vkResult));
             }
 
             currentFrame = (currentFrame + 1) % framesNum;
@@ -394,7 +395,7 @@ public class Renderer {
 
             if ((vkResult = vkQueueSubmit(DeviceManager.getGraphicsQueue().queue(), submitInfo, inFlightFences.get(currentFrame))) != VK_SUCCESS) {
                 vkResetFences(device, inFlightFences.get(currentFrame));
-                throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)));
+                throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)) + net.vulkanmod.halcyon.prof.CrashRecorder.lost(vkResult));
             }
 
             vkWaitForFences(device, inFlightFences.get(currentFrame), true, VUtil.UINT64_MAX);
@@ -521,6 +522,7 @@ public class Renderer {
 
     public void cleanUpResources() {
         net.vulkanmod.halcyon.prof.GpuTimers.destroy();   // docs/base
+        net.vulkanmod.halcyon.prof.CrashRecorder.destroy();
         WorldRenderer.getInstance().cleanUp();
         destroySyncObjects();
 

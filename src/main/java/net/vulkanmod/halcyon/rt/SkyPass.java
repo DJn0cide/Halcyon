@@ -207,6 +207,7 @@ final class SkyPass {
             var mem = VkMemoryBarrier.calloc(1, stack).sType$Default()
                     .srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             AccelFrame.stamp(cb, slot, 7);
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "sky");
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             if (!transDone || radius != lastRadius) {
                 vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline[0]);

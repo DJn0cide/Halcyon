@@ -103,6 +103,7 @@ final class FarPass {
         try (MemoryStack stack = outer.push()) {
             if (land == null) init();
             AccelFrame.stamp(cb, slot, AccelFrame.FAR + 2);
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "far land: new tiles and tables");
             FarLand far = FarLand.get();
             double x = cam[0] + eye.x, y = cam[1] + eye.y, z = cam[2] + eye.z;
             boolean any = far.update(cb, slot, stack, x, y, z, AccelFrame.scheduler());
@@ -179,6 +180,7 @@ final class FarPass {
             ByteBuffer push = stack.calloc(16).putLong(0, paramsAddress(slot)).putInt(8, signals == null ? 0 : 1);
             long none = g.view[GBuffer.IDS];
             AccelFrame.stamp(cb, slot, AccelFrame.FAR);
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "far land");
             var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)
                     .dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);

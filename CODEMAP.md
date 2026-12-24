@@ -422,6 +422,24 @@ Material and normal maps of the resource packs (LabPBR `_s`, `_n`) in two images
 
 ## `src/main/java/net/vulkanmod/halcyon/prof/`
 
+### `src/main/java/net/vulkanmod/halcyon/prof/CrashRecorder.java`
+When the graphics card is lost: which steps of the frame it was at, and the driver's own report, in the log and the crash report.
+<!-- auto -->
+- L27 class `CrashRecorder` — When the graphics card is lost (VK_ERROR_DEVICE_LOST, Windows' "driver timeout"), says in the log and in th...
+- L41 record `Made`
+- L46 `CrashRecorder()`
+- L49 `choose(device, extensions, info, stack)` — Before the device is created: what of it the driver has.
+- L75 `begin(cb)` — A command buffer of the frame begins; the one before it in this slot has ended.
+- L93 `step(cb, name)` — From here on the frame does this.
+- L102 `made(device, buffer, bytes, usage)` — A buffer shaders may read through its address: by its maker's name.
+- L122 `lost(result)` — Something failed with this result: for the exception's text, empty unless the card was lost.
+- L139 `steps(lines)` — Oldest frame first: the first that has not ended holds the cause, the ones after it only waited.
+- L159 `fault(lines)`
+- L190 `what(type)`
+- L200 `where(address, precision)` — The address is known up to precision bytes, a power of two.
+- L211 `destroy()`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/prof/FrameStats.java`
 Average, 1% low and worst of millisecond samples.
 <!-- auto -->
@@ -494,21 +512,21 @@ The acceleration structures in the frame: record() hook before the main pass, me
 - L48 `gcMillis()`
 - L54 `ready()`
 - L61 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
-- L88 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
-- L147 `fail(t)`
-- L154 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L155 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L220 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass, 7 and 8 the sky tables); no-op before th...
-- L224 `stampEnd(cb, slot)`
-- L229 `meshChanged(section)`
-- L235 `sectionsDiscarded()` — The game discards every section at once (SectionGrid.freeAllBuffers): their structures go with them.
-- L241 `needsVertices(area, byteOffset)` — A freed vertex segment that a structure still reads must not be handed out yet (MemoryManager.freeSegments).
-- L246 `scheduler()`
-- L247 `scene()`
-- L248 `failed()`
-- L249 `error()`
-- L252 `shutdown()` — Frees the structures; the device is destroyed right after.
-- L268 `resetStats()`
+- L90 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
+- L153 `fail(t)`
+- L160 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L161 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L226 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass, 7 and 8 the sky tables); no-op before th...
+- L230 `stampEnd(cb, slot)`
+- L235 `meshChanged(section)`
+- L241 `sectionsDiscarded()` — The game discards every section at once (SectionGrid.freeAllBuffers): their structures go with them.
+- L247 `needsVertices(area, byteOffset)` — A freed vertex segment that a structure still reads must not be handed out yet (MemoryManager.freeSegments).
+- L252 `scheduler()`
+- L253 `scene()`
+- L254 `failed()`
+- L255 `error()`
+- L258 `shutdown()` — Frees the structures; the device is destroyed right after.
+- L274 `resetStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
@@ -562,21 +580,21 @@ Keeps the chunk BLAS up to date: bucketed keys, nearest-first batched builds und
 - L370 `updateSplit(camX, camY, camZ)` — When the camera has moved a few blocks or the sway distance changed, re-files the sections that crossed the...
 - L381 — the frame
 - L383 `record(cb, slot, camX, camY, camZ)` — ---- the frame Records this frame's acceleration structure work into the command buffer; call outside any r...
-- L425 `finishCopies(slot)`
-- L438 `readQueries(slot)`
-- L463 `createVersion(bytes, compacted)`
-- L478 `retire(v)`
-- L484 `retireDue()`
-- L489 `destroy(v)`
-- L497 `recordBuilds(cb, slot, camX, camY, camZ, t0)`
-- L662 `buildFlags()`
-- L667 `sq(v)`
-- L669 `removeBlas(b)`
-- L679 `gather(b, indexBuffer)`
-- L700 `source(b, recs, geom)`
-- L717 `recordSway(cb, camX, camY, camZ)` — Moves the foliage near the camera (after this frame's builds, before the top level).
-- L726 `swayReport()` — The moving foliage, for the bench report.
-- L729 `close()` — Frees everything.
+- L426 `finishCopies(slot)`
+- L439 `readQueries(slot)`
+- L464 `createVersion(bytes, compacted)`
+- L479 `retire(v)`
+- L485 `retireDue()`
+- L490 `destroy(v)`
+- L498 `recordBuilds(cb, slot, camX, camY, camZ, t0)`
+- L663 `buildFlags()`
+- L668 `sq(v)`
+- L670 `removeBlas(b)`
+- L680 `gather(b, indexBuffer)`
+- L701 `source(b, recs, geom)`
+- L718 `recordSway(cb, camX, camY, camZ)` — Moves the foliage near the camera (after this frame's builds, before the top level).
+- L727 `swayReport()` — The moving foliage, for the bench report.
+- L730 `close()` — Frees everything.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelSource.java`
@@ -603,9 +621,9 @@ Shared Vulkan helpers for ray tracing structures: VMA buffers, device addresses,
 - L53 `structureAddress(dev, as)`
 - L60 `createStructure(dev, buffer, size, type)`
 - L71 `createBuffer(allocator, size, usage, host)` — {buffer, allocation, mapped pointer (host-visible buffers only)}.
-- L88 `driverBytes()` — What the driver says this process uses on device-local heaps (zero without VK_EXT_memory_budget).
-- L102 `createReadback(allocator, size, usage)` — A host-visible buffer the CPU reads back: {buffer, allocation, mapped pointer}.
-- L117 `traceBarrier(cb)` — After the frame's structure builds: makes them visible to ray queries in compute and fragment shaders.
+- L89 `driverBytes()` — What the driver says this process uses on device-local heaps (zero without VK_EXT_memory_budget).
+- L103 `createReadback(allocator, size, usage)` — A host-visible buffer the CPU reads back: {buffer, allocation, mapped pointer}.
+- L118 `traceBarrier(cb)` — After the frame's structure builds: makes them visible to ray queries in compute and fragment shaders.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AreaAddresses.java`
@@ -918,10 +936,10 @@ The far land pass (after the denoiser, before the upscaler) and its parameters; 
 - L65 `init()`
 - L79 `table(w, h, format)`
 - L100 `prepare(cb, slot, outer, g, invViewProj, prev...)` — Before the shading: new tiles, the parameters, the tables of the air and of the sun behind far land.
-- L163 `shadows(cb, slot, stack, every, turn)`
-- L169 `besideShading(cb, slot, outer)` — A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right.
-- L176 `record(cb, slot, outer, g, colourView, signals)` — Far land behind the loaded chunks, after the denoiser.
-- L198 `close()`
+- L164 `shadows(cb, slot, stack, every, turn)`
+- L170 `besideShading(cb, slot, outer)` — A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right.
+- L177 `record(cb, slot, outer, g, colourView, signals)` — Far land behind the loaded chunks, after the denoiser.
+- L200 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FfxRuntime.java`
@@ -1234,29 +1252,29 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L283 — per frame data: camera, materials, where each chunk area's vertex buffer is now
 - L341 — descriptors
 - L367 — commands
-- L440 `farSettled()` — Far land is loaded in full, or there is none (the bench waits for it).
-- L442 `farMode(mode)` — Bench scenes: FarPass.mode.
-- L444 `texturesChanged()` — The block textures changed: far land takes its colours from them.
-- L447 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L450 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
-- L456 `coversTerrain()` — The traced picture will cover this frame's raster one, so terrain need not be drawn twice.
-- L466 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
-- L472 `reliefPipeline()` — primary.comp with parallax (relief.glsl), built when first wanted.
-- L477 `variant(define)`
-- L495 `captureDepth()`
-- L555 `atlasSampler(atlas)` — The rays' own sampler for the block atlas: sharp texels, all mip levels.
-- L559 `atlas()`
-- L568 `buffer(w, set, binding, type, buf, range, stack)`
-- L573 `sampled(w, set, binding, view, samp, stack)`
-- L581 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L587 `storageImage(w, set, binding, view, stack)`
-- L592 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L603 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L616 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
-- L620 `readCounters(slot)`
-- L633 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L708 `byKind(c, base, frames)`
-- L714 `shutdown()`
+- L442 `farSettled()` — Far land is loaded in full, or there is none (the bench waits for it).
+- L444 `farMode(mode)` — Bench scenes: FarPass.mode.
+- L446 `texturesChanged()` — The block textures changed: far land takes its colours from them.
+- L449 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L452 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
+- L458 `coversTerrain()` — The traced picture will cover this frame's raster one, so terrain need not be drawn twice.
+- L468 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
+- L474 `reliefPipeline()` — primary.comp with parallax (relief.glsl), built when first wanted.
+- L479 `variant(define)`
+- L497 `captureDepth()`
+- L557 `atlasSampler(atlas)` — The rays' own sampler for the block atlas: sharp texels, all mip levels.
+- L561 `atlas()`
+- L570 `buffer(w, set, binding, type, buf, range, stack)`
+- L575 `sampled(w, set, binding, view, samp, stack)`
+- L583 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L589 `storageImage(w, set, binding, view, stack)`
+- L594 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L605 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L618 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
+- L622 `readCounters(slot)`
+- L635 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L710 `byKind(c, base, frames)`
+- L716 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RadianceCache.java`
@@ -1377,7 +1395,7 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L208 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
 - L235 `freeAccum()`
 - L245 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L418 `shutdown()`
+- L419 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -1418,7 +1436,7 @@ The sky (M3 3.2, docs/plans/M3/sky.md): builds the Hillaire 2020 transmittance, 
 - L147 `sunDirection(timeOfDay, out)` — The sun's direction in world space from the game's clock: noon straight up, turning about the east-west axis.
 - L158 `jumped()`
 - L161 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
-- L234 `shutdown()`
+- L235 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/StableArea.java`
@@ -3118,50 +3136,50 @@ Upstream VulkanMod.
 - L206 `preInitFrame()`
 - L225 `beginFrame()`
 - L285 `beginRenderPass(stack)`
-- L304 `endFrame()`
-- L330 `submitFrame()` — Also when the window changed meanwhile (events are read just before this): the swapchain is made again in b...
-- L376 `flushCmds()` — Called in case draw results are needed before the end of the frame
-- L408 `endRenderPass()`
-- L412 `endRenderPass(commandBuffer)`
-- L427 `beginRendering(renderPass, framebuffer)`
-- L443 `addUsedPipeline(pipeline)`
-- L447 `removeUsedPipeline(pipeline)`
-- L451 `waitFences()`
-- L458 `resetDescriptors()`
-- L468 `waitForSwapChain()`
-- L485 `recreateSwapChain()`
-- L522 `cleanUpResources()`
-- L535 `destroySyncObjects()`
-- L543 `addOnResizeCallback(runnable)`
-- L547 `bindGraphicsPipeline(pipeline)`
-- L563 `uploadAndBindUBOs(pipeline)`
-- L568 `pushConstants(pipeline)`
-- L583 `getBoundPipeline()`
-- L587 `setBoundFramebuffer(framebuffer)`
-- L591 `getBoundFramebuffer()`
-- L595 `setBoundRenderPass(boundRenderPass)`
-- L599 `getBoundRenderPass()`
-- L603 `setMainPass(mainPass)`
-- L607 `getMainPass()`
-- L611 `getSwapChain()`
-- L615 `resetDynamicState(commandBuffer)`
-- L621 `setDepthBias(constant, slope)`
-- L627 `clearAttachments(v)`
-- L635 `clearAttachments(v, width, height)`
-- L694 `setInvertedViewport(x, y, width, height)`
-- L698 `resetViewport()`
-- L705 `setViewportState(x, y, width, height)`
-- L709 `setViewport(x, y, width, height)`
-- L715 `setViewport(x, y, width, height, stack)`
-- L730 `setScissor(x, y, width, height)`
-- L747 `resetScissor()`
-- L757 `pushDebugSection(s)`
-- L771 `popDebugSection()`
-- L779 `popPushDebugSection(s)`
-- L784 `getFramesNum()`
-- L788 `getCommandBuffer()`
-- L792 `isRecording()`
-- L796 `scheduleSwapChainUpdate()`
+- L305 `endFrame()`
+- L331 `submitFrame()` — Also when the window changed meanwhile (events are read just before this): the swapchain is made again in b...
+- L377 `flushCmds()` — Called in case draw results are needed before the end of the frame
+- L409 `endRenderPass()`
+- L413 `endRenderPass(commandBuffer)`
+- L428 `beginRendering(renderPass, framebuffer)`
+- L444 `addUsedPipeline(pipeline)`
+- L448 `removeUsedPipeline(pipeline)`
+- L452 `waitFences()`
+- L459 `resetDescriptors()`
+- L469 `waitForSwapChain()`
+- L486 `recreateSwapChain()`
+- L523 `cleanUpResources()`
+- L537 `destroySyncObjects()`
+- L545 `addOnResizeCallback(runnable)`
+- L549 `bindGraphicsPipeline(pipeline)`
+- L565 `uploadAndBindUBOs(pipeline)`
+- L570 `pushConstants(pipeline)`
+- L585 `getBoundPipeline()`
+- L589 `setBoundFramebuffer(framebuffer)`
+- L593 `getBoundFramebuffer()`
+- L597 `setBoundRenderPass(boundRenderPass)`
+- L601 `getBoundRenderPass()`
+- L605 `setMainPass(mainPass)`
+- L609 `getMainPass()`
+- L613 `getSwapChain()`
+- L617 `resetDynamicState(commandBuffer)`
+- L623 `setDepthBias(constant, slope)`
+- L629 `clearAttachments(v)`
+- L637 `clearAttachments(v, width, height)`
+- L696 `setInvertedViewport(x, y, width, height)`
+- L700 `resetViewport()`
+- L707 `setViewportState(x, y, width, height)`
+- L711 `setViewport(x, y, width, height)`
+- L717 `setViewport(x, y, width, height, stack)`
+- L732 `setScissor(x, y, width, height)`
+- L749 `resetScissor()`
+- L759 `pushDebugSection(s)`
+- L773 `popDebugSection()`
+- L781 `popPushDebugSection(s)`
+- L786 `getFramesNum()`
+- L790 `getCommandBuffer()`
+- L794 `isRecording()`
+- L798 `scheduleSwapChainUpdate()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/Synchronization.java`
@@ -3305,19 +3323,19 @@ Upstream VulkanMod.
 - L99 `pickPhysicalDevice()`
 - L122 `autoPickDevice()`
 - L155 `createLogicalDevice()`
-- L250 `getRequiredExtensions()`
-- L269 `isDeviceSuitable(device)`
-- L294 `getAvailableExtension(stack, device)`
-- L306 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
-- L317 `findSupportedFormat(tiling, features, formatCandidates)`
-- L338 `getAvailableDevicesInfo()`
-- L368 `destroy()`
-- L376 `getGraphicsQueue()`
-- L380 `getPresentQueue()`
-- L384 `getTransferQueue()`
-- L388 `getComputeQueue()`
-- L392 `querySurfaceProperties(device, stack)`
-- L419 class `SurfaceProperties`
+- L251 `getRequiredExtensions()`
+- L270 `isDeviceSuitable(device)`
+- L295 `getAvailableExtension(stack, device)`
+- L307 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
+- L318 `findSupportedFormat(tiling, features, formatCandidates)`
+- L339 `getAvailableDevicesInfo()`
+- L369 `destroy()`
+- L377 `getGraphicsQueue()`
+- L381 `getPresentQueue()`
+- L385 `getTransferQueue()`
+- L389 `getComputeQueue()`
+- L393 `querySurfaceProperties(device, stack)`
+- L420 class `SurfaceProperties`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/framebuffer/`
@@ -3427,27 +3445,27 @@ Upstream VulkanMod.
 - L107 `freeLeftovers()` — At exit only: destroy whatever nobody freed, such as the game's GL textures (docs/base).
 - L112 `createBuffer(size, usage, properties, pBuffer, pBu...)`
 - L135 `createBuffer(buffer, size, usage, properties)`
-- L157 `createImage(width, height, mipLevels, format, til...)`
-- L192 `addImage(image)`
-- L198 `MapAndCopy(allocation, consumer)`
-- L208 `Map(allocation)`
-- L216 `freeBuffer(buffer, allocation)`
-- L222 `freeBuffer(bufferInfo)`
-- L235 `freeImage(imageId, allocation)`
-- L242 `addToFreeable(buffer)`
-- L253 `addToFreeable(image)`
-- L257 `addFrameOp(runnable)`
-- L261 `doFrameOps(frame)`
-- L269 `freeBuffers(frame)`
-- L282 `freeImages(frame)`
-- L296 `checkBuffer(bufferInfo)`
-- L302 `freeSegments(frame)`
-- L312 `addToFreeSegment(areaBuffer, offset)`
-- L316 `getNativeMemoryMB()`
-- L320 `getAllocatedDeviceMemoryMB()`
-- L324 `getDeviceMemoryMB()`
-- L328 `bytesInMb(bytes)`
-- L332 `getHeapStats()`
+- L158 `createImage(width, height, mipLevels, format, til...)`
+- L193 `addImage(image)`
+- L199 `MapAndCopy(allocation, consumer)`
+- L209 `Map(allocation)`
+- L217 `freeBuffer(buffer, allocation)`
+- L223 `freeBuffer(bufferInfo)`
+- L236 `freeImage(imageId, allocation)`
+- L243 `addToFreeable(buffer)`
+- L254 `addToFreeable(image)`
+- L258 `addFrameOp(runnable)`
+- L262 `doFrameOps(frame)`
+- L270 `freeBuffers(frame)`
+- L283 `freeImages(frame)`
+- L297 `checkBuffer(bufferInfo)`
+- L303 `freeSegments(frame)`
+- L313 `addToFreeSegment(areaBuffer, offset)`
+- L317 `getNativeMemoryMB()`
+- L321 `getAllocatedDeviceMemoryMB()`
+- L325 `getDeviceMemoryMB()`
+- L329 `bytesInMb(bytes)`
+- L333 `getHeapStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/memory/MemoryType.java`
@@ -3612,12 +3630,12 @@ Upstream VulkanMod.
 - L42 `createRenderPasses()`
 - L60 `begin(commandBuffer, stack)`
 - L76 `end(commandBuffer)`
-- L91 `cleanUp()`
-- L97 `onResize()`
-- L101 `rebindMainTarget()`
-- L119 `bindAsTexture()`
-- L136 `getColorAttachment()`
-- L140 `createSwapChainTextures()`
+- L92 `cleanUp()`
+- L98 `onResize()`
+- L102 `rebindMainTarget()`
+- L120 `bindAsTexture()`
+- L137 `getColorAttachment()`
+- L141 `createSwapChainTextures()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/pass/MainPass.java`

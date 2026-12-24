@@ -11,7 +11,8 @@ Mod id stays `vulkanmod`.
 | `vulkan/Vulkan.java` | validation layers follow `-Dhalcyon.validation`; frees leftovers at exit; allocator gives device addresses |
 | `vulkan/Renderer.java` | one render-finished semaphore per swapchain image (not per frame slot); a recorded frame is always submitted, also when the window was resized meanwhile (upstream dropped it: structures and far tiles recorded in it were never made, and tracing them lost the card, 2026-12-24) |
 | `vulkan/Synchronization.java`, `Vulkan.java`, `Renderer.java`, `queue/GraphicsQueue.java`, `render/texture/ImageUploadHelper.java`, `texture/VulkanImage.java`, `memory/MemoryManager.java` | graphics queue uploads are retired per epoch instead of waited for at the end of the frame; image barriers include compute shaders; `VulkanImage.doFree` frees its mip views (`uploads.md`) |
-| `vulkan/device/DeviceManager.java` | no device layers; `RtSupport.check`, ray tracing extensions and features |
+| `vulkan/device/DeviceManager.java` | no device layers; `RtSupport.check`, ray tracing extensions and features; `CrashRecorder.choose` |
+| `vulkan/Renderer.java`, `Vulkan.java`, `pass/DefaultMainPass.java`, `memory/MemoryManager.java` | `CrashRecorder` (below): `begin`, `step`, `made`, and `lost` in the exceptions' texts |
 | `vulkan/memory/MemoryManager.java` | `freeLeftovers` |
 | `vulkan/memory/MemoryManager.java`, `render/chunk/buffer/AreaBuffer.java` | a freed vertex segment stays reserved while a ray structure reads it (`AreaBuffer.stillTraced`, `rt/VertexPins`) |
 | `render/chunk/SectionGrid.java` | `freeAllBuffers` tells ray tracing that all sections are gone (`AccelFrame.sectionsDiscarded`) |
@@ -42,6 +43,13 @@ Mod id stays `vulkanmod`.
 | `config/gui/VOptionScreen.java`, `VOptionList.java`, `config/option/Option.java` | a screen can take its pages from a supplier; a Halcyon button when Halcyon has a category; options can be greyed out with a reason (`setDisabled`) |
 | `build.gradle` | pack's Loader and Fabric API, Loom 1.19.7, suite and bench flags, unit tests |
 | `gradle.properties`, `settings.gradle`, Gradle wrapper (9.9) | toolchain and names |
+
+## Crash recorder (`halcyon/prof/CrashRecorder.java`, 2026-12-24)
+When the card is lost (`VK_ERROR_DEVICE_LOST`, "driver timeout") the log says what it was doing, and the crash report's first line has the short version:
+- **Steps of the frame** (`VK_AMD_buffer_marker`): the card notes when it begins a step and when everything before it has ended. What lies between the two in the oldest unfinished frame was running. New pass: one
+  `CrashRecorder.step(cb, "name")` before it.
+- **The driver's report** (`VK_EXT_device_fault`): kind of fault and address. The address is matched with the buffers that have one, by their maker's class; freed ones are kept until another takes their place.
+- Whatever the driver lacks is left out (NVIDIA has no buffer marker). Always on; `-PhalcyonCrashRecorder=false` to compare. Cost not measured (about 15 steps a frame), not tried with a real crash yet.
 
 ## Build and run
 - `./gradlew build -q` (JDK 21). `./gradlew test` for unit tests.

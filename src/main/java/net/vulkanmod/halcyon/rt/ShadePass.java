@@ -358,6 +358,7 @@ final class ShadePass {
                     .srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, 5);
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "light");
             LightCells.record(cb, slot, stack, cam[0], cam[1], cam[2]);
             String kind = (cache ? "RADCACHE " : "") + (restPass ? "REST_SPLIT " : "") + (denoise ? "SIGNALS DENOISED" : sig ? "SIGNALS" : up ? "UPSCALE" : "");
             if (far) kind = "FARLAND " + kind;
