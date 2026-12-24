@@ -175,7 +175,8 @@ final class SkyPass {
             astronomy.sunSeen = astronomy.moonLight = 1;
             return astronomy;
         }
-        return astronomy.at(Astronomy.earthDays(level.getDayTime() / 24000.0), hour, PlanetModel.latitude(FrameCamera.z));
+        double days = level.getDayTime() / 24000.0;
+        return astronomy.at(Astronomy.sunDays(days), Astronomy.moonDays(days), hour, PlanetModel.latitude(FrameCamera.z));
     }
 
     /** An eye used to the dark sees the night sky up to this many times brighter (EV), when no moon and no dusk light the air. */

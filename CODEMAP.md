@@ -672,17 +672,20 @@ Stable numbers for chunk vertex buffers and a per-frame table of their current d
 Where the sun, moon and planets stand, phases and eclipses, from the day count, hour and latitude. `docs/plans/M3/astronomy.md`.
 <!-- auto -->
 - L12 class `Astronomy` — Where the sun, the moon and the planets stand (docs/plans/M3/astronomy.md): the real Earth's sky, run throu...
-- L51 `earthDays(gameDays)` — Days since J2000 on Earth for a moment of the game (its day count with the fraction since sunrise).
-- L58 `at(earthDays, hour, latitude)` — @param earthDays days since 1 January 2000, 12:00 @param hour      the sun's hour angle: 0 at noon, growing...
-- L80 `toWorld(equatorial(0, 0, 1)`
-- L97 `outOfShadow(off, radius)` — Light on the moon's disc, on average, when its middle is off away from that of the Earth's shadow.
-- L111 `covered(a, b, off)` — Part of a disc of radius a that one of radius b covers, their middles off apart.
-- L118 `planets(century)`
-- L136 `orbit(o, century)` — Position on an orbit around the sun, in the plane of the Earth's (astronomical units).
-- L145 `equatorial(x, y, z)` — From the plane of the Earth's orbit to that of its equator.
-- L149 `toWorld(eq, out)`
-- L153 `dot(a, b)`
-- L154 `rad(degrees)`
+- L53 `sunDays(gameDays)` — Days since J2000 on Earth for a moment of the game (its day count with the fraction since sunrise): for the...
+- L55 `moonDays(gameDays)` — The same for the moon.
+- L58 `at(earthDays, hour, latitude)` — The real sky of a day since 1 January 2000, 12:00.
+- L66 `at(sunDays, moonDays, hour, latitude)` — @param sunDays   #sunDays @param moonDays  #moonDays @param hour      the sun's hour angle: 0 at noon, grow...
+- L90 `toWorld(equatorial(0, 0, 1)`
+- L106 `sunLongitude(d)`
+- L112 `outOfShadow(off, radius)` — Light on the moon's disc, on average, when its middle is off away from that of the Earth's shadow.
+- L126 `covered(a, b, off)` — Part of a disc of radius a that one of radius b covers, their middles off apart.
+- L133 `planets(century)`
+- L151 `orbit(o, century)` — Position on an orbit around the sun, in the plane of the Earth's (astronomical units).
+- L160 `equatorial(x, y, z)` — From the plane of the Earth's orbit to that of its equator.
+- L164 `toWorld(eq, out)`
+- L168 `dot(a, b)`
+- L169 `rad(degrees)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/CaveCut.java`
@@ -1627,11 +1630,11 @@ The sky (M3 3.2, docs/plans/M3/sky.md): builds the Hillaire 2020 transmittance, 
 - L158 `inSpace()`
 - L160 `around(level)`
 - L167 `sky(level)` — Where everything stands now, from the game's day count and clock and the latitude the camera is at.
-- L184 `nightEyes(sunY, moonY, moonLight)` — Log2 of the night sky's own light (AIRGLOW * NIGHT), the full moon's in the air against it, and how much da...
-- L200 `jumped()`
-- L202 `put(p, x, y, z, w)`
-- L207 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
-- L301 `shutdown()`
+- L185 `nightEyes(sunY, moonY, moonLight)` — Log2 of the night sky's own light (AIRGLOW * NIGHT), the full moon's in the air against it, and how much da...
+- L201 `jumped()`
+- L203 `put(p, x, y, z, w)`
+- L208 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
+- L302 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SlRuntime.java`
@@ -6135,14 +6138,18 @@ Checks `Astronomy` against real eclipses, the sun's path and how often eclipses 
 <!-- auto -->
 - L7 class `AstronomyTest`
 - L8 `sky(earthDays)`
-- L9 `degrees(v)`
-- L11 `realEclipses()`
-- L18 `theFirstDayHasAFullMoonAndIsSpring()`
-- L21 `assertEquals(45, degrees(a.sun)`
-- L26 `theSunsPath()`
-- L38 `theStarsTurnAroundThePole()`
-- L48 `discs()`
-- L55 `eclipsesComeButNotEveryMonth()` — What the docs quote: the first eclipses of the sun and the moon seen at 45 degrees north.
+- L9 `day(gameDays)`
+- L10 `degrees(v)`
+- L12 `realEclipses()`
+- L19 `theFirstDayHasAFullMoonAndIsSpring()`
+- L22 `assertEquals(45, degrees(a.sun)`
+- L27 `theYearHasSixtyDays()`
+- L30 `assertEquals(45, degrees(day(30.42)`
+- L35 `theMoonKeepsItsMonth()` — The moon's distance from the sun in the sky, so its phases and the days of new and full moons, do not depen...
+- L42 `theSunsPath()`
+- L54 `theStarsTurnAroundThePole()`
+- L64 `discs()`
+- L71 `eclipsesComeButNotEveryMonth()` — What the docs quote: the first eclipses of the sun and the moon seen at 45 degrees north.
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/CaveCutTest.java`

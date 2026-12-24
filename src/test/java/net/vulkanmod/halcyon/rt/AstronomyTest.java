@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AstronomyTest {
     private static Astronomy sky(double earthDays) { return new Astronomy().at(earthDays, 0, 45); }
+    private static Astronomy day(double gameDays) { return new Astronomy().at(Astronomy.sunDays(gameDays), Astronomy.moonDays(gameDays), 0, 45); }
     private static double degrees(double[] v) { return Math.toDegrees(Math.asin(v[1])); }
 
     @Test void realEclipses() {
@@ -16,11 +17,26 @@ class AstronomyTest {
     }
 
     @Test void theFirstDayHasAFullMoonAndIsSpring() {
-        Astronomy a = sky(Astronomy.earthDays(10000 / 24000.0));
+        Astronomy a = day(10000 / 24000.0);
         assertTrue(Math.toDegrees(a.apart) > 174);
         assertEquals(45, degrees(a.sun), 0.3);      // noon height at the equinox: 90 - latitude
-        assertTrue(sky(Astronomy.earthDays(4.42)).moonLight < 0.01, "new moon four days later");
-        assertEquals(0.09, sky(Astronomy.earthDays(2.42)).moonLight, 0.04, "half moon: a tenth of the full moon's light");
+        assertTrue(day(4.42).moonLight < 0.01, "new moon four days later");
+        assertEquals(0.09, day(2.42).moonLight, 0.04, "half moon: a tenth of the full moon's light");
+    }
+
+    @Test void theYearHasSixtyDays() {
+        assertEquals(45, degrees(day(0.42).sun), 1);
+        assertEquals(68.4, degrees(day(15.42).sun), 1);
+        assertEquals(45, degrees(day(30.42).sun), 2);      // spring and summer are three days of 186 longer than half a year, as on Earth
+        assertEquals(21.6, degrees(day(45.42).sun), 1);
+    }
+
+    /** The moon's distance from the sun in the sky, so its phases and the days of new and full moons, do not depend on how long a year is. */
+    @Test void theMoonKeepsItsMonth() {
+        for (int i = 0; i < 200; i++) {
+            double t = i * 0.6;
+            assertEquals(sky(Astronomy.moonDays(t)).apart, day(t).apart, 0.02, "day " + t);
+        }
     }
 
     @Test void theSunsPath() {
@@ -60,7 +76,7 @@ class AstronomyTest {
             for (int t = 0; t < 24000; t += 20) {
                 double f = t / 24000.0 - 0.25; f -= Math.floor(f);
                 double hour = (f * 2 + 0.5 - Math.cos(f * Math.PI) / 2) / 3 * 2 * Math.PI;
-                a.at(Astronomy.earthDays(day + t / 24000.0), hour, 45);
+                a.at(Astronomy.sunDays(day + t / 24000.0), Astronomy.moonDays(day + t / 24000.0), hour, 45);
                 if (a.sun[1] > 0.05 && a.sunSeen < best) { best = a.sunSeen; when = t; }
                 double shadow = Astronomy.outOfShadow(Math.PI - a.apart, a.moonRadius);
                 if (a.moon[1] > 0.05 && shadow < most) { most = shadow; night = t; }
@@ -68,7 +84,7 @@ class AstronomyTest {
             if (best < 0.9) { sun++; if (best < 1e-6) total++; if (sun < 8 || best < 1e-6) System.out.printf("sun: day %d tick %d, %.3f left: /time set %d%n", day, when, best, day * 24000 + when); }
             if (most < 0.5) { moon++; if (moon < 8) System.out.printf("moon: day %d tick %d, %.3f left: /time set %d%n", day, night, most, day * 24000 + night); }
         }
-        System.out.printf("in ten years of 99 days: %d eclipses of the sun, %d total, %d of the moon%n", sun, total, moon);
+        System.out.printf("in %d days: %d eclipses of the sun, %d total, %d of the moon%n", Integer.getInteger("eclipseDays", 990), sun, total, moon);
         assertTrue(sun > 3 && sun < 60 && moon > 3 && moon < 60);
     }
 }
