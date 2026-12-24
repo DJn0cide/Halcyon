@@ -45,14 +45,14 @@ final class GroundMap {
     /** Blocks from the camera's chunk within which heights can be asked for. */
     static int reach(int renderDistance) { return Math.min(renderDistance, CHUNKS / 2 - 1) * 16; }
 
-    /** Once per frame, render thread. */
+    /** Once per frame, render thread. Chunks up to two beyond the render distance can be drawn (as in FarPass): below them it is dark, too. */
     static void update(ClientLevel level, int renderDistance, double camX, double camZ) {
         buffer();
         if (level != lastLevel) {
             lastLevel = level;
             clear();
         }
-        int r = reach(renderDistance) >> 4, side = 2 * r + 1, cx = (int) Math.floor(camX) >> 4, cz = (int) Math.floor(camZ) >> 4;
+        int r = Math.min(renderDistance + 2, CHUNKS / 2 - 1), side = 2 * r + 1, cx = (int) Math.floor(camX) >> 4, cz = (int) Math.floor(camZ) >> 4;
         long end = System.nanoTime() + NANOS;
         for (int i = 0; i < LOOKS; i++) {
             if (++cursor >= side * side) cursor = 0;

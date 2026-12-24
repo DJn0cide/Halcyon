@@ -127,10 +127,11 @@ bool farBeyond(vec3 o, vec3 d, bool inWater, float before, out vec3 light, out f
     FarHit h;
     float from;
     farInWater = inWater;
+    farCave = false;
     if (!farSee(v, d, h, from)) return false;
     light = farLight(v, d, h, from);
     t = h.t;
-    if (!inWater) { vec4 a = airAlong(d, hazed(before + h.t)); light = light * a.a + a.rgb; }
+    if (!inWater && !farCave) { vec4 a = airAlong(d, hazed(before + h.t)); light = light * a.a + a.rgb; }
     return true;
 }
 #endif
@@ -352,12 +353,12 @@ vec3 blockLight(vec3 o, vec3 n) {
 
 // Does a ray that found nothing end in the open? It stopped after len blocks or left the loaded chunks: below ground there that is a cave whose
 // walls lie further on, not the sky.
-bool aboveGround(vec3 e) {
+int groundTop(vec3 e) {
     ivec2 c = (ivec2(floor(e.xz)) + ivec2(pc.groundOrigin & 0xFFFFu, pc.groundOrigin >> 16)) & 1023;
     uint i = uint(c.y) * 1024u + uint(c.x);
-    int top = bitfieldExtract(int(ground.h[i >> 1u]), int(i & 1u) * 16, 16);
-    return e.y + pc.groundY > float(top) + 1.0;
+    return bitfieldExtract(int(ground.h[i >> 1u]), int(i & 1u) * 16, 16);
 }
+bool aboveGround(vec3 e) { return e.y + pc.groundY > float(groundTop(e)) + 1.0; }
 #if defined(SUN_PASS) || defined(CACHE_UPDATE)
 // Below ground nearly every ray to the sun ends at rock. One that sees nothing but solid rock finds it far sooner than one that asks about every leaf and water face on its way (lamp cave: 0.37 of 0.5 ms).
 bool rockAbove(vec3 o, vec3 d) {
@@ -372,7 +373,7 @@ bool openSky(vec3 o, vec3 d, float len) {
     vec2 v = (o.xz - F.camPos.xz) * sign(d.xz);
     vec2 edge = (vec2(pc.groundReach) - v) / max(abs(d.xz), vec2(1e-6));
     vec3 e = o + d * max(min(len, min(edge.x, edge.y)), 0.0);
-    return aboveGround(e);
+    return aboveGround(groundTop(e) != -32768 ? e : groundTop(o) != -32768 ? o : F.camPos.xyz);      // a column nobody has measured: as open as where the ray, or the picture, comes from
 }
 #ifdef CACHE_UPDATE
 float bounceLength() { return F.atlas.w; }   // the cells' own bounce rays are few: always full length

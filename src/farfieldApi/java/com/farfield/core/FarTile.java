@@ -27,9 +27,12 @@ public final class FarTile {
         this.start = start; this.bottom = bottom; this.top = top; this.block = block; this.palette = palette; this.tint = tint; this.tints = tints;
     }
 
-    public int step() { return 1 << level; }
-    public int blockX() { return x * N << level; }
-    public int blockZ() { return z * N << level; }
+    /** A tile of level CAVES + l has the caves deep under the tile of level l: rock all the way up, with openings. */
+    public static final int CAVES = 8;
+
+    public int step() { return 1 << (level & 7); }
+    public int blockX() { return x * N << (level & 7); }
+    public int blockZ() { return z * N << (level & 7); }
     public int runs() { return start[COLUMNS]; }
 
     /** Collects columns in order. One per thread, used again for tile after tile. */
@@ -44,6 +47,7 @@ public final class FarTile {
             runs = column = 0;
             blocks.clear();
             tints.clear();
+            Arrays.fill(tint, (short) 0);        // a column may get none: real tiles have gaps
             return this;
         }
 

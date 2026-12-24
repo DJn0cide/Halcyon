@@ -1,0 +1,27 @@
+{
+ "name": "far-dive",
+ "position": [
+  4092.5,
+  260,
+  -1523.5,
+  0,
+  20
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 5,
+ "recordSeconds": 20,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 4092.5 260 -1523.5 0 20"
+ ],
+ "pathTo": [
+  4092.5,
+  -300,
+  -1523.5
+ ],
+ "views": []
+}

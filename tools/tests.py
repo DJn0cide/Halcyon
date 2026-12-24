@@ -25,7 +25,7 @@ COST = [FOREST, "m4-up-water@upscaler=fsr4", "m4-cost-under@upscaler=fsr4", "m4-
 # what the player sees, denoised and upscaled: the sun, the water's surface from below, a cave lit by glow berries
 SEEN = [s + "@upscaler=fsr4@denoiser=halcyon@view=shaded" for s in ("sun-disc", "under-up", "cave-berry", "m5-offview", "m5-offview-mirror", "night-forest", "time-jump@late=20")]
 # far land (docs/plans/M7/far-land.md) in launches of its own: everything else runs without it, so pictures stay comparable and nothing waits for tiles
-FAR = [s + "@upscaler=fsr4@denoiser=halcyon" for s in ("far-coast", "far-mountain", "far-river", "far-ice", "far-flight", "far-dusk", "far-mirror", "far-lamps")]
+FAR = [s + "@upscaler=fsr4@denoiser=halcyon" for s in ("far-coast", "far-mountain", "far-river", "far-ice", "far-flight", "far-dusk", "far-mirror", "far-lamps", "far-cavern-big", "far-dive")]
 FURNACE = ["furnace-box", "pbr-rig", "reference-forest"]
 
 

@@ -639,6 +639,22 @@ Which far below-ground sections are left unbuilt; ground heights.
 - L88 `forget(chunkX, chunkZ)` — A block changed there: its ground may have moved.
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/CaveSpace.java`
+Tiles of caves: slabs of open space a ray crosses in one step, and the lamps' light in a grid.
+<!-- auto -->
+- L6 class `CaveSpace` — What a tile of caves has in place of the table of highest blocks and of the lamps' light per column: open s...
+- L15 `CaveSpace()`
+- L18 `around(level)` — How many tiles to every side a tile's light depends on.
+- L24 `slabs(run, start)` — For squares of 2, 4 ..
+- L50 `both(a, n, b, m)` — What is open in both lists (pairs from below), left in a.
+- L62 `keep(a, n, out, at)`
+- L74 `even(v)`
+- L76 `open(run, start)`
+- L87 `isOpen(open, side, x, y, z)` — x, z in squares from the corner of the first of side x side tiles, y in blocks.
+- L100 `light(lamps, open, level)` — The light at every place of the grid, colour (3 x 8 bits, the strongest 255) and strength (8 bits, as FarLa...
+- L148 `seen(open, side, x, y, z, dx, dy, dz, d2, ...)` — One look a square or 16 blocks of height, without the ends: they lie in walls, floors and roofs.
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/ChunkAccelMath.java`
 How chunk vertices are read as R16G16B16A16_SNORM ray geometry: transform scale/offset, shader decode vs structure decode.
 <!-- auto -->
@@ -809,58 +825,61 @@ Far land's tiles on the card: which are wanted, uploads per frame, the table the
 - L33 `get()`
 - L34 `planetRadius()`
 - L36 — sizes
-- L48 class `Tile`
-- L56 `Tile(p)`
-- L59 record `Arrived` — A tile, or only the word that a place's tile lacks nothing (layout null).
-- L63 record `Lit`
-- L94 — memory on the card: {buffer, allocation, pointer}, addresses
-- L97 record `Old`
-- L101 — what the bench asks
-- L107 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
-- L116 `follow((int)`
-- L140 — which tiles
-- L141 `follow(x, z)` — ---- which tiles
-- L171 `same(at, x, z)`
-- L177 `show()` — Draw the wanted view from now on.
-- L184 `drop()`
-- L193 `release(t)`
-- L203 `settle()` — Is everything asked for there?
-- L208 `settled()`
-- L210 — uploads
-- L211 `take(cb, slot, stack)` — ---- uploads
-- L270 — light of lamps
-- L271 `lampsChanged(t, lamps)` — ---- light of lamps
-- L283 `beside(t, i)`
-- L286 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
-- L317 `copy(cb, outer, from, at, words, to, toAt)`
-- L326 `grow(cb, outer, need)` — More room for runs: a larger buffer, the old one copied over and freed when no frame reads it any more.
-- L341 `views()` — Changes with everything that is drawn.
-- L342 `complete()`
-- L344 `rebuildTable()`
-- L352 `enter(t)` — A tile that is drawn takes its place in the table.
-- L359 `rebuildHeights()` — Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them.
-- L379 `measure()`
-- L397 — the pass's parameters
-- L399 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
-- L413 `levels()`
-- L414 `wide()`
-- L415 `reach()`
-- L416 `highest()`
-- L417 `floor()`
-- L419 `report()`
-- L431 `resetStats()`
-- L433 `bytes()`
-- L437 — life
-- L439 `onCard(bytes)`
-- L441 `create()`
-- L457 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
-- L464 `forget()` — Everything goes: another world, or the textures changed.
-- L480 `texturesChanged()`
-- L482 `begin(cb, stack)`
-- L486 `end(cb, stack)`
-- L490 `barrier(cb, outer, from, fromAccess, to, toAc...)`
-- L496 `free(b)`
-- L498 `close()`
+- L50 class `Tile`
+- L59 `Tile(p)`
+- L62 record `Arrived` — A tile, or only the word that a place's tile lacks nothing (layout null).
+- L66 record `Lit`
+- L102 — memory on the card: {buffer, allocation, pointer}, addresses
+- L105 record `Old`
+- L109 — what the bench asks
+- L115 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
+- L126 `follow(below, (int)`
+- L150 — which tiles
+- L152 `below(level, x, y, z)` — ---- which tiles The big caves begin 40 blocks under the ground: they are asked for a little before.
+- L160 `follow(turned, x, z)`
+- L195 `same(at, x, z)`
+- L201 `show()` — Draw the wanted view from now on.
+- L208 `drop()`
+- L217 `release(t)`
+- L227 `settle()` — Is everything asked for there?
+- L232 `settled()`
+- L234 — uploads
+- L235 `take(cb, slot, stack)` — ---- uploads
+- L299 — light of lamps
+- L300 `lampsChanged(t, lamps)` — ---- light of lamps
+- L317 `beside(t, i)`
+- L318 `beside(t, x, z)`
+- L321 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
+- L362 `copy(cb, outer, from, at, words, to, toAt)`
+- L373 `prepare(need)`
+- L380 `grow(cb, outer, need)` — False: the bigger buffer is not there yet.
+- L399 `views()` — Changes with everything that is drawn.
+- L400 `complete()`
+- L402 `rebuildTable()`
+- L411 `enter(t)` — A tile that is drawn takes its place in the table.
+- L419 `rebuildHeights()` — Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them.
+- L439 `measure()`
+- L458 — the pass's parameters
+- L460 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
+- L474 `levels()`
+- L475 `wide()`
+- L476 `reach()`
+- L477 `highest()`
+- L478 `floor()`
+- L480 `report()`
+- L492 `resetStats()`
+- L494 `bytes()`
+- L498 — life
+- L500 `onCard(bytes)`
+- L502 `create()`
+- L518 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
+- L525 `forget()` — Everything goes: another world, or the textures changed.
+- L543 `texturesChanged()`
+- L545 `begin(cb, stack)`
+- L549 `end(cb, stack)`
+- L553 `barrier(cb, outer, from, fromAccess, to, toAc...)`
+- L559 `free(b)`
+- L561 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLayout.java`
@@ -870,11 +889,11 @@ One far tile as arrays for farwalk.glsl; layers nobody can see are left out.
 - L17 interface `Look` — Which colour a block with these tints (grass, foliage, water) has: a number above 0, below 2^20.
 - L20 `clear(colour)` — Water: what lies under it is seen.
 - L22 `lamp(colour)` — The light it throws: colour (linear, 3 x 8 bits), light level in the highest byte.
-- L37 class `Room` — Working room of a thread that makes tiles.
-- L44 `FarLayout(f, floor, look)` — @param floor world height of the lowest block
-- L104 `lower(run, start, c, top)` — Is column c no higher than a run's top?
-- L106 `morton(x, z)`
-- L108 `spread(v)`
+- L39 class `Room` — Working room of a thread that makes tiles.
+- L46 `FarLayout(f, floor, look)` — @param floor world height of the lowest block
+- L109 `lower(run, start, c, top)` — Is column c no higher than a run's top?
+- L111 `morton(x, z)`
+- L113 `spread(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarPass.java`
@@ -1287,9 +1306,10 @@ Free ranges in the buffer of far runs.
 - L13 `size()`
 - L14 `used()`
 - L17 `take(n)` — Start of a range, or -1 when none fits.
-- L29 `give(at, n)`
-- L34 `grow(to)`
-- L40 `join(at, n)`
+- L29 `canTake(n)`
+- L34 `give(at, n)`
+- L39 `grow(to)`
+- L45 `join(at, n)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SceneAccel.java`
@@ -4274,8 +4294,9 @@ Light of a far hit (sun, sky table, lamps, water, steps thinner than a pixel), s
 - L36 `farSky()`
 - L44 `farFalls(n, side, kind, c, s, sun, open)` — What falls on the side of a block: from the sun if nothing stands before it, and from all around.
 - L54 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
-- L67 `farSteps(at, wide, d, slope, h, share)`
-- L86 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
+- L64 `farCaveLit(tile, p)` — The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor.
+- L90 `farSteps(at, wide, d, slope, h, share)`
+- L109 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/farparams.glsl`
@@ -4285,10 +4306,11 @@ What the shaders read of far land: parameters, tiles, colours, lamps.
 The walk of a ray through far columns, and where it may look.
 <!-- auto -->
 - L9 `farMorton(c)`
-- L20 `farColumn(tile, code, y0, y1, entered, y, side,...)` — Where a ray that is at height y0 when it comes into the column and y1 when it leaves meets it.
-- L45 `farWalk(o, d, t, tmax, h)` — o: from the eye in x and z, world height in y.
-- L141 `farChunkShown(c)`
-- L147 `farSee(o, d, h, from)` — A ray through far land: only where no chunk stands in the scene (NearMask.java).
+- L21 `farColumn(tile, code, y0, y1, entered, y, side,...)` — Where a ray that is at height y0 when it comes into the column and y1 when it leaves meets it.
+- L46 `farWalk(o, d, t, tmax, h)` — o: from the eye in x and z, world height in y.
+- L151 `farGo(o, d, t, tmax, h)` — Where the ray leaves the loaded chunks underground: on through the caves.
+- L161 `farChunkShown(c)`
+- L167 `farSee(o, d, h, from)` — A ray through far land: only where no chunk stands in the scene (NearMask.java).
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/lightcells.comp`
@@ -4431,43 +4453,43 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L120 include farwalk.glsl
 - L121 include farlight.glsl
 - L123 `farBeyond(o, d, inWater, before, light, t)` — A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o.
-- L141 `octDecode(e)`
-- L147 `octEncode(n)`
-- L152 `pcg(v)`
-- L162 `basis(n, t, b)`
-- L171 include radcache.glsl
-- L214 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
-- L222 `lightWeight(v, h, n, level, power)`
-- L234 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
-- L250 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L260 `viewKey(area, e)` — Most far lamps are behind rock.
-- L265 `viewShare(area, e)`
-- L282 `blockLight(o, n)`
-- L355 `aboveGround(e)` — Does a ray that found nothing end in the open?
-- L363 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
-- L371 `openSky(o, d, len)`
-- L396 `traceHit(o, d, mask, tmax, h)`
-- L499 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L507 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L520 — water and glass (docs/plans/M4/water.md)
-- L525 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L549 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
-- L575 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L601 `sunRay(lightDir, L, Lw)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
-- L613 binding 21: uimage2D `gSun`
-- L620 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L705 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
-- L716 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L861 `transparentWalk(o, d, inM)`
-- L967 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L976 `splitWalk(o, d, inM, tFirst)`
-- L1130 `farWeight(e, o, n)`
-- L1137 `farLamp(o, n, level)`
-- L1181 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
-- L1185 `main()`
-- L1338 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
-- L1378 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L1419 `main()`
+- L142 `octDecode(e)`
+- L148 `octEncode(n)`
+- L153 `pcg(v)`
+- L163 `basis(n, t, b)`
+- L172 include radcache.glsl
+- L215 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
+- L223 `lightWeight(v, h, n, level, power)`
+- L235 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
+- L251 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L261 `viewKey(area, e)` — Most far lamps are behind rock.
+- L266 `viewShare(area, e)`
+- L283 `blockLight(o, n)`
+- L356 `groundTop(e)` — Does a ray that found nothing end in the open?
+- L364 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
+- L372 `openSky(o, d, len)`
+- L397 `traceHit(o, d, mask, tmax, h)`
+- L500 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L508 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L521 — water and glass (docs/plans/M4/water.md)
+- L526 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L550 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
+- L576 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L602 `sunRay(lightDir, L, Lw)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
+- L614 binding 21: uimage2D `gSun`
+- L621 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L706 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
+- L717 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L862 `transparentWalk(o, d, inM)`
+- L968 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L977 `splitWalk(o, d, inM, tFirst)`
+- L1131 `farWeight(e, o, n)`
+- L1138 `farLamp(o, n, level)`
+- L1182 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
+- L1186 `main()`
+- L1339 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
+- L1379 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
+- L1420 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -5752,6 +5774,17 @@ Unit tests of the cave cut decisions.
 - L9 class `CaveCutTest` — Which unseen sections are left out, and when the camera counts as underground.
 - L11 `cutsOnlyFarSectionsWhollyBelowTheGround()`
 - L19 `undergroundHasHysteresis()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/CaveSpaceTest.java`
+A slab is open in all its columns; light stays in its hall.
+<!-- auto -->
+- L10 class `CaveSpaceTest`
+- L12 `colour(state, tints)`
+- L13 `lamp(colour)`
+- L17 `caves(level)` — One hall that bends up and down, with smaller caves under it; a lamp under its roof every 16 columns.
+- L32 `aSlabIsOpenInAllItsColumns()`
+- L49 `lightStaysInItsHall()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/ChunkAccelMathTest.java`

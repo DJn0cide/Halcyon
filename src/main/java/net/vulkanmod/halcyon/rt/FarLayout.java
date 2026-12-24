@@ -25,13 +25,15 @@ final class FarLayout {
     final int level, x, z;
     /** First run (20 bits) and number of runs. */
     final int[] columns = new int[COLUMNS];
-    final int[] heights = new int[HEIGHT_WORDS];
+    final int[] heights;
     /** Top above the world's floor (12 bits), colour (20 bits). */
     final int[] runs;
     /** Highest of the tile's four quarters, above the floor. */
     final int highest;
     /** Lamps the sky or a neighbouring column sees ({@link FarLamps#place}), null when there are none. */
     final int[] lamps;
+    /** Of caves: where there is room for light ({@link CaveSpace}). */
+    final long[] open;
 
     /** Working room of a thread that makes tiles. */
     private static final class Room {
@@ -43,6 +45,7 @@ final class FarLayout {
     /** @param floor world height of the lowest block */
     FarLayout(FarTile f, int floor, Look look) {
         level = f.level; x = f.x; z = f.z;
+        boolean caves = level >= FarTile.CAVES;
         Room room = ROOM.get();
         int space = f.runs() * 2 + 1, colours = f.palette.length * f.tints.length;
         if (room.run.length < space) { room.run = new int[space + space / 4]; room.out = new int[space + space / 4]; }
@@ -77,7 +80,7 @@ final class FarLayout {
             for (int k = start[c]; k < start[c + 1]; k++) {
                 out[n++] = run[k];
                 int light = look.lamp(run[k] >>> 12);
-                if (light != 0 && (k == start[c] || cx > 0 && lower(run, start, c - 1, run[k]) || cx < 63 && lower(run, start, c + 1, run[k])
+                if (light != 0 && (caves ? k > start[c] && run[k - 1] >>> 12 == 0 || k + 1 < start[c + 1] && run[k + 1] >>> 12 == 0 : k == start[c] || cx > 0 && lower(run, start, c - 1, run[k]) || cx < 63 && lower(run, start, c + 1, run[k])
                         || cz > 0 && lower(run, start, c - N, run[k]) || cz < 63 && lower(run, start, c + N, run[k]))) {
                     if (lamp == lit.length) lit = room.lit = Arrays.copyOf(lit, 2 * lamp);
                     lit[lamp++] = FarLamps.place(cx, cz, run[k] & 4095);
@@ -97,7 +100,9 @@ final class FarLayout {
         runs = Arrays.copyOf(out, n);
         for (int size = COLUMNS / 4, from = 0, at = COLUMNS; size >= 4; from = at, at += size, size /= 4)
             for (int c = 0; c < size; c++) for (int j = 0; j < 4; j++) high[at + c] = Math.max(high[at + c], high[from + c * 4 + j]);
-        for (int i = 0; i < HEIGHT_WORDS; i++) heights[i] = high[2 * i] | high[2 * i + 1] << 16;
+        heights = caves ? CaveSpace.slabs(run, start) : new int[HEIGHT_WORDS];
+        open = caves ? CaveSpace.open(run, start) : null;
+        if (!caves) for (int i = 0; i < HEIGHT_WORDS; i++) heights[i] = high[2 * i] | high[2 * i + 1] << 16;
     }
 
     /** Is column c no higher than a run's top? */

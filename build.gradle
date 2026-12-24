@@ -28,6 +28,7 @@ loom {
 			// -PhalcyonPacks="a.zip;b.zip": start with these files of run/resourcepacks (the last on top); a bench run without it has none
 			if (project.hasProperty('halcyonPacks')) vmArg "-Dhalcyon.packs=${project.property('halcyonPacks')}"
 			// -PhalcyonNoRt: try the plain-raster fallback on a card that can ray trace
+			if (project.hasProperty('halcyonFarCaves')) vmArg "-Dhalcyon.farCaves=${project.property('halcyonFarCaves')}"   // dev: false = no caves beyond the loaded chunks
 			if (project.hasProperty('halcyonFar')) vmArg "-Dhalcyon.far=${project.property('halcyonFar')}"   // dev: false = no far land
 			if (project.hasProperty('halcyonNoRt')) vmArg "-Dhalcyon.rt.forceOff=true"
 			// -PhalcyonNoOffView: only mesh what the camera sees, as upstream does (to compare)

@@ -13,6 +13,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | `RunPool` | places in the buffer of runs |
 | `CaveCut.heights` | the highest solid block of each column of a loaded chunk, measured once for `NearMask`, `GroundMap` and `CaveCut` until a block changes there |
 | `FarLamps` | light of lamps on the columns around them, worked out on its own thread when a tile or its neighbour arrives |
+| `CaveSpace` | caves: open space to cross in one step, and light in a grid (`far-caves.md`) |
 | `farparams.glsl`, `farlight.glsl` | what the shaders read; the light of a far hit, shared by `far.comp` and `shade.comp` |
 | `far_sun.comp` | table around the camera: from which height on the sun clears far land; read by `shade.comp` |
 | `far_air.comp` | table of the haze (32 x 32 directions, 32 distances) and of the sky's light on a block's six sides |
@@ -31,6 +32,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 - A new view is drawn once all of its tiles are there; until then the old one stays. After a teleport (less than half kept) tiles show as they come.
 - First every missing tile roughly (a sample every 8 blocks or more), nearest first, then the real ones, then the structures up to level 4 (`Tile.stage`).
 - Tile 0 is an empty tile, for places without one.
+- Below ground the big caverns are drawn in place of the land: `far-caves.md` (T5).
 
 ## Numbers (RX 9070 XT, 1440p, FSR Quality)
 | Scene | Frame before | Frame now | Far pass, average / most |

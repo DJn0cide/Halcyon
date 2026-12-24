@@ -12,6 +12,7 @@ uint farMorton(uvec2 c) {
 }
 
 bool farInWater = false;   // the ray is in water: water columns do not stop it
+bool farCave = false;     // the ray is in the caves deep under the land: tiles of their own, rock all the way up, with open space in place of the highest blocks (CaveSpace.java)
 uint farAt = 0u;      // the column that was hit: 4096 * tile + its Morton number, and how wide it is
 float farWide = 1.0;
 uint farUnder = 0u;   // the run under the one that was hit, for water: as in runs
@@ -54,7 +55,7 @@ bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
         t += 2.0 * above / (sqrt(q) - slope);
         if (t >= tmax) return false;
     }
-    int L = 0, m = 4, levels = fp.dims.z, wide = fp.dims.w, S = wide * 64;
+    int L = 0, m = 4, levels = farCave ? fp.origin[0].z : fp.dims.z, wide = fp.dims.w, S = wide * 64;
     ivec2 c;
     for (;; L++) {
         if (L == levels) return false;
@@ -89,17 +90,24 @@ bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
         bool alongX = tb.x < tb.y;
         float t1 = max(alongX ? tb.x : tb.y, t), te = min(t1, tmax), y1 = o.y + te * (d.y + k * te);
         uint tile = 0u, code = 0u, top;
+        bool free = false;
         if (m >= 6) {
             int at = m == 6 ? (levels + L) * wide * wide + cm.y * wide + cm.x : (2 * levels * wide * wide) + (L * wide / 2 + cm.y) * wide / 2 + cm.x;
             top = fp.tables.v[at];
         } else {
-            tile = fp.tables.v[(L * wide + (c.y >> 6)) * wide + (c.x >> 6)];
+            tile = fp.tables.v[(farCave ? fp.origin[0].w : 0) + (L * wide + (c.y >> 6)) * wide + (c.x >> 6)];
             code = farMorton(uvec2(c & 63));
+            if (farCave && m > 0) {               // is the way through this square inside one of the two slabs in which it is all open?
+                uint s = tile * 2730u + 2u * (FAR_BASE[m] - 4096u + (code >> 2 * m)), a = fp.heights.v[s], b = fp.heights.v[s + 1u];
+                float lo = min(y0, y1) - fp.bend.z, hi = max(y0, y1) - fp.bend.z;
+                free = tile == 0u || lo > float(a & 0xFFFFu) && hi < float(a >> 16) || lo > float(b & 0xFFFFu) && hi < float(b >> 16);      // tile 0: not here yet, nothing to meet
+                if (!free) { m--; continue; }
+            }
             uint e = FAR_BASE[m] + (code >> 2 * m), pair = fp.heights.v[tile * 2730u + (e >> 1)];
             top = (e & 1u) != 0u ? pair >> 16 : pair & 0xFFFFu;
         }
         float H = float(top) + fp.bend.z;
-        if (min(y0, y1) - k * (te - t) * (te - t) * 0.25 < H) {
+        if (farCave ? !free : min(y0, y1) - k * (te - t) * (te - t) * 0.25 < H) {
             if (m > 0) {
                 float slope = d.y + 2.0 * k * t;
                 if (y0 > H && slope < 0.0) {      // it can only meet something below H: go straight to where it gets there
@@ -133,9 +141,21 @@ bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
         else { n.y = up.y == 1 ? lo.y + (1 << m) : lo.y - 1; entered = up.y == 1 ? 4u : 5u; }
         ivec2 parent = n >> m + 1;
         c = n;
-        if (m < 7 && any(notEqual(parent, cm >> 1))) m++;
+        if (m < (farCave ? 5 : 7) && any(notEqual(parent, cm >> 1))) m++;
     }
     return false;
+}
+
+// Where the ray leaves the loaded chunks underground: on through the caves. One that is no cave there (a narrow tunnel, a cave's mouth) meets rock at once
+// and goes the common way. Nothing met: it is dark as far as anybody sees.
+bool farGo(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
+    if (fp.origin[0].z > 0 && t > 0.0) {
+        farCave = true;
+        if (!farWalk(o, d, t, tmax, h)) { h.t = min(tmax, 4000.0); h.side = 0u; h.colour = 0u; h.deep = 0.0; return true; }
+        if (h.t > t + 1e-3) return true;
+        farCave = false;
+    }
+    return farWalk(o, d, t, tmax, h);
 }
 
 bool farChunkShown(ivec2 c) {
@@ -152,7 +172,7 @@ bool farSee(vec3 o, vec3 d, out FarHit h, out float from) {
     vec2 f = at - vec2(c), next = mix(1.0 - f, f, lessThan(dh, vec2(0.0))) * id;
     float t = 0.0;
     from = 0.0;
-    if (fp.near.w == 2) return farWalk(o, d, 0.0, fp.bend.w, h);
+    if (fp.near.w == 2) { farCave = fp.origin[0].z > 0; return farWalk(o, d, 0.0, fp.bend.w, h); }
     ivec2 left = int(fp.lens.y) - c * step_;
     if (min(left.x, left.y) >= 0) {      // so many chunks to every side of the camera are all in the scene: begin where the ray leaves them
         vec2 out_ = next + vec2(left) * id;
@@ -166,13 +186,13 @@ bool farSee(vec3 o, vec3 d, out FarHit h, out float from) {
     for (int i = 0; i < 160 && t < over; i++) {
         bool outside = max(abs(c.x), abs(c.y)) > fp.near.z, shown = !outside && farChunkShown(fp.near.xy + c);
         if (!open && !shown) { open = true; from = t; }
-        if (outside) return farWalk(o, d, from, min(over, fp.bend.w), h);
+        if (outside) return farGo(o, d, from, min(over, fp.bend.w), h);
         if (open && shown) {
-            if (farWalk(o, d, from, t, h)) return true;
+            if (farWalk(o, d, from, t, h)) return true;      // a gap between loaded chunks
             open = false;
         }
         t = min(next.x, next.y);
         if (next.x < next.y) { next.x += id.x; c.x += step_.x; } else { next.y += id.y; c.y += step_.y; }
     }
-    return open && over < 1e9 && farWalk(o, d, from, over, h);
+    return open && over < 1e9 && farGo(o, d, from, over, h);
 }
