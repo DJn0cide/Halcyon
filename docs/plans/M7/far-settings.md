@@ -29,9 +29,9 @@ missing. Test scenes: `@farDistance=`, `@farDetail=`, `@farCaves=`.
 | High, 8192 chunks | 1792 | 165 MB | 3.13 ms | 35 s |
 | Ultra, 4096 chunks | 5632 | 448 MB (786 with caverns) | 3.21 ms | 51 s |
 
-- Loading times are with the unfinished worldgen 20 of another session's Geoforge build; with worldgen 19 the default took 8 to 10 s. The rough first look is there after 5 s in every row.
-- **8192 chunks** changes 0.1 to 0.2 % of the picture from the ground: at the default world scale the planet's radius is 398,000 blocks, land that far off lies about 21,600 blocks below the horizontal. It is for flying very high.
-- Every value was switched to in one launch with validation: nothing from our code.
+- Loading times are with the unfinished worldgen 20 of another session's Geoforge build; with worldgen 19 the default took 8 to 10 s. The rough first look is there after 5 to 6 s in every row. With one thread the default took 62 s.
+- **8192 chunks** changes 0.1 to 0.2 % of the picture from the ground: at the default world scale the planet's radius is 398,000 blocks, land that far off lies about 21,600 blocks below the horizontal. From 6000 blocks up it is 2 to 4 %. It is for flying very high.
+- Every distance, detail and the caverns were switched in one launch with validation: nothing from our code. Full test run `far-settings` clean; `far-coast` 3.89 ms, the version before these settings 3.90.
 
 ## Gotchas
 - `level` and `origin` in `farparams.glsl` have `FarQuality.MOST_LEVELS` places; `FarLand.put` must skip the unused ones, or every address after them is wrong (it was, for any layout without 8 squares, until 8192 came).
