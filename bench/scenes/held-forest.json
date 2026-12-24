@@ -1,0 +1,27 @@
+{
+ "name": "held-forest",
+ "position": [
+  -96,
+  105,
+  32,
+  0,
+  30
+ ],
+ "recordSeconds": 6,
+ "debugView": "shaded",
+ "shotFrames": 1024,
+ "views": [
+  {
+   "name": "a",
+   "yaw": 0,
+   "pitch": 30
+  }
+ ],
+ "warmupSeconds": 20,
+ "rig": [
+  "item replace entity @p weapon.mainhand with torch"
+ ],
+ "cleanup": [
+  "item replace entity @p weapon.mainhand with air"
+ ]
+}

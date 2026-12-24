@@ -1,0 +1,50 @@
+{
+ "name": "held-walk",
+ "position": [
+  3952.5,
+  234.0,
+  -1722.0,
+  -90,
+  8
+ ],
+ "debugView": "shaded",
+ "shotFrames": 90,
+ "time": 18000,
+ "hideGui": true,
+ "warmupSeconds": 8,
+ "recordSeconds": 2,
+ "views": [
+  {
+   "name": "a",
+   "yaw": -90,
+   "pitch": 8
+  }
+ ],
+ "rig": [
+  "weather clear",
+  "fill 3950 230 -1735 3990 245 -1700 deepslate",
+  "fill 3951 233 -1734 3989 243 -1701 air",
+  "fill 3951 232 -1734 3989 232 -1701 stone",
+  "fill 3960 233 -1720 3961 240 -1719 oak_log",
+  "fill 3966 233 -1712 3966 238 -1712 stone_bricks",
+  "fill 3957 232 -1711 3960 232 -1707 water",
+  "setblock 3958 233 -1723 oak_stairs",
+  "item replace entity @p weapon.mainhand with torch",
+  "item replace entity @p weapon.offhand with air",
+  "setblock 3985 234 -1705 torch",
+  "gamemode creative @p",
+  "tp @p 3952.5 234 -1722 -90 8"
+ ],
+ "cleanup": [
+  "kill @e[type=!player,x=3950,y=230,z=-1735,dx=41,dy=16,dz=36]",
+  "fill 3950 230 -1735 3990 245 -1700 air",
+  "item replace entity @p weapon.mainhand with air",
+  "item replace entity @p weapon.offhand with air"
+ ],
+ "shotMovePerFrame": [
+  0.04,
+  0.0,
+  0.03
+ ],
+ "shotYawPerFrame": 0.15
+}

@@ -52,6 +52,6 @@ Cost of 64 lights where almost every pixel is lit by several: +0.49 ms (the plan
   (its face is 0.5 from its centre); look at lava and glowstone ceilings in 3.5.
 - The list is the nearest lights to the *camera*, not to each hit point: a surface far from the camera and near a torch beyond
   the cap or beyond 64 blocks gets no block light. Fine up to the roadmap's range; a light grid would fix it (BACKLOG).
-- Lights of entities (a burning mob, a held torch), particles and moving block entities are not in the list (BACKLOG).
+- Held items have a list of their own (`../M5/final-image.md`). Lights of other entities (a burning mob, a dropped torch), particles and moving block entities are not in the list (BACKLOG).
 - Sections the camera has never been near are scanned when they come into range; the first frames after a teleport light only
   what is already scanned (budget 1 ms a frame).

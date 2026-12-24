@@ -111,6 +111,7 @@ final class Overlay {
         k.bytes = d.vertexCount() * d.format().getVertexSize();
         k.at = copy(mesh.vertexBuffer(), k.bytes);
         if (shader.getName().startsWith("rendertype_text")) readable(k);
+        else if (SkyPass.overlaySky < 1f) dimmed(k, SkyPass.overlaySky);
         var index = mesh.indexBuffer();
         k.indexBytes = index == null ? 0 : index.remaining();
         if (index != null) k.indexAt = copy(index, k.indexBytes);
@@ -128,6 +129,16 @@ final class Overlay {
         for (int v = 0, size = k.format.getVertexSize(); v < k.vertices; v++) {
             long at = arena + k.at + (long) v * size + light;
             if (MemoryUtil.memGetShort(at) < TEXT_LIGHT << 4) MemoryUtil.memPutShort(at, (short) (TEXT_LIGHT << 4));
+        }
+    }
+
+    /** The game's night is as bright without a moon: particles and rain glowed in the dark. */
+    private static void dimmed(Draw k, float sky) {
+        int light = k.format.getOffset(com.mojang.blaze3d.vertex.VertexFormatElement.UV2);
+        if (light < 0) return;
+        for (int v = 0, size = k.format.getVertexSize(); v < k.vertices; v++) {
+            long at = arena + k.at + (long) v * size + light + 2;
+            MemoryUtil.memPutShort(at, (short) (MemoryUtil.memGetShort(at) * sky));
         }
     }
 

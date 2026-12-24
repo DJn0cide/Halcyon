@@ -20,8 +20,11 @@
 - Moonlight: 1/540 of the sun at full moon as before (the real 1/400,000 would be black), by the real curve below that: a half moon gives a tenth. The Earth's shadow and the moon's distance count, too.
 - The moon now lights the air: a blue night sky that hides faint stars, as in reality.
 - Stars, planets and the Milky Way have their real brightness **against the moonlight** (`misc.y`: radiance per cd/m2). By day that would show them, so it fades with the light of the air.
-- Moonless ground gets starlight about four times stronger than real. Glowing gas is some fifty times stronger than the eye would see it, as in photographs.
-- **Exposure** (`exposure.comp`): under the open sky an eye used to the dark goes past the old limit of +4 EV by up to 5.5. Lamps in view, caves and full moon nights stay as they were.
+- **Stars are for the eye alone** (2026-12-24, user): reflected and scattered rays do not see stars, planets or the Milky Way (`celestial(.., eye)`), only the even `STARLIGHT`; single stars made
+  sparkles on water and glass. Through a pane of glass (`straight()`) they still show.
+- **Moonless land is nearly black** (user): `STARLIGHT`, about 2 of 255 on grass (before 16). Particles and rain follow (`SkyPass.overlaySky`, `Overlay.dimmed`): the game's own night light does not know the moon. Glowing gas is some fifty times stronger than the eye would see it, as in photographs.
+- **Eyes used to the dark** (`SkyPass.nightEyes`): the night sky alone is drawn up to 5.5 EV brighter, without moon, dusk or lamps in view. Until 2026-12-24 the exposure went up by as much, which
+  lit every trace of light on the land and all its noise 45 times.
 - The moon's disc is real by day (0.39) and never brighter than the exposure can show at night. In mirrors it keeps its full light, for the glitter on water.
 - Eclipse of the sun: `geo.y` falls with the free part of the disc, down to 0.4 %; then the corona and a sunset all around.
 

@@ -1,4 +1,5 @@
 // Sun, moon, planets, stars and the Milky Way for rays that leave the world (docs/plans/M3/astronomy.md). Not for lighting: that is sunLight / moonLight / skyLight.
+// Stars are for the eye alone: a reflected or scattered ray that hit one of them made a sparkle.
 // Needs SkyParams with its second half, skylookup.glsl and rtcommon.glsl (F.camPos.w: a pixel's angle). Data: StarSky.java, tools/sky/bake.py.
 layout(set = 0, binding = 33, std430) readonly buffer Stars { uint first[6145]; uint pad[3]; uvec4 star[]; } stars;     // by cells of a cube map, 32 x 32 a side
 layout(set = 0, binding = 34) uniform sampler2D milkyWay;     // 2 t^3 * 2.7e-3 cd/m2, right ascension 0 in the middle, growing to the left
@@ -41,6 +42,7 @@ vec3 starSky(vec3 d) {
 }
 
 // skyLum: the air's own light along d. eye: what the camera itself sees, not a mirror image.
+// sky.eq2.w: how much brighter the night sky looks to an eye used to the dark. Only the sky: raising the exposure instead lit up every trace of light on the land.
 vec3 celestial(vec3 d, vec3 skyLum, bool eye) {
     if (aboveHorizon(d.y) == 0.0) return vec3(0.0);
     vec3 c = vec3(0.0), T = throughAir(sky.geo.x, d.y);
@@ -50,8 +52,8 @@ vec3 celestial(vec3 d, vec3 skyLum, bool eye) {
     if (hidden < 1.0) {
         // Moonlight is a few hundred times stronger than on Earth, or nights would be black; misc.y makes the stars stronger by as much. By day that would show them in a
         // blue sky, so it goes as the air gets bright.
-        float k = sky.misc.y / (1.0 + lum(skyLum) * 200.0);
-        if (k > 2e-4) c += starSky(d) * T * k;
+        float k = eye ? sky.misc.y / (1.0 + lum(skyLum) * 200.0) : 0.0;
+        if (k > 2e-4) c += (starSky(d) * T * sky.eq2.w + (sky.geo.x < TOP ? AIRGLOW * (sky.eq2.w - 1.0) : vec3(0.0))) * k;
         if (dot(d, sky.sunDir.xyz) > cos(sR)) c += min(sky.geo.y / sky.misc.x * T / (PI * sR * sR), vec3(6e4));
         // The corona, when nothing is left of the sun
         float all = 1.0 - smoothstep(0.0, 0.02, sky.eq1.w);
