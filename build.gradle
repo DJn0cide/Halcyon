@@ -13,8 +13,8 @@ base {
 loom {
 	runs {
 		client {
-			// generational ZGC: G1 stopped the game 20 to 80 ms every two seconds of flight; -Pg1 to compare
-			if (!project.hasProperty('g1')) vmArgs '-Xmx10G', '-XX:+UseZGC', '-XX:+ZGenerational'
+			// generational ZGC: G1 stopped the game 20 to 80 ms every two seconds of flight; -Pg1 to compare. -Pheap=16G: more memory than 10 GB
+			if (!project.hasProperty('g1')) vmArgs "-Xmx${project.findProperty('heap') ?: '10G'}", '-XX:+UseZGC', '-XX:+ZGenerational'
 			// -PwithGeoforge: play in a Geoforge planet with the modpack. See docs/base/README.md.
 			// -Pbench=<scene.json> [-PbenchOut=<file>] [-PbenchCommit=<hash>]: unattended profiler run (docs/profiler)
 			if (project.hasProperty('bench')) {

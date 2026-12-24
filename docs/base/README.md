@@ -45,7 +45,7 @@ Mod id stays `vulkanmod`.
 ## Build and run
 - `./gradlew build -q` (JDK 21). `./gradlew test` for unit tests.
 - Suite: `./gradlew runClient -PwithGeoforge` (needs `ModCreation/mod/build/libs/geoforge-0.1.0.jar`).
-- Garbage collector: generational ZGC, 10 GB; `-Pg1` for Java's default (why: `docs/plans/M7/far-land.md`, gotchas).
+- Garbage collector: generational ZGC, 10 GB (`-Pheap=16G` for more); `-Pg1` for Java's default (why: `docs/plans/M7/far-land.md`, gotchas).
 - Validation layers: `-PhalcyonValidation=true`.
 - Left out of the suite: Sodium, Iris and the other render mods (they cannot run on Vulkan).
 
