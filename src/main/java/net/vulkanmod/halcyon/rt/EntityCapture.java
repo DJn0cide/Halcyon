@@ -150,6 +150,7 @@ public final class EntityCapture implements AccelSource {
             prevArena[k] = last;
             arenaVerts[k] = 0;
         }
+        for (int k = 0; k < KINDS; k++) places[k].clear();
         var d = prevDraws;
         prevDraws = draws;
         draws = d;
@@ -247,6 +248,7 @@ public final class EntityCapture implements AccelSource {
                 cz += tmp.z;
             }
         }
+        if (n >= 4) places[kind].part(out, n >> 2);
         if (kind == HAND) {
             // centroid in view space (x right, y up, z backwards): where the hand sits relative to the eye
             tmp.set((float) (cx / n), (float) (cy / n), (float) (cz / n));
@@ -264,6 +266,8 @@ public final class EntityCapture implements AccelSource {
         stats.vertices += n;
         stats.cpuCaptureMsSum += (System.nanoTime() - t0) * 1e-6;
     }
+
+    private final CoincidentQuads[] places = java.util.stream.Stream.generate(CoincidentQuads::new).limit(KINDS).toArray(CoincidentQuads[]::new);
 
     /** 16 bits, rounded towards the opposite corner and one step further: rounded outwards, an edge shows texels of the next picture in the atlas. */
     private static int inward(float v, float opposite) {

@@ -1,0 +1,45 @@
+{
+ "name": "mushrooms",
+ "position": [
+  3952.5,
+  234.5,
+  -1717.5,
+  -90,
+  8
+ ],
+ "debugView": "shaded",
+ "shotFrames": 120,
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 20,
+ "recordSeconds": 2,
+ "views": [
+  {
+   "name": "a",
+   "yaw": -90,
+   "pitch": 20
+  }
+ ],
+ "rig": [
+  "weather clear",
+  "kill @e[type=!player,x=3950,y=230,z=-1725,dx=41,dy=16,dz=16]",
+  "fill 3950 230 -1725 3990 245 -1710 deepslate",
+  "fill 3951 233 -1724 3989 244 -1711 air",
+  "setblock 3955 233 -1721 red_mushroom",
+  "setblock 3956 233 -1720 brown_mushroom",
+  "setblock 3957 233 -1719 red_mushroom",
+  "setblock 3955 233 -1718 brown_mushroom",
+  "setblock 3956 233 -1717 red_mushroom",
+  "setblock 3957 233 -1716 brown_mushroom",
+  "setblock 3955 233 -1715 red_mushroom",
+  "setblock 3959 233 -1716 brown_mushroom_block",
+  "setblock 3975 236 -1711 shroomlight",
+  "tp @p 3952.5 234.5 -1717.5 -90 20",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "kill @e[type=!player,x=3950,y=230,z=-1725,dx=41,dy=16,dz=16]",
+  "fill 3950 230 -1725 3990 245 -1710 air",
+  "kill @e[type=item,x=3950,y=225,z=-1725,dx=41,dy=21,dz=16]"
+ ]
+}
