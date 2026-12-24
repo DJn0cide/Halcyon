@@ -131,7 +131,7 @@ bool farBeyond(vec3 o, vec3 d, bool inWater, float before, out vec3 light, out f
     if (!farSee(v, d, h, from)) return false;
     light = farLight(v, d, h, from);
     t = h.t;
-    if (!inWater && !farCave) { vec4 a = airAlong(d, hazed(before + h.t)); light = light * a.a + a.rgb; }
+    if (!inWater && !farCave) { vec4 a = airFrom(d, before, before + h.t); light = light * a.a + a.rgb; }
     return true;
 }
 #endif

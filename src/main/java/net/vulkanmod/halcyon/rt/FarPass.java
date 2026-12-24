@@ -132,7 +132,7 @@ final class FarPass {
             double base = Math.floor(y / 128) * 128;
             b.putFloat((float) (x - left)).putFloat((float) (z - near)).putFloat(any ? 1f / (spot * SUN) : 0).putFloat((float) base);
             Vector4f mid = invViewProj.transform(new Vector4f(0, 0, 0.5f, 1)), above = invViewProj.transform(new Vector4f(0, 2f / g.height, 0.5f, 1));
-            b.putFloat(new Vector3f(mid.x, mid.y, mid.z).div(mid.w).sub(eye).normalize().distance(new Vector3f(above.x, above.y, above.z).div(above.w).sub(eye).normalize())).putFloat(far.complete()).putFloat(0).putFloat(0);
+            b.putFloat(new Vector3f(mid.x, mid.y, mid.z).div(mid.w).sub(eye).normalize().distance(new Vector3f(above.x, above.y, above.z).div(above.w).sub(eye).normalize())).putFloat(far.complete()).putFloat(far.haze()).putFloat(0);
             double[] lies = {left, near, base, spot, far.views()};
             boolean whole = !java.util.Arrays.equals(lies, sunLies);       // else a quarter of the rows a frame
             sunLies = lies;

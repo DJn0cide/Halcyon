@@ -29,8 +29,14 @@ vec4 airAlong(vec3 d, float t) {
     if (q.w <= 0.0 || any(notEqual(uv, in_))) a.rgb = skyRadiance(normalize(vec3(d.x, max(d.y, 0.0), d.z))) * (1.0 - a.a);
     return a;
 }
-// The loaded chunks have no haze: it comes in gently from their edge on. t: from the eye.
+// How much air counts at t blocks from the eye: little close by, so what is around you stays clear. The same for loaded chunks and far land.
 float hazed(float t) { return t * t / (t + float(fp.near.z) * 16.0); }
+// The air between a and b blocks along a way that began at the eye: far.comp puts that up to a over the surface itself.
+vec4 airFrom(vec3 d, float a, float b) {
+    vec4 x = airAlong(d, hazed(a) * fp.lens.z), y = airAlong(d, hazed(b));
+    float k = 1.0 / max(x.a, 1e-3);
+    return vec4(max(y.rgb - x.rgb, 0.0) * k, min(y.a * k, 1.0));
+}
 
 struct FarLamp { vec3 dir, full; };
 FarLamp farSky() {

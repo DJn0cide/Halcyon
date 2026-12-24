@@ -26,7 +26,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 - All other light: the sky table, plus a guess of what the land around throws back. No bounce rays, so no noise, and the denoiser never sees it.
 - Lamps: `far-light.md`, S3. Steps of a slope thinner than a pixel show the mean light of their tops and sides (`farSteps`).
 - Water: mirror of far land and the sky, below it the bed of its own column through as much water as lies on it (`shade.comp`'s absorption).
-- Haze: the sky's own air, one block = 16 m. The loaded chunks have none, so it comes in gently: at distance t as much as at t² / (t + loaded distance).
+- Haze: the sky's own air, one block = 16 m. It comes in gently, at distance t as much as at t² / (t + loaded distance), over the loaded chunks, too (user, 2026-12-24; `far.comp`, after the denoiser). None nearer than 12 blocks, none deep below ground (`FarLand.haze()`, a second from one to the other), none while far land is off. Mirrored and seen-through far land takes only the air beyond the surface (`airFrom`). What loaded water or glass shows of loaded land has the haze up to the surface only. **Not run yet**: look and cost unchecked.
 - `LEAF_*`, `GRASS_COVER` were matched by eye, near against far drawing of one place (`far-village@far=1` and `@far=2`).
 
 ## Changing over

@@ -108,6 +108,11 @@ final class FarLand {
     private int missing;                       // of the wanted
     /** The camera is below ground: caves are wanted, too. */
     private boolean below;
+    /** So far below ground that no air of the sky lies before the eye; whether far caverns are drawn or not. */
+    private boolean deep;
+    /** Haze over the loaded chunks: 1 in the open, 0 deep below ground, a second from one to the other. */
+    private float haze = 1;
+    private long hazeAt;
     private final int[] table = new int[tableWords], tops = new int[levels * square];   // tops: each tile's own highest block
     private boolean tableNew, fresh;
     private int highest, coloursUp, coloursAt;
@@ -136,7 +141,10 @@ final class FarLand {
         if (threads != FarQuality.threads) world.threads(threads = FarQuality.threads);
         if (tableBuf == null) create();
         boolean was = below;
-        below = below(level, x, y, z);
+        deep = deep(level, x, y, z);
+        below = deep && caveLevels > 0;
+        haze = Math.clamp(haze + (deep ? -1 : 1) * Math.min(t0 - hazeAt, 1_000_000_000L) * 1e-9f, 0f, 1f);
+        hazeAt = t0;
         follow(was != below, (int) Math.floor(x) + (FarPass.mode == 3 ? 20 : 0), (int) Math.floor(z));      // 3: the squares as they lie for someone 20 blocks on, to see what changes with them
         begin(cb, stack);
         if (fresh) clearTile0(cb);
@@ -166,10 +174,10 @@ final class FarLand {
 
     // ---- which tiles
     /** The big caves begin 40 blocks under the ground: they are asked for a little before. */
-    private boolean below(net.minecraft.client.multiplayer.ClientLevel level, double x, double y, double z) {
+    private boolean deep(net.minecraft.client.multiplayer.ClientLevel level, double x, double y, double z) {
         int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
-        if (caveLevels == 0 || !level.hasChunk(bx >> 4, bz >> 4)) return below && caveLevels > 0;
-        return y < CaveCut.ground(level.getChunk(bx >> 4, bz >> 4), bx & 15, bz & 15) - (below ? 8 : 24);
+        if (!level.hasChunk(bx >> 4, bz >> 4)) return deep;
+        return y < CaveCut.ground(level.getChunk(bx >> 4, bz >> 4), bx & 15, bz & 15) - (deep ? 8 : 24);
     }
 
     private void follow(boolean turned, int x, int z) {
@@ -492,6 +500,7 @@ final class FarLand {
     }
 
     int levels() { return levels; }
+    float haze() { return haze; }
     int wide() { return wide; }
     int reach() { return view.reach(); }
     int highest() { return highest; }
@@ -556,7 +565,7 @@ final class FarLand {
         coloursUp = 0;
         Arrays.fill(table, 0, maskAt, 0);
         Arrays.fill(table, cavesAt, tableWords, 0);
-        below = false;
+        below = deep = false;
         tableNew = true;
     }
 

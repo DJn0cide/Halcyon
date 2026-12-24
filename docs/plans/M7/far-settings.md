@@ -38,4 +38,4 @@ missing. Test scenes: `@farDistance=`, `@farDetail=`, `@farCaves=`.
 - `far_sun.comp`: "nothing in the way" must lie below all land, not below the eye. At eye - 400 the loaded chunks were black from about 500 blocks up (user, 2026-12-24).
 
 ## Not done
-Loading on an FX-9370 (2 cores pinned). No setting for real chunks kept on disk (T4): about 1 KB a chunk, not asked for. From high up the loaded chunks stand out as a circle: they have no haze, far land has.
+Loading on an FX-9370 (2 cores pinned). No setting for real chunks kept on disk (T4): about 1 KB a chunk, not asked for.

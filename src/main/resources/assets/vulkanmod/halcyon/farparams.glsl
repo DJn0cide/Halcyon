@@ -9,7 +9,7 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 bend;        // x 1 / 2R, y highest block, z floor, w how far the land reaches
     ivec4 near;       // xy the camera's chunk, z chunks around it that can be in the scene, w FarPass.mode
     vec4 sunAt;       // farSun's table: xy the eye minus its corner in blocks, z 1 / its width (0: no land yet), w: the height its heights count from
-    vec4 lens;        // x: how wide a pixel is one block away, y: within that many chunks to every side all are in the scene (-1: not even the camera's)
+    vec4 lens;        // x: how wide a pixel is one block away, y: within that many chunks to every side all are in the scene (-1: not even the camera's), z: how much of the haze lies over the loaded chunks (0 deep below ground)
     vec4 level[10];   // xy: eye minus the square's corner in blocks, z: blocks a column, w: 1 / z
     ivec4 origin[10]; // xy: the square's corner in columns of the level, zw: corner of the finer square inside it; of the first: levels of caves (0: above ground), where in tables they begin
     FarWords tables;  // tile numbers [level][tile] (0: an empty one), highest blocks [level][tile], [level][2 x 2 tiles], then the chunks in the scene, last the caves' tile numbers [level][tile]

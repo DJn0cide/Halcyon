@@ -848,58 +848,59 @@ Far land's tiles on the card: which are wanted, uploads per frame, the table the
 - L70 `Tile(p)`
 - L73 record `Arrived` — A tile, or only the word that a place's tile lacks nothing (layout null).
 - L78 record `Lit`
-- L115 — memory on the card: {buffer, allocation, pointer}, addresses
-- L118 record `Old`
-- L122 — what the bench asks
-- L128 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
-- L140 `follow(below, (int)`
-- L167 — which tiles
-- L169 `below(level, x, y, z)` — ---- which tiles The big caves begin 40 blocks under the ground: they are asked for a little before.
-- L175 `follow(turned, x, z)`
-- L210 `same(at, x, z)`
-- L216 `show()` — Draw the wanted view from now on.
-- L223 `drop()`
-- L232 `release(t)`
-- L242 `settle()` — Is everything asked for there?
-- L247 `settled()`
-- L249 — uploads
-- L250 `take(cb, slot, stack)` — ---- uploads
-- L314 — light of lamps
-- L315 `lampsChanged(t, lamps)` — ---- light of lamps
-- L332 `beside(t, i)`
-- L333 `beside(t, x, z)`
-- L336 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
-- L377 `copy(cb, outer, from, at, words, to, toAt)`
-- L388 `share(runs)` — Of what 1600 tiles need.
-- L390 `prepare(need)`
-- L397 `grow(cb, outer, need)` — False: the bigger buffer is not there yet.
-- L416 `views()` — Changes with everything that is drawn.
-- L417 `complete()`
-- L419 `rebuildTable()`
-- L428 `enter(t)` — A tile that is drawn takes its place in the table.
-- L436 `rebuildHeights()` — Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them.
-- L456 `measure()`
-- L475 — the pass's parameters
-- L477 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
-- L494 `levels()`
-- L495 `wide()`
-- L496 `reach()`
-- L497 `highest()`
-- L498 `floor()`
-- L500 `report()`
-- L512 `resetStats()`
-- L514 `bytes()`
-- L518 — life
-- L520 `onCard(bytes)`
-- L522 `create()`
-- L538 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
-- L545 `forget()` — Everything goes: another world, or the textures changed.
-- L563 `texturesChanged()`
-- L565 `begin(cb, stack)`
-- L569 `end(cb, stack)`
-- L573 `barrier(cb, outer, from, fromAccess, to, toAc...)`
-- L579 `free(b)`
-- L582 `close()` — No frame may be using it any more.
+- L120 — memory on the card: {buffer, allocation, pointer}, addresses
+- L123 record `Old`
+- L127 — what the bench asks
+- L133 `update(cb, slot, stack, x, y, z, structures)` — Once per frame before the far pass: true when there is land to draw.
+- L148 `follow(below, (int)`
+- L175 — which tiles
+- L177 `deep(level, x, y, z)` — ---- which tiles The big caves begin 40 blocks under the ground: they are asked for a little before.
+- L183 `follow(turned, x, z)`
+- L218 `same(at, x, z)`
+- L224 `show()` — Draw the wanted view from now on.
+- L231 `drop()`
+- L240 `release(t)`
+- L250 `settle()` — Is everything asked for there?
+- L255 `settled()`
+- L257 — uploads
+- L258 `take(cb, slot, stack)` — ---- uploads
+- L322 — light of lamps
+- L323 `lampsChanged(t, lamps)` — ---- light of lamps
+- L340 `beside(t, i)`
+- L341 `beside(t, x, z)`
+- L344 `lamps(cb, slot, stack)` — Asks for the light of tiles whose lamps, or whose neighbours' lamps, are new, and uploads what is ready.
+- L385 `copy(cb, outer, from, at, words, to, toAt)`
+- L396 `share(runs)` — Of what 1600 tiles need.
+- L398 `prepare(need)`
+- L405 `grow(cb, outer, need)` — False: the bigger buffer is not there yet.
+- L424 `views()` — Changes with everything that is drawn.
+- L425 `complete()`
+- L427 `rebuildTable()`
+- L436 `enter(t)` — A tile that is drawn takes its place in the table.
+- L444 `rebuildHeights()` — Highest blocks of tiles, with the finer ones that lie on them, and of 2 x 2 of them.
+- L464 `measure()`
+- L483 — the pass's parameters
+- L485 `put(b, x, z)` — ---- the pass's parameters Writes the part of FarParams (farwalk.glsl) after the camera, from level on.
+- L502 `levels()`
+- L503 `haze()`
+- L504 `wide()`
+- L505 `reach()`
+- L506 `highest()`
+- L507 `floor()`
+- L509 `report()`
+- L521 `resetStats()`
+- L523 `bytes()`
+- L527 — life
+- L529 `onCard(bytes)`
+- L531 `create()`
+- L547 `clearTile0(cb)` — Tile 0 has no blocks: rays pass wherever no tile is loaded.
+- L554 `forget()` — Everything goes: another world, or the textures changed.
+- L572 `texturesChanged()`
+- L574 `begin(cb, stack)`
+- L578 `end(cb, stack)`
+- L582 `barrier(cb, outer, from, fromAccess, to, toAc...)`
+- L588 `free(b)`
+- L591 `close()` — No frame may be using it any more.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarLayout.java`
@@ -4333,12 +4334,13 @@ Light of a far hit (sun, sky table, lamps, water, steps thinner than a pixel), s
 <!-- auto -->
 - L13 `airTo(uv, t)`
 - L25 `airAlong(d, t)` — The air on t blocks along any direction: from the picture's table where it lies in the picture (last frame'...
-- L36 `farSky()`
-- L44 `farFalls(n, side, kind, c, s, sun, open)` — What falls on the side of a block: from the sun if nothing stands before it, and from all around.
-- L54 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
-- L64 `farCaveLit(tile, p)` — The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor.
-- L90 `farSteps(at, wide, d, slope, h, share)`
-- L109 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
+- L35 `airFrom(d, a, b)` — The air between a and b blocks along a way that began at the eye: far.comp puts that up to a over the surfa...
+- L42 `farSky()`
+- L50 `farFalls(n, side, kind, c, s, sun, open)` — What falls on the side of a block: from the sun if nothing stands before it, and from all around.
+- L60 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
+- L70 `farCaveLit(tile, p)` — The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor.
+- L96 `farSteps(at, wide, d, slope, h, share)`
+- L115 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/farparams.glsl`
