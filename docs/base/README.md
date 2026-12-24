@@ -60,7 +60,7 @@ When the card is lost (`VK_ERROR_DEVICE_LOST`, "driver timeout") the log says wh
 - Left out of the suite: Sodium, Iris and the other render mods (they cannot run on Vulkan).
 
 ## Ray tracing mixins (`mixin/halcyon/accel/`, since 2.7)
-A feature that is switched off is not compiled in (CLAUDE.md). The frame work of ray tracing (`-PhalcyonAccel`) hooks the
+A feature that is switched off is not compiled in (CLAUDE.md). The frame work of ray tracing (on wherever the card can since 2026-12-24; `-PhalcyonAccel=false` turns it off, bench runs only have it with `-PhalcyonAccel`) hooks the
 game only through mixins in `halcyon.accel.*`, which `MixinPlugin` applies only when `-Dhalcyon.rt.accel=true` is set at
 launch: `RendererM` (structures before the main pass, depth capture, shutdown), `MainPassM` (late work after the pass),
 `BufferUploaderAccelM` (entity draw copy), `DrawBuffersM`, `RenderSectionM`, `WorldRendererM`, `LevelBlockChangedM`

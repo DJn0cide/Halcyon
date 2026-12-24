@@ -76,3 +76,4 @@
 - 2026-12-23: moonlight a third as bright once more, 1/540 of the sun (user); a jump of the time of day clears sun and sky light from the radiance cache (user).
 - 2026-12-23: far terrain is walked as columns in the shader, not traced as triangles: 88 MB against 1.7 GB, 1.1 ms against 0.4 (`Farfield/docs/drawing-test.md`). M6 and M7 are built together, so mistakes in far land show in the game first (user).
 - 2026-12-23: far land gets traced sun shadows up to a quarter of its reach, beyond it only its sides' own shade; all its other light comes from a table of the sky (user). It is drawn after the denoiser (`plans/M7/far-land.md`).
+- 2026-12-24: ray tracing is on by default on cards that can, and its picture is the game's own; the raster picture stays as Debug view "off" and as the fallback; end of version 1: a player who installs the mod must see it without a launch switch (closes the "debug flag until M3" line of 2026-12-19).

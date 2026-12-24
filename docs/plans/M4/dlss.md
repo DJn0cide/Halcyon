@@ -9,6 +9,7 @@ NVIDIA's files are not shipped, not downloaded and not in the repo. From the Str
 - Ray Reconstruction as well: `sl.dlss_d.dll`, `nvngx_dlssd.dll`
 
 ## Settings
+- Who never chose an upscaler gets FSR 4.1, else FSR 3.1, when AMD's files are there and it runs (`HalcyonSettings.chooseUpscaler`), otherwise none. DLSS is never picked by itself.
 - Upscaler: **DLSS 4.5**. Quality: Native (DLAA), Quality 1.5x, Balanced 1/0.58, Performance 2x, Ultra Performance 3x. The model per mode is NVIDIA's default (preset 0).
 - Denoiser: **DLSS Ray Reconstruction**, replaces Halcyon's denoiser and the upscaler's own pass in one go. Only with the DLSS upscaler; with another one Halcyon's denoiser runs, the choice is kept.
 - Greyed out with the reason in the tooltip (files missing, card or driver refused) and falls back to Bilinear on an error. No list of card names and no check of the maker: Streamline's answer counts.

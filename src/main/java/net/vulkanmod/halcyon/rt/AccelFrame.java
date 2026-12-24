@@ -27,7 +27,8 @@ import static org.lwjgl.vulkan.VK10.*;
  * changes. The late work is timed on the GPU with its own timestamp pair per frame slot.
  */
 public final class AccelFrame {
-    public static final boolean ENABLED = Boolean.getBoolean("halcyon.rt.accel");
+    /** Ray tracing runs: the card can, and nobody passed -Dhalcyon.rt.accel=false. Read for the first time after the device was made (RtSupport.check). */
+    public static final boolean ENABLED = RtSupport.wanted() && RtSupport.enabled();
     private static final boolean SLOW_LOG = Boolean.getBoolean("halcyon.rt.accelSlowLog");
     private static final boolean ENTITIES = ENABLED && !Boolean.getBoolean("halcyon.rt.noEntities");
 

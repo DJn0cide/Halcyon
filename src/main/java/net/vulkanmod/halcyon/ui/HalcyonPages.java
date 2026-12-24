@@ -270,11 +270,10 @@ public final class HalcyonPages {
         CyclingOption<String> view = new CyclingOption<>(Component.literal("Debug view"), PrimaryPass.VIEWS.clone(),
                 v -> PrimaryPass.debugView = PrimaryPass.parseView(v), () -> PrimaryPass.VIEWS[PrimaryPass.debugView]);
         view.setTranslator(Component::literal);
-        view.setTooltip(tooltip("Replaces the picture with one of the ray tracing pass's own images: albedo, normal, depth, "
+        view.setTooltip(tooltip("shaded is the normal picture. off shows the game's own drawing without ray tracing; the others are the ray tracing pass's images: albedo, normal, depth, "
                 + "material, kind, motion, depthdiff (how the rays and the raster agree), solid, instance or rasterz; "
-                + "sunvis (a shadow ray towards the sun), shaded (sun and sky lighting, one sample per frame) or reference "
-                + "(the same averaged over frames while the camera stands still). For checking the renderer, not for playing. "
-                + "Shown once this screen is closed. Cost: image views +0.1 ms, shadow ray +0.4, shaded +2.1, reference +2.4.",
+                + "sunvis (a shadow ray towards the sun) or reference (the picture averaged over frames while the camera stands still). "
+                + "For checking the renderer. Cost: image views +0.1 ms, shadow ray +0.4, shaded +2.1, reference +2.4.",
                 VIEW_COST_MS, "reference view, measured, forest, 1440p"));
         grey(view, unavailable());
         SwitchOption profiler = new SwitchOption(Component.literal("Profiler overlay"),

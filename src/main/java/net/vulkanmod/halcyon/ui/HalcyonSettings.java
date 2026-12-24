@@ -29,6 +29,8 @@ public final class HalcyonSettings {
             FAR_DISTANCE = "farDistance", FAR_DETAIL = "farDetail", FAR_CAVES = "farCaves", FAR_THREADS = "farThreads";
     private static final List<String> PARALLAX_NAMES = List.of("off", "on", "silhouettes");
 
+    private static boolean upscalerChosen = overridden(UPSCALER);
+
     private HalcyonSettings() {}
 
     private static boolean bench() { return System.getProperty("halcyon.bench.scene") != null; }
@@ -67,9 +69,25 @@ public final class HalcyonSettings {
         }
     }
 
+    /**
+     * The upscaler of a player who never chose one: AMD's best that really runs here (its files are the player's own), else none. Nothing is written until a setting is changed.
+     * DLSS is not picked by itself: it was never seen running (docs/plans/M4/dlss.md).
+     */
+    public static void chooseUpscaler() {
+        if (upscalerChosen || bench() || !net.vulkanmod.halcyon.rt.RtSupport.enabled()) return;
+        upscalerChosen = true;
+        for (UpscalePass.Kind k : new UpscalePass.Kind[]{UpscalePass.Kind.FSR4, UpscalePass.Kind.FSR3})
+            if (k.problem() == null) {
+                UpscalePass.kind = k;
+                break;
+            }
+        Initializer.LOGGER.info("Halcyon: no upscaler chosen yet, using {}", UpscalePass.kind.label);
+    }
+
     /** After a setting changed. */
     public static void save() {
         if (bench()) return;
+        upscalerChosen = true;
         try {
             JsonObject old = Files.exists(file()) ? read(Files.readString(file())) : new JsonObject();
             Files.createDirectories(file().getParent());
@@ -126,6 +144,7 @@ public final class HalcyonSettings {
 
     /** Takes what the object holds; a wrong type or name keeps the current value. */
     static void apply(JsonObject o) {
+        upscalerChosen |= isString(o, UPSCALER);
         if (!overridden(UPSCALER) && isString(o, UPSCALER)) UpscalePass.kind = UpscalePass.Kind.parse(o.get(UPSCALER).getAsString());
         if (!overridden(QUALITY) && isString(o, QUALITY)) UpscalePass.quality = UpscaleQuality.parse(o.get(QUALITY).getAsString());
         if (!overridden(DENOISER) && isString(o, DENOISER)) DenoisePass.kind = DenoisePass.Kind.parse(o.get(DENOISER).getAsString());

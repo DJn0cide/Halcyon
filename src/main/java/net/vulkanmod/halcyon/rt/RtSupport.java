@@ -36,6 +36,9 @@ public final class RtSupport {
         return enabled;
     }
 
+    /** On unless -Dhalcyon.rt.accel=false (also asked before the game's classes are loaded: MixinPlugin). */
+    public static boolean wanted() { return !"false".equals(System.getProperty("halcyon.rt.accel")); }
+
     /** Why ray tracing is off, for the warning; null when it is on. */
     public static String problem() {
         return problem;

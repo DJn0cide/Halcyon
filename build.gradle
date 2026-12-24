@@ -44,9 +44,10 @@ loom {
 			if (project.hasProperty('halcyonBakedShading')) vmArg "-Dhalcyon.rt.bakedShading=true"
 			// -PhalcyonAccelSpike: G0, build and compact a BLAS for every meshed section once, log memory (docs/plans/M2)
 			if (project.hasProperty('halcyonAccelSpike')) vmArg "-Dhalcyon.rt.accelSpike=true"
-			// -PhalcyonAccel: the acceleration structure scheduler and top level run in the frame loop (docs/plans/M2, 2.4);
+			// Ray tracing is on by default; -PhalcyonAccel=false: without it. Bench runs keep it off unless they ask (-PhalcyonAccel).
+			// The acceleration structure scheduler and top level run in the frame loop (docs/plans/M2, 2.4);
 			// -PhalcyonAccelBucket=<sections>, -PhalcyonAccelMaxBuilds=<n>, -PhalcyonAccelCpuMs=<ms> tune it
-			if (project.hasProperty('halcyonAccel')) vmArg "-Dhalcyon.rt.accel=true"
+			if (project.hasProperty('halcyonAccel') || project.hasProperty('bench')) vmArg "-Dhalcyon.rt.accel=${project.hasProperty('halcyonAccel') && project.property('halcyonAccel') != 'false'}"
 			if (project.hasProperty('halcyonAccelSlowLog')) vmArg "-Dhalcyon.rt.accelSlowLog=true"   // logs frames where the structure work took over 4 ms
 			// -PhalcyonNoEntities: leave entities, block entities and the held item out of the ray tracing scene (to compare)
 			if (project.hasProperty('halcyonNoEntities')) vmArg "-Dhalcyon.rt.noEntities=true"

@@ -80,7 +80,7 @@ public final class PrimaryPass {
         public double gpuMsSum, gpuMsMax;   // the pass on the GPU: counter clear, dispatch, debug blit (AccelFrame's own span)
     }
 
-    private static boolean dispatched, shown;
+    private static boolean dispatched, shown, announced;
 
     /** True when the last record() put its picture on the screen (FinalImage). */
     static boolean shownLastRecord() { return shown; }
@@ -418,6 +418,10 @@ public final class PrimaryPass {
             }
             if (debugView != 0) {   // the interface is drawn after this (FinalImage)
                 shown = true;
+                if (!announced) {
+                    announced = true;
+                    net.vulkanmod.Initializer.LOGGER.info("Halcyon: the ray traced picture is on screen (view {}, {}x{} to {}x{})", VIEWS[debugView], w, h, dw, dh);
+                }
                 FinalImage.viewProj.set(viewProj);
                 FinalImage.invViewProj.set(invViewProj);
                 FinalImage.eye.set(eye);

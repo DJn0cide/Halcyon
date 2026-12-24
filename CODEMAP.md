@@ -535,25 +535,25 @@ The paged on-screen profiler panel, its keys and budgets (docs/profiler/overlay.
 The acceleration structures in the frame: record() hook before the main pass, meshChanged() events, shutdown; off unless -PhalcyonAccel.
 <!-- auto -->
 - L29 class `AccelFrame` — The acceleration structures' place in the frame (docs/plans/M2, 2.4 and 2.5).
-- L46 `AccelFrame()`
-- L48 `gcMillis()`
-- L54 `ready()`
-- L61 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
-- L90 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
-- L153 `fail(t)`
-- L160 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L161 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
-- L226 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass, 7 and 8 the sky tables); no-op before th...
-- L230 `stampEnd(cb, slot)`
-- L235 `meshChanged(section)`
-- L241 `sectionsDiscarded()` — The game discards every section at once (SectionGrid.freeAllBuffers): their structures go with them.
-- L247 `needsVertices(area, byteOffset)` — A freed vertex segment that a structure still reads must not be handed out yet (MemoryManager.freeSegments).
-- L252 `scheduler()`
-- L253 `scene()`
-- L254 `failed()`
-- L255 `error()`
-- L258 `shutdown()` — Frees the structures; the device is destroyed right after.
-- L275 `resetStats()`
+- L47 `AccelFrame()`
+- L49 `gcMillis()`
+- L55 `ready()`
+- L62 `record(cb, slot)` — Before the main render pass: chunk structures, and a fresh capture for entities.
+- L91 `recordLate(cb, slot)` — After the main render pass: entity structures, then the top level.
+- L154 `fail(t)`
+- L161 — GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L162 `stampBegin(cb, slot)` — ---- GPU time of the late work: two timestamps per frame slot, read when the slot comes round again
+- L227 `stamp(cb, slot, index)` — A timestamp of the frame's pool (5 and 6 bracket the shading pass, 7 and 8 the sky tables); no-op before th...
+- L231 `stampEnd(cb, slot)`
+- L236 `meshChanged(section)`
+- L242 `sectionsDiscarded()` — The game discards every section at once (SectionGrid.freeAllBuffers): their structures go with them.
+- L248 `needsVertices(area, byteOffset)` — A freed vertex segment that a structure still reads must not be handed out yet (MemoryManager.freeSegments).
+- L253 `scheduler()`
+- L254 `scene()`
+- L255 `failed()`
+- L256 `error()`
+- L259 `shutdown()` — Frees the structures; the device is destroyed right after.
+- L276 `resetStats()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/AccelInstance.java`
@@ -1395,29 +1395,29 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L287 — per frame data: camera, materials, where each chunk area's vertex buffer is now
 - L345 — descriptors
 - L371 — commands
-- L450 `farSettled()` — Far land is loaded in full, or there is none (the bench waits for it).
-- L452 `farMode(mode)` — Bench scenes: FarPass.mode.
-- L454 `texturesChanged()` — The block textures changed: far land takes its colours from them.
-- L457 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L460 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
-- L466 `coversTerrain()` — The traced picture will cover this frame's raster one, so terrain need not be drawn twice.
-- L476 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
-- L482 `reliefPipeline()` — primary.comp with parallax (relief.glsl), built when first wanted.
-- L487 `variant(define)`
-- L505 `captureDepth()`
-- L565 `atlasSampler(atlas)` — The rays' own sampler for the block atlas: sharp texels, all mip levels.
-- L569 `atlas()`
-- L578 `buffer(w, set, binding, type, buf, range, stack)`
-- L583 `sampled(w, set, binding, view, samp, stack)`
-- L591 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L597 `storageImage(w, set, binding, view, stack)`
-- L602 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L613 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L626 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
-- L630 `readCounters(slot)`
-- L643 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L718 `byKind(c, base, frames)`
-- L724 `shutdown()`
+- L454 `farSettled()` — Far land is loaded in full, or there is none (the bench waits for it).
+- L456 `farMode(mode)` — Bench scenes: FarPass.mode.
+- L458 `texturesChanged()` — The block textures changed: far land takes its colours from them.
+- L461 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L464 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
+- L470 `coversTerrain()` — The traced picture will cover this frame's raster one, so terrain need not be drawn twice.
+- L480 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
+- L486 `reliefPipeline()` — primary.comp with parallax (relief.glsl), built when first wanted.
+- L491 `variant(define)`
+- L509 `captureDepth()`
+- L569 `atlasSampler(atlas)` — The rays' own sampler for the block atlas: sharp texels, all mip levels.
+- L573 `atlas()`
+- L582 `buffer(w, set, binding, type, buf, range, stack)`
+- L587 `sampled(w, set, binding, view, samp, stack)`
+- L595 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L601 `storageImage(w, set, binding, view, stack)`
+- L606 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L617 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L630 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
+- L634 `readCounters(slot)`
+- L647 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L722 `byKind(c, base, frames)`
+- L728 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RadianceCache.java`
@@ -1454,19 +1454,20 @@ Can the card ray trace; extensions, features, buffer usage; fallback reason.
 <!-- auto -->
 - L28 class `RtSupport` — Whether this card can ray trace, and what to switch on if it can.
 - L35 `enabled()`
-- L40 `problem()` — Why ray tracing is off, for the warning; null when it is on.
-- L45 `geometryUsage()` — Extra usage for buffers that hold geometry, so acceleration structures can be built from them.
-- L50 `missing(extensions, accelerationStructure, ra...)`
-- L69 `statsEnabled()`
-- L81 `mlFeatures()` — True when the card has what FSR 4.1's machine-learning shaders declare (cooperative matrix, float8, 16-bit ...
-- L84 `mlProblem()` — Why FSR 4.1 ML cannot run on this device, or null.
-- L87 `mlExtensions()` — Device extensions the ML build asks for.
-- L90 `addMlCore11(v11)` — The Vulkan 1.1 features the ML shaders declare (16-bit storage, variable pointers); DeviceManager owns that...
-- L96 `fsrFeatures()` — True when the card has what AMD's FSR shaders declare, so the device was created with it.
-- L99 `fsrProblem()` — Why FSR cannot run on this device, or null.
-- L101 `check(device)`
-- L179 `addFeatures(createInfo, extensions, stack)` — Puts the features in front of the create info's chain.
-- L209 `off(why)`
+- L40 `wanted()` — On unless -Dhalcyon.rt.accel=false (also asked before the game's classes are loaded: MixinPlugin).
+- L43 `problem()` — Why ray tracing is off, for the warning; null when it is on.
+- L48 `geometryUsage()` — Extra usage for buffers that hold geometry, so acceleration structures can be built from them.
+- L53 `missing(extensions, accelerationStructure, ra...)`
+- L72 `statsEnabled()`
+- L84 `mlFeatures()` — True when the card has what FSR 4.1's machine-learning shaders declare (cooperative matrix, float8, 16-bit ...
+- L87 `mlProblem()` — Why FSR 4.1 ML cannot run on this device, or null.
+- L90 `mlExtensions()` — Device extensions the ML build asks for.
+- L93 `addMlCore11(v11)` — The Vulkan 1.1 features the ML shaders declare (16-bit storage, variable pointers); DeviceManager owns that...
+- L99 `fsrFeatures()` — True when the card has what AMD's FSR shaders declare, so the device was created with it.
+- L102 `fsrProblem()` — Why FSR cannot run on this device, or null.
+- L104 `check(device)`
+- L182 `addFeatures(createInfo, extensions, stack)` — Puts the features in front of the create info's chain.
+- L212 `off(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RunPool.java`
@@ -1859,8 +1860,8 @@ The pages of the Halcyon settings screen (Debug only at the end of M2), measured
 - L192 `farLand()`
 - L225 `performance()`
 - L269 `debug()`
-- L288 `grey(option, reason)`
-- L293 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L287 `grey(option, reason)`
+- L292 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -1879,17 +1880,18 @@ Preset tables (Low..Ultra) and match() giving Custom on any difference; the sele
 Loads and saves the player's Halcyon settings in config/halcyon.json; dev properties win, bench runs ignore the file.
 <!-- auto -->
 - L27 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
-- L32 `HalcyonSettings()`
-- L34 `bench()`
-- L35 `file()`
-- L36 `overridden(key)`
-- L61 `load()` — At client start.
-- L71 `save()` — After a setting changed.
-- L83 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L93 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L102 `current()`
-- L128 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L170 `isString(o, key)`
+- L34 `HalcyonSettings()`
+- L36 `bench()`
+- L37 `file()`
+- L38 `overridden(key)`
+- L63 `load()` — At client start.
+- L76 `chooseUpscaler()` — The upscaler of a player who never chose one: AMD's best that really runs here (its files are the player's ...
+- L88 `save()` — After a setting changed.
+- L101 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L111 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L120 `current()`
+- L146 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L189 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -2230,6 +2232,13 @@ Traces and shows the picture between the world and the interface, writes its dep
 <!-- auto -->
 - L13 class `FinalImageM` — Between the world and the interface: the ray traced picture goes in.
 - L15 `halcyon$picture(deltaTracker, renderLevel, ci)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/accel/FirstWorldM.java`
+An upscaler for players who never chose one, picked before the first world shows.
+<!-- auto -->
+- L12 class `FirstWorldM` — Before a world is shown: an upscaler for players who never chose one (outside any frame, as trying one out ...
+- L14 `halcyon$upscaler(ci)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/mixin/halcyon/accel/ItemGlowM.java`
