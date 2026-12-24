@@ -1,0 +1,30 @@
+{
+ "name": "held-cave",
+ "position": [
+  3888,
+  -132,
+  -1653,
+  0,
+  2
+ ],
+ "debugView": "shaded",
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 2,
+ "shotFrames": 120,
+ "views": [
+  {
+   "name": "n",
+   "yaw": 180,
+   "pitch": 2
+  }
+ ],
+ "rig": [
+  "item replace entity @p weapon.mainhand with torch",
+  "gamemode creative @p"
+ ],
+ "cleanup": [
+  "item replace entity @p weapon.mainhand with air"
+ ]
+}

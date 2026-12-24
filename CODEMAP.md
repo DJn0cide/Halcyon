@@ -1197,6 +1197,20 @@ Our denoiser: histories, temporal pass, five filter passes, the UBO. `docs/plans
 - L153 `close()`
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/HeldLights.java`
+Glowing items in hands: finds the nearest eight each frame, where they are and their colour, for the shading pass.
+<!-- auto -->
+- L29 class `HeldLights` — Glowing items in the hands of players and mobs: the few lights that move freely, so they are not in the lig...
+- L39 `HeldLights()`
+- L41 `count()`
+- L44 `update(level, originX, originY, originZ)` — Finds this frame's lights; places are relative to the scene's origin, as the rays are.
+- L62 `glowing(stack)` — The block whose light an item gives, null for one that does not glow.
+- L73 `add(level, holder, own, right, s, part, e...)`
+- L102 `move(a, b)`
+- L109 `write(p)` — Place and light level, then colour.
+- L117 `recolour()` — Resource packs changed.
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/ImageStage.java`
 A compute pass with sampled inputs, storage outputs, optional UBO and push constants, run several times per frame.
 <!-- auto -->
@@ -1237,26 +1251,26 @@ Finds the glowing blocks of all loaded chunks, keeps them in the light tree, upl
 - L105 `scanMsMax()`
 - L106 `resetStats()`
 - L109 `update(slot, level, distance, camX, camZ, or...)` — Brings the tree and this frame slot's copy of it up to date.
-- L132 `version()`
-- L133 `buffer(slot)`
-- L134 `bytes(slot)`
-- L136 `upload(slot, originX, originY, originZ)`
-- L175 `wrap(v)`
-- L177 — finding the glowing blocks
-- L179 `search(level, distance, cx, cz, end)`
-- L234 `distance(key, cx, cz)`
-- L240 `column(level, key, r, cx, cz)` — Searches a chunk from top to bottom, or drops it when it is gone.
-- L256 `offsets(r)`
-- L265 `drop(key, c)`
-- L269 `section(level, c, sy)`
-- L299 `kind(s)` — 0: light passes; 1: closed; from 2 on its light level + 1.
-- L305 `buried(level, c, section, size, idx, x, y, z)` — 1: a glowing or solid block on all six sides, so it can not be seen.
-- L327 `colour(s)`
-- L343 `nearest(rgb)`
-- L353 `recolour()` — What lamps look like may have changed (resource packs): every chunk is searched again.
-- L355 `forget()`
-- L363 `clear()`
-- L371 `opened(before, after)` — A door, trapdoor or gate opened or closed.
+- L133 `version()`
+- L134 `buffer(slot)`
+- L135 `bytes(slot)`
+- L137 `upload(slot, originX, originY, originZ)`
+- L178 `wrap(v)`
+- L180 — finding the glowing blocks
+- L182 `search(level, distance, cx, cz, end)`
+- L237 `distance(key, cx, cz)`
+- L243 `column(level, key, r, cx, cz)` — Searches a chunk from top to bottom, or drops it when it is gone.
+- L259 `offsets(r)`
+- L268 `drop(key, c)`
+- L272 `section(level, c, sy)`
+- L302 `kind(s)` — 0: light passes; 1: closed; from 2 on its light level + 1.
+- L308 `buried(level, c, section, size, idx, x, y, z)` — 1: a glowing or solid block on all six sides, so it can not be seen.
+- L330 `colour(s)`
+- L346 `nearest(rgb)`
+- L356 `recolour()` — What lamps look like may have changed (resource packs): every chunk is searched again.
+- L358 `forget()`
+- L366 `clear()`
+- L374 `opened(before, after)` — A door, trapdoor or gate opened or closed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/LightTree.java`
@@ -1357,9 +1371,10 @@ Keeps the meshes the rays do not draw (particles, rain, outlines, name tags) and
 - L96 `clear()`
 - L101 `any()`
 - L103 `keep(mesh, shader)`
-- L125 `readable(k)` — Name tags and signs in the dark: the game's light would leave them black on a picture whose exposure has ad...
-- L134 `copy(from, bytes)`
-- L146 `draw()` — Draws what was kept into the bound target, in the order the game drew it, and puts the state back.
+- L126 `readable(k)` — Name tags and signs in the dark: the game's light would leave them black on a picture whose exposure has ad...
+- L136 `dimmed(k, sky)` — The game's night is as bright without a moon: particles and rain glowed in the dark.
+- L145 `copy(from, bytes)`
+- L157 `draw()` — Draws what was kept into the bound target, in the order the game drew it, and puts the state back.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/PipelineStats.java`
@@ -1612,10 +1627,11 @@ The sky (M3 3.2, docs/plans/M3/sky.md): builds the Hillaire 2020 transmittance, 
 - L158 `inSpace()`
 - L160 `around(level)`
 - L167 `sky(level)` — Where everything stands now, from the game's day count and clock and the latitude the camera is at.
-- L187 `jumped()`
-- L189 `put(p, x, y, z, w)`
-- L194 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
-- L286 `shutdown()`
+- L184 `nightEyes(sunY, moonY, moonLight)` — Log2 of the night sky's own light (AIRGLOW * NIGHT), the full moon's in the air against it, and how much da...
+- L200 `jumped()`
+- L202 `put(p, x, y, z, w)`
+- L207 `record(cb, slot, stack)` — Records the table updates; false when the game has no level yet or the pass failed.
+- L301 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SlRuntime.java`
@@ -4435,11 +4451,11 @@ Upstream VulkanMod.
 ### `src/main/resources/assets/vulkanmod/halcyon/celestial.glsl`
 What a ray that leaves the world sees: sun, corona, moon, planets, stars, Milky Way. `docs/plans/M3/astronomy.md`.
 <!-- auto -->
-- L3 binding 33: buffer `Stars`
-- L4 binding 34: sampler2D `milkyWay`
-- L5 binding 35: sampler2D `moonMap`
-- L14 `starSky(d)` — The sky behind the air along d, per lux and cd/m2.
-- L44 `celestial(d, skyLum, eye)` — skyLum: the air's own light along d.
+- L4 binding 33: buffer `Stars`
+- L5 binding 34: sampler2D `milkyWay`
+- L6 binding 35: sampler2D `moonMap`
+- L15 `starSky(d)` — The sky behind the air along d, per lux and cd/m2.
+- L46 `celestial(d, skyLum, eye)` — skyLum: the air's own light along d.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/denoise_common.glsl`
@@ -4546,7 +4562,7 @@ Log2 luminance histogram and the smoothed exposure, written for the tone mapper 
 - L17 binding 2: image2D `outExposure`
 - L18 binding 3: image2D `outFsr`
 - L20 push constants
-- L42 `main()`
+- L41 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/far.comp`
@@ -4666,8 +4682,8 @@ Fills the light list of every cell from the tree (at most 24 entries).
 ### `src/main/resources/assets/vulkanmod/halcyon/lighttree.glsl`
 Reads the light tree and the cells: entries, blocks, wrapped positions (include).
 <!-- auto -->
-- L13 `lightEntry(c)`
-- L23 `lightBlock(at, k, corner)` — Glowing block k (from 0) of a leaf: its word (place in the section, level, colour) and its lowest corner
+- L14 `lightEntry(c)`
+- L24 `lightBlock(at, k, corner)` — Glowing block k (from 0) of a leaf: its word (place in the section, level, colour) and its lowest corner
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/packlight.glsl`
@@ -4802,38 +4818,39 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L155 `pcg(v)`
 - L165 `basis(n, t, b)`
 - L174 include radcache.glsl
-- L217 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
-- L225 `lightWeight(v, h, n, level, power)`
-- L237 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
-- L253 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L263 `viewKey(area, e)` — Most far lamps are behind rock.
-- L268 `viewShare(area, e)`
-- L285 `blockLight(o, n)`
-- L358 `groundTop(e)` — Does a ray that found nothing end in the open?
-- L368 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
-- L376 `openSky(o, d, len)`
-- L401 `traceHit(o, d, mask, tmax, h)`
-- L506 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L514 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L527 — water and glass (docs/plans/M4/water.md)
-- L532 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L559 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
-- L585 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L612 `sunRay(lightDir, L, Lw)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
-- L624 binding 21: uimage2D `gSun`
-- L631 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L716 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
-- L727 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L872 `transparentWalk(o, d, inM)`
-- L981 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L990 `splitWalk(o, d, inM, tFirst)`
-- L1151 `farWeight(e, o, n)`
-- L1158 `farLamp(o, n, level)`
-- L1202 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
-- L1206 `main()`
-- L1359 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
-- L1399 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L1440 `main()`
+- L218 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
+- L226 `lightWeight(v, h, n, level, power)`
+- L238 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
+- L254 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L264 `viewKey(area, e)` — Most far lamps are behind rock.
+- L269 `viewShare(area, e)`
+- L286 `blockLight(o, n)`
+- L361 `heldLight(o, n, seen, beside)` — Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi.
+- L387 `groundTop(e)` — Does a ray that found nothing end in the open?
+- L398 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
+- L406 `openSky(o, d, len)`
+- L431 `traceHit(o, d, mask, tmax, h)`
+- L536 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L544 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L557 — water and glass (docs/plans/M4/water.md)
+- L562 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L589 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
+- L615 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L642 `sunRay(lightDir, L, Lw)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
+- L654 binding 21: uimage2D `gSun`
+- L661 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L746 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
+- L757 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L902 `transparentWalk(o, d, inM)`
+- L1011 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L1020 `splitWalk(o, d, inM, tFirst)`
+- L1181 `farWeight(e, o, n)`
+- L1188 `farLamp(o, n, level)`
+- L1232 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
+- L1236 `main()`
+- L1389 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
+- L1429 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
+- L1470 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`

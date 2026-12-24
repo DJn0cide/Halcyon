@@ -35,8 +35,8 @@ public final class LightList {
     private static final boolean ON = Integer.getInteger("halcyon.rt.blockLights", 1) != 0;
     /** -Dhalcyon.rt.blockLightPower: intensity of one level-15 block of white light; 14 lights a white wall 2 blocks from a torch to radiance 1. */
     static final float POWER = Float.parseFloat(System.getProperty("halcyon.rt.blockLightPower", "14"));
-    /** Buffer layout, in vec4 (shade.comp): root (address, length, reach, unused), origin of the scene wrapped as the tree is + power of a level 1 block, colours, their strength, the tree. */
-    private static final int COLOURS = 1024, POOL_BYTES = (2 + COLOURS / 2) * 16;
+    /** Buffer layout, in vec4 (shade.comp): root (address, length, reach, number of held lights), origin of the scene wrapped as the tree is + power of a level 1 block, colours, their strength, the held lights, the tree. */
+    private static final int COLOURS = 1024, HELD_AT = (2 + COLOURS / 2) * 16, POOL_BYTES = HELD_AT + HeldLights.BYTES;
     /** Chunks looked at per frame while some may be new, and when a whole round found none; time for searching new ones. */
     private static final int LOOKS = 128, IDLE_LOOKS = 12;
     private static final long NANOS = 1_000_000;
@@ -112,6 +112,7 @@ public final class LightList {
             recolour = false;
             forget();
             STATE_COLOUR.clear();
+            HeldLights.recolour();
             COLOUR_INDEX.clear();
             used = 0;
             RadianceCache.restart();
@@ -153,7 +154,9 @@ public final class LightList {
         MemoryUtil.memPutInt(p + 4, TREE.rootCount);
         float reach = TraceQuality.reach();
         MemoryUtil.memPutFloat(p + 8, reach > 0 ? reach : 1e6f);
-        MemoryUtil.memPutInt(p + 12, 0);
+        HeldLights.update(lastLevel, originX, originY, originZ);
+        MemoryUtil.memPutInt(p + 12, ON ? HeldLights.count() : 0);
+        HeldLights.write(p + HELD_AT);
         MemoryUtil.memPutFloat(p + 16, wrap(originX));
         MemoryUtil.memPutFloat(p + 20, wrap(originY));
         MemoryUtil.memPutFloat(p + 24, wrap(originZ));

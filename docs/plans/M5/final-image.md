@@ -21,6 +21,10 @@ Without a world the old place at the end of the main pass runs (`MainPassM`, `ra
 
 ## Held items
 - Captured with the hand's own projection turned into the world's (`EntityCapture.HAND_SCALE` 0.2): same place and size on the screen, but close to the eye, so it does not reach into walls.
+- **They light the world** (`rt/HeldLights.java`, `heldLight` in `shade.comp`, 2026-12-24): glowing blocks, lava buckets and glow berries in the hands of players, mobs and armour stands within
+  64 blocks, the nearest 8. As bright and as coloured as the block put down, with shadows; one ray at the surface seen, one where a bounce lands. Not in the light tree and not in the radiance
+  cache, which would keep a trail. In a wall the light moves back to its face (or it would shine into the next room). Nothing without one; with a torch
+  dark room 3.07 -> 3.33 ms, berry cave 6.71 -> 7.22, forest by day no change. Scenes `held-*` (`held-walk` moves), `moonless`.
 - Lit, denoised and reflected like a mob (kind 5 = entity in the denoiser), with the pack's maps and glow (`pbr.md`).
 
 ## Limits

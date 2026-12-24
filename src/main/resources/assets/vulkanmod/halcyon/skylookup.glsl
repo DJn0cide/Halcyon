@@ -32,8 +32,8 @@ vec3 skyOf(vec3 d, float r, float table) {
     if (sky.misc.x < 0.02 && sky.misc.x > 0.0) L += vec3(1.0, 0.42, 0.16) * (0.35 * (1.0 - smoothstep(0.004, 0.02, sky.misc.x)) * exp(-9.0 * max(mu, 0.0)));
     return L * (sky.geo.y * scale);
 }
-// The air's own faint glow at night (2.5e-4 cd/m2), and what reaches the land of it and of all the stars, some four times stronger than real, or moonless nights would be black
-const vec3 AIRGLOW = vec3(2.2e-4, 2.5e-4, 2.7e-4), STARLIGHT = vec3(0.9e-3, 1.05e-3, 1.3e-3);
+// The air's own faint glow at night (2.5e-4 cd/m2), and what reaches the land of it and of all the stars, some thirty times stronger than real, or the land would be wholly black without a moon: about 2 of 255 on grass
+const vec3 AIRGLOW = vec3(2.2e-4, 2.5e-4, 2.7e-4), STARLIGHT = vec3(7.2e-3, 8.4e-3, 10.4e-3);
 vec3 skyRadiance(vec3 d) { return skyOf(d, sky.geo.x, 0.0) + (sky.geo.x < TOP ? AIRGLOW * sky.misc.y : vec3(0.0)); }      // from the eye
 vec3 skyLight(vec3 d) { return skyOf(d, min(sky.geo.x, LIGHT_TOP), sky.geo.w) + STARLIGHT * sky.misc.y; }        // from the land
 

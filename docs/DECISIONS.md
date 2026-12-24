@@ -78,3 +78,4 @@
 - 2026-12-23: far land gets traced sun shadows up to a quarter of its reach, beyond it only its sides' own shade; all its other light comes from a table of the sky (user). It is drawn after the denoiser (`plans/M7/far-land.md`).
 - 2026-12-24: ray tracing is on by default on cards that can, and its picture is the game's own; the raster picture stays as Debug view "off" and as the fallback; end of version 1: a player who installs the mod must see it without a launch switch (closes the "debug flag until M3" line of 2026-12-19).
 - 2026-12-24: the Nether is traced without sky or sun, by bounced light and what glows only; the End as open space: sunlight, stars, no air (user). Far land in every world, also without Geoforge (user): `plans/M5/other-worlds.md`.
+- 2026-12-24: stars give no light and no reflections, moonless nights are nearly pitch black, held items light the world (user).

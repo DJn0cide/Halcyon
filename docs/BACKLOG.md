@@ -22,7 +22,7 @@ Parked ideas, one line each (date, idea). Reviewed between milestones only (`../
 | 2026-12-19 | Pixel jitter for the primary rays (reference anti-aliasing, and the upscaler in M4) |
 | 2026-12-19 | Aerial perspective table (Hillaire froxel volume) belongs with far terrain in M7; at 200 blocks the scaled atmosphere gives ~2% haze |
 | 2026-12-19 | Sky check against an independent reference (Blender sky texture, multiple scattering) in 3.5/3.6; moon phase shape; below-horizon stand-in (0.35 x horizon haze) until far terrain |
-| 2026-12-19 | Block lights: lights of entities (burning mobs, held torches) and particles, emission colour from the texture instead of the block name |
+| 2026-12-19 | Block lights: lights of entities (burning mobs; held items are done) and particles, emission colour from the texture instead of the block name |
 | 2026-12-19 | Bounces: sky seen from the bounce vertex (second bounce) is missing, about 1% in open scenes, more under canopies; measure in 3.5 and add an ambient term or a second sky ray if needed |
 | 2026-12-19 | Bounces: specular highlights of block lights, LabPBR textures (planned: M5b, `plans/M5/pbr.md`; the user has a vanilla PBR pack for tests), glass and water in secondary rays (M4) |
 | 2026-12-19 | Bounce cost levers, measured and ready: bounce rays stop at 48 blocks (-0.57 ms native), leaves opaque beyond 10 blocks for bounce rays (-0.55), no block light at the hit (-0.18); decide with the denoiser in M5 |
@@ -45,4 +45,4 @@ Parked ideas, one line each (date, idea). Reviewed between milestones only (`../
 | 2026-12-23 | Rasterised first hit instead of primary rays: the raster draws the same terrain in 0.23 ms, the rays take 0.85 (forest). Needs water, foliage in the wind and entities to match the rays exactly | a project of its own |
 | 2026-12-23 | Smooth ice under a glass wall shows a stronger mirror image live than in the reference (there before frosted ice, too; `ice-types-live`) |
 | 2026-12-23 | Resource pack maps: the AO channel is not used yet (mobs and held items: done 2026-12-24, `plans/M5/pbr.md`) |
-| 2026-12-24 | Glowing mobs, dropped and held torches are not in the light list: they only light what bounced rays carry, a held torch hardly anything; enchantment glint is missing from the picture (`plans/M5/final-image.md`) |
+| 2026-12-24 | Glowing mobs and dropped torches are not in the light list: they only light what bounced rays carry (held items do since 2026-12-24, `HeldLights.java` could take them); enchantment glint is missing from the picture (`plans/M5/final-image.md`) |
