@@ -87,7 +87,7 @@ final class NearAir {
     private static void layStage() { if (lay == null) lay = new ImageStage("air_lay.comp", "air laid", 7, 1, true, 16, 2).linear(0, 1, 4, 6).repeating(3, 5); }
     private static void lay(VkCommandBuffer cb, int slot, MemoryStack stack, GBuffer g, long colourView, int steps) {
         lay.record(cb, slot, steps < 0 ? 1 : 0, stack, new long[]{cast ? air[2] : FarPass.airView(), FarPass.airView(), g.view[GBuffer.HIT_T], FogMap.view(), FarPass.hazeSunView(), FarPass.cloudLight(), SkyPass.transView()},
-                new long[]{colourView}, SkyPass.ubo(slot), 64, g.width, g.height, stack.calloc(16).putLong(0, FarPass.paramsAddress(slot)).putInt(8, frame).putInt(12, steps));
+                new long[]{colourView}, SkyPass.ubo(slot), 64, g.width, g.height, stack.calloc(16).putLong(0, FarPass.paramsAddress(slot)).putInt(8, UpscalePass.collects() ? frame : 0).putInt(12, steps));
         CloudPass.barrier(cb, stack);
     }
 

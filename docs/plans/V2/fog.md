@@ -37,6 +37,8 @@ Page Sky, "Fog and light shafts"; saved; `-Dhalcyon.fog=`, scene key `fog`: `off
 - The near grid's rays use shade.comp's second push constant for their own flags; `ShadePass` pushes its own again after.
 - At a tile's edge far land's columns keep their caves (`FarLayout`: the neighbour is unknown). "The last run under air" was then a cavern 500 blocks down, and one such column drew the fog of 600 blocks around into the depths,
   but only once the real chunks of a place had been stored: the first photographs had fog, those of an hour later none. `fog_ground.comp` now stops at ground 8 blocks thick.
+- **Places that are whole blocks lie on the edge between two columns**, where rounding chooses one, anew with every step of the eye. `fog_ground.comp` sampled there: trunk or ground by turns, and the fog jumped every
+  eighth frame as one walked. Sample half a block off (`far_sun.comp` a quarter).
 - A cell inside rock sees back faces: rays from covered cells must not cull them, or rock lets the sun through.
 - Test weather keys: `chill:`, `lake:` (water temperature) and `breath:` besides those of `air.md`; without them no fog in fixed weather.
 

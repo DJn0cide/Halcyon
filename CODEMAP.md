@@ -2053,36 +2053,37 @@ Upscaling state (kind, quality), the render/display images, the built-in bilinea
 - L71 `active()`
 - L74 `upscaling()` — Whether this view's rays run below the display size: only the shaded view, with an upscaler on (the referen...
 - L77 `renderSize(display, width)` — One axis of the size the passes render at for this display size.
-- L80 `wanted(view)` — Views that go through the HDR display path (exposure and tone curve): shaded and reference.
-- L85 `jitterPhases(displayWidth)` — The jitter phases the upscaler in use asks for at this display size; 0 when none is needed.
-- L90 `ranLastRecord()`
-- L91 `newRecord()`
-- L92 `sceneColorImage()`
-- L93 `sceneColorView()`
-- L94 `pictureImage()`
-- L96 `addGpuMs(ms)`
-- L97 `resetStats()`
-- L98 `gpuMsPerFrame()`
-- L99 `gpuMsMax()`
-- L101 `exposureStats()` — {exposure, mean scene luminance} as last measured, or null before the first frame.
-- L103 `current()`
-- L121 `ensure(renderW, renderH, displayW, displayH)` — Makes the images for this render and display size (before the shading pass writes into them).
-- L149 `create(i, w, h, format, usage)`
-- L168 `free()`
-- L171 `vkDeviceWaitIdle(dev)`
-- L182 `recordInit(cb, stack)` — Moves the images to GENERAL, once per (re)creation; PrimaryPass calls it before the shading pass.
-- L197 `record(cb, slot, stack, g, frame)` — The upscale and the tonemap, after the shading pass.
-- L236 `shutdown()`
-- L249 class `Native` — No upscaling (render size = display size): the tone curve reads the scene colour itself.
-- L250 `name()`
-- L251 `jitterPhases(renderWidth, displayWidth)`
-- L252 `record(cb, slot, stack, in)`
-- L253 `close()`
-- L257 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
-- L260 `name()`
-- L261 `jitterPhases(renderWidth, displayWidth)`
-- L263 `record(cb, slot, stack, in)`
-- L267 `close()`
+- L81 `collects()` — Views that go through the HDR display path (exposure and tone curve): shaded and reference.
+- L83 `wanted(view)`
+- L88 `jitterPhases(displayWidth)` — The jitter phases the upscaler in use asks for at this display size; 0 when none is needed.
+- L93 `ranLastRecord()`
+- L94 `newRecord()`
+- L95 `sceneColorImage()`
+- L96 `sceneColorView()`
+- L97 `pictureImage()`
+- L99 `addGpuMs(ms)`
+- L100 `resetStats()`
+- L101 `gpuMsPerFrame()`
+- L102 `gpuMsMax()`
+- L104 `exposureStats()` — {exposure, mean scene luminance} as last measured, or null before the first frame.
+- L106 `current()`
+- L124 `ensure(renderW, renderH, displayW, displayH)` — Makes the images for this render and display size (before the shading pass writes into them).
+- L152 `create(i, w, h, format, usage)`
+- L171 `free()`
+- L174 `vkDeviceWaitIdle(dev)`
+- L185 `recordInit(cb, stack)` — Moves the images to GENERAL, once per (re)creation; PrimaryPass calls it before the shading pass.
+- L200 `record(cb, slot, stack, g, frame)` — The upscale and the tonemap, after the shading pass.
+- L239 `shutdown()`
+- L252 class `Native` — No upscaling (render size = display size): the tone curve reads the scene colour itself.
+- L253 `name()`
+- L254 `jitterPhases(renderWidth, displayWidth)`
+- L255 `record(cb, slot, stack, in)`
+- L256 `close()`
+- L260 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
+- L263 `name()`
+- L264 `jitterPhases(renderWidth, displayWidth)`
+- L266 `record(cb, slot, stack, in)`
+- L270 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/UpscaleQuality.java`
@@ -4943,19 +4944,19 @@ Makes those patterns: noise drawn out along a bending way (FIBRES), or small puf
 ### `src/main/resources/assets/vulkanmod/halcyon/cloudmarch.glsl`
 The clouds along a ray, low ones marched, the middle and high layer laid in where the ray meets them; shared by cloud_march.comp and sky_picture.comp.
 <!-- auto -->
-- L8 `meets(Y, d, flat_)` — Where the ray is at a height: the first and the second time, -1 for never.
-- L22 `lightAt(l, full, at)` — The sun or the moon where a cloud is, before the clouds: the higher and the nearer to where it set, the lon...
-- L27 `answer(before, phase, up, inst, column)` — What a place in a cloud sends on of it.
-- L44 `veilShine(at, before, half_, phaseS, phaseM, ri...)`
-- L53 `ring(c)` — Light passing ice at 22 degrees and a little more is what most crystals send: a ring, red inside.
-- L57 `highLayer(d, flat_, land, t)`
-- L74 `middleSends(at, c, h, full, dens, wide, above)` — Around towers and under rain it is as grey below as they are (deep): there is far more cloud over it than t...
-- L83 `middleWay(d, flat_, land, full)` — Where a ray is in the middle layer: from x to y blocks (y not beyond x: nowhere).
-- L99 `middleLayer(d, flat_, a, b, full, jitter, t)` — A piece of that way.
-- L127 `cloudSetup(d)` — The light on all clouds of a ray, once.
-- L151 `cloudSends(at, p, spot)` — What a place in a low cloud sends on of the light that falls on it.
-- L203 `layIn(v, at, sum, light, mean, begins)`
-- L212 `cloudsAlong(d, land, jitter, finer, dist)` — The clouds along a ray from the height gEyeY over the camera's place, up to the land.
+- L9 `meets(Y, d, flat_)` — Where the ray is at a height: the first and the second time, -1 for never.
+- L23 `lightAt(l, full, at)` — The sun or the moon where a cloud is, before the clouds: the higher and the nearer to where it set, the lon...
+- L28 `answer(before, phase, up, inst, column)` — What a place in a cloud sends on of it.
+- L45 `veilShine(at, before, half_, phaseS, phaseM, ri...)`
+- L54 `ring(c)` — Light passing ice at 22 degrees and a little more is what most crystals send: a ring, red inside.
+- L58 `highLayer(d, flat_, land, t)`
+- L75 `middleSends(at, c, h, full, dens, wide, above)` — Around towers and under rain it is as grey below as they are (deep): there is far more cloud over it than t...
+- L84 `middleWay(d, flat_, land, full)` — Where a ray is in the middle layer: from x to y blocks (y not beyond x: nowhere).
+- L100 `middleLayer(d, flat_, a, b, full, jitter, t)` — A piece of that way.
+- L129 `cloudSetup(d)` — The light on all clouds of a ray, once.
+- L153 `cloudSends(at, p, spot)` — What a place in a low cloud sends on of the light that falls on it.
+- L205 `layIn(v, at, sum, light, mean, begins)`
+- L214 `cloudsAlong(d, land, jitter, finer, dist)` — The clouds along a ray from the height gEyeY over the camera's place, up to the land.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloudshade.glsl`

@@ -77,6 +77,9 @@ public final class UpscalePass {
     public static int renderSize(int display, boolean width) { return !upscaling() ? display : kind == Kind.DLSS && quality == UpscaleQuality.BALANCED ? Math.round(display * 0.58f) : quality.size(display); }   // Balanced: DLSS has its own size, the rest are the same
 
     /** Views that go through the HDR display path (exposure and tone curve): shaded and reference. Not the raw furnace test. */
+    /** Whether frames are collected over time: noise that changes each frame only averages out then. */
+    static boolean collects() { return upscaling() && kind != Kind.BILINEAR; }
+
     public static boolean wanted(int view) { return !failed && !NO_POST && !ShadePass.FURNACE && (view == 12 || view == 13); }
     /** Dev ablation (-Dhalcyon.noPost): the shade pass writes its own picture as before 4.6, with no exposure; upscalers must be off. */
     private static final boolean NO_POST = Boolean.getBoolean("halcyon.noPost");

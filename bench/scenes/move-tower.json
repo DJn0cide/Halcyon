@@ -1,0 +1,42 @@
+{
+  "name": "move-tower",
+  "position": [
+    0,
+    800,
+    -900,
+    90,
+    0
+  ],
+  "time": 8000,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 90,
+  "settings": {
+    "weather": "temp:20;damp:0.7;low:0.7;rising:0.8;inst:1;storm:1;wind:5;high:14;highz:5;mid:0.82;top:0.84;sx:-6000;sz:-900;spot:3000"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 0 800 -900 90 0"
+  ],
+  "views": [
+    {
+      "name": "w",
+      "yaw": 90,
+      "pitch": -4
+    },
+    {
+      "name": "sw",
+      "yaw": 50,
+      "pitch": -6
+    }
+  ],
+  "shotYawPerFrame": 0.12,
+  "shotMovePerFrame": [
+    0.08,
+    0,
+    0.02
+  ]
+}
