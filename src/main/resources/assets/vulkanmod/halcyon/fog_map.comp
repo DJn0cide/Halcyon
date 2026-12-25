@@ -1,0 +1,45 @@
+#version 460
+// Where fog lies (docs/plans/V2/fog.md): cold air runs downhill and fills hollows to a level; over open water warmer than the air it steams. How much of each the weather allows: FogModel.java.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D ground;
+layout(set = 0, binding = 1) uniform sampler2D weather0;
+layout(set = 0, binding = 2) uniform sampler2D weather1;
+layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D outMap;
+#include "farparams.glsl"
+layout(push_constant) uniform FogPush { FarParams fp; int row; };
+#include "weathermap.glsl"
+const float VALLEY = 0.028, STEAM = 0.022;       // taken a block: one sees some 100 blocks far
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    id.y += row;
+    vec2 uv = (vec2(id) + 0.5) / 256.0, p = (fract(uv - fp.fogAt.xy + 0.5) - 0.5) / fp.fogAt.z;
+    float valley = weatherAt(p, 0).w * fp.weatherOn.y, steam = weatherAt(p, 2).w * fp.weatherOn.y;
+    vec4 here = textureLod(ground, uv, 0.0);
+    if (valley + steam <= 0.001) { imageStore(outMap, id, vec4(0.0, here.x, 4.0, 0.0)); return; }
+    float mean = here.x, low = exp2(-(here.x - 63.0) * 0.1), most = low, next = 0.0, mostW = 1.0, water = here.y, all_ = 1.0, close = 1.0;
+    for (int r = 0; r < 4; r++) {
+        int n = 6 + 2 * r;
+        float far = 2.0 + 1.6 * float(r * r + r), w = exp(-far * far / 128.0);       // 64, 166, 371, 678 blocks
+        far = min(far, 15.0);
+        for (int i = 0; i < n; i++) {
+            float a = 6.2831853 * (float(i) + 0.5 * float(r & 1)) / float(n);
+            vec4 g = textureLod(ground, uv + vec2(cos(a), sin(a)) * far / 256.0, 0.0);
+            mean += w * g.x;
+            float e = exp2(-(g.x - 63.0) * 0.1);
+            low += w * e;
+            if (e > most) { next = most; most = e; mostW = w; } else next = max(next, e);
+            all_ += w;
+            if (r < 1) { water += g.y; close += 1.0; }
+        }
+    }
+    mean /= all_;
+    low -= mostW * (most - next);                      // the deepest place counts as the second deepest: one pit does not draw the fog of a mile into it
+    low = 63.0 - 10.0 * log2(low / all_);              // the low land around, smooth
+    water /= close;
+    float deep = max(mean - low, 0.0), full = sqrt(valley);
+    vec3 a = vec3(VALLEY * valley, low + (3.5 + 0.7 * min(deep, 60.0)) * full, 1.2 + 0.16 * min(deep, 60.0)), b = vec3(STEAM * steam * smoothstep(0.15, 0.7, water), low + 4.5, 2.2);
+    float all2 = a.x + b.x;
+    imageStore(outMap, id, vec4(max(a.x, b.x), all2 > 0.0 ? mix(a.yz, b.yz, b.x / all2) : a.yz, 0.0));
+}

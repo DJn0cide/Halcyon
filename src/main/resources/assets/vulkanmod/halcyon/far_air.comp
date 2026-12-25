@@ -40,43 +40,8 @@ vec3 around(vec3 n, bool clouds) {       // clouds: as the picture has them
     return sum / float(SIDES);
 }
 
-const float HAZE_GLOW = MIE_SCAT / (MIE_SCAT + MIE_ABS) / (4.0 * PI);
-// The haze of a place (HazeModel.java): x times the sky's own dust at the ground, y the height in km over which it thins, z the ground's height.
-vec3 haze(sampler2D of, int first, vec2 p) {
-    for (int i = 0; i < 3; i++) {
-        vec4 q = fp.weather[first + i];
-        vec2 at = (p + q.xy) * q.z;
-        if (i < 2 && any(greaterThan(abs(at - 32.0), vec2(28.0)))) continue;
-        vec3 v = textureLod(of, (clamp(at, 0.0, 63.0) + 0.5 + vec2(float(i) * 64.0, 0.0)) / vec2(192.0, 384.0), 0.0).xyz;
-        if (i == 2) return v;
-        float out_ = smoothstep(24.0, 28.0, max(abs(at.x - 32.0), abs(at.y - 32.0)));       // on into the coarser square
-        if (out_ <= 0.0) return v;
-        vec4 n = fp.weather[first + i + 1];
-        return mix(v, textureLod(of, (clamp((p + n.xy) * n.z, 0.0, 63.0) + 0.5 + vec2(float(i + 1) * 64.0, 0.0)) / vec2(192.0, 384.0), 0.0).xyz, out_);
-    }
-    return vec3(1.0, MIE_H, 63.0);
-}
-// The air at a height h (km above the sea) with this haze in it, plain: the sky's own.
-Med hazy(Med plain, float h, vec3 w) {
-    float dm = exp(-h / MIE_H), more = mix(dm, w.x * exp(-max(h - (w.z - 63.0) * sky.geo.z, 0.0) / w.y), fp.weatherOn.y) - dm;
-    plain.scatM += MIE_SCAT * more;
-    plain.scat += vec3(MIE_SCAT * more);
-    plain.ext += vec3((MIE_SCAT + MIE_ABS) * more);
-    return plain;
-}
-
-// How much air the haze puts between a height and space, straight up, more than the sky's own has.
-float hazeAbove(float h, vec3 w) {
-    return max((MIE_SCAT + MIE_ABS) * fp.weatherOn.y * (w.x * w.y * exp(-max(h - (w.z - 63.0) * sky.geo.z, 0.0) / w.y) - MIE_H * exp(-h / MIE_H)), 0.0);
-}
-// The share of a light at a height above the horizon (its sine) that comes straight through it.
-float throughHaze(float above, float sine) {
-    sine = max(sine, 0.0);
-    return exp(-above / (sine + 0.012 * exp(-11.0 * sine)));
-}
-
-// What the haze takes from the straight light comes back from all sides. A low light only grazes the layer: little falls into each part of it.
-float spread(float direct, float sine) { return (1.0 - direct) * min(2.0 * max(sine, 0.0), 1.0) * HAZE_GLOW; }
+#include "weathermap.glsl"
+#include "hazeair.glsl"
 
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);
@@ -124,7 +89,7 @@ void main() {
             float above = 0.0;
             if (fp.weatherOn.y > 0.0) {
                 vec2 at = d.xz * (begin + 0.5 * step_);
-                vec3 w = mix(haze(weather0, 0, at), haze(weather1, 3, at), fp.weatherOn.x);
+                vec3 w = weatherAt(at, 0).xyz;
                 m = hazy(plain, r - BOTTOM, w);
                 above = hazeAbove(r - BOTTOM, w);
             }

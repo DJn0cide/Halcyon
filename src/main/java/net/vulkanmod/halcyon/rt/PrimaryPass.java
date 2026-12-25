@@ -153,6 +153,7 @@ public final class PrimaryPass {
         SkyPass.resetStats();
         FarPass.resetStats();
         CloudPass.resetStats();
+        NearAir.resetStats();
         UpscalePass.resetStats();
         DenoisePass.resetStats();
     }
@@ -396,6 +397,7 @@ public final class PrimaryPass {
             if (!ShadePass.denoise) DenoisePass.close();
             FarPass.newRecord();
             CloudPass.newRecord();
+            NearAir.newRecord();
             if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack)) {
                 if (up) FarPass.prepare(cb, slot, stack, gbuffer, invViewProj, prevViewProj, cam, hasPrev[0], eye, jitterX, jitterY);
                 ShadePass.far = up && FarPass.inShading();
@@ -411,7 +413,13 @@ public final class PrimaryPass {
                 AccelFrame.stamp(cb, slot, 13);
             }
             if (up && ShadePass.dispatchedLastRecord()) FarPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), ShadePass.denoise ? ShadePass.signals() : null);
-            if (up && ShadePass.dispatchedLastRecord()) CloudPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
+            if (up && ShadePass.dispatchedLastRecord()) {
+                boolean over = cam[1] + eye.y > CloudPass.foot();      // from above the clouds lie before the fog
+                double[] at = {cam[0] + eye.x - scene.rebaseX(), cam[1] + eye.y - scene.rebaseY(), cam[2] + eye.z - scene.rebaseZ()};
+                if (over) NearAir.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), at);
+                CloudPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
+                if (!over) NearAir.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), at);
+            }
             if (up && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 9);
                 net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "upscaler and exposure");
@@ -715,6 +723,7 @@ public final class PrimaryPass {
                 m.put("cloudTablesGpuMs", Math.round(CloudPass.tableMsPerFrame() * 1000) / 1000.0);
                 m.put("cloudMarchGpuMs", Math.round(CloudPass.marchMsPerFrame() * 1000) / 1000.0);
                 m.put("cloudLayGpuMs", Math.round(CloudPass.layMsPerFrame() * 1000) / 1000.0);
+                m.put("fogGpuMs", Math.round(NearAir.gpuMsPerFrame() * 1000) / 1000.0);     // without its rays, which run beside the shading, and its map, which is in the tables
                 m.put("farGpuMsMax", Math.round(FarPass.gpuMsMax() * 1000) / 1000.0);
                 m.put("far", FarLand.get().report());
             }

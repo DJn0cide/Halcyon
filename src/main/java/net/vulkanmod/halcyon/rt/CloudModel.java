@@ -7,7 +7,7 @@ import static net.vulkanmod.halcyon.api.WeatherSource.*;
  * It names no kinds of cloud: deck, heap and tower are places in one table, and the conditions slide between them.
  */
 final class CloudModel {
-    static final int COVER = 0, BASE = 1, THICK = 2, INSTABLE = 3, LID = 4, WET = 5, STORMY = 6, CARRIED_X = 8, CARRIED_Z = 9, LEAN_X = 10, LEAN_Z = 11,
+    static final int COVER = 0, BASE = 1, THICK = 2, INSTABLE = 3, LID = 4, WET = 5, STORMY = 6, STEAM = 7, CARRIED_X = 8, CARRIED_Z = 9, LEAN_X = 10, LEAN_Z = 11,
             MID_COVER = 12, MID_RESTLESS = 13, HIGH_COVER = 14, MID_X = 16, MID_Z = 17, HIGH_X = 18, HIGH_Z = 19, VALUES = 20;
     /** Real metres above the ground and the blocks they become: a real 1 km would be 62 blocks at the planet's scale. */
     private static final double[] REAL = {0, 1000, 3500, 8000, 12000}, BLOCKS = {0, 400, 900, 1500, 1900};
@@ -54,7 +54,7 @@ final class CloudModel {
         out[to + LID] = (float) lid;
         out[to + WET] = (float) wet;
         out[to + STORMY] = (float) storm;
-        out[to + 7] = 0;
+        out[to + STEAM] = FogModel.steam(v, from);
         out[to + CARRIED_X] = v[from + CARRY_X];
         out[to + CARRIED_Z] = v[from + CARRY_Z];
         // heads are carried further than their feet: blocks sideways a block up
@@ -79,5 +79,5 @@ final class CloudModel {
         out[to + MID_Z] = 0.5f * (v[from + CARRY_Z] + v[from + CARRY_HIGH_Z]);
     }
 
-    private static double smoothstep(double a, double b, double x) { double t = Math.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+    static double smoothstep(double a, double b, double x) { double t = Math.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 }

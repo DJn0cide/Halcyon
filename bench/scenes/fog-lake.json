@@ -1,0 +1,36 @@
+{
+  "name": "fog-lake",
+  "position": [
+    9750,
+    72,
+    -4600,
+    0,
+    0
+  ],
+  "time": 500,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:6;damp:0.95;wind:1;plants:1;chill:4;lake:16;ground:65"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 9750 72 -4600 0 0"
+  ],
+  "views": [
+    {
+      "name": "e",
+      "yaw": 270,
+      "pitch": 3
+    },
+    {
+      "name": "s",
+      "yaw": 0,
+      "pitch": 3
+    }
+  ]
+}

@@ -79,6 +79,8 @@ final class HazeAir {
                 case "sz" -> v[WeatherSource.VALUES + 1] = f;
                 case "spot" -> v[WeatherSource.VALUES + 2] = f;
                 case "plants" -> v[WeatherSource.PLANTS] = f;
+                case "chill" -> v[WeatherSource.CHILL] = f;
+                case "lake" -> v[WeatherSource.WATER_TEMPERATURE] = f;
                 case "water" -> v[WeatherSource.WATER] = f;
                 case "ground" -> v[WeatherSource.GROUND] = v[WeatherSource.LOWLAND] = f;
                 case "lid" -> { v[WeatherSource.LID_HEIGHT] = f * 1000; v[WeatherSource.LID_STRENGTH] = 1; }

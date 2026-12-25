@@ -26,7 +26,7 @@ final class CloudPass {
     static int mode = Integer.getInteger("halcyon.clouds", 1);
     /** Dev: this many times the steps, to compare with. */
     static float finer = Float.parseFloat(System.getProperty("halcyon.cloudSteps", "1"));
-    static final int PARAM_BYTES = 256;
+    static final int PARAM_BYTES = 240;
 
     static final int MAP = 512, COLUMNS = 256, HEIGHTS = 32, LEVELS = 3, TURNS = 16;
     static final double[] WIDTH = {MAP * 32.0, MAP * 128.0, MAP * 512.0};
@@ -117,6 +117,8 @@ final class CloudPass {
     /** The same for the shadows of clouds on the land, which loses the sun earlier than they do. */
     static float onLand(boolean bySun, float sunY, float own) { return bySun ? rise(-0.035f, -0.01f, sunY) : own; }
     /** The game's rain and snow end here, the foot of the clouds over the camera. Without clouds of ours they go up as far as the game likes. */
+    /** Between which heights low clouds are, y; the first above the second: none. */
+    static float foot() { return on ? base : 1e9f; }
     static int rainTop() { return on && System.nanoTime() - madeAt < 1_000_000_000L ? (int) Math.floor(base) : Integer.MAX_VALUE; }
 
     /** What the middle layer lets through of all light, where it is closed. */
@@ -156,13 +158,13 @@ final class CloudPass {
         } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
     }
 
-    private static void barrier(VkCommandBuffer cb, MemoryStack outer) {
+    static void barrier(VkCommandBuffer cb, MemoryStack outer) {
         try (MemoryStack stack = outer.push()) {
             var m = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, m, null, null);
         }
     }
-    private static void toGeneral(VkCommandBuffer cb, MemoryStack outer, long[]... images) {
+    static void toGeneral(VkCommandBuffer cb, MemoryStack outer, long[]... images) {
         try (MemoryStack stack = outer.push()) {
             var i = VkImageMemoryBarrier.calloc(images.length, stack);
             for (int t = 0; t < images.length; t++) {
@@ -372,7 +374,7 @@ final class CloudPass {
             Initializer.LOGGER.error("Halcyon: no clouds from now on", t);
         }
     }
-    private static void destroy(long[] t) {
+    static void destroy(long[] t) {
         if (t == null) return;
         vkDestroyImageView(Vulkan.getVkDevice(), t[2], null);
         Vma.vmaDestroyImage(Vulkan.getAllocator(), t[0], t[1]);

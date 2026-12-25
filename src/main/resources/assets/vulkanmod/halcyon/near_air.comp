@@ -1,0 +1,88 @@
+#version 460
+// The air of the first 256 blocks (docs/plans/V2/fog.md): fog, and the same haze as far_air.comp, with the shadows of trees and houses in both and the lamps around. What light reaches
+// a place comes from the rays of shade.comp (AIR_RAYS). Each cell holds all from the eye to its far end: light added, and how much passes.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D transLut;
+layout(set = 0, binding = 1) uniform sampler2D msLut;
+layout(set = 0, binding = 2) uniform sampler3D rays;
+layout(set = 0, binding = 3) uniform sampler3D open;
+layout(set = 0, binding = 4) uniform sampler2D weather0;
+layout(set = 0, binding = 5) uniform sampler2D weather1;
+layout(set = 0, binding = 6) uniform sampler2D fogMap;
+layout(set = 0, binding = 7, rgba16f) uniform writeonly image3D outAir;
+layout(set = 0, binding = 8, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#define skyViewLut transLut
+#include "skycommon.glsl"
+#include "skyintegrate.glsl"
+#include "skylookup.glsl"
+#include "farparams.glsl"
+layout(push_constant) uniform NearPush { FarParams fp; };
+#include "neargrid.glsl"
+#include "weathermap.glsl"
+#include "hazeair.glsl"
+#include "fog.glsl"
+
+float hazed(float t) { return t * t / (t + float(fp.near.z) * 16.0); }
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    ivec3 size = imageSize(outAir);
+    if (any(greaterThanEqual(id, size.xy))) return;
+    vec2 uv = (vec2(id) + 0.5) / vec2(size.xy), ndc = uv * 2.0 - 1.0;
+    vec4 far = fp.invViewProj * vec4(ndc.x, -ndc.y, 0.5, 1.0);
+    vec3 d = normalize(far.xyz / far.w - fp.eye.xyz);
+    vec3 sl = sunLight(), ml = moonLight();
+    bool bySun = lum(sl) >= lum(ml);
+    vec3 dir = bySun ? sky.sunDir.xyz : sky.moonDir.xyz, full = bySun ? sl : ml, tint = bySun ? vec3(1.0) : MOON_TINT * sky.moonDir.w;
+    float cosL = dot(d, dir), mie = miePhase(cosL, MIE_G), ray = rayleighPhase(cosL), phase = fogPhase(cosL);
+    bool haze = fp.lens.z > 0.0 && !space(), foggy = fp.fogAt.z > 0.0;
+    int held = int(fp.fogWaves.w);
+    vec3 L = vec3(0.0), thr = vec3(1.0);
+    float before = 0.0, hazeBefore = 0.0;
+    // the haze changes little over so few blocks: its numbers once, for a place some way off
+    vec3 w = fp.weatherOn.y > 0.0 ? weatherAt(d.xz * 64.0, 0).xyz : vec3(1.0, MIE_H, 63.0);
+    for (int i = 0; i < size.z; i++) {
+        float t = nearDist((float(i) + 1.0) / float(size.z)), mid = 0.5 * (before + t), way = t - before;
+        vec3 at = vec3(uv, (float(i) + 0.5) / float(size.z));
+        vec4 r = textureLod(rays, at, 0.0);
+        float seen = textureLod(open, at, 0.0).x;
+        if (foggy) {      // the light from all sides is one random ray at a time: a little wider, so no blots show around lamps
+            vec2 e = 0.8 / vec2(NEAR_RAYS.xy);
+            r.rgb = 0.25 * (textureLod(rays, at + vec3(e.x, e.y, 0.0), 0.0).rgb + textureLod(rays, at + vec3(-e.x, e.y, 0.0), 0.0).rgb
+                          + textureLod(rays, at + vec3(e.x, -e.y, 0.0), 0.0).rgb + textureLod(rays, at - vec3(e.x, e.y, 0.0), 0.0).rgb);
+        }
+        vec3 v = d * mid, src = vec3(0.0), ext = vec3(0.0);
+        float y = fp.eye.w + v.y;
+        if (haze) {
+            float now = hazed(t) * fp.lens.z, len = (now - hazeBefore) * sky.geo.z, h = sky.geo.x - BOTTOM + 0.5 * (now + hazeBefore) * d.y * sky.geo.z, rad = BOTTOM + max(h, 0.001);
+            hazeBefore = now;
+            Med m = medium(rad - BOTTOM);
+            float above = 0.0;
+            if (fp.weatherOn.y > 0.0) { m = hazy(m, rad - BOTTOM, w); above = hazeAbove(rad - BOTTOM, w); }
+            float grey = fp.cloudLife.w > 0.0 ? 1.0 - fp.cloudGrey.x * (1.0 - smoothstep(0.0, 1.0, (y - fp.cloudGrey.z) * fp.cloudGrey.w)) * (1.0 - fp.cloudGrey.y) : 1.0, direct = throughHaze(above, dir.y);
+            vec3 light = transmittanceTo(rad, dir.y) * tint * aboveHorizon(dir.y, rad), round = msLookup(dir.y, rad) * tint;
+            src += len * sky.geo.y * (light * direct * r.a * (m.scatM * mie + m.scatR * ray) + (round + light * spread(direct, dir.y)) * m.scat * (grey * min(2.0 * seen, 1.0)));
+            ext += len * m.ext;
+        }
+        if (foggy) {
+            vec3 f = fogOf(v.xz);
+            float tau = fogBetween(f, fp.eye.w + d.y * before, fp.eye.w + d.y * t, way) * smoothstep(0.0, 0.08, seen);       // none in caves, little in rooms
+            if (tau > 1e-5) {
+                float direct = fogThrough(f, y, dir.y);
+                vec3 light = r.rgb + fogSun(full, phase, direct, dir.y) * mix(r.a, 1.0, 0.25 * (1.0 - direct) * min(2.0 * seen, 1.0));
+                for (int k = 0; k < held; k++) {
+                    vec3 a = fp.held[2 * k].xyz - vec3(v.x, v.y, v.z);
+                    float d2 = dot(a, a), q = d2 / (fp.held[2 * k].w * fp.held[2 * k].w), win = max(1.0 - q * q, 0.0);
+                    light += fp.held[2 * k + 1].rgb * (win * win / (d2 + 0.25));
+                }
+                src += tau * light;
+                ext += tau;
+            }
+        }
+        vec3 st = exp(-ext);
+        L += thr * src * mix(vec3(1.0), (1.0 - st) / max(ext, vec3(1e-6)), greaterThan(ext, vec3(1e-4)));
+        thr *= st;
+        before = t;
+        imageStore(outAir, ivec3(id, i), vec4(L, dot(thr, vec3(1.0 / 3.0))));
+    }
+}
