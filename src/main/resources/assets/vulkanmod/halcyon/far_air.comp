@@ -112,15 +112,17 @@ void main() {
         float s = float(i + 1) / float(AIR_GRID.z), t = t0 + max(fp.bend.w - t0, 1.0) * s * s * s;       // the end of the slice in blocks
         for (int j = 0; j < steps; j++) {
             float step_ = (t - before) / float(steps), begin = before + float(j) * step_, dt = step_ * sky.geo.z;       // the tables count in kilometres
+            vec3 P = P0 + D * ((begin + 0.5 * step_) * sky.geo.z);
+            float r = max(length(P), BOTTOM + 0.001);
+            vec3 up = normalize(P);
+            float sunLit = raySphere(up * (r + PLANET_OFFSET), S, BOTTOM) >= 0.0 ? 0.0 : 1.0, moonLit = moon && raySphere(up * (r + PLANET_OFFSET), Sm, BOTTOM) < 0.0 ? 1.0 : 0.0;
             float clear = 0.0;          // shadows are finer than the air: more places a slice, spread evenly, so their edges are no stairs
-            for (int k = 0; k < looks; k++) {
+            if ((bySun ? sunLit : moonLit) > 0.0) for (int k = 0; k < looks; k++) {
                 float b = begin + (float(k) + 0.5) / float(looks) * step_;
                 vec3 at = vec3(d.x * b, fp.eye.w + b * (d.y + fp.bend.x * flatWay * b), d.z * b);
                 clear += shadowed(at.xz, at.y) * cloudShade(at);
             }
             clear /= float(looks);
-            vec3 P = P0 + D * ((begin + 0.5 * step_) * sky.geo.z);
-            float r = max(length(P), BOTTOM + 0.001);
             Med plain = medium(r - BOTTOM), m = plain;
             float above = 0.0;
             if (fp.weatherOn.y > 0.0) {
@@ -129,17 +131,16 @@ void main() {
                 m = hazy(plain, r - BOTTOM, w);
                 above = hazeAbove(r - BOTTOM, w);
             }
-            vec3 up = normalize(P), st = exp(-dt * m.ext), plainSt = exp(-dt * plain.ext);
+            vec3 st = exp(-dt * m.ext), plainSt = exp(-dt * plain.ext);
             float grey = fp.cloudLife.w > 0.0 ? 1.0 - cloudGrey(63.0 + (r - BOTTOM) / sky.geo.z) * (1.0 - fp.cloudGrey.y) : 1.0;       // less from all sides, too
-            float sunCos = dot(up, S), lit = raySphere(up * (r + PLANET_OFFSET), S, BOTTOM) >= 0.0 ? 0.0 : 1.0;
-            vec3 light = lit * transmittanceTo(r, sunCos), round = msLookup(sunCos, r);
+            float sunCos = dot(up, S);
+            vec3 light = sunLit * transmittanceTo(r, sunCos), round = msLookup(sunCos, r);
             float direct = throughHaze(above, sunCos);       // what does not come straight comes from all sides
             vec3 straight = light * direct * (m.scatM * mieP + m.scatR * rayP), src = (round + light * spread(direct, sunCos)) * m.scat * grey, own = light * (plain.scatM * mieP + plain.scatR * rayP) + round * plain.scat;
             if (bySun) straight *= clear;
             if (moon) {
                 sunCos = dot(up, Sm);
-                lit = raySphere(up * (r + PLANET_OFFSET), Sm, BOTTOM) >= 0.0 ? 0.0 : 1.0;
-                light = lit * transmittanceTo(r, sunCos) * MOON_TINT * sky.moonDir.w;
+                light = moonLit * transmittanceTo(r, sunCos) * MOON_TINT * sky.moonDir.w;
                 round = msLookup(sunCos, r) * MOON_TINT * sky.moonDir.w;
                 direct = throughHaze(above, sunCos);
                 vec3 more = light * direct * (m.scatM * mieM + m.scatR * rayM);

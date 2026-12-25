@@ -34,7 +34,7 @@ vec2 meets(float Y, vec3 d, float flat_) {
     if (c < 0.0) return vec2(b >= 0.0 ? -2.0 * c / (b + s) : (s - b) / (2.0 * a), -1.0);          // from below: once
     return b < 0.0 ? vec2(2.0 * c / (s - b), (s - b) / (2.0 * a)) : vec2(-1.0);
 }
-float hg(float c, float g) { return (1.0 - g * g) / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5)); }
+float hg(float c, float g) { float k = max(1.0 + g * g - 2.0 * g * c, 1e-4); return (1.0 - g * g) / (4.0 * PI * k * sqrt(k)); }
 float noiseOf(ivec2 p, int f) {            // interleaved gradient noise, moved on every frame
     vec2 q = vec2(p) + 5.588238 * float(f & 63);
     return fract(52.9829189 * fract(dot(q, vec2(0.06711056, 0.00583715))));
@@ -84,10 +84,13 @@ void main() {
         if (empty > 5) { empty = 0; t = max(t0, t - long_ * 0.8); continue; }          // it begins somewhere on the last long step
         empty = 0;
         if (begins < 0.0) begins = t;
-        float before = 0.0;
+        float hollow = 0.35 + 0.65 * smoothstep(-0.45, 0.35, cloudHead);          // less of everything finds its way in between the heads
+        vec2 foot0 = cloudFoot(at);
+        float column = cloudRead(cloudMapA, foot0, vec2(min(cloudLevel(foot0).x + 1.0, 2.0), 0.0)).w, before = 0.0;        // of the next coarser map: pixel by pixel it drew streaks down the sides of towers
         for (int j = 0; j < 2; j++) {
             vec3 q = at + l * SHORT_STEPS[j];
-            p.s = cloudRead(cloudMapA, cloudFoot(q), cloudLevel(cloudFoot(q))).x;
+            vec2 foot = cloudFoot(q);
+            p.s = cloudRead(cloudMapA, foot, cloudLevel(foot)).x;
             before += cloudDensity(q, p, false) * (j == 0 ? 24.0 : 28.0);
         }
         before += cloudAbove(at + l * 52.0);
@@ -95,12 +98,12 @@ void main() {
         vec3 sun = mix(sunLow, sunHigh, h);
         float direct = phase0 * exp(-before) + phase1 * 0.55 * exp(-before * 0.22);
         // what has been scattered so often that it comes from everywhere: thick cloud keeps it (its top is white), and it dies away slowly on the way through
-        float white = 1.0 - 1.0 / (1.0 + 0.11 * p.column);
+        float white = 1.0 - 1.0 / (1.0 + 0.11 * column);
         direct += (0.25 + 0.75 * max(l.y, 0.0)) / PI * white / (1.0 + 0.11 * before);
         // the sky from above through what lies over it, and what the land sends back up
-        vec3 around = up * (0.5 * (0.5 + 0.5 * in_) / (1.0 + 0.11 * p.column * (1.0 - in_))) + ground;
+        vec3 around = up * (hollow * 0.5 * (0.5 + 0.5 * in_) / (1.0 + 0.11 * column * (1.0 - in_))) + ground;
         float pass = exp(-dens * dt);
-        sum += light * (1.0 - pass) * (sun * direct + around);
+        sum += light * (1.0 - pass) * (sun * (direct * (0.6 + 0.4 * hollow)) + around);
         farSum += light * (1.0 - pass) * t;
         farWeight += light * (1.0 - pass);
         light *= pass;

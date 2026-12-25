@@ -16,7 +16,7 @@ Only with Farfield, in a world with air. Nothing runs when no weather in reach h
 | `cloud.glsl`, `cloudshade.glsl` | what cloud there is at a place; what light arrives at a place |
 
 ## How a cloud is made
-Strength on the map (0.5 at a base's edge) -> lean with the wind, by height only -> billows and detail move the strength -> the table says from it, height, restlessness and lid how dense it is. The strength comes from
+Strength on the map (0.5 at a base's edge) -> lean with the wind, by height only -> heads and detail move the edge, in blocks: sideways through the strength (its fall a block is in map B), upward through the height; the foot of a heap stays flat, a deck hangs down unevenly -> the table says from it, height, restlessness and lid how dense it is. The strength comes from
 the cover: `0.5 + 0.24 * (noise - cut)`, so the share of the sky is exactly the cover. Two patterns of 30 minutes overlap, each carried by the steady wind: a place keeps its cloud, nothing is drawn out, nothing pops.
 
 ## Light
@@ -27,7 +27,13 @@ the cover: `0.5 + 0.24 * (noise - cut)`, so the share of the sky is exactly the 
 ## Gotchas
 - The parameters describe the volume of light read **this** frame: the finished one is swapped in at the start of the next (`swap`).
 - A map pixel stands for the world place nearest the eye (it wraps), so nothing moves with the camera; the outer 4 % are never read, they may be old.
-- Carving density at the edge makes blobs without outlines; move the strength.
+- Carving density at the edge makes blobs without outlines; move the edge. Moving it only sideways leaves smooth domes: strength hardly changes in a cloud's middle, so heads must push the top up as well.
+- Heads are `1 - distance squared` to scattered points: round on top, sharp hollows. Plain distance gives cones. Towers read the same noise once more at 0.29 of its scale.
+- A storm covers 72 % of its sky, not all: cells beside each other. Fully covered, it is one block with the outline of the storm.
+- `cloudHead` tells the march whether it is on a head or in a hollow: less light finds its way into hollows.
+- Heads need headroom: where the table ends, a pushed-up top is cut flat. `room` in `cloud.glsl` lowers the whole shape by what the heads can add.
+- The light far into a cloud is read from the next coarser map: from the finest, neighbouring columns of a tower differ and draw stripes down its side.
+- To tune shapes: `./gradlew cloudPreview -q -Pscenes="fair tower"` (`CloudPreview.java`) draws the same clouds without the game, in seconds instead of a queue turn.
 - Includes go one level deep: `cloudshade.glsl` before `cloud.glsl`.
 - The light's way is never flatter than 4 degrees (`FLATTEST`), or a column would leave the map.
 - Tests: scenes `sky-*`; `@clouds=0` (none), `@clouds=2` (a ray for every pixel); fixed weather with `sx, sz, spot` makes a storm that stands alone. `-Dhalcyon.cloudSteps=2`: twice the steps, to compare.

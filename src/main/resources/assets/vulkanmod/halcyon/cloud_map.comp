@@ -44,7 +44,7 @@ float cut(float cover) {
 
 // How strong the cloud is at a place. thin: 0 to 1, where a closed deck is thinner.
 float strength(vec2 p, vec4 a, vec4 w, out float thin) {
-    float cover = a.x * fp.weatherOn.y, small = 0.75 - 0.5 * smoothstep(0.4, 0.9, a.w), n[2];
+    float cover = a.x * fp.weatherOn.y, small = 0.75 - 0.25 * smoothstep(0.4, 0.9, a.w), n[2];
     for (int j = 0; j < 2; j++) {              // two lives, each carried by the steady wind since its birth, so the pattern is never drawn out for long
         vec2 at = p - w.xy * (fp.cloudLife[j] - 0.5 * LIFE), born = fp.cloudBorn[j].xy;
         n[j] = blend(textureLod(flatNoise, fp.cloudAt[1].xy + at * fp.cloudAt[1].z + born.yx, 0.0).g, textureLod(flatNoise, fp.cloudAt[0].xy + at * fp.cloudAt[0].z + born, 0.0).r, small);
@@ -66,7 +66,7 @@ void main() {
     float thin, other, s = strength(p, a, w, thin), sum = 0.0, d = 1.0 / (512.0 * q.z);
     // how fast it falls a block sideways: what moves the edge by blocks needs it (cloud.glsl)
     vec2 east = p + vec2(d, 0.0), south = p + vec2(0.0, d);
-    float steep = length(vec2(strength(east, weatherAt(east, 1), w, other) - s, strength(south, weatherAt(south, 1), w, other) - s)) / d;
+    float steep = length(vec2(strength(east, a, w, other) - s, strength(south, a, w, other) - s)) / d;
     steep = clamp(steep, 1.0 / 900.0, 1.0 / 80.0);
     s = clamp(s, 0.0, 1.0);
     a.z *= 1.0 - 0.4 * thin * (1.0 - smoothstep(0.3, 0.7, a.w));

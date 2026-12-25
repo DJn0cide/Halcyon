@@ -1,0 +1,33 @@
+{
+ "name": "sky-live",
+ "position": [
+  0,
+  220,
+  -900,
+  0,
+  -12
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 220 -900 0 -12"
+ ],
+ "views": [
+  {
+   "name": "s",
+   "yaw": 0,
+   "pitch": -10
+  },
+  {
+   "name": "w",
+   "yaw": 90,
+   "pitch": -10
+  }
+ ]
+}

@@ -26,8 +26,8 @@ float perlin(vec3 u, int n, int seed) {
     }
     return sum * 1.5;
 }
-// 1 in the middle of a head, 0 between them.
-float heads(vec3 u, int n, int seed) {
+// The square of the way to the nearest middle of a head: 1 - it is round on top and sharp in the hollows between.
+float middle(vec3 u, int n, int seed) {
     vec3 x = u * float(n);
     ivec3 i = ivec3(floor(x));
     float near = 1.0;
@@ -37,14 +37,14 @@ float heads(vec3 u, int n, int seed) {
         vec3 p = vec3(c) + vec3(h & 1023u, h >> 10 & 1023u, h >> 20 & 1023u) / 1023.0 - x;
         near = min(near, dot(p, p));
     }
-    return 1.0 - sqrt(near);
+    return near;
 }
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);
     for (int z = 0; z < 128; z++) {
         vec3 u = (vec3(id, z) + 0.5) / 128.0;
-        float b = 0.8 * perlin(u, 3, 1) + 1.1 * (heads(u, 5, 3) - 0.45) + 0.8 * (heads(u, 11, 4) - 0.45) + 0.5 * (heads(u, 24, 5) - 0.45);
-        float d = 0.55 * heads(u, 6, 6) + 0.3 * heads(u, 13, 7) + 0.15 * heads(u, 28, 8);
-        imageStore(outNoise, ivec3(id, z), vec4(b, clamp(1.35 * (1.0 - d) - 0.25, 0.0, 1.0), 0.0, 0.0));
+        float b = 0.5 * perlin(u, 3, 1) + 1.0 * (0.28 - middle(u, 4, 3)) + 0.55 * (0.28 - middle(u, 9, 4)) + 0.27 * (0.28 - middle(u, 20, 5));
+        float d = 0.55 * middle(u, 6, 6) + 0.3 * middle(u, 13, 7) + 0.15 * middle(u, 28, 8);
+        imageStore(outNoise, ivec3(id, z), vec4(b, min(1.6 * d, 1.0), 0.0, 0.0));
     }
 }

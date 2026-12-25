@@ -166,6 +166,13 @@ dependencies {
 }
 test { useJUnitPlatform() }
 
+// The clouds drawn without the game (CloudPreview.java), to tune their shapes
+tasks.register('cloudPreview', JavaExec) {
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'net.vulkanmod.halcyon.rt.CloudPreview'
+	args = ['debug/clouds/preview.png', project.hasProperty('old') ? '0' : '1', 'src/main/resources/assets/vulkanmod/halcyon/clouds/shape.png'] + (project.findProperty('scenes') ?: 'fair tower').split(' ').toList()
+}
+
 project.ext.lwjglVersion = "3.3.3"
 project.ext.jomlVersion = "1.10.4"
 project.ext.winNatives = "natives-windows"

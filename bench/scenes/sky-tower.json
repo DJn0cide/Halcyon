@@ -14,7 +14,7 @@
  "debugView": "shaded",
  "shotFrames": 30,
  "settings": {
-  "weather": "temp:26;damp:0.7;low:0.62;rising:0.8;inst:1;storm:1;wind:5;sx:-3200;sz:-900;spot:700"
+  "weather": "temp:26;damp:0.7;low:0.62;rising:0.8;inst:1;storm:1;wind:5;sx:-5000;sz:-900;spot:3000"
  },
  "rig": [
   "weather clear",

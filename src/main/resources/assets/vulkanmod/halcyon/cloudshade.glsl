@@ -11,9 +11,9 @@ vec2 cloudLevel(vec2 p) {
 // How much cloud lies between a place and the sun or the moon: optical thickness, from the volume of slanted columns (cloud_light.comp).
 float cloudAbove(vec3 at) {
     vec4 s = fp.cloudSun, v = fp.cloudSpan;
+    if (at.y >= v.z) return 0.0;
     vec2 p = at.xz - s.xy * (at.y - s.z), l = cloudLevel(p);
     float z = (clamp((at.y - v.x) * v.y * 32.0, 0.5, 31.5)) / 96.0;
-    if (at.y >= v.z) return 0.0;
     vec4 q = fp.cloudAt[int(l.x)];
     float a = textureLod(cloudLight, vec3(q.xy + p * q.z, z + l.x / 3.0), 0.0).r;
     if (l.y > 0.0) { q = fp.cloudAt[int(l.x) + 1]; a = mix(a, textureLod(cloudLight, vec3(q.xy + p * q.z, z + (l.x + 1.0) / 3.0), 0.0).r, l.y); }

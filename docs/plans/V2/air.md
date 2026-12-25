@@ -20,6 +20,7 @@ Replaces the coarse table of `far_air.comp` (32 x 32 x 32). Colours, curve and t
 - No weather known (no Geoforge, Nether, End): plain air as before, faded over 2 s.
 
 ## Gotchas
+- Both weather images are cleared when they are made: the haze blends the two from the first frame on, and what the memory held before (inf, NaN) stayed in the upscaler's history as a black picture.
 - `MIE_ABS` was 0.00444: that is scattering **and** absorption. Dust swallowed half of the light, thick haze looked like smoke. Now 0.000444; plain skies are a little brighter at the horizon.
 - Damp counts only to 95 %: every other night the air at the ground is saturated, but in a shallow layer. That is fog (W4), not haze up to 1.5 km.
 - Includes go one level deep: `airgrid.glsl` is included by the shaders themselves.

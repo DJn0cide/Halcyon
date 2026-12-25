@@ -1303,7 +1303,7 @@ The weather's haze on the card, fixed weather for tests.
 - L130 `seconds()` — The clock the clouds drift by; it jumps when the time is set.
 - L134 `prepare(cb, slot, outer, x, z, b)` — Before the haze is made: brings a new mark to the card, and writes where the squares lie (farparams.glsl, w...
 - L152 `upload(cb, slot, outer, g_)`
-- L183 `close()`
+- L189 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/HazeModel.java`
@@ -1681,18 +1681,18 @@ Scene entry point: sources register, rebuild() gathers instances into one world-
 - L128 `ringBytes()`
 - L134 `resetFrameStats()`
 - L140 `record(cb, slot, camX, camY, camZ)` — Records the top level build for this slot if anything changed.
-- L239 `ensureTable(sl, entries)` — Shading table sizes: one uint per instance slot, then the entries (16 bytes, 64 spare for the entity part).
-- L255 `tableEntryBase(sl)`
-- L258 `tableEntryBaseWords(scene)` — Where the geometry entries start in the live shading table, in 32-bit words (the shader's view of it).
-- L260 `writeInstances(sl, list, first, isStatic)`
-- L284 `ensure(sl, count)`
-- L327 `free(sl)`
-- L339 `tlas()`
-- L340 `rebaseX()`
-- L341 `rebaseY()`
-- L342 `rebaseZ()`
-- L343 `instanceCounts()`
-- L346 `close()`
+- L241 `ensureTable(sl, entries)` — Shading table sizes: one uint per instance slot, then the entries (16 bytes, 64 spare for the entity part).
+- L257 `tableEntryBase(sl)`
+- L260 `tableEntryBaseWords(scene)` — Where the geometry entries start in the live shading table, in 32-bit words (the shader's view of it).
+- L264 `writeInstances(sl, list, first, isStatic)`
+- L288 `ensure(sl, count)`
+- L331 `free(sl)`
+- L343 `tlas()`
+- L344 `rebaseX()`
+- L345 `rebaseY()`
+- L346 `rebaseZ()`
+- L347 `instanceCounts()`
+- L350 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShadePass.java`
@@ -3673,7 +3673,7 @@ Upstream VulkanMod.
 - L90 `applyMVP(MV, P)`
 - L96 `applyModelViewMatrix(mat)`
 - L100 `applyProjectionMatrix(mat)`
-- L104 `calculateMVP()`
+- L106 `calculateMVP()`
 - L111 `setTextureMatrix(mat)`
 - L115 `getTextureMatrix()`
 - L119 `getModelViewMatrix()`
@@ -4200,30 +4200,30 @@ Upstream VulkanMod.
 - L239 `DescriptorSets(pipeline)`
 - L253 `bindSets(commandBuffer, uniformBuffer, bindPoint)`
 - L264 `updateUniforms(globalUB)`
-- L287 `needsUpdate(uniformBuffer)`
-- L320 `checkPoolSize(stack)`
-- L333 `updateDescriptorSet(stack, uniformBuffer)`
-- L408 `createDescriptorSets(stack)`
-- L429 `createDescriptorPool(stack)`
-- L469 `resetIdx()`
-- L473 `cleanUp()`
-- L482 class `Builder`
-- L498 `Builder(vertexFormat, path)`
-- L503 `Builder(vertexFormat)`
-- L507 `Builder()`
-- L511 `createGraphicsPipeline()`
-- L522 `setUniforms(UBOs, imageDescriptors)`
-- L527 `setSPIRVs(vertShaderSPIRV, fragShaderSPIRV)`
-- L532 `compileShaders(name, vsh, fsh)`
-- L537 `setVertShaderSPIRV(vertShaderSPIRV)`
-- L541 `setFragShaderSPIRV(fragShaderSPIRV)`
-- L545 `parseBindings(jsonObject)`
-- L575 `setUniformSupplierGetter(Function<Uniform.Info, uniformSupplie...)`
-- L579 `parseUboNode(jsonelement)`
-- L623 `parseManualUboNode(jsonelement)`
-- L635 `parseSamplerNode(jsonelement)`
-- L644 `parsePushConstantNode(jsonArray)`
-- L663 `getStageFromString(s)`
+- L285 `needsUpdate(uniformBuffer)`
+- L318 `checkPoolSize(stack)`
+- L331 `updateDescriptorSet(stack, uniformBuffer)`
+- L406 `createDescriptorSets(stack)`
+- L427 `createDescriptorPool(stack)`
+- L467 `resetIdx()`
+- L471 `cleanUp()`
+- L480 class `Builder`
+- L496 `Builder(vertexFormat, path)`
+- L501 `Builder(vertexFormat)`
+- L505 `Builder()`
+- L509 `createGraphicsPipeline()`
+- L520 `setUniforms(UBOs, imageDescriptors)`
+- L525 `setSPIRVs(vertShaderSPIRV, fragShaderSPIRV)`
+- L530 `compileShaders(name, vsh, fsh)`
+- L535 `setVertShaderSPIRV(vertShaderSPIRV)`
+- L539 `setFragShaderSPIRV(fragShaderSPIRV)`
+- L543 `parseBindings(jsonObject)`
+- L573 `setUniformSupplierGetter(Function<Uniform.Info, uniformSupplie...)`
+- L577 `parseUboNode(jsonelement)`
+- L621 `parseManualUboNode(jsonelement)`
+- L633 `parseSamplerNode(jsonelement)`
+- L642 `parsePushConstantNode(jsonArray)`
+- L661 `getStageFromString(s)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/shader/PipelineState.java`
@@ -4626,10 +4626,10 @@ What a ray that leaves the world sees: sun, corona, moon, planets, stars, Milky 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud.glsl`
 What cloud there is at a place: maps, lean, table, billows, detail.
 <!-- auto -->
-- L7 `cloudRead(of, p, l)`
-- L16 `cloudPlace(at)`
-- L22 `cloudShape(s, h, inst, lid)` — The table of shapes: density, fray, billow.
-- L28 `cloudDensity(at, c, fine)` — How thick the cloud is at a place, 1 / block.
+- L10 `cloudRead(of, p, l)`
+- L19 `cloudPlace(at)`
+- L27 `cloudShape(s, h, inst, lid)` — The table of shapes: density, fray, billow.
+- L33 `cloudDensity(at, c, fine)` — How thick the cloud is at a place, 1 / block.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud_build.comp`
@@ -4695,7 +4695,8 @@ Maps of where clouds stand, three sizes around the eye.
 - L17 `weatherOf(of, first, p, g)` — Group g of the clouds' numbers (CloudModel.java) at a place, from the three squares of points.
 - L33 `shape(s, h, inst, lid)`
 - L38 `cut(cover)`
-- L45 `main()`
+- L46 `strength(p, a, w, thin)` — How strong the cloud is at a place.
+- L57 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud_march.comp`
@@ -4731,7 +4732,7 @@ Once: 3D noise of billows and detail.
 - L5 `hash(p, seed)`
 - L12 `slope(p, n, seed)`
 - L17 `perlin(u, n, seed)`
-- L30 `heads(u, n, seed)` — 1 in the middle of a head, 0 between them.
+- L30 `middle(u, n, seed)` — The square of the way to the nearest middle of a head: 1 - it is round on top and sharp in the hollows betw...
 - L42 `main()`
 <!-- /auto -->
 
@@ -5194,14 +5195,14 @@ Sky kernel 3: sky view table around the camera for the current sun.
 Atmosphere constants, medium, phases, ray-sphere and the three LUT parameter mappings (Earth km).
 <!-- auto -->
 - L16 `medium(h)`
-- L33 `raySphere(o, d, r)` — Nearest non-negative hit of a sphere at the origin, or -1 (from inside: the exit).
-- L43 — transmittance LUT (256 x 64): (view height, view zenith cosine) <-> uv
-- L44 `transUvToParams(uv, r, mu)` — ---- transmittance LUT (256 x 64): (view height, view zenith cosine) <-> uv
-- L50 `transParamsToUv(r, mu)`
-- L58 `transmittanceTo(r, mu)`
-- L68 — sky view LUT (192 x 108): (view zenith, angle between view and sun azimuth) <-> uv, dense at the horizon
-- L70 `skyUvToParams(uv, r, cosZ, lightViewCos)`
-- L83 `skyParamsToUv(r, cosZ, lightViewCos)`
+- L34 `raySphere(o, d, r)` — Nearest non-negative hit of a sphere at the origin, or -1 (from inside: the exit).
+- L44 — transmittance LUT (256 x 64): (view height, view zenith cosine) <-> uv
+- L45 `transUvToParams(uv, r, mu)` — ---- transmittance LUT (256 x 64): (view height, view zenith cosine) <-> uv
+- L51 `transParamsToUv(r, mu)`
+- L59 `transmittanceTo(r, mu)`
+- L69 — sky view LUT (192 x 108): (view zenith, angle between view and sun azimuth) <-> uv, dense at the horizon
+- L71 `skyUvToParams(uv, r, cosZ, lightViewCos)`
+- L84 `skyParamsToUv(r, cosZ, lightViewCos)`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/skyintegrate.glsl`
@@ -6519,6 +6520,40 @@ Places keep their pixel, lives overlap, light follows its column, grey light.
 - L36 `aColumnFollowsTheLight()` — The light passes a place and goes on toward the sun: both lie on one slanted column.
 - L48 `greyLightIsLess()` — A closed deck leaves 15 to 40 % of the light of a clear noon, a thin one most of it.
 - L53 `aStormStandsAlone()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/CloudPreview.java`
+The clouds drawn by the processor without the game (`./gradlew cloudPreview`), to tune their shapes.
+<!-- auto -->
+- L9 class `CloudPreview` — The clouds of cloud.glsl and cloud_march.comp drawn by the processor, without the game, in 2 to 4 seconds: ...
+- L12 `cl(x)`
+- L13 `ss(a, b, x)`
+- L14 `mix(a, b, w)`
+- L15 `exp(x)`
+- L16 — noise volume
+- L17 `hash(x, y, z, seed)` — ---- noise volume
+- L18 `perlin(ux, uy, uz, n, seed)`
+- L29 `near(ux, uy, uz, n, seed)`
+- L38 `heads(x, y, z, n, seed)`
+- L39 `round(x, y, z, n, seed)`
+- L40 `makeNoise()`
+- L55 `noise(x, y, z, c)`
+- L63 `n(at, c)`
+- L64 — table: [inst][lid][h][s]
+- L65 `shape(s, h, inst, lid, o)` — ---- table: [inst][lid][h][s]
+- L72 — maps: s, base, thick, column, inst, lid, wet, steep; two levels
+- L75 `flatAt(u, v, c)`
+- L80 `blend(a, b, w)`
+- L81 `strength(x, z, cover, inst, thin)`
+- L88 `maps(v)`
+- L107 class `P`
+- L108 `read(x, z, o, n)`
+- L114 `read1(x, z, o)`
+- L118 `density(x, y, z, p, fine)`
+- L138 `hg(c, g)`
+- L139 `height(t, dy, f)`
+- L141 `scene(text, x, y, z, yaw, pitch, sunUp, sun...)`
+- L192 `main(a)`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/CloudShapesTest.java`

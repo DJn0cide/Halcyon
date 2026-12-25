@@ -2,7 +2,8 @@
 // A place is xz from the eye along the flat map, y the world's height.
 const float CLOUD_THICKEST = 0.1, BILLOWS = 1024.0, DETAIL = 256.0;      // CloudShapes.THICKEST; blocks after which the noise repeats
 
-const float BILLOW_BLOCKS = 130.0, DETAIL_BLOCKS = 60.0;
+const float BILLOW_BLOCKS = 170.0, TALL_BLOCKS = 420.0, DETAIL_BLOCKS = 50.0;
+float cloudHead = 0.0;       // of the place asked last: above 0 on a head, below in a hollow
 
 struct CloudPlace { float s, base, thick, inst, lid, wet, column, steep; };
 
@@ -17,7 +18,9 @@ vec2 cloudFoot(vec3 at) { return at.xz - fp.cloudLean.xy * (at.y - fp.cloudLean.
 
 CloudPlace cloudPlace(vec3 at) {
     vec2 p = cloudFoot(at), l = cloudLevel(p);
-    vec4 a = cloudRead(cloudMapA, p, l), b = cloudRead(cloudMapB, p, l);
+    vec4 a = cloudRead(cloudMapA, p, l);
+    if (a.x < 0.12 || at.y <= a.y || at.y >= a.y + a.z) return CloudPlace(0.0, a.y, a.z, 0.0, 0.0, 0.0, a.w, 0.0);       // no cloud here: the rest is not needed
+    vec4 b = cloudRead(cloudMapB, p, l);
     return CloudPlace(a.x, a.y, a.z, b.x, b.y, b.z, a.w, b.w);
 }
 // The table of shapes: density, fray, billow. All 0 to 1.
@@ -32,10 +35,18 @@ float cloudDensity(vec3 at, CloudPlace c, bool fine) {
     if (h <= 0.0 || h >= 1.0 || c.s < 0.12) return 0.0;
     vec3 t = cloudShape(c.s, h, c.inst, c.lid);
     vec3 n = vec3(fp.cloudDrift.xy + at.xz / BILLOWS, at.y / BILLOWS).xzy;
-    // both move the edge itself, by blocks, however steeply the strength falls there: thinning the cloud would only blur it
-    float out_ = textureLod(cloudNoise, n, 0.0).r * t.b * BILLOW_BLOCKS;
+    // they move the edge itself, by blocks, however steeply the strength falls there: thinning the cloud would only blur it
+    float head = textureLod(cloudNoise, n, 0.0).r, out_ = head * t.b * BILLOW_BLOCKS, tall = smoothstep(350.0, 1000.0, c.thick);
+    if (tall > 0.0) {            // a tower has heads of its own size, and the small ones on them
+        float large = textureLod(cloudNoise, n * 0.29 + vec3(0.37, 0.0, 0.61), 0.0).r;
+        out_ += large * t.b * TALL_BLOCKS * tall;
+        head = mix(head, 0.5 * head + 0.8 * large, tall);
+    }
+    cloudHead = head;
     if (fine) out_ -= (textureLod(cloudNoise, n * (BILLOWS / DETAIL), 0.0).g - 0.4) * t.g * DETAIL_BLOCKS;
-    if (out_ != 0.0) t = cloudShape(c.s + out_ * c.steep, h, c.inst, c.lid);
+    // sideways and up; the foot of a heap stays flat, a deck hangs down unevenly; the top is lowered by what a head may rise, or the height of the cloud would cut it off flat
+    float foot = mix(1.0, smoothstep(0.0, 0.2, h), smoothstep(0.05, 0.3, c.inst)), room = 0.45 * t.b * (BILLOW_BLOCKS + TALL_BLOCKS * tall), up = h + (h * room - out_ * foot) / c.thick;
+    if (out_ != 0.0) t = cloudShape(c.s + out_ * c.steep, max(up, 0.001), c.inst, c.lid);
     return t.r * CLOUD_THICKEST * (1.0 + c.wet);
 }
 

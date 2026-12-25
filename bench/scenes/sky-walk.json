@@ -1,0 +1,36 @@
+{
+ "name": "sky-walk",
+ "position": [
+  0,
+  300,
+  -900,
+  0,
+  -6
+ ],
+ "time": 8000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 100,
+ "settings": {
+  "weather": "temp:20;damp:0.55;low:0.62;rising:0.35;inst:0.45;wind:3"
+ },
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 300 -900 0 -6"
+ ],
+ "views": [
+  {
+   "name": "s",
+   "yaw": 0,
+   "pitch": -6
+  }
+ ],
+ "shotMovePerFrame": [
+  0,
+  0,
+  0.3
+ ]
+}
