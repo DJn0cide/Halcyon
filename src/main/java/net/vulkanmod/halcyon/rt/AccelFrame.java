@@ -74,7 +74,7 @@ public final class AccelFrame {
             long t0 = System.nanoTime();
             long gc0 = SLOW_LOG ? gcMillis() : 0;
             if (ENTITIES) EntityCapture.get().beginFrame();
-            SwayClock.frame(cam.x, cam.y, cam.z, Minecraft.getInstance().isPaused() || PrimaryPass.debugView == 13);
+            SwayClock.frame(Minecraft.getInstance().level, cam.x, cam.y, cam.z, Minecraft.getInstance().isPaused() || PrimaryPass.debugView == 13);
             long s0 = System.nanoTime();
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "structures of chunks");
             scheduler.record(cb, slot, cam.x, cam.y, cam.z);

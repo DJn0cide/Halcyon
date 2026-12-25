@@ -88,8 +88,8 @@ public final class Materials {
         }
     }
 
-    /** Vertex word bits above the row: this vertex sways; the block's foot (its lowest vertices) stays still. */
-    public static final int SWAY = 1 << 16, FOOT = 1 << 17;
+    /** Vertex word bits above the row: this vertex sways; the block's foot (its lowest vertices) stays still; it bends as a plant does, not as leaves do. */
+    public static final int SWAY = 1 << 16, FOOT = 1 << 17, STEM = 1 << 18;
 
     private static int swayBits(BlockState state) {
         var block = state.getBlock();
@@ -98,7 +98,7 @@ public final class Materials {
         // the upper half of a two-block plant moves as a whole, so it stays joined to the top of the lower half
         boolean upper = block instanceof net.minecraft.world.level.block.DoublePlantBlock
                 && state.getValue(net.minecraft.world.level.block.DoublePlantBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER;
-        return upper ? SWAY : SWAY | FOOT;
+        return STEM | (upper ? SWAY : SWAY | FOOT);
     }
 
     /** The material word written into a vertex for a block (table row in bits 0..15, sway bits above). */

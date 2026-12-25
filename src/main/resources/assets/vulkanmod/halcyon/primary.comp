@@ -27,8 +27,8 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
     uvec4 histAddr;     // device addresses of last frame's entity (xy) and hand (zw) vertices, camera relative to last frame's camera
     uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there (motion vectors from them); y: 1 with the camera under water; z: bit 0 with material maps, bits 1 and 2 relief.glsl, w: strength of the normal maps (float)
-    vec4 swayNow;       // camera position mod 1024, foliage sway time
-    vec4 swayPrev;      // x last frame's sway time, y sway distance
+    vec4 sway;          // camera position mod 1024, w sway distance
+    vec4 swayDrift, swayPush, swayDriftPrev, swayPushPrev;   // the wind this frame and the last, sway.glsl
 } F;
 layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
 layout(set = 0, binding = 3) uniform sampler2D atlasTex;
@@ -98,15 +98,17 @@ bool openEdge(vec3 p, vec3 away, vec3 n) {
 }
 #endif
 
-// How much of the sway the hit point has: the sway bits of its vertices, interpolated (0 for anything that does not sway).
-float swayWeight(uint instId, uint geom, uint prim, vec2 b) {
+// x how much of the sway the hit point has: the sway bits of its vertices and how open they lie, interpolated (0 for anything that does not sway); y 1 for plants.
+vec2 swayWeight(uint instId, uint geom, uint prim, vec2 b) {
     uvec2 addr; uint stride, mask;
-    if (!geometryBase(instId, geom, addr, stride, mask) || stride != 20u) return 0.0;
+    if (!geometryBase(instId, geom, addr, stride, mask) || stride != 20u) return vec2(0.0);
     Words wd = Words(addr);
     uint v0, v1, v2;
     quadCorners(prim, v0, v1, v2);
-    vec3 s = vec3((wd.w[v0 * 5u + 4u] >> 16) & 1u, (wd.w[v1 * 5u + 4u] >> 16) & 1u, (wd.w[v2 * 5u + 4u] >> 16) & 1u);
-    return dot(s, vec3(1.0 - b.x - b.y, b.x, b.y));
+    uvec3 kind = uvec3(wd.w[v0 * 5u + 4u], wd.w[v1 * 5u + 4u], wd.w[v2 * 5u + 4u]) >> 16;
+    if (((kind.x | kind.y | kind.z) & 1u) == 0u) return vec2(0.0);
+    vec3 s = vec3(kind & 1u) * vec3(swayOpen(float(wd.w[v0 * 5u + 1u] >> 24) / 240.0), swayOpen(float(wd.w[v1 * 5u + 1u] >> 24) / 240.0), swayOpen(float(wd.w[v2 * 5u + 1u] >> 24) / 240.0));
+    return vec2(dot(s, vec3(1.0 - b.x - b.y, b.x, b.y)), float((kind.x >> 2) & 1u));
 }
 
 // Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always kept.
@@ -349,9 +351,14 @@ void shade(uvec2 id) {
             }
         }
     }
-    if (t >= 0.0 && kind == KIND_TERRAIN && F.swayPrev.y > 0.0) {   // swaying foliage: where it stood by last frame's clock
-        float w = swayWeight(inst, geom, prim, bary) * swayFade(length(P), F.swayPrev.y);
-        if (w > 0.0) Pprev += (swayOffset(P + F.swayNow.xyz, F.swayPrev.x) - swayOffset(P + F.swayNow.xyz, F.swayNow.w)) * w;
+    if (t >= 0.0 && kind == KIND_TERRAIN && F.sway.w > 0.0) {   // swaying foliage: where it stood in last frame's wind
+        vec2 w = swayWeight(inst, geom, prim, bary);
+        w.x *= swayFade(length(P), F.sway.w);
+        if (w.x > 0.0) {
+            vec3 at = P + F.sway.xyz;
+            at -= swayOffset(at, F.swayDrift, F.swayPush, w.y) * w.x;    // the motion is a function of the still place
+            Pprev += (swayOffset(at, F.swayDriftPrev, F.swayPushPrev, w.y) - swayOffset(at, F.swayDrift, F.swayPush, w.y)) * w.x;
+        }
     }
     vec4 pc = F.prevViewProj * vec4(Pprev, 1.0);
     vec2 pndc = pc.xy / pc.w;

@@ -39,7 +39,7 @@ final class FoliageSway implements AutoCloseable {
     }
 
     private static final long SCRATCH = 32L << 20;
-    private static final int PUSH = 52;
+    private static final int PUSH = 80;
     private static final int FLAGS = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
             | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR;
 
@@ -133,15 +133,15 @@ final class FoliageSway implements AutoCloseable {
                 VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR);
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         ByteBuffer push = MemoryUtil.memAlloc(PUSH);
+        for (int i = 0; i < SwayWind.VALUES; i++) push.putFloat(48 + 4 * i, SwayClock.now[i]);
         for (Moving m : todo) {
             long dst = m.vaddr;
             for (Range r : m.ranges) {
                 long src = areas.get(r.area) + r.first * (long) AccelScheduler.VERTEX_STRIDE;
                 int sx = m.ox + r.dx, sy = m.oy + r.dy, sz = m.oz + r.dz;
                 push.putLong(0, src).putLong(8, dst)
-                        .putFloat(16, SwayClock.wrap(sx)).putFloat(20, SwayClock.wrap(sy)).putFloat(24, SwayClock.wrap(sz)).putFloat(28, SwayClock.now)
-                        .putFloat(32, (float) (sx - camX)).putFloat(36, (float) (sy - camY)).putFloat(40, (float) (sz - camZ)).putFloat(44, radius)
-                        .putInt(48, r.count);
+                        .putFloat(16, SwayClock.wrap(sx)).putFloat(20, SwayClock.wrap(sy)).putFloat(24, SwayClock.wrap(sz)).putInt(28, r.count)
+                        .putFloat(32, (float) (sx - camX)).putFloat(36, (float) (sy - camY)).putFloat(40, (float) (sz - camZ)).putFloat(44, radius);
                 vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, push);
                 vkCmdDispatch(cb, (r.count + 63) / 64, 1, 1);
                 dst += r.count * 8L;

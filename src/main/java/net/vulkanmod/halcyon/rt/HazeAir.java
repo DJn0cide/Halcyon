@@ -103,6 +103,16 @@ final class HazeAir {
         return null;
     }
 
+    /** The air at one place now, VALUES numbers; false where nobody knows it. Render thread. */
+    static boolean here(Level level, double x, double z, float[] out) {
+        float[] same = fixed;
+        WeatherSource s = same != null || level == null ? null : source();
+        WeatherGrid.Ask ask = ask(s, same);
+        if (ask == null) return false;
+        ask.fill(s == null ? 0 : s.seconds(), x, z, 1, 1, out);
+        return true;
+    }
+
     static WeatherGrid.Ask ask(WeatherSource s, float[] same) {
         if (same == OFF) return null;
         if (same != null) return (seconds, x0, z0, step, across, out) -> {

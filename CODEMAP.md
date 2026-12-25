@@ -206,9 +206,9 @@ Upstream VulkanMod.
 What a mod tells about the air (entry point `halcyon:weather`); Geoforge has a copy.
 <!-- auto -->
 - L8 interface `WeatherSource` — The state of the air in the world the player is in, from whoever knows it: entry point "halcyon:weather".
-- L28 `ready()` — Can this world be asked now?
-- L31 `seconds()` — The world's clock in real seconds at its normal pace; jumps when the time is set.
-- L34 `fill(seconds, x0, z0, step, across, out)` — across x across points from x0, z0 on, x first, step blocks apart, VALUES numbers each.
+- L30 `ready()` — Can this world be asked now?
+- L33 `seconds()` — The world's clock in real seconds at its normal pace; jumps when the time is set.
+- L36 `fill(seconds, x0, z0, step, across, out)` — across x across points from x0, z0 on, x first, step blocks apart, VALUES numbers each.
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/bench/`
@@ -536,8 +536,8 @@ The paged on-screen profiler panel, its keys and budgets (docs/profiler/overlay.
 - L196 `timing(l, name, ms, budget)`
 - L202 `text(l, name, value)`
 - L204 `scene(l)`
-- L224 `memory(l)`
-- L256 `mb(l, name, bytes)`
+- L225 `memory(l)`
+- L257 `mb(l, name, bytes)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/rt/`
@@ -1306,17 +1306,18 @@ The weather's haze on the card, fixed weather for tests.
 - L44 `HazeAir()`
 - L56 `parse(text)` — "off": the plain air everywhere.
 - L94 `source()`
-- L106 `ask(s, same)`
-- L126 `view(i)`
-- L127 `before()`
-- L128 `after()`
-- L129 `on()`
-- L131 `cloud(value)` — One of the clouds' numbers (CloudModel) where the camera is.
-- L133 `dust()` — How many times the sky's own dust is in the air there.
-- L135 `seconds()` — The clock the clouds drift by; it jumps when the time is set.
-- L139 `prepare(cb, slot, outer, x, z, b)` — Before the haze is made: brings a new mark to the card, and writes where the squares lie (farparams.glsl, w...
-- L157 `upload(cb, slot, outer, g_)`
-- L194 `close()`
+- L107 `here(level, x, z, out)` — The air at one place now, VALUES numbers; false where nobody knows it.
+- L116 `ask(s, same)`
+- L136 `view(i)`
+- L137 `before()`
+- L138 `after()`
+- L139 `on()`
+- L141 `cloud(value)` — One of the clouds' numbers (CloudModel) where the camera is.
+- L143 `dust()` — How many times the sky's own dust is in the air there.
+- L145 `seconds()` — The clock the clouds drift by; it jumps when the time is set.
+- L149 `prepare(cb, slot, outer, x, z, b)` — Before the haze is made: brings a new mark to the card, and writes where the squares lie (farparams.glsl, w...
+- L167 `upload(cb, slot, outer, g_)`
+- L204 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/HazeModel.java`
@@ -1882,13 +1883,15 @@ A group of same-size storage images, recreated when the size changes.
 ### `src/main/java/net/vulkanmod/halcyon/rt/SwayClock.java`
 The frame's sway time, camera and distance setting, sampled once for raster, traced copy and motion vectors.
 <!-- auto -->
-- L9 class `SwayClock` — The frame's foliage sway values (docs/plans/M4/foliage.md), sampled once per frame before anything draws, s...
-- L31 `SwayClock()`
-- L33 `clamp(blocks)`
-- L36 `radius()` — The sway distance in force this frame.
-- L39 `frame(camX, camY, camZ, freeze)` — Once per frame.
-- L64 `wrap(v)` — v mod 1024, in [0, 1024).
-- L67 `stop()` — Nothing sways (ray tracing failed or is gone).
+- L12 class `SwayClock` — The frame's foliage sway values (docs/plans/M4/foliage.md), sampled once per frame before anything draws, s...
+- L37 `SwayClock()`
+- L39 `clamp(blocks)`
+- L42 `frame(level, camX, camY, camZ, freeze)` — Once per frame.
+- L77 `ask(level, x, z)`
+- L96 `radius()` — The sway distance in force this frame.
+- L98 `wind()` — The wind the plants feel: blocks a second, and how unsteady it is.
+- L101 `wrap(v)` — v mod 1024, in [0, 1024).
+- L104 `stop()` — Nothing sways (ray tracing failed or is gone).
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SwaySpike.java`
@@ -1900,6 +1903,22 @@ The frame's sway time, camera and distance setting, sampled once for raster, tra
 - L53 `all(Map<String, out)`
 - L85 `one(triangles, sections, rebuild, pipelin...)`
 - L229 `median(v)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/SwayWind.java`
+TODO: summary.
+<!-- auto -->
+- L7 class `SwayWind` — The wind in the plants (sway.glsl): how far they lean, swing and rustle, and where the gusts are.
+- L18 `turbulence(instability, rain, storm)` — How unsteady the air is, 0 to 1: restless warm air, showers and above all thunderstorms.
+- L23 `lean(speed)` — Blocks a plant leans on average in a wind of so many blocks a second: a hand's breadth in a fresh breeze, a...
+- L24 `swing(speed)`
+- L25 `rustle(speed)`
+- L27 `pace(speed)` — Radians a second: stiffer wind, quicker swing.
+- L30 `step(dt, toX, toZ, toTurbulence)` — dt seconds later, in a wind of x, z blocks a second.
+- L40 `at(seconds, windX, windZ, turbulent)` — For pictures that must repeat: this wind has blown for so many seconds.
+- L48 `advance(dt)`
+- L54 `wrap(v, by)`
+- L56 `write(out)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/Tlas.java`
@@ -4361,7 +4380,7 @@ Upstream VulkanMod.
 <!-- auto -->
 - L10 class `Uniforms`
 - L21 `setupDefaultUniforms()`
-- L57 `getUniformSupplier(type, name)`
+- L58 `getUniformSupplier(type, name)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/shader/converter/`
@@ -4752,11 +4771,11 @@ Maps of where clouds stand, three sizes around the eye.
 - L12 binding 6: image3D `outC`
 - L13 include farparams.glsl
 - L14 push constants
-- L18 `weatherOf(of, first, p, g)` — Group g of the clouds' numbers (CloudModel.java) at a place, from the three squares of points.
-- L34 `shape(s, h, inst, lid)`
-- L39 `cut(cover)`
-- L47 `strength(p, a, w, thin)` — How strong the cloud is at a place.
-- L58 `main()`
+- L17 include weathermap.glsl
+- L19 `shape(s, h, inst, lid)`
+- L24 `cut(cover)`
+- L32 `strength(p, a, w, thin)` — How strong the cloud is at a place.
+- L43 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud_march.comp`
@@ -5067,6 +5086,37 @@ The traced picture's depth at screen size, in the format of the game's depth buf
 - L23 `main()`
 <!-- /auto -->
 
+### `src/main/resources/assets/vulkanmod/halcyon/fog.glsl`
+TODO: summary.
+<!-- auto -->
+- L3 `fogOf(p)` — Fog as a layer on the land (docs/plans/V2/fog.md): a map says how thick it is and how high it reaches, its ...
+- L15 `fogBetween(f, y0, y1, len)` — Between two heights, on a way of so many blocks.
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/fog_ground.comp`
+TODO: summary.
+<!-- auto -->
+- L5 binding 0: image2D `outGround`
+- L6 include farparams.glsl
+- L7 push constants
+- L8 include farwalk.glsl
+- L11 `groundAt(p, known)` — Top of the ground at a place (from the eye), and whether it is water.
+- L33 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/fog_map.comp`
+TODO: summary.
+<!-- auto -->
+- L5 binding 0: sampler2D `ground`
+- L6 binding 1: sampler2D `weather0`
+- L7 binding 2: sampler2D `weather1`
+- L8 binding 3: image2D `outMap`
+- L9 include farparams.glsl
+- L10 push constants
+- L11 include weathermap.glsl
+- L14 `main()`
+<!-- /auto -->
+
 ### `src/main/resources/assets/vulkanmod/halcyon/hazeshadow.glsl`
 How much sun or moon reaches a place in the air past the land (table of `far_sun.comp`); shared by `far_air.comp` and `cloud_march.comp`.
 <!-- auto -->
@@ -5087,6 +5137,9 @@ Reads the light tree and the cells: entries, blocks, wrapped positions (include)
 - L14 `lightEntry(c)`
 - L24 `lightBlock(at, k, corner)` — Glowing block k (from 0) of a leaf: its word (place in the section, level, colour) and its lowest corner
 <!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/neargrid.glsl`
+TODO: summary.
 
 ### `src/main/resources/assets/vulkanmod/halcyon/packlight.glsl`
 Light packed in 32 bits, noise in 30, lobe colours in 32: shared by the shading pass and the denoiser.
@@ -5124,14 +5177,14 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 - L57 include relief.glsl
 - L62 `reliefEnter(at, d, size, scale, least, edges, rec...)` — Follows the camera's ray through a face's relief.
 - L93 `openEdge(p, away, n)` — Whether a face ends at p (a point of its edge) with nothing beside it: neither the next block's face nor a ...
-- L102 `swayWeight(instId, geom, prim, b)` — How much of the sway the hit point has: the sway bits of its vertices, interpolated (0 for anything that do...
-- L115 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
-- L139 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
-- L159 `octEncode(n)`
-- L166 `hash3(x)`
-- L171 `ramp(v)`
-- L180 `shade(id)`
-- L449 `main()`
+- L102 `swayWeight(instId, geom, prim, b)` — x how much of the sway the hit point has: the sway bits of its vertices and how open they lie, interpolated...
+- L117 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
+- L141 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
+- L161 `octEncode(n)`
+- L168 `hash3(x)`
+- L173 `ramp(v)`
+- L182 `shade(id)`
+- L456 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/radcache.glsl`
@@ -5439,6 +5492,12 @@ How thick the middle and the high clouds are at a place.
 - L39 `middleCloud(s, restless, h)`
 <!-- /auto -->
 
+### `src/main/resources/assets/vulkanmod/halcyon/weathermap.glsl`
+TODO: summary.
+<!-- auto -->
+- L3 `weatherOf(of, first, p, g)` — Numbers of the weather at a place, from the three squares of points (HazeAir.java).
+<!-- /auto -->
+
 ## `src/main/resources/assets/vulkanmod/shaders/basic/blit/`
 
 ### `src/main/resources/assets/vulkanmod/shaders/basic/blit/blit.fsh`
@@ -5489,10 +5548,10 @@ Upstream VulkanMod.
 - L4 include fog.glsl
 - L5 include sway.glsl
 - L7 binding 0: uniform `UniformBufferObject`
-- L13 push constants
-- L17 binding 3: sampler2D `Sampler2`
-- L43 `getVertexPosition()`
-- L53 `main()`
+- L14 push constants
+- L18 binding 3: sampler2D `Sampler2`
+- L44 `getVertexPosition()`
+- L54 `main()`
 <!-- /auto -->
 
 ## `src/main/resources/assets/vulkanmod/shaders/basic/terrain_earlyZ/`
@@ -6515,7 +6574,7 @@ Upstream VulkanMod.
 ### `src/main/resources/assets/vulkanmod/shaders/include/sway.glsl`
 Upstream VulkanMod.
 <!-- auto -->
-- L3 `swayOffset(w, t)` — Foliage sway (docs/plans/M4/foliage.md).
+- L5 `swayOffset(w, drift, push, plant)` — Foliage in the wind (docs/plans/M4/foliage.md, rt/SwayWind.java).
 <!-- /auto -->
 
 ## `src/test/java/net/vulkanmod/halcyon/bench/`
@@ -6917,6 +6976,18 @@ Checks that both compute shaders expand their includes and keep one #version lin
 - L8 class `ShaderSourceTest` — The compute shaders are assembled from a shared include (ShaderSource); a broken include would only show in...
 - L10 `includesAreExpandedInBothShaders()`
 - L21 `versionLineStaysFirst()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/SwayWindTest.java`
+TODO: summary.
+<!-- auto -->
+- L7 class `SwayWindTest`
+- L8 `after(speed)`
+- L18 `moreWindMovesMore()` — More wind bends, swings and rustles more, nothing moves by itself in still air but a little life, and even ...
+- L34 `leansDownwind()` — They lean with the wind, whatever its direction.
+- L47 `noJumps()` — The wind turns and freshens at once (a front, /time set): between two frames a plant moves no more than it ...
+- L65 `near(d, by)`
+- L68 `turbulence()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/VeilPreview.java`
