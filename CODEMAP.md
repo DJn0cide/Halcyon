@@ -4807,12 +4807,12 @@ Makes those patterns: noise drawn out along a bending way (FIBRES), or small puf
 <!-- auto -->
 - L5 binding 0: image2DArray `outVeil`
 - L6 push constants
-- L8 `hash(p, seed)`
-- L16 `perlin(u, n, seed)`
-- L25 `value(u, way)`
-- L40 `heads(u, n, seed)`
-- L53 `value(u, way)`
-- L59 `main()`
+- L9 `hash(p, seed)`
+- L17 `perlin(u, n, seed)`
+- L27 `value(u, way)` — x: threads, y: the soft bodies they lie in, drawn out along the same bending ways but less
+- L42 `heads(u, n, seed)`
+- L55 `value(u, way)`
+- L63 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloudmarch.glsl`
@@ -4825,7 +4825,7 @@ The clouds along a ray, low ones marched, the middle and high layer laid in wher
 - L49 `ring(c)` — Light passing ice at 22 degrees and a little more is what most crystals send: a ring, red inside.
 - L53 `highLayer(d, flat_, land, t)`
 - L67 `middleLayer(d, flat_, land, jitter, layer, t)`
-- L109 `cloudsAlong(d, land, jitter, finer, dist)` — The clouds along a ray from the height gEyeY over the camera's place, up to the land.
+- L110 `cloudsAlong(d, land, jitter, finer, dist)` — The clouds along a ray from the height gEyeY over the camera's place, up to the land.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloudshade.glsl`
@@ -5433,10 +5433,10 @@ hitT to the game's projective depth at the jittered sample, render size, for the
 How thick the middle and the high clouds are at a place.
 <!-- auto -->
 - L6 `veilAt(p)` — x: strength of the middle layer in spreads of its noise, y: 0 a sheet, 1 cells, z: strength of the high one...
-- L13 `veilNoise(of, uv, turn, blocks, foot)` — blocks: how wide a texel is, foot: how wide a ray's trace is there
-- L19 `highCloud(p, c, foot)` — Optical thickness of the ice clouds straight up.
-- L25 `middleStrength(p, c, foot)` — Of the middle layer: how strong it is at a place, and from that its optical thickness straight up at a heig...
-- L30 `middleCloud(s, restless, h)`
+- L13 `veilNoise(of, uv, turn, blocks, foot)` — Both channels in spreads.
+- L20 `highCloud(p, c, foot)` — Optical thickness of the ice clouds straight up: soft bodies, and threads in them that are strong in one pl...
+- L31 `middleStrength(p, c, foot)` — Of the middle layer: how strong it is at a place, and from that its optical thickness straight up at a heig...
+- L39 `middleCloud(s, restless, h)`
 <!-- /auto -->
 
 ## `src/main/resources/assets/vulkanmod/shaders/basic/blit/`
@@ -6917,6 +6917,16 @@ Checks that both compute shaders expand their includes and keep one #version lin
 - L8 class `ShaderSourceTest` — The compute shaders are assembled from a shared include (ShaderSource); a broken include would only show in...
 - L10 `includesAreExpandedInBothShaders()`
 - L21 `versionLineStaysFirst()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/VeilPreview.java`
+The middle and high clouds without the game: runs their own shaders in a hidden window (veilPreview); prints mean and spread of the patterns.
+<!-- auto -->
+- L20 class `VeilPreview` — The middle and the high clouds without the game: runs cloud_veil.comp, veil.glsl and the layers of cloudmar...
+- L24 `main(a)`
+- L63 `pattern(size, define, unit)` — One of the two patterns with all its directions and sizes.
+- L88 `program(source)`
+- L100 `without(s, begins)` — The source without one function.
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/VertexPinsTest.java`

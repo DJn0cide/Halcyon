@@ -54,9 +54,9 @@ vec4 highLayer(vec3 d, float flat_, float land, out float t) {
     t = meets(HIGH_AT, d, flat_).x;
     if (t <= 0.0 || t >= min(land, REACH)) { t = REACH; return vec4(0, 0, 0, 1); }
     vec2 p = d.xz * t;
-    float slope_ = max(abs(d.y + 2.0 * fp.bend.x * flat_ * t), 0.03), tau = highCloud(p, veilAt(p), 0.7 * t * gWide / sqrt(slope_));
+    float slope_ = max(abs(d.y + 2.0 * fp.bend.x * flat_ * t), 0.03), tau = highCloud(p, veilAt(p), 1.1 * t * gWide / sqrt(slope_));
     if (tau < 1e-3) return vec4(0, 0, 0, 1);
-    tau *= 1.0 / slope_ * (1.0 - smoothstep(0.8 * REACH, REACH, t));
+    tau *= 1.15 / (slope_ + 0.15) * (1.0 - smoothstep(0.8 * REACH, REACH, t));
     vec2 phaseS = vec2(mix(hg(gCos.x, 0.82), hg(gCos.x, -0.05), 0.5), 0.09), phaseM = vec2(mix(hg(gCos.y, 0.82), hg(gCos.y, -0.05), 0.5), 0.09);
     vec3 at = vec3(p.x, HIGH_AT, p.y);
     float half_ = 0.5 * min(tau, 3.0), thin = exp(-0.5 * tau);
@@ -65,8 +65,10 @@ vec4 highLayer(vec3 d, float flat_, float land, out float t) {
     return vec4(light * (1.0 - pass), pass);
 }
 vec4 middleLayer(vec3 d, float flat_, float land, float jitter, float layer, out float t) {
-    const float TOP = MIDDLE_FOOT + MIDDLE_THICK;
-    vec2 foot = meets(MIDDLE_FOOT, d, flat_), top = meets(TOP, d, flat_);
+    vec2 foot = meets(MIDDLE_FOOT, d, flat_);
+    vec4 c = veilAt(d.xz * clamp(foot.x, 0.0, REACH));
+    float full = min(middleTop(c.y) + 0.08, 1.0), TOP = MIDDLE_FOOT + MIDDLE_THICK * full;          // no looks wasted above the puffs
+    vec2 top = meets(TOP, d, flat_);
     float a, b;
     if (gEyeY < MIDDLE_FOOT) { a = foot.x; b = top.x; }
     else if (gEyeY < TOP) { a = 0.0; b = foot.x > 0.0 ? foot.x : top.x; }
@@ -75,11 +77,10 @@ vec4 middleLayer(vec3 d, float flat_, float land, float jitter, float layer, out
     b = min(b, min(land, REACH));
     if (a < 0.0 || b <= a) return vec4(0, 0, 0, 1);
     b = min(b, a + 4000.0);          // along the layer: what lies beyond is behind enough of it
-    int looks = clamp(int((b - a) / 14.0), 6, gEyeY > MIDDLE_FOOT - 60.0 && gEyeY < TOP + 60.0 ? 28 : 16);      // fewer show the grain of their places as dots
+    int looks = clamp(int((b - a) / 8.0), 6, gEyeY > MIDDLE_FOOT - 60.0 && gEyeY < TOP + 60.0 ? 28 : 16);      // fewer show the grain of their places as dots
     vec2 aside = gToLight.xz / max(gToLight.y, 0.2) * 45.0;
     aside *= min(1.0, 90.0 / max(length(aside), 1.0));
     float light = 1.0, mean = 0.0, weight = 0.0, fade = 1.0 - smoothstep(0.8 * REACH, REACH, a), above = -1.0;
-    vec4 c = vec4(0.0);
     vec3 sum = vec3(0.0);
     for (int i = 0; i < looks; i++) {
         float s = a + (b - a) * (float(i) + 0.25 + 0.5 * jitter) / float(looks), dt = (b - a) / float(looks);
@@ -90,7 +91,7 @@ vec4 middleLayer(vec3 d, float flat_, float land, float jitter, float layer, out
         if (dens <= 0.002) continue;
         if (above < 0.0) above = gOwn > 0.0 ? cloudAbove(vec3(at.x, TOP, at.z) + gToLight * (1.5 * layer / gToLight.y)) : 0.0;
         // toward the light: what lies over it here and a little way on
-        float there = c.y > 0.05 ? middleCloud(middleStrength(at.xz + aside, c, wide), c.y, min(h + 0.35, 0.9)) : dens, before = 0.5 * (1.0 - h) * (dens + there) * min(fp.cloudSun.w, 5.0);
+        float there = c.y > 0.05 ? middleCloud(middleStrength(at.xz + aside, c, wide), c.y, min(h + 0.35 * full, 0.9 * full)) : dens, before = 0.5 * max(full - h, 0.0) * (dens + there) * min(fp.cloudSun.w, 5.0);
         vec3 shine = veilShine(at, above + before, 0.6 * dens, gPhaseS, gPhaseM, vec3(0.0), vec3(0.0), 0.35 * c.y, 1.6 * dens);
         vec3 around = gUp * (0.8 / (1.0 + 0.11 * dens * (1.0 - h))) + gSides * (0.3 + 0.3 * h) + gGround * (1.0 - 0.5 * h);
         float pass = exp(-dens * fade * dt / MIDDLE_THICK), w = light * (1.0 - pass);

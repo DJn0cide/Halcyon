@@ -13,14 +13,16 @@ def line(pts, x):
     return pts[-1][1]
 # at which strength it becomes cloud, by height; then the edge's softness; density; fray; billows
 def deck(h):  return .49 + .55 * max(0.0, (h - .5) / .5) ** 1.6, .08, .62 + .38 * h, .12 + .2 * ss(.5, 1, h), .07 + .03 * ss(.4, .9, h)
-def heap(h):  return .49 + .5 * h ** 1.25, .045, .5 + .5 * h ** .5, .3 + .45 * ss(.05, .5, h), .17 * ss(.03, .3, h)
-NECK = [(0, .49), (.07, .5), (.2, .6), (.45, .66), (.66, .65), (.77, .56), (.87, .35), (.92, .32), (.95, .34), (1, .95)]
-def tower(h):
-    anvil = ss(.74, .9, h)
-    return line(NECK, h), .04 + .06 * anvil, (.55 + .45 * h ** .5) * (1 - .55 * anvil), .3 + .45 * ss(.05, .3, h) - .2 * anvil, .2 * ss(.03, .2, h) * (1 - .8 * anvil)
+def heap(h):  return .49 + .5 * h ** 1.25, .03, .5 + .5 * h ** .5, .6 + .2 * ss(.05, .5, h), .03 + .15 * ss(.03, .3, h)
+COLUMN = [(0, .49), (.07, .5), (.25, .56), (.5, .6), (.72, .66), (.88, .74), (.95, .8), (1, .98)]
+NECK = [(0, .49), (.07, .5), (.2, .58), (.45, .62), (.68, .62), (.8, .55), (.87, .41), (.92, .39), (.95, .41), (1, .95)]
+# e: up to 0.55 a tower of heads, at 1 a storm whose top has met the ceiling of the weather and spreads
+def tower(h, e):
+    w = min(max((e - .5) / .5, 0), 1); anvil = ss(.78, .9, h) * w
+    return line(COLUMN, h) * (1 - w) + line(NECK, h) * w, .026 + .05 * anvil, (.55 + .45 * h ** .5) * (1 - .5 * anvil), .6 + .2 * ss(.05, .3, h) - .15 * anvil, (.04 + .21 * ss(.02, .15, h)) * (1 - .55 * anvil)
 def value(s, h, i, l):
     e = i * (1 - .75 * l); a, b = ss(-.05, .5, e), ss(.35, 1, e)
-    d, m, t = deck(h), heap(h), tower(h)
+    d, m, t = deck(h), heap(h), tower(h, e)
     cut, soft, dens, fray, bill = (((x + (y - x) * a) + (z - (x + (y - x) * a)) * b) for x, y, z in zip(d, m, t))
     return ss(0, 1, (s - cut) / soft) * dens * ss(0, .035, h) * (1 - ss(.95, 1, h)), fray, bill / .25
 def main():

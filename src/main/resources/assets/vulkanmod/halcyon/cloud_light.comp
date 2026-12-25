@@ -31,7 +31,7 @@ void main() {
     // the layers above, each at one height. A low sun does not go all the long way through them: they have holes and ends
     float slant = min(sun.w, 4.0), high = 0.0, middle = 0.0;
     if (fp.veilOn.y > 0.0) { vec2 at = p + sun.xy * (HIGH_AT - sun.z); high = slant * highCloud(at, veilAt(at), wide); }
-    if (fp.veilOn.x > 0.0) { vec2 at = p + sun.xy * (MIDDLE_FOOT + 0.3 * MIDDLE_THICK - sun.z); vec4 c = veilAt(at); middle = 0.6 * slant * middleCloud(middleStrength(at, c, wide), c.y, 0.3); }
+    if (fp.veilOn.x > 0.0) { vec2 at = p + sun.xy * (MIDDLE_FOOT + 0.3 * MIDDLE_THICK - sun.z); vec4 c = veilAt(at); middle = 0.6 * slant * middleTop(c.y) * middleCloud(middleStrength(at, c, wide), c.y, 0.3 * middleTop(c.y)); }
     for (int i = 31; i >= 0; i--) {
         for (int j = 0; j < looks; j++) {
             float h = y - (float(j) + 0.5) * dy;

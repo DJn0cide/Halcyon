@@ -30,7 +30,7 @@ final class VeilNoise {
             this.size = size;
             stage = new ImageStage("cloud_veil.comp", what, 0, 1, false, 16, 1, defines);
             try (MemoryStack stack = MemoryStack.stackPush()) {
-                var ii = VkImageCreateInfo.calloc(stack).sType$Default().imageType(VK_IMAGE_TYPE_2D).format(VK_FORMAT_R8_UNORM).extent(e -> e.width(size).height(size).depth(1)).mipLevels(SIZES).arrayLayers(TURNS)
+                var ii = VkImageCreateInfo.calloc(stack).sType$Default().imageType(VK_IMAGE_TYPE_2D).format(VK_FORMAT_R8G8_UNORM).extent(e -> e.width(size).height(size).depth(1)).mipLevels(SIZES).arrayLayers(TURNS)
                         .samples(VK_SAMPLE_COUNT_1_BIT).tiling(VK_IMAGE_TILING_OPTIMAL).sharingMode(VK_SHARING_MODE_EXCLUSIVE).initialLayout(VK_IMAGE_LAYOUT_UNDEFINED)
                         .usage(VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
                 LongBuffer p = stack.mallocLong(1);
@@ -38,7 +38,7 @@ final class VeilNoise {
                 check(Vma.vmaCreateImage(Vulkan.getAllocator(), ii, VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE), p, pa, null), what);
                 image = p.get(0);
                 allocation = pa.get(0);
-                var vi = VkImageViewCreateInfo.calloc(stack).sType$Default().image(image).viewType(VK_IMAGE_VIEW_TYPE_2D_ARRAY).format(VK_FORMAT_R8_UNORM);
+                var vi = VkImageViewCreateInfo.calloc(stack).sType$Default().image(image).viewType(VK_IMAGE_VIEW_TYPE_2D_ARRAY).format(VK_FORMAT_R8G8_UNORM);
                 vi.subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(SIZES).layerCount(TURNS);
                 check(vkCreateImageView(Vulkan.getVkDevice(), vi, null, p), what + " view");
                 read = p.get(0);

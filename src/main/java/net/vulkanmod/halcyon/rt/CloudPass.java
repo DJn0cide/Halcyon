@@ -37,7 +37,7 @@ final class CloudPass {
     /** Blocks after which the noise of the heads repeats, the small ones' and the towers' (cloud.glsl). */
     static final double BILLOWS = 1024, WIDE = 3520;
     /** The same of the layers above (veil.glsl): the middle one's cells and the patches they stand in, the high one's fibres and patches. */
-    static final double CELLS = 4096, FIBRES = 12288, CELL_PATCHES = 24576, FIBRE_PATCHES = 49152;
+    static final double CELLS = 4096, FIBRES = 18432, CELL_PATCHES = 24576, FIBRE_PATCHES = 49152;
     private static final double LEAN_FROM = 463;
     /** The light's way through the clouds is never flatter than 4 degrees. */
     private static final float FLATTEST = 0.07f;

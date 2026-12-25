@@ -40,7 +40,7 @@ final class CloudModel {
         double base = Math.max(LOWEST, blocks(125 * Math.max(0, t - dew)));
         double wet = smoothstep(0, 0.35, rain);
         // restless air under a closed sky makes the deck thicker, not full of holes; only a storm breaks out of it
-        double shape = Math.max(0.4 * lifts * (1 - layer), (0.7 * inst + 0.3 * storm) * (1 - 0.8 * layer * (1 - smoothstep(0, 0.6, storm))));
+        double shape = Math.max(0.4 * lifts * (1 - layer), (0.62 * inst + 0.38 * storm) * (1 - 0.8 * layer * (1 - smoothstep(0, 0.6, storm))));
         double deck = 90 + (160 + 150 * inst) * layer + 120 * wet, heap = Math.max(deck, 220 + 560 * Math.clamp((shape - 0.15) / 0.5, 0, 1)), k = smoothstep(0.05, 0.4, shape);
         double thick = deck + (heap - deck) * k;
         double under = Math.max(90 + 160 * layer + 110 * k, blocks(v[from + LID_HEIGHT]) - base);       // up to the warm layer; a closed deck lifts it
