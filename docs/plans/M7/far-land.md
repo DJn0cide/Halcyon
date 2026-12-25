@@ -11,7 +11,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | `FarLayout` | one tile as arrays for the shader; layers nobody can look into are left out, the bed under water is kept |
 | `FarColours` | a block's one colour: mean of its top texture times its own tint. Asks the block's colour rule through a fake world (`ASK`), so other mods' trees are right; leaves are darkened by their holes. The top byte: water (ice too: loaded ice is as clear), packed ice, leaves, grass, and how strongly it glows (light level times the pack's emission map) |
 | `FarSeasons` | what the season does to plants, `far-seasons.md` |
-| `NearMask` | one bit per chunk: does it stand in the ray tracing scene? Only then far land is left out there |
+| `NearMask` | one bit per chunk: does it stand in the ray tracing scene? Only then far land is left out there. Sections of pure air between the ground and what floats over it are not waited for: they may never be built, and a missing chunk near the camera made every ray search gaps (`far-lamps` 2.4 instead of 0.7 ms, 2026-12-25) |
 | `RunPool` | places in the buffer of runs |
 | `CaveCut.heights` | the highest solid block of each column of a loaded chunk, measured once for `NearMask`, `GroundMap` and `CaveCut` until a block changes there |
 | `FarLamps` | light of lamps on the columns around them, worked out on its own thread when a tile or its neighbour arrives |
