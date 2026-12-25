@@ -5,12 +5,13 @@ Only with Farfield, in a world with air. Nothing runs when no weather in reach h
 ## Who does what, in the order of a frame
 | Part | Job |
 |---|---|
-| `CloudModel` | the air's 23 values to the clouds' 12 (cover, base, thickness, how restless, lid, rain, wind that carries them, lean); on the worker of `WeatherGrid`, into rows 64 to 255 of the weather's images |
+| `CloudModel` | the air's 23 values to the clouds' 20 (cover, base, thickness, how restless, lid, rain, wind that carries them, lean; the layers above, `whole-sky.md`); on the worker of `WeatherGrid`, into rows 64 to 383 of the weather's images |
 | `CloudNoise`, `CloudShapes` | flat noise of the maps; the table of shapes, `clouds/shape.png`, made by `tools/clouds/shapes.py` or painted by hand (how: top of that file) |
 | `cloud_noise.comp` | once: billows and small detail, 128 x 128 x 128 |
 | `cloud_map.comp` | three maps of 512 x 512 around the eye (32, 128, 512 blocks a pixel): how strong the cloud is, base, thickness, shape. 32 rows a frame |
 | `cloud_light.comp` | 256 x 256 x 32 slanted columns a map: how much cloud lies between a place and the sun or moon. 16 rows a frame into the volume not being read |
-| `cloud_march.comp` | after far land: one ray in four of the half-size picture. Long steps, one back, then fine ones; ends at the land |
+| `sky_picture.comp` | the whole sky for water, mirrors and the light on the land: `whole-sky.md` |
+| `cloud_march.comp`, `cloudmarch.glsl` | after far land: one ray in four of the half-size picture. Long steps, one back, then fine ones; ends at the land |
 | `cloud_build.comp` | the other three from the last picture, by the cloud's distance and the wind, held within what the rays around see |
 | `cloud_lay.comp` | over the picture before the upscaler, with the air before the cloud from the haze's grid |
 | `cloud.glsl`, `cloudshade.glsl` | what cloud there is at a place; what light arrives at a place |
@@ -29,7 +30,7 @@ the cover: `0.5 + 0.24 * (noise - cut)`, so the share of the sky is exactly the 
 - **Mountains shade clouds:** the haze's table of land shadows (`hazeshadow.glsl`, `HazeSun`), read at every place that is lit.
 - **Sky and ground** light a cloud from straight up, from the sides and from below; only the sky above made it beige by day and orange at dusk. Sky light is made half grey first, or thick clouds show blue streaks. A low sun shines full on the side of a heap, but grazes a layer.
 - On the land, far land and in the haze: times `cloudShade`. The radiance cache follows by itself.
-- **Grey sky** (`cloudGrey`): the share of cover over the camera replaces the open sky by an even grey one, `CloudPass.through` of all light. One number for everything in sight, fading out up through the cloud.
+- **Grey sky:** since W3 from the picture of the whole sky (`whole-sky.md`); `cloudGrey`, one even grey for everything in sight, is what is left where there is no picture.
 
 ## Settings (page Sky)
 `SkyQuality`; saved, `-Dhalcyon.cloudQuality`, `-Dhalcyon.hazeQuality`, bench keys of the same names. High is what everything here was made and measured with; costs: `debug/clouds/profile.md`.
@@ -58,4 +59,4 @@ The game's own until W5, drawn round the camera at any height. `RainBelowCloudsM
 - Tests: scenes `sky-*`; `@clouds=0` (none), `@clouds=2` (a ray for every pixel); fixed weather with `sx, sz, spot` makes a storm that stands alone. `-Dhalcyon.cloudSteps=2`: twice the steps, to compare.
 
 ## Left
-W3: middle and high clouds, storm towers with anvils worth the name, clouds in water and mirrors, their own motion for the upscaler, a wider sun under thin cloud. W4 fog, W5 rain.
+W4 fog, W5 rain and storms, W6 finish.

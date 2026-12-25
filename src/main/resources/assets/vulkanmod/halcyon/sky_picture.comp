@@ -1,0 +1,72 @@
+#version 460
+// The clouds of the whole sky for water, mirrors and the light on the land (docs/plans/V2/whole-sky.md): one pixel in 16 a frame, each mixed with what it was. SOFT: the small copy.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+#include "farparams.glsl"
+#ifdef SOFT
+layout(set = 0, binding = 0) uniform sampler2D picture;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D outSoft;
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy), size = imageSize(outSoft);
+    if (any(greaterThanEqual(id, size))) return;
+    vec4 sum = vec4(0.0);
+    vec2 cell = 1.0 / vec2(size);
+    vec4 c[36];
+    float mean = 0.0;
+    for (int i = 0; i < 36; i++) {          // a little more than its own square
+        c[i] = textureLod(picture, (vec2(id) + 0.5) * cell + (vec2(i % 6, i / 6) - 2.5) / 6.0 * 1.6 * cell, 0.0);
+        mean += dot(c[i].rgb, vec3(0.2126, 0.7152, 0.0722)) / 36.0;
+    }
+    for (int i = 0; i < 36; i++) {          // the bright rim of a cloud before the sun: few rays would find it, as sparkles
+        float l = dot(c[i].rgb, vec3(0.2126, 0.7152, 0.0722));
+        sum += vec4(c[i].rgb * min(1.0, 3.0 * mean / max(l, 1e-6)), c[i].a) / 36.0;
+    }
+    imageStore(outSoft, id, sum);
+}
+#else
+layout(set = 0, binding = 0) uniform sampler3D cloudMapA;
+layout(set = 0, binding = 1) uniform sampler3D cloudMapB;
+layout(set = 0, binding = 2) uniform sampler3D cloudTable;
+layout(set = 0, binding = 3) uniform sampler3D cloudNoise;
+layout(set = 0, binding = 4) uniform sampler3D cloudLight;
+layout(set = 0, binding = 5) uniform sampler2D transLut;
+layout(set = 0, binding = 6) uniform sampler2D skyViewLut;
+layout(set = 0, binding = 7) uniform sampler3D air;
+layout(set = 0, binding = 8) uniform sampler2D hazeSun;
+layout(set = 0, binding = 9) uniform sampler3D cloudMapC;
+layout(set = 0, binding = 10) uniform sampler2DArray veilFibres;
+layout(set = 0, binding = 11) uniform sampler2DArray veilCells;
+layout(set = 0, binding = 12, rgba16f) uniform image2D picture;
+layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#include "skycommon.glsl"
+#include "skylookup.glsl"
+#include "airgrid.glsl"
+layout(push_constant) uniform PicturePush { FarParams fp; int round_; int every; float finer; int bySun; float own; int smooth_; };      // every: 4, or 1 for all of it at once
+#include "cloudshade.glsl"
+#include "cloud.glsl"
+#include "hazeshadow.glsl"
+#include "veil.glsl"
+#include "cloudmarch.glsl"
+#include "skypicture.glsl"
+void main() {
+    const int TURN[16] = int[16](0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12);
+    int k = TURN[round_ & 15];
+    ivec2 px = every == 1 ? ivec2(gl_GlobalInvocationID.xy) : ivec2(gl_GlobalInvocationID.xy) * 4 + ivec2(k & 3, k >> 2), size = imageSize(picture);
+    if (any(greaterThanEqual(px, size))) return;
+    vec3 d = skyPicWay((vec2(px) + 0.5) / vec2(size));
+    gEyeY = fp.skyAt.x;
+    gWide = 2.8 / float(size.x);
+    vec2 dist;
+    vec4 c = cloudsAlong(d, REACH, noiseOf(px, round_ >> 4), finer, dist);
+    if (c.a < 0.9999) {        // the air before them: what it takes, and what it sends itself
+        float t = min(dist.x, REACH), r0 = BOTTOM + max(gEyeY - 63.0, 1.0) * sky.geo.z, h = max(height(t, d, dot(d.xz, d.xz)) - 63.0, 1.0) * sky.geo.z;
+        vec3 all_ = throughAir(r0, d.y), to = min(all_ / max(throughAir(BOTTOM + h, d.y + 2.0 * fp.bend.x * t), vec3(1e-4)), vec3(1.0));
+        float dust = (MIE_SCAT + MIE_ABS) * (fp.skyAt.w - 1.0) * MIE_H * (1.0 - exp(-h / MIE_H)) * (t * sky.geo.z) / max(h, 0.01);       // the day's haze (HazeModel.java)
+        to *= exp(-max(dust, 0.0));
+        float own_ = clamp((1.0 - lum(to)) / max(1.0 - lum(all_) * exp(-max(dust, 0.0)), 1e-3), 0.0, 1.0);
+        c.rgb = c.rgb * to + skyLight(d) * (own_ * (1.0 - c.a));
+    }
+    if (every != 1) c = mix(imageLoad(picture, px), c, 0.5);
+    imageStore(picture, px, any(isnan(c)) ? vec4(0, 0, 0, 1) : c);
+}
+#endif

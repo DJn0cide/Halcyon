@@ -1,0 +1,64 @@
+#version 460
+// The patterns of the middle and high clouds, once (docs/plans/V2/whole-sky.md): one of 16 directions of the wind at a time, everything repeats. Values: 0.5 + 1/8 a spread.
+// FIBRES: noise drawn out along a way that bends more and more: thick heads, thin tails, hooks. Else: cells, small puffs in rows across the wind.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, r8) uniform writeonly image2DArray outVeil;
+layout(push_constant) uniform VeilPush { int turn; };
+const float TAU = 6.2831853;
+uint hash(ivec2 p, int seed) {
+    uint h = uint(p.x) * 0x27d4eb2du ^ uint(p.y) * 0x165667b1u ^ uint(seed) * 0x9e3779b9u;
+    h = (h ^ h >> 15) * 0x85ebca6bu;
+    h = (h ^ h >> 13) * 0xc2b2ae35u;
+    return h ^ h >> 16;
+}
+ivec2 wrap(ivec2 p, int n) { return ((p % n) + n) % n; }
+float slope(ivec2 c, vec2 f, int n, int seed) { float w = float(hash(wrap(c, n), seed) & 0xFFFFu) / 65536.0 * TAU; return cos(w) * f.x + sin(w) * f.y; }
+float perlin(vec2 u, int n, int seed) {
+    vec2 x = u * float(n);
+    ivec2 i = ivec2(floor(x));
+    vec2 f = x - vec2(i), w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(slope(i, f, n, seed), slope(i + ivec2(1, 0), f - vec2(1, 0), n, seed), w.x),
+               mix(slope(i + ivec2(0, 1), f - vec2(0, 1), n, seed), slope(i + ivec2(1), f - vec2(1), n, seed), w.x), w.y) * 1.4;
+}
+#ifdef FIBRES
+const int STEPS = 56;
+float value(vec2 u, vec2 way) {
+    vec2 x = u;
+    float broad = 0.0, wb = 0.0, fine = 0.0, wf = 0.0;
+    for (int k = 0; k < STEPS; k++) {
+        float t = float(k) / float(STEPS), a = exp(-1.8 * t) * min(1.0, 8.0 * (1.0 - t)), b = exp(-2.6 * t);
+        broad += a * (perlin(x, 21, 1) + 0.8 * perlin(x, 47, 2));
+        fine += b * (perlin(x, 97, 3) + 0.8 * perlin(x, 180, 4));
+        wb += a * a;
+        wf += b * b;
+        float bend = (1.1 * perlin(x, 3, 5) + 0.8 * perlin(x, 8, 6)) * (0.25 + t);
+        x -= (way + vec2(-way.y, way.x) * bend) * 0.0042;
+    }
+    return (0.75 * broad / sqrt(wb) + 0.55 * fine / sqrt(wf) + 0.75 * perlin(u, 5, 9) + 0.6 * perlin(u, 11, 10)) / 0.763;
+}
+#else
+float heads(vec2 u, int n, int seed) {
+    vec2 x = u * float(n);
+    ivec2 i = ivec2(floor(x));
+    float most = 0.0;
+    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+        ivec2 c = i + ivec2(dx, dy);
+        uint h = hash(wrap(c, n), seed);
+        vec2 p = vec2(c) + vec2(h & 1023u, h >> 10 & 1023u) / 1023.0 - x;
+        float size = 0.5 + 0.5 * float(h >> 20 & 1023u) / 1023.0;
+        most = max(most, (1.0 - dot(p, p) / (size * size)) * size);
+    }
+    return most;
+}
+float value(vec2 u, vec2 way) {
+    vec2 wide = 0.012 * vec2(perlin(u, 9, 21), perlin(u, 9, 22)), x = u + 0.006 * vec2(perlin(u, 70, 23), perlin(u, 70, 24)), waves = round(way * 15.0);       // whole waves, or it would not repeat
+    float row = cos(TAU * dot(waves, u + 2.2 * wide));
+    return (heads(x + wide, 41, 31) + 0.5 * heads(x + vec2(-wide.y, wide.x), 83, 32) + 0.13 * row + 0.32 * (perlin(u, 90, 33) + 0.7 * perlin(u, 180, 34)) + 0.3 * perlin(u, 7, 36) - 0.742) / 0.33;
+}
+#endif
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy), size = imageSize(outVeil).xy;
+    if (any(greaterThanEqual(id, size))) return;
+    float a = float(turn) / 16.0 * TAU;
+    imageStore(outVeil, ivec3(id, turn), vec4(0.5 + 0.125 * value((vec2(id) + 0.5) / vec2(size), vec2(cos(a), sin(a)))));
+}

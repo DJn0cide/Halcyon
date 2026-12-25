@@ -21,7 +21,7 @@ import java.util.concurrent.Executors;
 import static org.lwjgl.vulkan.VK12.*;
 
 /** The haze by the weather on the card: {@link WeatherGrid}'s two marks as two images, three squares side by side in each; the haze in the first 64 rows,
- * the clouds' numbers (CloudModel) in the next three times 64. Whoever knows the weather: entry point "halcyon:weather". */
+ * the clouds' numbers (CloudModel) in the next five times 64. Whoever knows the weather: entry point "halcyon:weather". */
 final class HazeAir {
     private static final int W = WeatherGrid.GRIDS * WeatherGrid.ACROSS, H = WeatherGrid.ACROSS, GROUPS = 1 + CloudModel.VALUES / 4, ROWS = H * GROUPS, BYTES = W * ROWS * 8;
     static final int PARAM_BYTES = 112;
@@ -66,7 +66,10 @@ final class HazeAir {
                 case "temp" -> t = f;
                 case "damp" -> damp = f;
                 case "wind" -> v[WeatherSource.WIND_X] = f;
-                case "high" -> v[WeatherSource.WIND_HIGH_X] = f;
+                case "high" -> v[WeatherSource.WIND_HIGH_X] = v[WeatherSource.CARRY_HIGH_X] = f;
+                case "highz" -> v[WeatherSource.WIND_HIGH_Z] = v[WeatherSource.CARRY_HIGH_Z] = f;
+                case "mid" -> v[WeatherSource.HUMIDITY_MID] = f;
+                case "top" -> v[WeatherSource.HUMIDITY_HIGH] = f;
                 case "low" -> v[WeatherSource.HUMIDITY_LOW] = f;
                 case "rising" -> v[WeatherSource.RISING] = f;
                 case "inst" -> v[WeatherSource.INSTABILITY] = f;
@@ -126,6 +129,8 @@ final class HazeAir {
     float on() { return grid.on(); }
     /** One of the clouds' numbers (CloudModel) where the camera is. */
     float cloud(int value) { return grid.cloud(value); }
+    /** How many times the sky's own dust is in the air there. */
+    float dust() { return grid.dust(); }
     /** The clock the clouds drift by; it jumps when the time is set. */
     double seconds() { return seconds; }
     private double seconds;

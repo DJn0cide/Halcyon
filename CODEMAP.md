@@ -745,10 +745,11 @@ How chunk vertices are read as R16G16B16A16_SNORM ray geometry: transform scale/
 The air's conditions to the clouds' numbers: cover, base, thickness, shape, lean.
 <!-- auto -->
 - L9 class `CloudModel` — What clouds the air of a place makes (docs/plans/V2/clouds.md): how much of the sky, from which height to w...
-- L21 `CloudModel()`
-- L23 `blocks(metres)`
-- L29 `cloud(v, from, out, to)`
-- L63 `smoothstep(a, b, x)`
+- L24 `CloudModel()`
+- L26 `blocks(metres)`
+- L32 `cloud(v, from, out, to)`
+- L70 `above(v, from, out, to)` — The middle layer (fields of small cells, closing to a sheet as the air gets damper: so a front comes) and t...
+- L82 `smoothstep(a, b, x)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/CloudNoise.java`
@@ -773,40 +774,44 @@ Flat noise of the cloud maps, and the strength that gives a cover.
 Records the clouds: maps, light, march, rebuild, laying over; clock, drift, parameters.
 <!-- auto -->
 - L24 class `CloudPass` — Clouds from the weather (docs/plans/V2/clouds.md).
-- L41 record `Files`
-- L64 `CloudPass()`
-- L66 `tablesRan()`
-- L67 `marchRan()`
-- L68 `newRecord()`
-- L69 `addTableMs(ms)`
-- L70 `addMarchMs(march, lay)`
-- L71 `tableMsPerFrame()`
-- L72 `marchMsPerFrame()`
-- L73 `layMsPerFrame()`
-- L74 `resetStats()`
-- L76 `lightView()` — What the shading and the haze read; before there are clouds #on keeps them from looking.
-- L77 `repeating()`
-- L78 `ready()`
-- L81 `within(at, width)` — Where the eye is in a map of this width, 0 to 1.
-- L84 `age(seconds, life)` — Which life began when: its age in seconds, and where in the noise it lies.
-- L86 `share(seconds)` — Share of the second life: each is born and dies with none.
-- L87 `born(seconds, life, axis)`
-- L94 `slant(x, y, z)` — Toward the light: xz blocks a block up, w the length of the way a block up.
-- L100 `turn(high)` — The sine of the sun's height at which the volume of light changes from sun to moon: when a cloud that high ...
-- L104 `rise(from, to, x)`
-- L106 `own(bySun, sunY, turn)` — How much of its light the clouds take by way of the volume.
-- L108 `onLand(bySun, sunY, own)` — The same for the shadows of clouds on the land, which loses the sun earlier than they do.
-- L110 `rainTop()` — The game's rain and snow end here, the foot of the clouds over the camera.
-- L113 `through(blocks, wet)` — What a closed layer lets through of all light: the rest goes back up.
-- L115 `init()`
-- L130 `read()`
-- L136 `barrier(cb, outer)`
-- L142 `toGeneral(cb, outer, images)`
-- L156 `bring(cb, slot, outer, f)`
-- L183 `prepare(cb, slot, outer, params, x, y, z, air...)` — Before the haze: writes the clouds' part of the parameters, renews a part of the maps and of the light.
-- L265 `record(cb, slot, outer, g, colourView)` — After far land: the march, and its picture over the frame's.
-- L310 `destroy(t)`
-- L316 `close()`
+- L45 record `Files`
+- L72 `CloudPass()`
+- L74 `tablesRan()`
+- L75 `marchRan()`
+- L76 `newRecord()`
+- L77 `addTableMs(ms)`
+- L78 `addMarchMs(march, lay)`
+- L79 `tableMsPerFrame()`
+- L80 `marchMsPerFrame()`
+- L81 `layMsPerFrame()`
+- L82 `resetStats()`
+- L84 `lightView()` — What the shading and the haze read; before there are clouds #on keeps them from looking.
+- L85 `picture()`
+- L86 `soft()`
+- L87 `repeating()`
+- L88 `ready()`
+- L91 `within(at, width)` — Where the eye is in a map of this width, 0 to 1.
+- L94 `age(seconds, life)` — Which life began when: its age in seconds, and where in the noise it lies.
+- L96 `share(seconds)` — Share of the second life: each is born and dies with none.
+- L97 `born(seconds, life, axis)`
+- L104 `slant(x, y, z)` — Toward the light: xz blocks a block up, w the length of the way a block up.
+- L110 `turn(high)` — The sine of the sun's height at which the volume of light changes from sun to moon: when a cloud that high ...
+- L114 `rise(from, to, x)`
+- L116 `own(bySun, sunY, turn)` — How much of its light the clouds take by way of the volume.
+- L118 `onLand(bySun, sunY, own)` — The same for the shadows of clouds on the land, which loses the sun earlier than they do.
+- L120 `rainTop()` — The game's rain and snow end here, the foot of the clouds over the camera.
+- L125 `ground(x, z)` — The land's height under the camera; where nothing is loaded, the sea's.
+- L130 `through(blocks, wet)` — What a closed layer lets through of all light: the rest goes back up.
+- L132 `init()`
+- L153 `read()`
+- L159 `barrier(cb, outer)`
+- L165 `toGeneral(cb, outer, images)`
+- L179 `bring(cb, slot, outer, f)`
+- L206 `prepare(cb, slot, outer, params, x, y, z, air...)` — Before the haze: writes the clouds' part of the parameters, renews a part of the maps and of the light.
+- L309 `pictureOf(cb, slot, outer)` — After the haze's tables, before the shading: a part of the picture of the whole sky, and its soft copy.
+- L329 `record(cb, slot, outer, g, colourView)` — After far land: the march, and its picture over the frame's.
+- L375 `destroy(t)`
+- L381 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/CloudShapes.java`
@@ -1127,11 +1132,11 @@ The far land pass (after the denoiser, before the upscaler) and its parameters; 
 - L102 `table(w, h, format)`
 - L104 `table(w, h, layers, format)` — {image, allocation, view}; with more than one layer a 3D image.
 - L125 `prepare(cb, slot, outer, g, invViewProj, prev...)` — Before the shading: new tiles, the parameters, the tables of the air and of the sun behind far land.
-- L210 `cloudLight()` — The clouds' light, or any image of its kind while there is none: then nobody looks at it.
-- L212 `shadows(cb, slot, stack, every, turn)`
-- L218 `besideShading(cb, slot, outer)` — A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right.
-- L226 `record(cb, slot, outer, g, colourView, signals)` — Far land behind the loaded chunks, after the denoiser.
-- L249 `close()`
+- L211 `cloudLight()` — The clouds' light, or any image of its kind while there is none: then nobody looks at it.
+- L213 `shadows(cb, slot, stack, every, turn)`
+- L219 `besideShading(cb, slot, outer)` — A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right.
+- L227 `record(cb, slot, outer, g, colourView, signals)` — Far land behind the loaded chunks, after the denoiser.
+- L250 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarQuality.java`
@@ -1300,17 +1305,18 @@ The weather's haze on the card, fixed weather for tests.
 - L34 `fixed()`
 - L44 `HazeAir()`
 - L56 `parse(text)` — "off": the plain air everywhere.
-- L91 `source()`
-- L103 `ask(s, same)`
-- L123 `view(i)`
-- L124 `before()`
-- L125 `after()`
-- L126 `on()`
-- L128 `cloud(value)` — One of the clouds' numbers (CloudModel) where the camera is.
-- L130 `seconds()` — The clock the clouds drift by; it jumps when the time is set.
-- L134 `prepare(cb, slot, outer, x, z, b)` — Before the haze is made: brings a new mark to the card, and writes where the squares lie (farparams.glsl, w...
-- L152 `upload(cb, slot, outer, g_)`
-- L189 `close()`
+- L94 `source()`
+- L106 `ask(s, same)`
+- L126 `view(i)`
+- L127 `before()`
+- L128 `after()`
+- L129 `on()`
+- L131 `cloud(value)` — One of the clouds' numbers (CloudModel) where the camera is.
+- L133 `dust()` — How many times the sky's own dust is in the air there.
+- L135 `seconds()` — The clock the clouds drift by; it jumps when the time is set.
+- L139 `prepare(cb, slot, outer, x, z, b)` — Before the haze is made: brings a new mark to the card, and writes where the squares lie (farparams.glsl, w...
+- L157 `upload(cb, slot, outer, g_)`
+- L194 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/HazeModel.java`
@@ -1359,7 +1365,7 @@ A compute pass with sampled inputs, storage outputs, optional UBO and push const
 - L29 `ImageStage(shader, what, sampled, stored, unifor...)`
 - L75 `linear(bindings)` — These sampled bindings are filtered between texels.
 - L87 `repeating()`
-- L89 `repeating(bindings)` — These sampled bindings are filtered and repeat.
+- L89 `repeating(bindings)` — These sampled bindings are filtered and repeat; of images in several sizes, between the sizes, too.
 - L101 `record(cb, slot, run, outer, in, out, ubo, u...)` — Records run run of this frame: in are the sampled views, out the stored ones, in binding order.
 - L117 `close()`
 <!-- /auto -->
@@ -1724,13 +1730,13 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L102 `signalBytes()` — Video memory of the signal targets (0 when the signal build never ran).
 - L105 `variant(defines)` — The defines of a shading build: LEAN (no test switches) unless the furnace test or a dev ablation asks for ...
 - L113 `init()`
-- L171 `build(first, defines)` — Another build of the shade shader, compiled the first time it is needed: SIGNALS (per-lobe targets), + DENO...
-- L176 `build(defines)`
-- L199 `freeRest()`
-- L209 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
-- L236 `freeAccum()`
-- L246 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L423 `shutdown()`
+- L172 `build(first, defines)` — Another build of the shade shader, compiled the first time it is needed: SIGNALS (per-lobe targets), + DENO...
+- L177 `build(defines)`
+- L200 `freeRest()`
+- L210 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L237 `freeAccum()`
+- L247 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L426 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderSource.java`
@@ -2005,6 +2011,21 @@ The upscaler interface (name, jitter phases, record, close) and the per-frame In
 - L30 record `Inputs` — The inputs of one frame.
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/VeilNoise.java`
+The patterns of the middle and high clouds (fibres, cells) for 16 wind directions, all sizes; made on the card once, one direction a frame.
+<!-- auto -->
+- L19 class `VeilNoise` — The patterns of the middle and the high clouds (cloud_veil.comp): fibres and cells, each for 16 directions ...
+- L24 class `Pattern` — One of the two: all sizes to read, the largest to write.
+- L29 `Pattern(size, what, defines)`
+- L51 `close()`
+- L62 `fibres()`
+- L63 `cells()`
+- L64 `ready()`
+- L67 `go(cb, slot, outer)` — The next direction; after the last one the smaller sizes.
+- L100 `step(cb, outer, from, wrote, to, reads)`
+- L106 `close()`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/VertexPins.java`
 Counts which vertex segments and areas the ray structures still read, so the game cannot reuse them yet (`docs/plans/M2/gbuffer.md`).
 <!-- auto -->
@@ -2046,11 +2067,12 @@ Asks for the weather around the camera, blends two marks in time.
 - L43 `weight()` — Between the two, 0 to 1.
 - L49 `on()` — How much of all this counts: 0 where nobody knows the weather.
 - L52 `cloud(value)` — One of the clouds' numbers where the eye is, blended as the picture is.
-- L60 `update(now, wall, x, z, ask)` — Once a frame.
-- L108 `away(g, x, z)`
-- L110 `off(g, x, z)` — How far off the middle of the finest square, 1 at its edge.
-- L115 `off(point)`
-- L117 `make(time, x, z, ask, jumped)`
+- L59 `dust()`
+- L67 `update(now, wall, x, z, ask)` — Once a frame.
+- L115 `away(g, x, z)`
+- L117 `off(g, x, z)` — How far off the middle of the finest square, 1 at its edge.
+- L122 `off(point)`
+- L124 `make(time, x, z, ask, jumped)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/halcyon/ui/`
@@ -4688,13 +4710,14 @@ Lays the clouds over the picture, before the upscaler.
 - L9 binding 4: sampler2D `skyViewLut`
 - L10 binding 5: sampler2D `transLut`
 - L11 binding 6: image2D `colour`
-- L12 binding 7: uniform `SkyParams`
-- L13 include skycommon.glsl
-- L14 include skylookup.glsl
-- L15 include farparams.glsl
-- L16 push constants
-- L17 include airgrid.glsl
-- L24 `main()`
+- L12 binding 7: image2D `gMotion`
+- L13 binding 8: uniform `SkyParams`
+- L14 include skycommon.glsl
+- L15 include skylookup.glsl
+- L16 include farparams.glsl
+- L17 push constants
+- L18 include airgrid.glsl
+- L25 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud_light.comp`
@@ -4705,12 +4728,16 @@ Volume of how much cloud lies toward the sun or moon.
 - L8 binding 2: sampler3D `cloudTable`
 - L9 binding 3: sampler3D `cloudNoise`
 - L10 binding 4: sampler3D `cloudLight`
-- L11 binding 5: image3D `outLight`
-- L12 include farparams.glsl
-- L13 push constants
-- L14 include cloudshade.glsl
-- L15 include cloud.glsl
-- L16 `main()`
+- L11 binding 5: sampler3D `cloudMapC`
+- L12 binding 6: sampler2DArray `veilFibres`
+- L13 binding 7: sampler2DArray `veilCells`
+- L14 binding 8: image3D `outLight`
+- L15 include farparams.glsl
+- L16 push constants
+- L17 include cloudshade.glsl
+- L18 include cloud.glsl
+- L19 include veil.glsl
+- L20 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud_map.comp`
@@ -4722,13 +4749,14 @@ Maps of where clouds stand, three sizes around the eye.
 - L9 binding 3: sampler2D `weather1`
 - L10 binding 4: image3D `outA`
 - L11 binding 5: image3D `outB`
-- L12 include farparams.glsl
-- L13 push constants
-- L17 `weatherOf(of, first, p, g)` — Group g of the clouds' numbers (CloudModel.java) at a place, from the three squares of points.
-- L33 `shape(s, h, inst, lid)`
-- L38 `cut(cover)`
-- L46 `strength(p, a, w, thin)` — How strong the cloud is at a place.
-- L57 `main()`
+- L12 binding 6: image3D `outC`
+- L13 include farparams.glsl
+- L14 push constants
+- L18 `weatherOf(of, first, p, g)` — Group g of the clouds' numbers (CloudModel.java) at a place, from the three squares of points.
+- L34 `shape(s, h, inst, lid)`
+- L39 `cut(cover)`
+- L47 `strength(p, a, w, thin)` — How strong the cloud is at a place.
+- L58 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud_march.comp`
@@ -4744,21 +4772,23 @@ Clouds along the camera's rays, with their light.
 - L13 binding 7: sampler3D `air`
 - L14 binding 8: sampler2D `gHitT`
 - L15 binding 9: sampler2D `hazeSun`
-- L16 binding 10: image2D `outLight`
-- L17 binding 11: image2D `outFar`
-- L18 binding 12: uniform `SkyParams`
-- L19 include skycommon.glsl
-- L20 include skylookup.glsl
-- L21 include farparams.glsl
-- L22 include airgrid.glsl
-- L23 push constants
-- L25 include cloudshade.glsl
-- L26 include cloud.glsl
-- L27 include hazeshadow.glsl
-- L32 `meets(Y, d, flat_)` — Where the ray is at a height: the first and the second time, -1 for never.
-- L46 `lightAt(l, full, at)` — The sun or the moon where a cloud is, before the clouds: the higher and the nearer to where it set, the lon...
-- L51 `answer(before, phase, up, inst, column)` — What a place in a cloud sends on of it.
-- L60 `main()`
+- L16 binding 10: sampler3D `cloudMapC`
+- L17 binding 11: sampler2DArray `veilFibres`
+- L18 binding 12: sampler2DArray `veilCells`
+- L19 binding 13: image2D `outLight`
+- L20 binding 14: image2D `outFar`
+- L21 binding 15: uniform `SkyParams`
+- L22 include skycommon.glsl
+- L23 include skylookup.glsl
+- L24 include farparams.glsl
+- L25 include airgrid.glsl
+- L26 push constants
+- L28 include cloudshade.glsl
+- L29 include cloud.glsl
+- L30 include hazeshadow.glsl
+- L31 include veil.glsl
+- L32 include cloudmarch.glsl
+- L33 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud_noise.comp`
@@ -4770,6 +4800,32 @@ Once: 3D noise of billows and detail.
 - L17 `perlin(u, n, seed)`
 - L30 `middle(u, n, seed)` — The square of the way to the nearest middle of a head: 1 - it is round on top and sharp in the hollows betw...
 - L42 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/cloud_veil.comp`
+Makes those patterns: noise drawn out along a bending way (FIBRES), or small puffs in rows.
+<!-- auto -->
+- L5 binding 0: image2DArray `outVeil`
+- L6 push constants
+- L8 `hash(p, seed)`
+- L16 `perlin(u, n, seed)`
+- L25 `value(u, way)`
+- L40 `heads(u, n, seed)`
+- L53 `value(u, way)`
+- L59 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/cloudmarch.glsl`
+The clouds along a ray, low ones marched, the middle and high layer laid in where the ray meets them; shared by cloud_march.comp and sky_picture.comp.
+<!-- auto -->
+- L8 `meets(Y, d, flat_)` — Where the ray is at a height: the first and the second time, -1 for never.
+- L22 `lightAt(l, full, at)` — The sun or the moon where a cloud is, before the clouds: the higher and the nearer to where it set, the lon...
+- L27 `answer(before, phase, up, inst, column)` — What a place in a cloud sends on of it.
+- L40 `veilShine(at, before, half_, phaseS, phaseM, ri...)`
+- L49 `ring(c)` — Light passing ice at 22 degrees and a little more is what most crystals send: a ring, red inside.
+- L53 `highLayer(d, flat_, land, t)`
+- L67 `middleLayer(d, flat_, land, jitter, layer, t)`
+- L109 `cloudsAlong(d, land, jitter, finer, dist)` — The clouds along a ray from the height gEyeY over the camera's place, up to the land.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloudshade.glsl`
@@ -4898,23 +4954,25 @@ Far land behind the loaded chunks: hit, sun shadow up to a quarter of the reach,
 - L11 binding 5: usampler2D `sigDirect`
 - L12 binding 6: usampler2D `sigExtra`
 - L13 binding 7: sampler3D `cloudLight`
-- L14 binding 8: image2D `gHitT`
-- L15 binding 9: image2D `gMotion`
-- L16 binding 10: image2D `colour`
-- L17 binding 11: uniform `SkyParams`
-- L18 include skycommon.glsl
-- L19 include skylookup.glsl
-- L20 include farparams.glsl
-- L21 push constants
-- L22 include farwalk.glsl
-- L24 include airgrid.glsl
-- L25 include cloudshade.glsl
-- L26 include farlight.glsl
-- L27 include packlight.glsl
-- L29 `octDecode(e)`
-- L34 `move(px, d, t, ndc)`
-- L39 `throughClear(px, z, d, ndc)` — Water and glass that show mostly far land move on the screen like that land, not like their own surface: th...
-- L52 `main()`
+- L14 binding 8: sampler2D `skyPicture`
+- L15 binding 9: image2D `gHitT`
+- L16 binding 10: image2D `gMotion`
+- L17 binding 11: image2D `colour`
+- L18 binding 12: uniform `SkyParams`
+- L19 include skycommon.glsl
+- L20 include skylookup.glsl
+- L21 include farparams.glsl
+- L22 push constants
+- L23 include farwalk.glsl
+- L25 include airgrid.glsl
+- L26 include cloudshade.glsl
+- L27 include skypicture.glsl
+- L28 include farlight.glsl
+- L29 include packlight.glsl
+- L31 `octDecode(e)`
+- L36 `move(px, d, t, ndc)`
+- L41 `throughClear(px, z, d, ndc)` — Water and glass that show mostly far land move on the screen like that land, not like their own surface: th...
+- L54 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/far_air.comp`
@@ -4927,23 +4985,24 @@ Tables for far.comp: haze by direction and distance, the sky's light on a block'
 - L11 binding 4: sampler2D `weather0`
 - L12 binding 5: sampler2D `weather1`
 - L13 binding 6: sampler3D `cloudLight`
-- L14 binding 7: image3D `outAir`
-- L15 binding 8: uniform `SkyParams`
-- L16 include skycommon.glsl
-- L17 include skyintegrate.glsl
-- L18 include skylookup.glsl
-- L19 include farparams.glsl
-- L20 push constants
-- L21 include farwalk.glsl
-- L22 include airgrid.glsl
-- L23 include cloudshade.glsl
-- L24 include hazeshadow.glsl
-- L28 `around(n)` — Mean of the sky a surface facing n sees, weighted as a matt one takes it.
-- L40 `haze(of, first, p)` — The haze of a place (HazeModel.java): x times the sky's own dust at the ground, y the height in km over whi...
-- L55 `hazy(plain, h, w)` — The air at a height h (km above the sea) with this haze in it, plain: the sky's own.
-- L64 `hazeAbove(h, w)` — How much air the haze puts between a height and space, straight up, more than the sky's own has.
-- L68 `throughHaze(above, sine)` — The share of a light at a height above the horizon (its sine) that comes straight through it.
-- L76 `main()`
+- L14 binding 7: sampler2D `skySoft`
+- L15 binding 8: image3D `outAir`
+- L16 binding 9: uniform `SkyParams`
+- L17 include skycommon.glsl
+- L18 include skyintegrate.glsl
+- L19 include skylookup.glsl
+- L20 include farparams.glsl
+- L21 push constants
+- L22 include farwalk.glsl
+- L23 include airgrid.glsl
+- L24 include cloudshade.glsl
+- L25 include hazeshadow.glsl
+- L26 include skypicture.glsl
+- L45 `haze(of, first, p)` — The haze of a place (HazeModel.java): x times the sky's own dust at the ground, y the height in km over whi...
+- L60 `hazy(plain, h, w)` — The air at a height h (km above the sea) with this haze in it, plain: the sky's own.
+- L69 `hazeAbove(h, w)` — How much air the haze puts between a height and space, straight up, more than the sky's own has.
+- L73 `throughHaze(above, sine)` — The share of a light at a height above the horizon (its sine) that comes straight through it.
+- L81 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/far_sun.comp`
@@ -4972,11 +5031,12 @@ Light of a far hit (sun, sky table, lamps, water, steps thinner than a pixel), s
 - L52 `farSeason(x)` — Yellow, orange, grey at a place: x and z from the eye, y world height.
 - L67 `farTurned(c, plant, s)` — c in sRGB; plant: 1 autumn, 2 evergreen, 3 grass, its autumn colour from bit 8 on.
 - L77 `farColourAt(i, x)` — A block's colour where it stands.
-- L86 `farFalls(n, side, kind, c, y, s, sun, open)` — What falls on the side of a block: from the sun if nothing stands before it, and from all around.
-- L100 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
-- L112 `farCaveLit(tile, p)` — The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor.
-- L138 `farSteps(at, wide, d, slope, h, share)`
-- L157 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
+- L86 `farAround(side, y)` — The sky's light on a side of a block, at a height: the open one's, or that under the clouds.
+- L91 `farFalls(n, side, kind, c, y, s, sun, open)` — What falls on the side of a block: from the sun if nothing stands before it, and from all around.
+- L102 `farLamps(at, wide, y, side)` — What lamps throw on a column (FarLamps.java).
+- L114 `farCaveLit(tile, p)` — The light in a cave (CaveSpace.java) at a place in the tile: x and z in columns, y in blocks above the floor.
+- L140 `farSteps(at, wide, d, slope, h, share)`
+- L159 `farLight(o, d, h, from)` — o, d, h, from as in farSee; what h left in farUnder is needed, too.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/farparams.glsl`
@@ -5152,51 +5212,54 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L110 binding 31: sampler3D `air`
 - L111 binding 32: sampler2D `farSunMap`
 - L112 binding 36: sampler3D `cloudLight`
-- L113 include airgrid.glsl
-- L114 include cloudshade.glsl
-- L116 `farSun(o)` — How much of the sun (or the moon) is clear of far mountains and of clouds.
-- L125 include farwalk.glsl
-- L126 include farlight.glsl
-- L128 `farBeyond(o, d, inWater, before, most, light, t)` — A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: block...
-- L148 `octDecode(e)`
-- L154 `octEncode(n)`
-- L159 `pcg(v)`
-- L169 `basis(n, t, b)`
-- L178 include radcache.glsl
-- L222 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
-- L230 `lightWeight(v, h, n, level, power)`
-- L242 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
-- L258 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L268 `viewKey(area, e)` — Most far lamps are behind rock.
-- L273 `viewShare(area, e)`
-- L290 `blockLight(o, n)`
-- L365 `heldLight(o, n, seen, beside)` — Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi.
-- L391 `groundTop(e)` — Does a ray that found nothing end in the open?
-- L398 `skyFrom(o, d)`
-- L409 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
-- L417 `openSky(o, d, len)`
-- L442 `traceHit(o, d, mask, tmax, h)`
-- L547 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L555 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L568 — water and glass (docs/plans/M4/water.md)
-- L573 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L600 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
-- L626 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L653 `sunRay(lightDir, L, Lw)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
-- L665 binding 21: uimage2D `gSun`
-- L672 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L757 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
-- L768 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L913 `transparentWalk(o, d, inM)`
-- L1022 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L1031 `splitWalk(o, d, inM, tFirst)`
-- L1192 `farWeight(e, o, n)`
-- L1199 `farLamp(o, n, level)`
-- L1243 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
-- L1247 `main()`
-- L1400 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
-- L1440 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L1481 `main()`
+- L113 binding 37: sampler2D `skyPicture`
+- L114 binding 38: sampler2D `skySoft`
+- L115 include airgrid.glsl
+- L116 include cloudshade.glsl
+- L117 include skypicture.glsl
+- L119 `farSun(o)` — How much of the sun (or the moon) is clear of far mountains and of clouds.
+- L128 include farwalk.glsl
+- L129 include farlight.glsl
+- L131 `farBeyond(o, d, inWater, before, most, light, t)` — A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: block...
+- L151 `octDecode(e)`
+- L157 `octEncode(n)`
+- L162 `pcg(v)`
+- L172 `basis(n, t, b)`
+- L181 include radcache.glsl
+- L225 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
+- L233 `lightWeight(v, h, n, level, power)`
+- L245 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
+- L261 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L271 `viewKey(area, e)` — Most far lamps are behind rock.
+- L276 `viewShare(area, e)`
+- L293 `blockLight(o, n)`
+- L368 `heldLight(o, n, seen, beside)` — Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi.
+- L394 `groundTop(e)` — Does a ray that found nothing end in the open?
+- L423 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
+- L431 `openSky(o, d, len)`
+- L456 `traceHit(o, d, mask, tmax, h)`
+- L561 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L569 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L582 — water and glass (docs/plans/M4/water.md)
+- L587 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L614 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
+- L640 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L668 `sunWide(o)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
+- L675 `sunRay(lightDir, wide, L, Lw)`
+- L687 binding 21: uimage2D `gSun`
+- L694 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L779 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
+- L790 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L935 `transparentWalk(o, d, inM)`
+- L1044 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L1053 `splitWalk(o, d, inM, tFirst)`
+- L1214 `farWeight(e, o, n)`
+- L1221 `farLamp(o, n, level)`
+- L1265 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
+- L1269 `main()`
+- L1422 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
+- L1462 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
+- L1507 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -5209,6 +5272,40 @@ Sky kernel 2: multiple scattering table, 64 directions per workgroup.
 - L9 include skycommon.glsl
 - L10 include skyintegrate.glsl
 - L15 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/sky_picture.comp`
+The clouds of the whole sky for water, mirrors and the light on the land, one pixel in 16 a frame; SOFT: its small copy.
+<!-- auto -->
+- L5 include farparams.glsl
+- L7 binding 0: sampler2D `picture`
+- L8 binding 1: image2D `outSoft`
+- L9 `main()`
+- L27 binding 0: sampler3D `cloudMapA`
+- L28 binding 1: sampler3D `cloudMapB`
+- L29 binding 2: sampler3D `cloudTable`
+- L30 binding 3: sampler3D `cloudNoise`
+- L31 binding 4: sampler3D `cloudLight`
+- L32 binding 5: sampler2D `transLut`
+- L33 binding 6: sampler2D `skyViewLut`
+- L34 binding 7: sampler3D `air`
+- L35 binding 8: sampler2D `hazeSun`
+- L36 binding 9: sampler3D `cloudMapC`
+- L37 binding 10: sampler2DArray `veilFibres`
+- L38 binding 11: sampler2DArray `veilCells`
+- L39 binding 12: image2D `picture`
+- L40 binding 13: uniform `SkyParams`
+- L41 include skycommon.glsl
+- L42 include skylookup.glsl
+- L43 include airgrid.glsl
+- L44 push constants
+- L45 include cloudshade.glsl
+- L46 include cloud.glsl
+- L47 include hazeshadow.glsl
+- L48 include veil.glsl
+- L49 include cloudmarch.glsl
+- L50 include skypicture.glsl
+- L51 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_transmittance.comp`
@@ -5262,6 +5359,14 @@ What shade.comp takes from the sky tables: skyRadiance, sunLight, moonLight, cel
 - L24 `skyOf(d, r, table)`
 - L41 `aboveHorizon(mu, r)` — 1 when a direction with elevation sine mu is above the planet's horizon seen from the camera, else 0.
 - L57 `airStart(d)` — Blocks along d until the air gets thicker (40 km up): the tables of far land's haze spend none of their ste...
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/skypicture.glsl`
+Where a direction lies in the picture of the sky, and the sky with its clouds as a place on the land sees it (skyOver).
+<!-- auto -->
+- L3 `skyPicAt(d)` — The whole sky with its clouds as the land under the camera sees it (docs/plans/V2/whole-sky.md), upper half...
+- L8 `skyPicWay(uv)`
+- L15 `skyOver(d, y, grey, picture)` — The sky seen from a place on the land or among the clouds; grey: a covered sky's light on level ground, for...
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sway.comp`
@@ -5322,6 +5427,16 @@ hitT to the game's projective depth at the jittered sample, render size, for the
 - L6 binding 1: image2D `depthOut`
 - L7 push constants
 - L8 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/veil.glsl`
+How thick the middle and the high clouds are at a place.
+<!-- auto -->
+- L6 `veilAt(p)` — x: strength of the middle layer in spreads of its noise, y: 0 a sheet, 1 cells, z: strength of the high one...
+- L13 `veilNoise(of, uv, turn, blocks, foot)` — blocks: how wide a texel is, foot: how wide a ray's trace is there
+- L19 `highCloud(p, c, foot)` — Optical thickness of the ice clouds straight up.
+- L25 `middleStrength(p, c, foot)` — Of the middle layer: how strong it is at a place, and from that its optical thickness straight up at a heig...
+- L30 `middleCloud(s, restless, h)`
 <!-- /auto -->
 
 ## `src/main/resources/assets/vulkanmod/shaders/basic/blit/`
@@ -6539,7 +6654,12 @@ Clouds follow the air; rain always has thick cloud.
 - L48 `stormReachesTheTop()`
 - L54 `rainHasThickCloud()` — What Geoforge promises where it rains: the air at the height of low cloud is full, and rises (its WeatherTe...
 - L62 `leanIsBounded()`
-- L67 `neighboursAreSmooth()`
+- L68 `dryAboveHasNoLayers()` — Without damp air up there nothing is up there: the scenes of low clouds alone stay as they are.
+- L73 `layersAboveFollowTheirAir()`
+- L75 `assertEquals(1, cloud(RAIN, 0.5)`
+- L77 `assertEquals(0, cloud(HUMIDITY_MID, 0.95)`
+- L80 `layersAboveAreCarriedByTheirWind()`
+- L86 `neighboursAreSmooth()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/CloudNoiseTest.java`

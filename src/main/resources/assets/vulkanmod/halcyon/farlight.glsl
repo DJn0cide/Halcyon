@@ -82,16 +82,18 @@ vec3 farColourAt(uint i, vec3 x) {
 }
 const uint FAR_WATER = 1u, FAR_SHINY = 2u, FAR_LEAF = 4u, FAR_GRASS = 8u;      // the colours' highest byte (FarColours.java)
 
+// The sky's light on a side of a block, at a height: the open one's, or that under the clouds.
+vec3 farAround(uint side, float y) {
+    vec3 open = texelFetch(air, ivec3(side, 0, AIR_SIDES), 0).rgb;
+    return fp.cloudLife.w > 0.0 ? mix(open, texelFetch(air, ivec3(side + 8u, 0, AIR_SIDES), 0).rgb, skyUnder(y)) : open;
+}
 // What falls on the side of a block: from the sun if nothing stands before it, and from all around.
 void farFalls(vec3 n, uint side, uint kind, vec3 c, float y, FarLamp s, out vec3 sun, out vec3 open) {
     float cosL = max(0.0, dot(n, s.dir));
     if ((kind & FAR_LEAF) != 0u) cosL = cosL * LEAF_TOP + LEAF_THROUGH * s.dir.y;      // light comes through a crown and out on every side
     sun = s.full * cosL;
     // what the land around throws back: taken to look like this block, half of what a wall sees and little of what lies open
-    vec3 land = mix(c, vec3(0.2), 0.5) * (texelFetch(air, ivec3(0, 0, AIR_SIDES), 0).rgb + s.full * max(s.dir.y, 0.0));
-    vec3 above = texelFetch(air, ivec3(side, 0, AIR_SIDES), 0).rgb;
-    float grey = fp.cloudLife.w > 0.0 ? cloudGrey(y) : 0.0;
-    if (grey > 0.0) above = mix(above, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb * (side == 0u ? 1.0 : side == 1u ? 0.0 : 0.4), grey);
+    vec3 land = mix(c, vec3(0.2), 0.5) * (farAround(0u, y) + s.full * max(s.dir.y, 0.0)), above = farAround(side, y);
     open = above + land * (side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);
     if ((kind & FAR_LEAF) != 0u) open *= LEAF_OPEN;                     // twigs shade each other
 }
@@ -203,8 +205,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
         sum = bed * exp(-FAR_WATER_SIGMA * seen) * (open * exp(-FAR_WATER_SIGMA * depth * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
     }
     if (water || (kind & FAR_SHINY) != 0u && top) {
-        vec3 r = normalize(vec3(d.x, max(-slope, 0.004), d.z)), seen = skyLight(normalize(vec3(d.x, max(-d.y, 0.02), d.z)));
-        if (fp.cloudLife.w > 0.0) seen = mix(seen, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb * cloudFrom(-d.y), cloudGrey(x.y));
+        vec3 r = normalize(vec3(d.x, max(-slope, 0.004), d.z)), seen = skyOver(normalize(vec3(d.x, max(-d.y, 0.02), d.z)), x.y, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb, skyPicture).rgb;
 #ifndef FAR_SKY_MIRROR
         FarHit m;
         if (water && farWalk(x, r, 0.0, fp.bend.w, m)) {

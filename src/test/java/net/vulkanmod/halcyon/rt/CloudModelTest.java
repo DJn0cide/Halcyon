@@ -64,6 +64,25 @@ class CloudModelTest {
         assertTrue(Math.hypot(c[CloudModel.LEAN_X], c[CloudModel.LEAN_Z]) <= CloudModel.LEAN_MOST + 1e-6);
         assertTrue(c[CloudModel.LEAN_X] > 0 && c[CloudModel.LEAN_Z] < 0);
     }
+    /** Without damp air up there nothing is up there: the scenes of low clouds alone stay as they are. */
+    @Test void dryAboveHasNoLayers() {
+        float[] c = cloud(HUMIDITY_LOW, 0.8, RISING, 0.5);
+        assertEquals(0, c[CloudModel.MID_COVER], 0);
+        assertEquals(0, c[CloudModel.HIGH_COVER], 0);
+    }
+    @Test void layersAboveFollowTheirAir() {
+        assertEquals(1, cloud(HUMIDITY_MID, 0.98)[CloudModel.MID_COVER], 1e-6);
+        assertEquals(1, cloud(RAIN, 0.5)[CloudModel.MID_COVER], 1e-6);          // rain falls from deep cloud
+        assertTrue(cloud(HUMIDITY_MID, 0.72)[CloudModel.MID_RESTLESS] > 0.9);
+        assertEquals(0, cloud(HUMIDITY_MID, 0.95)[CloudModel.MID_RESTLESS], 1e-6);        // a closed layer is a sheet
+        assertTrue(cloud(HUMIDITY_HIGH, 0.8)[CloudModel.HIGH_COVER] > 0.3);
+    }
+    @Test void layersAboveAreCarriedByTheirWind() {
+        float[] c = cloud(CARRY_X, 2, CARRY_HIGH_X, 10, CARRY_HIGH_Z, 4);
+        assertEquals(10, c[CloudModel.HIGH_X], 1e-6);
+        assertEquals(6, c[CloudModel.MID_X], 1e-6);
+        assertEquals(2, c[CloudModel.MID_Z], 1e-6);
+    }
     @Test void neighboursAreSmooth() {
         int[] of = {TEMPERATURE, DEW_POINT, HUMIDITY_LOW, RISING, WeatherSource.INSTABILITY, STORM, LID_HEIGHT, LID_STRENGTH, RAIN};
         double[][] span = {{-20, 35}, {-25, 25}, {0, 1}, {-1, 1}, {0, 1}, {0, 1}, {200, 2000}, {0, 1}, {0, 1}};

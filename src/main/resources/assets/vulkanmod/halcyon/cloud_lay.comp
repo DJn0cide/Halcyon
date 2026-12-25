@@ -9,11 +9,12 @@ layout(set = 0, binding = 3) uniform sampler3D air;
 layout(set = 0, binding = 4) uniform sampler2D skyViewLut;
 layout(set = 0, binding = 5) uniform sampler2D transLut;
 layout(set = 0, binding = 6, rgba16f) uniform image2D colour;
-layout(set = 0, binding = 7, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+layout(set = 0, binding = 7, rg16f) uniform writeonly image2D gMotion;
+layout(set = 0, binding = 8, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 #include "skycommon.glsl"
 #include "skylookup.glsl"
 #include "farparams.glsl"
-layout(push_constant) uniform LayPush { FarParams fp; };
+layout(push_constant) uniform LayPush { FarParams fp; vec2 blown; };        // blocks the wind has carried the clouds since the last frame
 #include "airgrid.glsl"
 vec4 airTo(vec3 d, vec2 uv, float t) {          // as in farlight.glsl
     float t0 = airStart(d), s = pow(clamp((t - t0) / max(fp.bend.w - t0, 1.0), 0.0, 1.0), 1.0 / 3.0) * float(AIR_GRID.z);
@@ -46,6 +47,13 @@ void main() {
     if (sum.a > 0.999) return;
     far /= max(weight, 1e-4);
     vec4 ndc = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
-    vec4 a = airTo(normalize(ndc.xyz / ndc.w - fp.eye.xyz), uv, hazed(min(far, land)));
+    vec3 d = normalize(ndc.xyz / ndc.w - fp.eye.xyz);
+    if (sum.a < 0.5 && fp.camDelta.w > 0.5) {           // the upscaler follows what one sees most of
+        vec3 x = fp.eye.xyz + d * far + fp.camDelta.xyz;
+        x.xz -= blown;
+        vec4 was = fp.prevViewProj * vec4(x, 1.0);
+        imageStore(gMotion, px, vec4((was.xy / was.w - vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0)) * vec2(0.5, -0.5), 0.0, 0.0));
+    }
+    vec4 a = airTo(d, uv, hazed(min(far, land)));
     imageStore(colour, px, vec4(imageLoad(colour, px).rgb * sum.a + a.rgb * (1.0 - sum.a) + sum.rgb * a.a, 1.0));
 }
