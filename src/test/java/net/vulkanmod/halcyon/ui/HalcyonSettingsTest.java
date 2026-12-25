@@ -2,6 +2,7 @@ package net.vulkanmod.halcyon.ui;
 
 import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
+import net.vulkanmod.halcyon.rt.SkyQuality;
 import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
@@ -50,6 +51,25 @@ class HalcyonSettingsTest {
         HalcyonSettings.apply(HalcyonSettings.read(json));
         assertEquals(TraceQuality.REACH_NEAR, TraceQuality.lightReach);
         TraceQuality.lightReach = TraceQuality.REACH_FAR;
+    }
+
+    @Test
+    void skyIsKeptByName() {
+        assertEquals(SkyQuality.Clouds.HIGH, SkyQuality.clouds);
+        assertEquals(SkyQuality.Haze.HIGH, SkyQuality.haze);
+        SkyQuality.clouds = SkyQuality.Clouds.OFF;
+        SkyQuality.haze = SkyQuality.Haze.ULTRA;
+        String json = HalcyonSettings.current().toString();
+        SkyQuality.clouds = SkyQuality.Clouds.HIGH;
+        SkyQuality.haze = SkyQuality.Haze.HIGH;
+        HalcyonSettings.apply(HalcyonSettings.read("{\"cloudQuality\": 3, \"hazeQuality\": \"thick\"}"));
+        assertEquals(SkyQuality.Clouds.HIGH, SkyQuality.clouds);
+        assertEquals(SkyQuality.Haze.HIGH, SkyQuality.haze);
+        HalcyonSettings.apply(HalcyonSettings.read(json));
+        assertEquals(SkyQuality.Clouds.OFF, SkyQuality.clouds);
+        assertEquals(SkyQuality.Haze.ULTRA, SkyQuality.haze);
+        SkyQuality.clouds = SkyQuality.Clouds.HIGH;
+        SkyQuality.haze = SkyQuality.Haze.HIGH;
     }
 
     @Test

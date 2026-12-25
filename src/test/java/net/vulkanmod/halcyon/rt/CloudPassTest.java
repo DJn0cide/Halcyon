@@ -63,6 +63,17 @@ class CloudPassTest {
         assertTrue(CloudPass.slant(1, 0, 0)[0] < 15);
     }
     /** A closed deck leaves 15 to 40 % of the light of a clear noon, a thin one most of it. */
+    @Test void sunGivesWayToTheMoonUnseen() {
+        float low = CloudPass.turn(500), high = CloudPass.turn(2500);
+        assertTrue(high < low && low < -0.04f && high > -0.2f, low + " " + high);          // the higher the clouds, the longer they keep the sun
+        assertEquals(0, CloudPass.own(true, high, high), 1e-6);
+        assertEquals(0, CloudPass.own(false, high, high), 1e-6);
+        assertEquals(1, CloudPass.own(true, high + 0.021f, high), 1e-6);
+        assertEquals(1, CloudPass.own(false, high - 0.041f, high), 1e-6);
+        assertEquals(0, CloudPass.onLand(true, -0.04f, 1), 1e-6);
+        assertEquals(1, CloudPass.onLand(true, 0.5f, 1), 1e-6);
+    }
+
     @Test void greyLightIsLess() {
         assertTrue(CloudPass.through(250, 0.3f) > 0.15 && CloudPass.through(250, 0.3f) < 0.4);
         assertTrue(CloudPass.through(20, 0) > 0.85);

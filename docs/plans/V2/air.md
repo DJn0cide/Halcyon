@@ -10,7 +10,7 @@ Replaces the coarse table of `far_air.comp` (32 x 32 x 32). Colours, curve and t
 | `HazeModel` | air to haze: how much, over which height it thins, from which ground on |
 | `HazeAir` | the two marks as images on the card; where the squares lie (`farparams.glsl`, `weather`) |
 | `HazeSun`, `far_sun.comp` with `HAZE` | from which height on the sun clears the land, 256 x 256 spots to the end of the reach; 32 rows a frame into the image not being read |
-| `far_air.comp`, `airgrid.glsl` | the haze itself: 160 x 90 directions, 64 slices that widen with distance (90 blocks deep at 250, 1,400 at 16,000), plus the light on a block's six sides and what the sky needs |
+| `far_air.comp`, `airgrid.glsl` | the haze itself: 160 x 90 directions (haze quality High; `clouds.md`, Settings), 64 slices that widen with distance (90 blocks deep at 250, 1,400 at 16,000), plus the light on a block's six sides and what the sky needs |
 
 ## How it looks right
 - **Shadows:** three looks a slice into the sun table, so mountains darken the haze behind them. Only the straight sunlight is shaded.

@@ -13,6 +13,7 @@ import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.AccelFrame;
 import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.FarQuality;
+import net.vulkanmod.halcyon.rt.SkyQuality;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
@@ -67,6 +68,9 @@ public final class HalcyonPages {
     /** Far land to 4096 chunks against none, and big caverns below ground against none (docs/plans/M7/far-land.md, far-caves.md). */
     static final double FAR_COST_MS = 1.22, FAR_CAVES_COST_MS = 0.42;
 
+    /** Clouds, High against off, and haze, Ultra against High (debug/clouds/profile.md). */
+    static final double CLOUDS_COST_MS = 0.87, HAZE_COST_MS = 0.06;
+
     private HalcyonPages() {}
 
     /** Why the ray tracing options cannot be used, or null when they can. */
@@ -80,6 +84,7 @@ public final class HalcyonPages {
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Post", post()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("World", world()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Far land", farLand()));
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("Sky", sky()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Performance", performance()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Debug", debug()));
         return pages;
@@ -220,6 +225,21 @@ public final class HalcyonPages {
                 + "Automatic takes three of every eight threads the processor has, at most 6.\nCost: processor time while land loads, none once it is there"));
         for (Option<?> o : new Option<?>[]{distance, detail, caves, threads}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
         return new OptionBlock[]{new OptionBlock("", new Option<?>[]{distance, detail, caves, threads})};
+    }
+
+    private static OptionBlock[] sky() {
+        CyclingOption<String> clouds = new CyclingOption<>(Component.literal("Clouds"), new String[]{"Off", "Low", "Medium", "High", "Ultra"},
+                v -> { SkyQuality.clouds = SkyQuality.Clouds.parse(v); HalcyonSettings.save(); },
+                () -> switch (SkyQuality.clouds) { case OFF -> "Off"; case LOW -> "Low"; case MEDIUM -> "Medium"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
+        clouds.setTranslator(Component::literal);
+        clouds.setTooltip(tooltip("The clouds of the weather, their shadows and their light. Medium and Low take fewer, longer steps through them: softer detail, and with Low faint stripes on tall clouds at sunset. Ultra works out four times as many rays, for finer edges while you move, and costs about 0.3 ms more than High. Low saves about 0.4 ms at sunset, 0.15 by day.", CLOUDS_COST_MS, "High against off, storm at sunset, FSR Quality; by day about 0.5"));
+        CyclingOption<String> haze = new CyclingOption<>(Component.literal("Haze"), new String[]{"Low", "Medium", "High", "Ultra"},
+                v -> { SkyQuality.haze = SkyQuality.Haze.parse(v); HalcyonSettings.save(); },
+                () -> switch (SkyQuality.haze) { case LOW -> "Low"; case MEDIUM -> "Medium"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
+        haze.setTranslator(Component::literal);
+        haze.setTooltip(tooltip("How fine the haze and the shadows of mountains and clouds in it are worked out. How much haze there is does not change. Low and Medium blur the edges of sunbeams; Ultra sharpens them. Low saves about 0.05 ms against High.", HAZE_COST_MS, "Ultra against High, FSR Quality"));
+        for (Option<?> o : new Option<?>[]{clouds, haze}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{clouds, haze})};
     }
 
     private static OptionBlock[] performance() {

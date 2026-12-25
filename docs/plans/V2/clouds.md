@@ -23,10 +23,21 @@ the cover: `0.5 + 0.24 * (noise - cut)`, so the share of the sky is exactly the 
 
 ## Light
 - Sun or moon: a few places on the way to the next height the volume of light keeps, and exactly there the volume (`cloudAbove`): read between two heights it draws stripes, at sunset they lie 700 blocks apart along the light. Every step along the ray looks at other places on that way (`spot`), or the edges of shade are grainy. Two phases, and what has been scattered so often that it comes from everywhere (`1 / (1 + 0.11 * thickness)`).
+- **A low sun** (more than 250 blocks along the light between two heights) needs more, or a tall cloud shows a stripe at every height: each look reads its own place in the maps (`cloudPlace`), and the way goes on to the next height, the first counting less and less as it comes near. Clouds Low leaves this out.
+- **Dusk and dawn:** `lightAt` gives the sun by height and place, so the planet's shadow climbs up through the clouds, and far ones toward the sunset shine longest. The volume changes from sun to moon when a cloud at the top of all loses the sun (`CloudPass.turn`). Around that both lights fall on every cloud, by half its column instead of the volume (`own` is 0 at the change), so nobody sees it.
+  The land loses the sun earlier: from then until the change `cloudShade` gives the mean of the cover (`onLand`, `cloudSpan.w`).
 - **Mountains shade clouds:** the haze's table of land shadows (`hazeshadow.glsl`, `HazeSun`), read at every place that is lit.
 - **Sky and ground** light a cloud from straight up, from the sides and from below; only the sky above made it beige by day and orange at dusk. Sky light is made half grey first, or thick clouds show blue streaks. A low sun shines full on the side of a heap, but grazes a layer.
 - On the land, far land and in the haze: times `cloudShade`. The radiance cache follows by itself.
 - **Grey sky** (`cloudGrey`): the share of cover over the camera replaces the open sky by an even grey one, `CloudPass.through` of all light. One number for everything in sight, fading out up through the cloud.
+
+## Settings (page Sky)
+`SkyQuality`; saved, `-Dhalcyon.cloudQuality`, `-Dhalcyon.hazeQuality`, bench keys of the same names. High is what everything here was made and measured with; costs: `debug/clouds/profile.md`.
+- Clouds: Off; Low half the steps, without the second height; Medium 0.7 of the steps; Ultra a ray for every pixel of the half-size picture.
+- Haze: directions x looks for the sun on each piece of the way: Low 96 x 54, 1; Medium 128 x 72, 2; High 160 x 90, 3; Ultra 240 x 135, 5. The 64 distances stay, all lookups count on them.
+
+## Rain and snow
+The game's own until W5, drawn round the camera at any height. `RainBelowCloudsM` ends them at the clouds' foot over the camera; above it there are no splashes and no sound either.
 
 ## Gotchas
 - **The eye's place in a noise wraps**, so it may only be multiplied by whole numbers: at 0.29 every tower changed its shape at each line of 1,024 blocks. The heads of towers have their own place, `cloudDrift.zw`, repeating after 3,520 (`CloudPassTest.headsKeepTheirPlace`).

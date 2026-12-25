@@ -54,6 +54,9 @@ final class CloudPass {
     /** The last picture cannot be used: the clock, the place or the size jumped, or there was none. */
     private static boolean fresh = true;
     private static float blownX, blownZ;
+    /** How much of the light in the clouds goes by the volume ({@link #own}), and the height of their foot over the camera. */
+    private static float own, base;
+    private static long madeAt;
     private static double lastSeconds = Double.NaN, lastX, lastZ, driftX, driftZ, leanX, leanZ;
     private static double mapsMs, marchMs, layMs;
     private static long mapSamples, marchSamples;
@@ -93,6 +96,19 @@ final class CloudPass {
         return new float[]{x / up, z / up, (float) Math.sqrt(x * x / (up * up) + z * z / (up * up) + 1)};
     }
 
+    /** The sine of the sun's height at which the volume of light changes from sun to moon: when a cloud that high above the camera has just lost it. */
+    static float turn(float high) {
+        double up = Math.max(high - PlanetModel.SURFACE_Y, 0) / PlanetModel.radiusBlocks();
+        return (float) -Math.sqrt(up * (2 + up)) / (float) (1 + up) - 0.02f;
+    }
+    private static float rise(float from, float to, float x) { x = Math.clamp((x - from) / (to - from), 0f, 1f); return x * x * (3 - 2 * x); }
+    /** How much of its light the clouds take by way of the volume. None at the change, so nobody sees it: there both lights fall on every cloud as on an average one. */
+    static float own(boolean bySun, float sunY, float turn) { return bySun ? rise(turn, turn + 0.02f, sunY) : 1 - rise(turn - 0.04f, turn, sunY); }
+    /** The same for the shadows of clouds on the land, which loses the sun earlier than they do. */
+    static float onLand(boolean bySun, float sunY, float own) { return bySun ? rise(-0.035f, -0.01f, sunY) : own; }
+    /** The game's rain and snow end here, the foot of the clouds over the camera. Without clouds of ours they go up as far as the game likes. */
+    static int rainTop() { return on && System.nanoTime() - madeAt < 1_000_000_000L ? (int) Math.floor(base) : Integer.MAX_VALUE; }
+
     /** What a closed layer lets through of all light: the rest goes back up. A place in it holds about half of what the thickest cloud does. */
     static float through(float blocks, float wet) { return 1 / (1 + 0.11f * 0.05f * blocks * (1 + wet)); }
 
@@ -100,7 +116,7 @@ final class CloudPass {
         noiseStage = new ImageStage("cloud_noise.comp", "cloud noise", 0, 1, false, 0, 1);
         mapStage = new ImageStage("cloud_map.comp", "cloud map", 4, 2, false, 16, 1).linear(1, 2, 3).repeating(0);
         lightStage = new ImageStage("cloud_light.comp", "cloud light", 5, 1, false, 48, 1).linear(2).repeating(0, 1, 3, 4);
-        marchStage = new ImageStage("cloud_march.comp", "cloud march", 10, 2, true, 24, 1).linear(2, 5, 6, 7, 9).repeating(0, 1, 3, 4);
+        marchStage = new ImageStage("cloud_march.comp", "cloud march", 10, 2, true, 32, 1).linear(2, 5, 6, 7, 9).repeating(0, 1, 3, 4);
         buildStage = new ImageStage("cloud_build.comp", "cloud build", 4, 2, false, 24, 1);
         layStage = new ImageStage("cloud_lay.comp", "cloud lay", 6, 1, true, 8, 1).linear(3, 4, 5);
         flat = FarPass.table(CloudNoise.SIZE, CloudNoise.SIZE, 1, VK_FORMAT_R16G16_SFLOAT);
@@ -171,7 +187,7 @@ final class CloudPass {
         for (int i = 0; i < PARAM_BYTES; i += 4) b.putFloat(begin + i, 0);
         boolean was = on;
         on = false;
-        if (mode == 0 || failed) return;
+        if (mode == 0 || SkyQuality.clouds == SkyQuality.Clouds.OFF || failed) return;
         try {
             if (files == null) { files = CompletableFuture.supplyAsync(CloudPass::read); return; }
             if (!files.isDone()) return;
@@ -197,7 +213,7 @@ final class CloudPass {
 
             int back = 1 - shown;
             if (row == 0 || anew) {            // the next volume of light, for the light as it is now
-                Vector3f sun = SkyPass.sun(), l = sun.y > -0.09f ? sun : SkyPass.moon();
+                Vector3f sun = SkyPass.sun(), l = sun.y > turn(high) ? sun : SkyPass.moon();
                 float[] s = slant(l.x, l.y, l.z);
                 lies[back] = new float[]{s[0], s[1], Math.min(low + 200, high), s[2], low, 1 / (high - low), high, l == sun ? 1 : 0};
                 row = 0;
@@ -205,6 +221,10 @@ final class CloudPass {
             boolean whole = row == TURNS - 1 || anew;
             float[] read = anew ? lies[back] : lies[shown];
             bySun = read[7] != 0;
+            float sunY = SkyPass.sun().y;
+            own = own(bySun, sunY, turn(read[6]));
+            base = air.cloud(CloudModel.BASE);
+            madeAt = System.nanoTime();
             for (int i = 0; i < LEVELS; i++) b.putFloat(within(x, WIDTH[i])).putFloat(within(z, WIDTH[i])).putFloat((float) (1 / WIDTH[i])).putFloat(0);
             b.putFloat((float) age(seconds, 0)).putFloat((float) age(seconds, 1)).putFloat((float) share(seconds)).putFloat(1);
             for (int i = 0; i < 2; i++) b.putFloat((float) (born(seconds, i, 0) / 65536)).putFloat((float) (born(seconds, i, 1) / 65536)).putFloat(0).putFloat(0);
@@ -212,9 +232,9 @@ final class CloudPass {
             b.putFloat(within(x - driftX, BILLOWS)).putFloat(within(z - driftZ, BILLOWS)).putFloat(within(x - driftX, WIDE)).putFloat(within(z - driftZ, WIDE));
             for (int i = 0; i < 4; i++) b.putFloat(read[i]);
             for (int i = 4; i < 7; i++) b.putFloat(read[i]);
-            b.putFloat(0);
+            b.putFloat(onLand(bySun, sunY, own));
             float cover = air.cloud(CloudModel.COVER), thick = air.cloud(CloudModel.THICK);
-            b.putFloat(cover).putFloat(through(thick, air.cloud(CloudModel.WET))).putFloat(air.cloud(CloudModel.BASE)).putFloat(1 / Math.max(thick, 1));
+            b.putFloat(cover).putFloat(through(thick, air.cloud(CloudModel.WET))).putFloat(base).putFloat(1 / Math.max(thick, 1));
             on = true;
 
             try (MemoryStack stack = outer.push()) {
@@ -259,13 +279,14 @@ final class CloudPass {
                 fresh = true;
                 toGeneral(cb, stack, seen[0], seen[1], far[0], far[1], rays, raysFar);
             }
-            boolean few = mode != 2;
+            SkyQuality.Clouds q = SkyQuality.clouds;
+            boolean few = mode != 2 && !q.every;
             int now = ++frame & 1;
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "clouds");
             AccelFrame.stamp(cb, slot, AccelFrame.CLOUD + 2);
             barrier(cb, stack);
             long params = FarPass.paramsAddress(slot);
-            ByteBuffer push = stack.calloc(24).putLong(0, params).putInt(8, frame).putInt(12, few ? 2 : 1).putFloat(16, finer).putInt(20, bySun ? 1 : 0);
+            ByteBuffer push = stack.calloc(32).putLong(0, params).putInt(8, frame).putInt(12, few ? 2 : 1).putFloat(16, finer * q.steps).putInt(20, bySun ? 1 : 0).putFloat(24, own).putInt(28, q.smooth ? 1 : 0);
             marchStage.record(cb, slot, 0, stack, new long[]{mapA[2], mapB[2], table[2], noise[2], light[shown][2], SkyPass.transView(), SkyPass.skyViewView(), FarPass.airView(), g.view[GBuffer.HIT_T], FarPass.hazeSunView()},
                     few ? new long[]{rays[2], raysFar[2]} : new long[]{seen[now][2], far[now][2]}, SkyPass.ubo(slot), 64, few ? (w + 1) / 2 : w, few ? (h + 1) / 2 : h, push);
             barrier(cb, stack);

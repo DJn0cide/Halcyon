@@ -115,9 +115,11 @@ class CloudPreview {
         float st = STEP[1]; float[] m = maps[1]; float u = Math.clamp(x / st + 256, 0f, 510.9f), v = Math.clamp(z / st + 256, 0f, 510.9f); int i = (int) u, j = (int) v, a = (j * MAP + i) * 8; float fx = u - i, fz = v - j;
         o[3] = mix(mix(m[a + 3], m[a + 11], fx), mix(m[a + MAP * 8 + 3], m[a + MAP * 8 + 11], fx), fz);
     }
-    static float density(float x, float y, float z, P p, boolean fine) {        // xz from the eye, y the world's height
+    static float density(float x, float y, float z, P p, boolean fine) { return density(x, y, z, p, fine, null); }
+    static float density(float x, float y, float z, P p, boolean fine, float[] of) {        // xz from the eye, y the world's height
         float px = x - leanX * (y - leanY), pz = z - leanZ * (y - leanY); float[] m = p.m, t = p.t;
         read(px, pz, m, 8);
+        if (of != null) { int k = LIGHT.equals("new") ? 3 : 1; System.arraycopy(of, k, m, k, 8 - k); };
         float h = (y - m[1]) / m[2];
         if (h <= 0 || h >= 1 || m[0] < .12f) return 0;
         shape(m[0], h, m[4], m[5], t);
@@ -134,6 +136,60 @@ class CloudPreview {
         shape(m[0] + out * m[7], Math.clamp(h + (h * ROOM * t[2] * (BILL + BIG * tall) - out * mix(1, ss(0, .2f, h), ss(.05f, .3f, m[4]))) / m[2], .001f, 1f), m[4], m[5], t);
         return Math.min(t[0] * mix(1.4f, 2.4f, ss(.05f, .4f, m[4])), 1) * .1f * (1 + m[6]);
     }
+    /** The light's way: "true" to the end of the cloud, or as the game does it: "old" up to the next height of the volume of light, "new" up to the next two, blended. */
+    static final String LIGHT = System.getProperty("light", "true");
+    static final int HEIGHTS = 32, COLUMNS = 256;
+    static final float[][] volume = new float[2][];
+    static float slantX, slantZ, slantW, from;
+    /** cloud_light.comp */
+    static void volume(float lx, float ly, float lz) {
+        slantX = lx / ly; slantZ = lz / ly; slantW = 1 / ly; from = Math.min(low + 200, high);
+        if (LIGHT.equals("true")) return;
+        float layer = (high - low) / HEIGHTS;
+        for (int l = 0; l < 2; l++) {
+            float wide = STEP[l] * MAP / COLUMNS; float[] v = volume[l] = new float[COLUMNS * COLUMNS * HEIGHTS];
+            int looks = 2 * Math.clamp((int) Math.ceil(.5 * layer * slantW / wide), 1, 6);
+            IntStream.range(0, COLUMNS).parallel().forEach(j -> { P p = new P(); for (int i = 0; i < COLUMNS; i++) {
+                float x = (i + .5f - COLUMNS / 2) * wide, z = (j + .5f - COLUMNS / 2) * wide, y = high, dy = layer / looks, sum = 0;
+                for (int k = HEIGHTS - 1; k >= 0; k--, y -= layer) for (int n = 0; n < looks; n++) {
+                    float h = y - (n + .5f) * dy;
+                    sum += density(x + slantX * (h - from), h, z + slantZ * (h - from), p, false) * dy * slantW;
+                    if (n == looks / 2 - 1) v[(k * COLUMNS + j) * COLUMNS + i] = Math.min(sum, 200);
+                }
+            } });
+        }
+    }
+    static float above(float x, float y, float z) {
+        if (y >= high) return 0;
+        x -= slantX * (y - from); z -= slantZ * (y - from);
+        int l = Math.max(Math.abs(x), Math.abs(z)) < 7400 ? 0 : 1; float wide = STEP[l] * MAP / COLUMNS, k = Math.clamp((y - low) / (high - low) * HEIGHTS, .5f, HEIGHTS - .5f) - .5f;
+        float u = Math.clamp(x / wide + COLUMNS / 2 - .5f, 0f, COLUMNS - 1.001f), w = Math.clamp(z / wide + COLUMNS / 2 - .5f, 0f, COLUMNS - 1.001f); int k0 = Math.min((int) k, HEIGHTS - 2), i = (int) u, j = (int) w; float[] v = volume[l];
+        float[] at = new float[2];
+        for (int n = 0; n < 2; n++) { int a = ((k0 + n) * COLUMNS + j) * COLUMNS + i; at[n] = mix(mix(v[a], v[a + 1], u - i), mix(v[a + COLUMNS], v[a + COLUMNS + 1], u - i), w - j); }
+        return mix(at[0], at[1], k - k0);
+    }
+    static float before(float x, float y, float z, P p, P q, float lx, float ly, float lz, float spot) {
+        if (LIGHT.equals("true")) {
+            float sum = 0;
+            for (float e = 0, d = 12; e < 9000 && y + ly * e < high; e += d, d = Math.min(d * 1.12f, 60)) { float g = e + d * spot; sum += density(x + lx * g, y + ly * g, z + lz * g, q, false) * d; }
+            return sum;
+        }
+        float layer = (high - low) / HEIGHTS, apart = layer * slantW, next = (float) Math.ceil((y + 52 / slantW - low) / layer - .5), way = (Math.min(low + (next + .5f) * layer, high) - y) * slantW;
+        int looks = apart < 70 ? 2 : apart < 250 ? 3 : apart < 600 ? 4 : 5; if (LIGHT.endsWith("8")) looks = 8;
+        float sum = 0, done = 0;
+        if (LIGHT.startsWith("old")) {
+            for (int j = 1; j <= looks; j++) { float to = (float) (j * j) / (looks * looks), g = way * mix(done, to, spot); sum += density(x + lx * g, y + ly * g, z + lz * g, q, false, LIGHT.equals("old") ? p.m : null) * way * (to - done); done = to; }
+            return sum + above(x + lx * way, y + ly * way, z + lz * way);
+        }
+        float[] of = LIGHT.equals("new") ? p.m : null;        // "whole": every look reads its own place's numbers
+        // the first height counts less and less as it comes near, so nothing jumps when the next one takes its place
+        float share = Math.clamp((way - 52) / apart, 0f, 1f), way2 = Math.min(way + apart, (high - y) * slantW), first = 0; way2 = Math.max(way2, way);
+        for (int j = 1; j <= looks; j++) { float to = (float) (j * j) / (looks * looks), g = way * mix(done, to, spot); first += density(x + lx * g, y + ly * g, z + lz * g, q, false, of) * way * (to - done); done = to; }
+        if (share >= .999f) return first + above(x + lx * way, y + ly * way, z + lz * way);
+        int more = apart < 250 ? 1 : apart < 600 ? 2 : 3;
+        for (int j = 0; j < more; j++) { float g = mix(way, way2, (j + spot) / more); sum += density(x + lx * g, y + ly * g, z + lz * g, q, false, of) * (way2 - way) / more; }
+        return first + mix(sum + above(x + lx * way2, y + ly * way2, z + lz * way2), above(x + lx * way, y + ly * way, z + lz * way), share);
+    }
     static float ROOM = Float.parseFloat(System.getProperty("room", ".5")), BIG = 420, BILL = 170, FRAY = 50;
     static float hg(float c, float g) { float k = Math.max(1 + g * g - 2 * g * c, 1e-4f); return (1 - g * g) / (4 * (float) Math.PI * k * (float) Math.sqrt(k)); }
     static float height(float t, float dy, float f) { return ey + t * (dy + f * t / 796000f); }
@@ -145,11 +201,12 @@ class CloudPreview {
         leanX = c1[10]; leanZ = c1[11]; leanY = c1[1];
         maps(parsed);
         float cu = (float) Math.sqrt(1 - sunUp * sunUp), lx = -(float) Math.sin(Math.toRadians(sunYaw)) * cu, lz = (float) Math.cos(Math.toRadians(sunYaw)) * cu, ly = sunUp;
+        volume(lx, ly, lz);
         double yw = Math.toRadians(yaw), pt = Math.toRadians(pitch);
         double[] f = {-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)}, r = {-Math.cos(yw), 0, -Math.sin(yw)}, u = {r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]};
         double tan = Math.tan(Math.toRadians(35));
         float warm = ss(.45f, .02f, sunUp); float[] sun = {20, 20 * mix(.97f, .62f, warm), 20 * mix(.93f, .32f, warm)}, up = {.9f * mix(1, .7f, warm), 1.4f * mix(1, .7f, warm), 2.5f * mix(1, .7f, warm)};
-        for (int k = 0; k < 3; k++) up[k] *= 1.1f;
+        for (int k = 0; k < 3; k++) up[k] *= sunUp > .07f ? 1.1f : .08f;          // dusk: the sun alone lights them
         IntStream.range(0, H).parallel().forEach(j -> { P p = new P(), q = new P(); for (int i = 0; i < W; i++) {
             double a = (2 * (i + .5) / W - 1) * tan * W / H, b = (1 - 2 * (j + .5) / H) * tan;
             double dx = f[0] + r[0] * a + u[0] * b, dy = f[1] + r[1] * a + u[1] * b, dz = f[2] + r[2] * a + u[2] * b, le = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -170,8 +227,7 @@ class CloudPreview {
                     if (dens <= 0) { empty++; t += dt; continue; }
                     if (empty > 5) { empty = 0; t = Math.max(t0, t - lo * .8f); continue; }
                     empty = 0;
-                    float bill = p.bill, base = p.m[1], thick = p.m[2], col = p.m[3], before = density(X + lx * 14, Y + ly * 14, Z + lz * 14, q, false) * 24 + density(X + lx * 38, Y + ly * 38, Z + lz * 38, q, false) * 28;
-                    for (float e = 52, d2 = 30; e < 2600; e += d2, d2 *= 1.35f) { float g = e + d2 / 2; before += density(X + lx * g, Y + ly * g, Z + lz * g, q, false) * d2; }
+                    float bill = p.bill, base = p.m[1], thick = p.m[2], col = p.m[3], before = before(X, Y, Z, p, q, lx, ly, lz, (jit + .618034f * n) % 1);
                     read1(X - leanX * (Y - leanY), Z - leanZ * (Y - leanY), q.q); if (SMOOTH) col = q.q[3];
                     float in = cl((Y - base) / thick), direct = ph0 * exp(-before) + ph1 * .55f * exp(-before * .22f), white = 1 - 1 / (1 + .11f * col);
                     direct += (.25f + .75f * Math.max(ly, 0)) / 3.14159f * white / (1 + .11f * before);
@@ -203,6 +259,8 @@ class CloudPreview {
                 case "tower" -> scene("temp:26;damp:0.7;low:0.62;rising:0.8;inst:1;storm:1;wind:5;sx:-5000;sz:-900;spot:3000", 0, 220, -900, 90, -10, .25f, 40, W, H, img);
                 case "towerback" -> scene("temp:26;damp:0.7;low:0.62;rising:0.8;inst:1;storm:1;wind:5;sx:-5000;sz:-900;spot:3000", 0, 220, -900, 90, -10, .25f, 100, W, H, img);
                 case "stormw" -> scene("temp:26;damp:0.7;low:0.62;rising:0.8;inst:1;storm:1;wind:5;sx:-5000;sz:-900;spot:3000", 1500, 220, 2600, 120, -14, .25f, 90, W, H, img);
+                case "dusk" -> scene("temp:20;damp:0.7;low:0.7;rising:0.8;inst:1;storm:1;wind:5;sx:-7000;sz:-900;spot:3000", 0, 900, -900, 90, 0, .07f, 0, W, H, img);
+                case "duskside" -> scene("temp:20;damp:0.7;low:0.7;rising:0.8;inst:1;storm:1;wind:5;sx:-7000;sz:-900;spot:3000", 0, 1100, -900, 100, 0, .07f, -40, W, H, img);
                 case "land" -> scene("temp:20;damp:0.55;low:0.62;rising:0.35;inst:0.45;wind:3", 0, 560, -900, 0, 12, .7f, 120, W, H, img);
                 case "grey" -> scene("temp:12;damp:0.85;low:1;rising:0.3;inst:0.05;lid:1.5;rain:0.1;wind:4", 0, 150, -900, 0, -12, .8f, 90, W, H, img);
             }

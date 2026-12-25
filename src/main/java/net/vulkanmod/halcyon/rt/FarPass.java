@@ -32,13 +32,15 @@ final class FarPass {
     /** Bench scenes only: 0 no far land, 1 as in the game, 2 far land over the loaded chunks as well, to compare the two. */
     static int mode = 1;
 
-    private static final int PARAM_BYTES = 672 + HazeAir.PARAM_BYTES + CloudPass.PARAM_BYTES, AIR_W = 160, AIR_H = 90, AIR_LAYERS = 66, SUN = 128;      // the grid: airgrid.glsl
+    private static final int PARAM_BYTES = 672 + HazeAir.PARAM_BYTES + CloudPass.PARAM_BYTES, AIR_LAYERS = 66, SUN = 128;      // the grid: airgrid.glsl
     private static ImageStage land, air, shadows;
     private static HazeSun hazeSun;
     private static HazeAir hazeAir;
     private static long[] params, paramAlloc, paramPtr;
     /** {image, allocation, view}: haze (far_air.comp), and from which height the sun clears far land (far_sun.comp). */
     private static long[] airTable, sunTable;
+    /** What the haze's grid was made for. */
+    private static SkyQuality.Haze airFor;
     /** Where the table of the sun lies (corner, height, blocks a spot) and of which view it is. */
     private static double[] sunLies;
     private static int sunTurn;
@@ -75,12 +77,26 @@ final class FarPass {
             params[i] = b[0]; paramAlloc[i] = b[1]; paramPtr[i] = b[2];
         }
         land = new ImageStage("far.comp", "far land", 8, 3, true, 16, 1).linear(0, 1, 2).repeating(7);
-        air = new ImageStage("far_air.comp", "far air", 7, 1, true, 8, 1).linear(0, 1, 2, 3, 4, 5).repeating(6);
+        air = new ImageStage("far_air.comp", "far air", 7, 1, true, 16, 1).linear(0, 1, 2, 3, 4, 5).repeating(6);
         shadows = new ImageStage("far_sun.comp", "far sun", 2, 1, true, 16, 1).linear(0, 1);
-        airTable = table(AIR_W, AIR_H, AIR_LAYERS, VK_FORMAT_R16G16B16A16_SFLOAT);
+        airFor = SkyQuality.haze;
+        airTable = table(airFor.wide, airFor.high, AIR_LAYERS, VK_FORMAT_R16G16B16A16_SFLOAT);
         hazeSun = new HazeSun();
         hazeAir = new HazeAir();
         sunTable = table(SUN, SUN, VK_FORMAT_R16G16_SFLOAT);
+    }
+
+    /** Another haze quality: the grid anew. The next frame's barrier brings both images into their layout again; the sun's is written whole. */
+    private static void regrid() {
+        if (airFor == SkyQuality.haze) return;
+        Vulkan.waitIdle();
+        airFor = SkyQuality.haze;
+        long[] made = table(airFor.wide, airFor.high, AIR_LAYERS, VK_FORMAT_R16G16B16A16_SFLOAT);
+        vkDestroyImageView(Vulkan.getVkDevice(), airTable[2], null);
+        Vma.vmaDestroyImage(Vulkan.getAllocator(), airTable[0], airTable[1]);
+        airTable = made;
+        tablesReady = false;
+        sunLies = null;
     }
 
     static long[] table(int w, int h, int format) { return table(w, h, 1, format); }
@@ -117,6 +133,7 @@ final class FarPass {
         if (!inShading()) return;
         try (MemoryStack stack = outer.push()) {
             if (land == null) init();
+            regrid();
             AccelFrame.stamp(cb, slot, AccelFrame.FAR + 2);
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "far land: new tiles and tables");
             FarLand far = FarLand.get();
@@ -161,7 +178,6 @@ final class FarPass {
                 CloudPass.prepare(cb, slot, stack, paramsAddress(slot), x, y, z, hazeAir, far.haze() <= 0 || SkyPass.airless(), b);
             }
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), paramAlloc[slot], 0, PARAM_BYTES);
-            ByteBuffer push = stack.malloc(8).putLong(0, paramsAddress(slot));
 
             var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)
                     .dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
@@ -178,7 +194,7 @@ final class FarPass {
             }
             if (any) {
                 vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
-                air.record(cb, slot, 0, stack, new long[]{SkyPass.transView(), SkyPass.scatterView(), SkyPass.skyViewView(), hazeSun.view(), hazeAir.view(0), hazeAir.view(1), cloudLight()}, new long[]{airTable[2]}, SkyPass.ubo(slot), 64, AIR_W, AIR_H, push);
+                air.record(cb, slot, 0, stack, new long[]{SkyPass.transView(), SkyPass.scatterView(), SkyPass.skyViewView(), hazeSun.view(), hazeAir.view(0), hazeAir.view(1), cloudLight()}, new long[]{airTable[2]}, SkyPass.ubo(slot), 64, airFor.wide, airFor.high, stack.calloc(16).putLong(0, paramsAddress(slot)).putInt(8, airFor.looks));
                 if (whole) shadows(cb, slot, stack, 1, 0);
                 else rowsLeft = true;
             }

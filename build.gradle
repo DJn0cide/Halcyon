@@ -170,6 +170,7 @@ test { useJUnitPlatform() }
 tasks.register('cloudPreview', JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = 'net.vulkanmod.halcyon.rt.CloudPreview'
+	systemProperty 'light', project.findProperty('light') ?: 'true'          // true, old, new: how the light's way is walked
 	args = ['debug/clouds/preview.png', project.hasProperty('old') ? '0' : '1', 'src/main/resources/assets/vulkanmod/halcyon/clouds/shape.png'] + (project.findProperty('scenes') ?: 'fair tower').split(' ').toList()
 }
 

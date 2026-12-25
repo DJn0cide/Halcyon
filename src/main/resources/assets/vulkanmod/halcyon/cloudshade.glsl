@@ -19,9 +19,13 @@ float cloudAbove(vec3 at) {
     if (l.y > 0.0) { q = fp.cloudAt[int(l.x) + 1]; a = mix(a, textureLod(cloudLight, vec3(q.xy + p * q.z, z + (l.x + 1.0) / 3.0), 0.0).r, l.y); }
     return a;
 }
-// The share of the sun or the moon that arrives at a place.
-float cloudShade(vec3 at) { return fp.cloudLife.w > 0.0 ? exp(-cloudAbove(at)) : 1.0; }
 // Under a grey sky: how much of what the open sky would send is replaced at a height (y in the world).
 float cloudGrey(float y) { return fp.cloudGrey.x * (1.0 - smoothstep(0.0, 1.0, (y - fp.cloudGrey.z) * fp.cloudGrey.w)); }
+// The share of the sun or the moon that arrives at a place. While the volume is of the one and the land's light of the other (dusk and dawn, CloudPass.onLand): the mean of the sky's cover.
+float cloudShade(vec3 at) {
+    if (fp.cloudLife.w <= 0.0) return 1.0;
+    float w = fp.cloudSpan.w, through = w > 0.0 ? exp(-cloudAbove(at)) : 0.0;
+    return w >= 1.0 ? through : mix(1.0 - cloudGrey(at.y) * (1.0 - fp.cloudGrey.y), through, w);
+}
 // What a grey sky sends from a direction, of its mean on level ground: brightest overhead (Moon and Spencer).
 float cloudFrom(float up) { return (1.0 + 2.0 * max(up, 0.0)) * (3.0 / 7.0); }

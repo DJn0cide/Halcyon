@@ -459,6 +459,8 @@ public final class PrimaryPass {
     public static void farMode(int mode) { FarPass.mode = mode; }
     /** Bench scenes: the same air everywhere, as "damp:0.95;wind:3" (HazeAir.parse); empty: as the world says. */
     public static void clouds(int mode) { CloudPass.mode = mode; }
+    /** The height at which the game's rain and snow end (RainBelowCloudsM). */
+    public static int rainTop() { return CloudPass.rainTop(); }
     public static void fixWeather(String text) { if (FarPass.MOD) HazeAir.fix(text); }
     /** The block textures changed: far land takes its colours from them. */
     public static void texturesChanged() { if (FarPass.MOD) FarLand.texturesChanged(); }

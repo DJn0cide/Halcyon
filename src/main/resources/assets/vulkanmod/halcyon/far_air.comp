@@ -17,7 +17,7 @@ layout(set = 0, binding = 8, std140) uniform SkyParams { vec4 sunDir; vec4 geo; 
 #include "skyintegrate.glsl"
 #include "skylookup.glsl"
 #include "farparams.glsl"
-layout(push_constant) uniform FarPush { FarParams fp; };
+layout(push_constant) uniform FarPush { FarParams fp; int shadowSteps; };
 #include "farwalk.glsl"
 #include "airgrid.glsl"
 #include "cloudshade.glsl"
@@ -75,7 +75,8 @@ float spread(float direct, float sine) { return (1.0 - direct) * min(2.0 * max(s
 
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(id, AIR_GRID.xy))) return;
+    ivec2 size = imageSize(outAir).xy;
+    if (any(greaterThanEqual(id, size))) return;
     if (id.y == 0 && id.x < 6) imageStore(outAir, ivec3(id.x, 0, AIR_SIDES), vec4(around(FAR_NORMAL[id.x]), 1.0));
     if (id == ivec2(6, 0)) {       // a grey sky, its mean on level ground
         vec3 all = around(vec3(0, 1, 0)) + sunLight() * max(sky.sunDir.y, 0.0) + moonLight() * max(sky.moonDir.y, 0.0);
@@ -86,7 +87,7 @@ void main() {
         imageStore(outAir, ivec3(id, AIR_SKY), vec4(0.0, 0.0, 0.0, 1.0));
         return;
     }
-    vec2 ndc = (vec2(id) + 0.5) / vec2(AIR_GRID.xy) * 2.0 - 1.0;
+    vec2 ndc = (vec2(id) + 0.5) / vec2(size) * 2.0 - 1.0;
     ndc.y = -ndc.y;
     vec4 far = fp.invViewProj * vec4(ndc, 0.5, 1.0);
     vec3 d = normalize(far.xyz / far.w - fp.eye.xyz), D = vec3(d.x, d.z, d.y), S = vec3(sky.sunDir.x, sky.sunDir.z, sky.sunDir.y), Sm = vec3(sky.moonDir.x, sky.moonDir.z, sky.moonDir.y);
@@ -94,7 +95,7 @@ void main() {
     vec3 P0 = vec3(0.0, 0.0, sky.geo.x), L = vec3(0.0), thr = vec3(1.0), plainL = vec3(0.0), plainThr = vec3(1.0);
     float cosT = dot(D, S), mieP = miePhase(cosT, MIE_G), rayP = rayleighPhase(cosT), cosM = dot(D, Sm), mieM = miePhase(cosM, MIE_G), rayM = rayleighPhase(cosM);
     float t0 = airStart(d), before = t0, flatWay = dot(d.xz, d.xz);
-    int steps = t0 > 0.0 ? 3 : 1, looks = max(SHADOW_STEPS / steps, 1);       // from high up the slices that hold the air are far away and long
+    int steps = t0 > 0.0 ? 3 : 1, looks = max(shadowSteps / steps, 1);       // from high up the slices that hold the air are far away and long
     for (int i = 0; i < AIR_GRID.z; i++) {
         float s = float(i + 1) / float(AIR_GRID.z), t = t0 + max(fp.bend.w - t0, 1.0) * s * s * s;       // the end of the slice in blocks
         for (int j = 0; j < steps; j++) {

@@ -8,6 +8,7 @@ import net.vulkanmod.Initializer;
 import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.FarQuality;
+import net.vulkanmod.halcyon.rt.SkyQuality;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
@@ -26,7 +27,7 @@ import java.util.List;
  */
 public final class HalcyonSettings {
     private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser", PBR = "pbrPacks", RELIEF = "relief", PARALLAX = "parallax",
-            FAR_DISTANCE = "farDistance", FAR_DETAIL = "farDetail", FAR_CAVES = "farCaves", FAR_THREADS = "farThreads";
+            FAR_DISTANCE = "farDistance", FAR_DETAIL = "farDetail", FAR_CAVES = "farCaves", FAR_THREADS = "farThreads", CLOUDS = "cloudQuality", HAZE = "hazeQuality";
     private static final List<String> PARALLAX_NAMES = List.of("off", "on", "silhouettes");
 
     private static boolean upscalerChosen = overridden(UPSCALER);
@@ -54,6 +55,8 @@ public final class HalcyonSettings {
             case FAR_DISTANCE -> System.getProperty("halcyon.farDistance") != null;
             case FAR_DETAIL -> System.getProperty("halcyon.farDetail") != null;
             case FAR_CAVES -> System.getProperty("halcyon.farCaves") != null;
+            case CLOUDS -> System.getProperty("halcyon.cloudQuality") != null;
+            case HAZE -> System.getProperty("halcyon.hazeQuality") != null;
             case FAR_THREADS -> System.getProperty("halcyon.farThreads") != null;
             default -> System.getProperty("halcyon.exposure") != null || System.getProperty("halcyon.exposureBias") != null;
         };
@@ -139,6 +142,8 @@ public final class HalcyonSettings {
         o.addProperty(FAR_DETAIL, FarQuality.detail.name());
         o.addProperty(FAR_CAVES, FarQuality.caves);
         o.addProperty(FAR_THREADS, FarQuality.threads);
+        o.addProperty(CLOUDS, SkyQuality.clouds.name());
+        o.addProperty(HAZE, SkyQuality.haze.name());
         return o;
     }
 
@@ -178,6 +183,8 @@ public final class HalcyonSettings {
         if (!overridden(FAR_DETAIL) && isString(o, FAR_DETAIL)) FarQuality.detail = FarQuality.Detail.parse(o.get(FAR_DETAIL).getAsString());
         if (!overridden(FAR_CAVES) && o.has(FAR_CAVES) && o.get(FAR_CAVES).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_CAVES).isBoolean()) FarQuality.caves = o.get(FAR_CAVES).getAsBoolean();
         if (!overridden(FAR_THREADS) && o.has(FAR_THREADS) && o.get(FAR_THREADS).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_THREADS).isNumber()) FarQuality.threads = FarQuality.threads(o.get(FAR_THREADS).getAsInt());
+        if (!overridden(CLOUDS) && isString(o, CLOUDS)) SkyQuality.clouds = SkyQuality.Clouds.parse(o.get(CLOUDS).getAsString());
+        if (!overridden(HAZE) && isString(o, HAZE)) SkyQuality.haze = SkyQuality.Haze.parse(o.get(HAZE).getAsString());
         if (overridden(MANUAL)) return;
         if (o.has(MANUAL) && o.get(MANUAL).isJsonPrimitive() && o.getAsJsonPrimitive(MANUAL).isBoolean()) ExposurePass.manual = o.get(MANUAL).getAsBoolean();
         if (o.has(COMPENSATION) && o.get(COMPENSATION).isJsonPrimitive() && o.getAsJsonPrimitive(COMPENSATION).isNumber()) {
