@@ -14,22 +14,7 @@ layout(set = 0, binding = 6, rgba16f) uniform writeonly image3D outC;
 layout(push_constant) uniform MapPush { FarParams fp; int row; };
 const float MOST = 2.8, GROWS = 0.24, LIFE = 1800.0;       // CloudNoise.java, CloudPass.java
 
-// Group g of the clouds' numbers (CloudModel.java) at a place, from the three squares of points.
-vec4 weatherOf(sampler2D of, int first, vec2 p, int g) {
-    vec2 size = vec2(192.0, 384.0);
-    for (int i = 0; i < 3; i++) {
-        vec4 q = fp.weather[first + i];
-        vec2 at = (p + q.xy) * q.z;
-        float e = max(abs(at.x - 32.0), abs(at.y - 32.0));
-        if (i < 2 && e > 28.0) continue;
-        vec4 v = textureLod(of, (clamp(at, 0.0, 63.0) + 0.5 + vec2(float(i) * 64.0, float(g) * 64.0)) / size, 0.0);
-        if (i == 2 || e <= 24.0) return v;
-        vec4 n = fp.weather[first + i + 1];
-        return mix(v, textureLod(of, (clamp((p + n.xy) * n.z, 0.0, 63.0) + 0.5 + vec2(float(i + 1) * 64.0, float(g) * 64.0)) / size, 0.0), smoothstep(24.0, 28.0, e));
-    }
-    return vec4(0.0);
-}
-vec4 weatherAt(vec2 p, int g) { return mix(weatherOf(weather0, 0, p, g), weatherOf(weather1, 3, p, g), fp.weatherOn.x); }
+#include "weathermap.glsl"
 
 vec3 shape(float s, float h, float inst, float lid) {
     float l = floor(clamp(lid, 0.0, 1.0) * 15.0 + 0.5);
@@ -53,6 +38,37 @@ float strength(vec2 p, vec4 a, vec4 w, out float thin) {
     float both = blend(n[0], n[1], fp.cloudLife.z);
     thin = clamp(0.5 - 0.35 * both, 0.0, 1.0);
     return cover <= 0.001 ? 0.0 : clamp(0.5 + GROWS * (both - cut(cover)), -0.5, 2.0);
+}
+
+// How solid a tower is at a height over a place, 0 to 1 (a, b, w: the weather there, as strength wants it).
+float towerAt(vec2 p, float y, vec4 a, float lid, vec4 w) {
+    float h = (y - a.y) / a.z, thin;
+    if (h <= 0.0 || h >= 1.0) return 0.0;
+    return smoothstep(0.02, 0.35, shape(clamp(strength(p - fp.cloudLean.xy * (y - fp.cloudLean.z), a, w, thin), 0.0, 1.0), h, a.w, lid).r);
+}
+// Towers feed the layers above with their damp air: x around them the middle one closes, y the high one spreads from their heads, farthest with the wind up there.
+vec2 fedBy(vec2 p, vec4 a, float lid, vec4 w, vec2 wind) {
+    vec2 fed = vec2(0.0);
+    if (a.y + a.z < 1040.0) return fed;
+    float all_ = 0.0, turn = 0.0;
+    for (int i = 0; i < 13; i++) {            // a sunflower's seeds, out to 750 blocks
+        float r = sqrt((float(i) + 0.3) / 13.0), k = 1.0 - 0.75 * r;
+        fed.x += k * towerAt(p + 750.0 * r * vec2(cos(turn), sin(turn)), 1050.0, a, lid, w);
+        all_ += k;
+        turn += 2.399963;
+    }
+    fed.x /= all_;
+    if (a.y + a.z < 1650.0) return fed;
+    float speed = length(wind);
+    vec2 on = speed > 0.1 ? wind / speed : vec2(1.0, 0.0), side = vec2(-on.y, on.x);
+    all_ = 0.0;
+    for (int i = 0; i < 18; i++) {
+        float far = float(i / 3), off = float(i % 3) - 1.0, k = 1.0 - 0.13 * far;
+        fed.y += k * towerAt(p - on * (420.0 * far - 420.0) + side * off * (420.0 + 110.0 * far), 1450.0, a, lid, w);
+        all_ += k;
+    }
+    fed.y /= all_;
+    return fed;
 }
 
 void main() {
@@ -81,6 +97,10 @@ void main() {
         c.x = 0.8 * textureLod(flatNoise, fp.veilWide.xy + p / 24576.0, 0.0).g - 1.13 * cut(m.x) - 4.0 * max(0.0, 1.0 - 100.0 * m.x);
         c.y = m.y;
         c.z = 0.6 * textureLod(flatNoise, fp.veilWide.zw + p / 49152.0, 0.0).g - 1.23 * cut(m.z) - 4.0 * max(0.0, 1.0 - 100.0 * m.z);
+        vec2 fed = smoothstep(vec2(0.0), vec2(0.5, 0.65), fedBy(p, a, b.x, w, wind.zw));
+        c.x = mix(max(c.x, -4.0), 3.0, fed.x) - (c.x < -4.0 ? 6.0 * max(1.0 - 20.0 * fed.x, 0.0) : 0.0);
+        c.y = mix(c.y, 0.25, fed.x);
+        c.z = mix(max(c.z, -4.0), 3.2, fed.y) - (c.z < -4.0 ? 6.0 * max(1.0 - 20.0 * fed.y, 0.0) : 0.0) + 8.0 * fed.y * fed.y;        // above 6: the anvil (veil.glsl)
         c.w = dot(wind.zw, wind.zw) < 1e-6 ? 0.0 : fract(atan(wind.w, wind.z) / 6.2831853) * 16.0;
     }
     imageStore(outC, ivec3(id, k), c);

@@ -57,7 +57,7 @@ public final class PrimaryPass {
     private static int jitterFrame;
     private static float jitterX, jitterY, prevJitterX, prevJitterY;
     private static final int COUNTERS = 64;
-    private static final int UBO_BYTES = 352;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter, entity history
+    private static final int UBO_BYTES = 400;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter, entity history
 
     /** Debug camera: x, y, z, yaw, pitch (degrees, the game's convention); null uses the player's camera. */
     private static volatile double[] camera;
@@ -153,6 +153,7 @@ public final class PrimaryPass {
         SkyPass.resetStats();
         FarPass.resetStats();
         CloudPass.resetStats();
+        NearAir.resetStats();
         UpscalePass.resetStats();
         DenoisePass.resetStats();
     }
@@ -331,8 +332,8 @@ public final class PrimaryPass {
             long ha = ents.historyAddress(EntityCapture.ENTITY), hh = ents.historyAddress(EntityCapture.HAND);
             bb.putInt(288, (int) ha).putInt(292, (int) (ha >>> 32)).putInt(296, (int) hh).putInt(300, (int) (hh >>> 32));
             bb.putInt(304, histMask).putInt(308, ShadePass.cameraInWater() ? 1 : 0).putInt(312, !PbrAtlas.active() ? 0 : 1 | (relief ? 2 : 0) | (relief && TraceQuality.parallax > 1 ? 4 : 0)).putFloat(316, TraceQuality.relief);
-            bb.putFloat(320, SwayClock.wrap[0]).putFloat(324, SwayClock.wrap[1]).putFloat(328, SwayClock.wrap[2]).putFloat(332, SwayClock.now);
-            bb.putFloat(336, SwayClock.previous).putFloat(340, SwayClock.radius).putFloat(344, 0f).putFloat(348, 0f);
+            bb.putFloat(320, SwayClock.wrap[0]).putFloat(324, SwayClock.wrap[1]).putFloat(328, SwayClock.wrap[2]).putFloat(332, SwayClock.radius);
+            for (int i = 0; i < SwayWind.VALUES; i++) bb.putFloat(336 + 4 * i, SwayClock.now[i]).putFloat(368 + 4 * i, SwayClock.previous[i]);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO_BYTES);
             int rows = Math.min(Materials.rowCount(), Materials.MAX_ROWS);
             for (int r = 0; r < rows; r++) {
@@ -396,6 +397,7 @@ public final class PrimaryPass {
             if (!ShadePass.denoise) DenoisePass.close();
             FarPass.newRecord();
             CloudPass.newRecord();
+            NearAir.newRecord();
             if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack)) {
                 if (up) FarPass.prepare(cb, slot, stack, gbuffer, invViewProj, prevViewProj, cam, hasPrev[0], eye, jitterX, jitterY);
                 ShadePass.far = up && FarPass.inShading();
@@ -411,7 +413,16 @@ public final class PrimaryPass {
                 AccelFrame.stamp(cb, slot, 13);
             }
             if (up && ShadePass.dispatchedLastRecord()) FarPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), ShadePass.denoise ? ShadePass.signals() : null);
-            if (up && ShadePass.dispatchedLastRecord()) CloudPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
+            if (up && ShadePass.dispatchedLastRecord()) {
+                boolean over = cam[1] + eye.y > CloudPass.foot();      // from above the clouds lie before the fog
+                double[] at = {cam[0] + eye.x - scene.rebaseX(), cam[1] + eye.y - scene.rebaseY(), cam[2] + eye.z - scene.rebaseZ()};
+                boolean within = NearAir.hasClouds();             // those close by are in the grid, which then lies before all others
+                NearAir.place(slot, at);
+                if (over && within) NearAir.distantFog(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
+                if (over && !within) NearAir.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), true);
+                CloudPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
+                if (!over || within) NearAir.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), !over);
+            }
             if (up && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 9);
                 net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "upscaler and exposure");
@@ -715,6 +726,7 @@ public final class PrimaryPass {
                 m.put("cloudTablesGpuMs", Math.round(CloudPass.tableMsPerFrame() * 1000) / 1000.0);
                 m.put("cloudMarchGpuMs", Math.round(CloudPass.marchMsPerFrame() * 1000) / 1000.0);
                 m.put("cloudLayGpuMs", Math.round(CloudPass.layMsPerFrame() * 1000) / 1000.0);
+                m.put("fogGpuMs", Math.round(NearAir.gpuMsPerFrame() * 1000) / 1000.0);     // without its rays, which run beside the shading, and its map, which is in the tables
                 m.put("farGpuMsMax", Math.round(FarPass.gpuMsMax() * 1000) / 1000.0);
                 m.put("far", FarLand.get().report());
             }

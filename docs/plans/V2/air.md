@@ -28,4 +28,4 @@ Replaces the coarse table of `far_air.comp` (32 x 32 x 32). Colours, curve and t
 - Tests: scenes `air-ridge` (sun behind peaks), `air-noon`; `@weather=off` or `@weather=damp:0.95;wind:3;temp:12` (also `-Dhalcyon.weather=`): the same air everywhere.
 
 ## Left
-Trees and houses, lamps, a finer grid near the camera (W4). Water and glass that mirror the sky show it without the haze's shadows. The sun on the ground is not dimmed by the haze.
+Trees, houses, lamps and the finer grid near the camera: `fog.md`. Water and glass that mirror the sky show it without the haze's shadows. The sun on the ground is not dimmed by the haze.

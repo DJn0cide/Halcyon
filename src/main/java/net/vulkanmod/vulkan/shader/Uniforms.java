@@ -37,7 +37,6 @@ public class Uniforms {
         vec1f_uniformMap.put("GameTime", RenderSystem::getShaderGameTime);
         vec1f_uniformMap.put("GlintAlpha", RenderSystem::getShaderGlintAlpha);
         vec1f_uniformMap.put("AlphaCutout", () -> VRenderSystem.alphaCutout);
-        vec1f_uniformMap.put("SwayRadius", net.vulkanmod.halcyon.rt.SwayClock::radius);
 
         //Vec2
         vec2f_uniformMap.put("ScreenSize", VRenderSystem::getScreenSize);
@@ -50,6 +49,8 @@ public class Uniforms {
         //Vec4
         vec4f_uniformMap.put("ColorModulator", VRenderSystem::getShaderColor);
         vec4f_uniformMap.put("SwayClock", () -> net.vulkanmod.halcyon.rt.SwayClock.UNIFORM);
+        vec4f_uniformMap.put("SwayDrift", () -> net.vulkanmod.halcyon.rt.SwayClock.DRIFT);
+        vec4f_uniformMap.put("SwayPush", () -> net.vulkanmod.halcyon.rt.SwayClock.PUSH);
         vec4f_uniformMap.put("FogColor", VRenderSystem::getShaderFogColor);
 
     }

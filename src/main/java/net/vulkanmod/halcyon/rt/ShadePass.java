@@ -128,7 +128,8 @@ final class ShadePass {
                     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                     VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER};
+                    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER};   // the last five: NearAir
             var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
             for (int i = 0; i < types.length; i++)
                 bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(i == ENTITY_TEXTURES ? EntityCapture.TEXTURES : 1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
@@ -155,7 +156,7 @@ final class ShadePass {
             sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(2 * frames);
             sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(9 * frames);
             sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(((int) java.util.Arrays.stream(types).filter(t -> t == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).count() - 1 + EntityCapture.TEXTURES) * frames);
-            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(14 * frames);
+            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(16 * frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
                     .pPoolSizes(sizes), null, p), "shade pool");
             pool = p.get(0);
@@ -306,7 +307,7 @@ final class ShadePass {
                 rest = new long[]{b[0], b[1], restBytes};
             }
             int signalCount = sig ? SignalTargets.COUNT : 0;
-            var writes = VkWriteDescriptorSet.calloc(33 + signalCount + (sunPass ? 1 : 0) + (restPass ? 1 : 0), stack);
+            var writes = VkWriteDescriptorSet.calloc(34 + signalCount + (sunPass ? 1 : 0) + (restPass ? 1 : 0), stack);
             long set = sets[slot];
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));
@@ -344,10 +345,12 @@ final class ShadePass {
             PrimaryPass.sampledGeneral(writes.get(30), set, 36, clouds ? CloudPass.lightView() : far ? FarPass.airView() : SkyPass.transView(), clouds ? CloudPass.repeating() : SkyPass.sampler(), stack);
             PrimaryPass.sampledGeneral(writes.get(31), set, 37, CloudPass.picture(), SkyPass.sampler(), stack);
             PrimaryPass.sampledGeneral(writes.get(32), set, 38, CloudPass.soft(), SkyPass.sampler(), stack);
-            if (sig) for (int i = 0; i < SignalTargets.COUNT; i++) PrimaryPass.storageImage(writes.get(33 + i), set, 17 + i, signals.view[i], stack);
-            if (sunPass) PrimaryPass.storageImage(writes.get(33 + signalCount), set, 21, sun.view[0], stack);
-            if (restPass) PrimaryPass.buffer(writes.get(33 + signalCount + (sunPass ? 1 : 0)), set, 22, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, rest[0], restBytes, stack);
+            PrimaryPass.sampledGeneral(writes.get(33), set, NearAir.FOG, FogMap.view(), FogMap.sampler(), stack);
+            if (sig) for (int i = 0; i < SignalTargets.COUNT; i++) PrimaryPass.storageImage(writes.get(34 + i), set, 17 + i, signals.view[i], stack);
+            if (sunPass) PrimaryPass.storageImage(writes.get(34 + signalCount), set, 21, sun.view[0], stack);
+            if (restPass) PrimaryPass.buffer(writes.get(34 + signalCount + (sunPass ? 1 : 0)), set, 22, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, rest[0], restBytes, stack);
             vkUpdateDescriptorSets(dev, writes, null);
+            if (far && split) NearAir.prepare(cb, stack, set);
             if (sig) signals.recordInit(cb, stack);
             if (sunPass) sun.recordInit(cb, stack);
 
@@ -399,6 +402,10 @@ final class ShadePass {
                     mem.srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
                     vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
                 }
+            }
+            if (NearAir.casts()) {       // beside the shading: nothing here reads what it writes
+                NearAir.dispatch(cb, pipelineLayout, cache ? build("FARLAND", "RADCACHE", "OPAQUE", "AIR_RAYS") : build("FARLAND", "OPAQUE", "AIR_RAYS"), stack);
+                vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
             }
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, first);
             vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);

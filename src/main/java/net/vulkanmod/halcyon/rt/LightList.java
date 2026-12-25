@@ -175,6 +175,14 @@ public final class LightList {
         Vma.vmaFlushAllocation(Vulkan.getAllocator(), s.allocation, 0, s.bytes);
     }
 
+    /** Held lights for the air: see HeldLights.writeAir. How many. */
+    static int heldForAir(java.nio.ByteBuffer b, double[] eye) {
+        if (!ON) return 0;
+        float reach = TraceQuality.reach();
+        HeldLights.writeAir(b, eye, POWER / 225f, reach > 0 ? reach : 1e6f);
+        return HeldLights.count();
+    }
+
     private static float wrap(double v) { return (float) (v - Math.floor(v / LightTree.WRAP) * LightTree.WRAP); }
 
     // ---- finding the glowing blocks

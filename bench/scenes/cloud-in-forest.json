@@ -1,0 +1,41 @@
+{
+  "name": "cloud-in-forest",
+  "position": [
+    -96,
+    71,
+    32,
+    0,
+    0
+  ],
+  "time": 1500,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 100,
+  "settings": {
+    "weather": "temp:9;damp:0.95;low:0.85;rising:0.3;inst:0.3;wind:3;ground:-55"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p -96 71 32 0 0"
+  ],
+  "views": [
+    {
+      "name": "sun",
+      "yaw": 270,
+      "pitch": -8
+    },
+    {
+      "name": "side",
+      "yaw": 0,
+      "pitch": 0
+    }
+  ],
+  "shotMovePerFrame": [
+    0.04,
+    0,
+    0
+  ]
+}

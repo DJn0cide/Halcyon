@@ -6,8 +6,9 @@
 
 layout (binding = 0) uniform UniformBufferObject {
     mat4 MVP;
-    vec4 SwayClock;     // camera position mod 1024, time
-    float SwayRadius;
+    vec4 SwayClock;     // camera position mod 1024, sway distance
+    vec4 SwayDrift;     // the wind, sway.glsl
+    vec4 SwayPush;
 };
 
 layout (push_constant) uniform pushConstant {
@@ -53,8 +54,8 @@ vec4 getVertexPosition() {
 void main() {
     vec4 pos = getVertexPosition();
     #ifdef COMPRESSED_VERTEX
-        if ((Material.y & 1u) != 0u && SwayRadius > 0.0)   // the traced copy does the same (halcyon/sway.comp)
-            pos.xyz += swayOffset(pos.xyz + SwayClock.xyz, SwayClock.w) * swayFade(length(pos.xyz), SwayRadius);
+        if ((Material.y & 1u) != 0u && SwayClock.w > 0.0)   // the traced copy does the same (halcyon/sway.comp)
+            pos.xyz += swayOffset(pos.xyz + SwayClock.xyz, SwayDrift, SwayPush, float((Material.y >> 2) & 1u)) * swayOpen(float((uint(Position.a) >> 8) & 255u) / 240.0) * swayFade(length(pos.xyz), SwayClock.w);
     #endif
     gl_Position = MVP * pos;
 

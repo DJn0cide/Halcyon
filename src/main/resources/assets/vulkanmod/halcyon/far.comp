@@ -12,10 +12,11 @@ layout(set = 0, binding = 5) uniform usampler2D sigDirect;     // shade.comp, sp
 layout(set = 0, binding = 6) uniform usampler2D sigExtra;
 layout(set = 0, binding = 7) uniform sampler3D cloudLight;
 layout(set = 0, binding = 8) uniform sampler2D skyPicture;
-layout(set = 0, binding = 9, r32f) uniform image2D gHitT;
-layout(set = 0, binding = 10, rg16f) uniform writeonly image2D gMotion;
-layout(set = 0, binding = 11, rgba16f) uniform image2D colour;
-layout(set = 0, binding = 12, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+layout(set = 0, binding = 9) uniform sampler2D fogMap;
+layout(set = 0, binding = 10, r32f) uniform image2D gHitT;
+layout(set = 0, binding = 11, rg16f) uniform writeonly image2D gMotion;
+layout(set = 0, binding = 12, rgba16f) uniform image2D colour;
+layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 #include "skycommon.glsl"
 #include "skylookup.glsl"
 #include "farparams.glsl"
@@ -25,6 +26,7 @@ layout(push_constant) uniform FarPush { FarParams fp; int signals; };   // signa
 #include "airgrid.glsl"
 #include "cloudshade.glsl"
 #include "skypicture.glsl"
+#include "fog.glsl"
 #include "farlight.glsl"
 #include "packlight.glsl"
 

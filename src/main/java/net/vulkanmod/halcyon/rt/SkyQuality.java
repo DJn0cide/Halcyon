@@ -37,8 +37,30 @@ public final class SkyQuality {
         }
     }
 
+    /** Fog, and the shadows and the light of lamps in the air close by (docs/plans/V2/fog.md). */
+    public enum Fog {
+        OFF(0, false, false),
+        /** Fog without shadows of trees and houses in it. */
+        LOW(8, false, false),
+        HIGH(14, true, false),
+        /** All cells of the near grid cast their rays every frame, not a quarter of them. */
+        ULTRA(24, true, true);
+
+        /** Places on the way through distant fog. */
+        final int steps;
+        final boolean near, every;
+
+        Fog(int steps, boolean near, boolean every) { this.steps = steps; this.near = near; this.every = every; }
+
+        public static Fog parse(String s) {
+            for (Fog f : values()) if (f.name().equalsIgnoreCase(s)) return f;
+            return HIGH;
+        }
+    }
+
     public static volatile Clouds clouds = Clouds.parse(System.getProperty("halcyon.cloudQuality"));
     public static volatile Haze haze = Haze.parse(System.getProperty("halcyon.hazeQuality"));
+    public static volatile Fog fog = Fog.parse(System.getProperty("halcyon.fog"));
 
     private SkyQuality() {}
 }

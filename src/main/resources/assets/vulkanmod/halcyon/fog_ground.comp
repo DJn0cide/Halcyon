@@ -1,0 +1,50 @@
+#version 460
+// The land as fog sees it (docs/plans/V2/fog.md): 256 x 256 places of 32 blocks, fixed to the world. x mean height of the ground without crowns, y share of open water, z share under crowns.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rgba16f) uniform writeonly image2D outGround;
+#include "farparams.glsl"
+layout(push_constant) uniform FogPush { FarParams fp; int row; };
+#include "farwalk.glsl"
+
+// Top of the ground at a place (from the eye), whether it is water, whether a tree stands over it.
+vec3 groundAt(vec2 p, out bool known) {
+    int wide = fp.dims.w, S = wide * 64;
+    known = false;
+    for (int L = 0; L < fp.dims.z; L++) {
+        ivec2 c = ivec2(floor((p + fp.level[L].xy) * fp.level[L].w));
+        if (((c.x | c.y) & ~(S - 1)) != 0) continue;
+        uint tile = fp.tables.v[(L * wide + (c.y >> 6)) * wide + (c.x >> 6)];
+        if (tile == 0u) continue;
+        uint w = fp.columns.v[tile * 4096u + farMorton(uvec2(c & 63))], n = w >> 20, r = fp.runBase.v[2u * tile] + (w & 0xFFFFFu);
+        vec3 found = vec3(0.0);
+        bool fresh = true;             // the ground: under air or leaves, and 8 blocks thick or the last there is. Not the last one of all: at a tile's edge columns go on down through the caves
+        for (uint i = 0u; i < n; i++) {
+            uint a = fp.runs.v[r + i], col = a >> 12, kind = fp.colours.v[col] >> 24;
+            if (col == 0u || (kind & 4u) != 0u) {
+                if (!fresh && found.x - (float(a & 4095u) + fp.bend.z) >= 8.0) break;
+                if (col != 0u && found.x == 0.0) found.z = 1.0;
+                fresh = true;
+                continue;
+            }
+            if (fresh) found.xy = vec2(float(a & 4095u) + fp.bend.z, (kind & 1u) != 0u ? 1.0 : 0.0);
+            fresh = false;
+        }
+        known = n > 0u;
+        return found;
+    }
+    return vec3(0.0);
+}
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    id.y += row;
+    vec2 p = (fract((vec2(id) + 0.5) / 256.0 - fp.fogAt.xy + 0.5) - 0.5) / fp.fogAt.z;
+    vec3 sum = vec3(0.0);
+    float n = 0.0;
+    for (int i = 0; i < 9; i++) {
+        bool known;
+        vec3 g = groundAt(p + (vec2(i % 3, i / 3) - 1.0) * 10.0, known);
+        if (known) { sum += g; n += 1.0; }
+    }
+    imageStore(outGround, id, n > 0.0 ? vec4(sum / n, 0.0) : vec4(63.0, 0.0, 0.0, 0.0));
+}

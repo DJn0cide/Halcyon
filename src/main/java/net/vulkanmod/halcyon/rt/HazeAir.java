@@ -79,6 +79,9 @@ final class HazeAir {
                 case "sz" -> v[WeatherSource.VALUES + 1] = f;
                 case "spot" -> v[WeatherSource.VALUES + 2] = f;
                 case "plants" -> v[WeatherSource.PLANTS] = f;
+                case "chill" -> v[WeatherSource.CHILL] = f;
+                case "breath" -> v[WeatherSource.BREATH] = f;
+                case "lake" -> v[WeatherSource.WATER_TEMPERATURE] = f;
                 case "water" -> v[WeatherSource.WATER] = f;
                 case "ground" -> v[WeatherSource.GROUND] = v[WeatherSource.LOWLAND] = f;
                 case "lid" -> { v[WeatherSource.LID_HEIGHT] = f * 1000; v[WeatherSource.LID_STRENGTH] = 1; }
@@ -101,6 +104,22 @@ final class HazeAir {
         }
         for (WeatherSource s : sources) if (s.ready()) return s;
         return null;
+    }
+
+    /** The air at one place now, VALUES numbers; false where nobody knows it. Render thread. */
+    static boolean here(Level level, double x, double z, float[] out) {
+        float[] same = fixed;
+        WeatherSource s = same != null || level == null ? null : source();
+        WeatherGrid.Ask ask = ask(s, same);
+        if (ask == null) return false;
+        ask.fill(s == null ? 0 : s.seconds(), x, z, 1, 1, out);
+        return true;
+    }
+
+    /** Below which height caves hold lava there; NaN: nobody knows. Render thread. */
+    static double lava(Level level, double x, double z) {
+        WeatherSource s = level == null ? null : source();
+        return s == null ? Double.NaN : s.lava(x, z);
     }
 
     static WeatherGrid.Ask ask(WeatherSource s, float[] same) {

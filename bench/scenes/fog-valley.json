@@ -1,0 +1,36 @@
+{
+  "name": "fog-valley",
+  "position": [
+    10000,
+    190,
+    -4300,
+    0,
+    0
+  ],
+  "time": 500,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:9;damp:0.97;wind:1;plants:1;chill:7;lake:9;ground:75"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 10000 190 -4300 0 0"
+  ],
+  "views": [
+    {
+      "name": "s",
+      "yaw": 0,
+      "pitch": 12
+    },
+    {
+      "name": "e",
+      "yaw": 270,
+      "pitch": 8
+    }
+  ]
+}

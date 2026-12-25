@@ -58,6 +58,7 @@ void main() {
             if (oldFar.x > hereFar.x * 0.5 && (oldFar.x < 5e4 || resultFar.x > 5e4)) resultFar = oldFar;
         }
     }
+    if (result.a < 0.98 && resultFar.x > 5e4) resultFar = hereFar;          // its light is of the clouds around, so they say how far off it is
     imageStore(outLight, id, result);
     imageStore(outFar, id, vec4(resultFar, 0.0, 0.0));
 }

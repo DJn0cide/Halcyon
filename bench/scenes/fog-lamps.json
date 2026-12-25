@@ -1,0 +1,36 @@
+{
+  "name": "fog-lamps",
+  "position": [
+    3872,
+    72,
+    -1720,
+    0,
+    0
+  ],
+  "time": 18000,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:9;damp:0.97;wind:1;plants:1;chill:7;lake:9;ground:71"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 3872 72 -1720 0 0"
+  ],
+  "views": [
+    {
+      "name": "s",
+      "yaw": 0,
+      "pitch": 5
+    },
+    {
+      "name": "e",
+      "yaw": 270,
+      "pitch": 5
+    }
+  ]
+}

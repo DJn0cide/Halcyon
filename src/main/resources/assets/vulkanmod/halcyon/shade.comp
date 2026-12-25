@@ -12,6 +12,8 @@
 // wave (shade 2-4% faster; ShadePass.GROUP_X/Y must match)
 #ifdef CACHE_UPDATE
 layout(local_size_x = 64) in;   // cells of the radiance cache, not pixels
+#elif defined(AIR_RAYS)
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;   // cells of the near grid of the air
 #elif defined(REST_PASS)
 layout(local_size_x = 32) in;   // entries of the list
 #else
@@ -115,14 +117,25 @@ layout(set = 0, binding = 38) uniform sampler2D skySoft;
 #include "airgrid.glsl"
 #include "cloudshade.glsl"
 #include "skypicture.glsl"
+layout(set = 0, binding = 43) uniform sampler2D fogMap;
+#ifdef AIR_RAYS
+layout(set = 0, binding = 39, rgba16f) uniform writeonly image3D raysNow;
+layout(set = 0, binding = 40, rg16f) uniform writeonly image3D openNow;
+layout(set = 0, binding = 41) uniform sampler3D raysBefore;
+layout(set = 0, binding = 42) uniform sampler3D openBefore;
+#include "neargrid.glsl"
+#define FOG_AROUND
+#endif
+#include "fog.glsl"
 // How much of the sun (or the moon) is clear of far mountains and of clouds.
-float farSun(vec3 o) {
+float farSunClear(vec3 o) {
     if (fp.sunAt.z == 0.0) return 1.0;
     vec3 v = o - F.camPos.xyz;
     vec2 h = textureLod(farSunMap, (v.xz + fp.sunAt.xy) * fp.sunAt.z, 0.0).xy;
     float clear = smoothstep(0.0, 1.0, (v.y + fp.eye.w - fp.sunAt.w - h.y) / max(h.x - h.y, 0.5));
     return clear <= 0.0 ? 0.0 : clear * cloudShade(vec3(v.x, v.y + fp.eye.w, v.z));
 }
+float farSun(vec3 o) { float clear = farSunClear(o); return clear <= 0.0 ? 0.0 : clear * fogOnLand(o - F.camPos.xyz + vec3(0.0, fp.eye.w, 0.0)); }      // and of fog
 #ifndef OPAQUE
 #define FAR_SKY_MIRROR      // far water seen in water mirrors the sky alone
 #include "farwalk.glsl"
@@ -290,6 +303,9 @@ float entryWeight(LightEntry e, vec3 o, vec3 n) { float w = lightWeight(wrapped(
 float entryWeight(LightEntry e, vec3 o, vec3 n) { return lightWeight(wrapped(e.centre - lights.origin.xyz - o), e.h, n, e.level, e.power); }
 #endif
 
+#ifdef AIR_RAYS
+float gLampFar;      // how far off the lamp was that blockLight picked
+#endif
 vec3 blockLight(vec3 o, vec3 n) {
     if (lights.root.y == 0u) return vec3(0.0);
     uint list = lights.root.x | lights.root.y << 23u, best = 0u;   // the list to pick from, the number picked
@@ -335,6 +351,9 @@ vec3 blockLight(vec3 o, vec3 n) {
     LightEntry e = from == 0u ? lightEntry(cells.list[best]) : listEntry(from, best);
     vec3 v = wrapped(e.centre - lights.origin.xyz - o);
     float d = length(v), level = e.level, reachM = level * lights.reach;
+#ifdef AIR_RAYS
+    gLampFar = d;
+#endif
     if (d <= EMITTER_R || d >= reachM) return vec3(0.0);   // inside the lamp's own volume, or out of its reach
     if (!gSeen && pc.mode != 1u && d > level * LIGHT_NEAR) { if (rnd() > FAR_TRACED) return vec3(0.0); share *= FAR_TRACED; }   // where a bounce lands: every third one, counted three times
     vec3 L0 = v / d;
@@ -418,7 +437,7 @@ vec3 skyFrom(vec3 o, vec3 d, bool soft) {       // soft: for light from everywhe
 #endif
 }
 bool aboveGround(vec3 e) { return e.y + pc.groundY > float(groundTop(e)) + 1.0; }
-#if defined(SUN_PASS) || defined(CACHE_UPDATE)
+#if defined(SUN_PASS) || defined(CACHE_UPDATE) || defined(AIR_RAYS)
 // Below ground nearly every ray to the sun ends at rock. One that sees nothing but solid rock finds it far sooner than one that asks about every leaf and water face on its way (lamp cave: 0.37 of 0.5 ms).
 bool rockAbove(vec3 o, vec3 d) {
     if (aboveGround(o)) return false;
@@ -1456,6 +1475,94 @@ void main() {
     uvec2 was = imageLoad(sigLight, px).rg;
     uint more = packLight(finite(unpackLight(second ? was.g : was.r) + light * unpackLight(rest.w[at + 5u])));
     imageStore(sigLight, px, uvec4(second ? was.r : more, second ? more : was.g, 0u, 0u));
+}
+#elif defined(AIR_RAYS)
+// The light in the air close by (docs/plans/V2/fog.md): for each cell of the near grid whether the sun or the moon reaches it, and the light from all sides, kept between frames.
+// Cells under the open sky know the latter without a ray; under a roof, a tree or in a cave one random ray at a time finds out. pc.accumulated: bit 0 nothing is kept, bit 1 all cells every frame.
+bool airClear(vec3 o, vec3 d, float tmax, bool covered) {        // covered: the cell may lie inside rock, whose faces are then seen from behind
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT | (covered ? 0u : RAY_CULL), MASK_SOLID | MASK_FAR | MASK_ENTITY, o, 0.001, d, tmax);
+    while (rayQueryProceedEXT(rq)) if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT && alphaPassSlim(rq)) rayQueryConfirmIntersectionEXT(rq);
+    return rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT;
+}
+vec3 wayOf(vec2 u) { float z = 2.0 * u.x - 1.0, a = 6.2831853 * u.y, r = sqrt(max(0.0, 1.0 - z * z)); return vec3(r * cos(a), z, r * sin(a)); }
+vec3 anyWay() { return wayOf(vec2(rnd(), rnd())); }
+vec3 cellWay(vec2 uv) { vec4 q = F.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0); return normalize(q.xyz / q.w - F.eye.xyz); }
+void main() {
+    ivec3 id = ivec3(gl_GlobalInvocationID);
+    if (any(greaterThanEqual(id, NEAR_RAYS))) return;
+    vec3 at = (vec3(id) + 0.5) / vec3(NEAR_RAYS), v = cellWay(at.xy) * nearDist(at.z) + fp.camDelta.xyz;
+    vec4 was = fp.prevViewProj * vec4(fp.eye.xyz + v, 1.0), kept = vec4(0.0);
+    vec2 more = vec2(0.0);           // x share of the sky, 1 in the open; y how often the cell was looked at
+    if ((pc.accumulated & 1u) == 0u && fp.camDelta.w > 0.5 && was.w > 0.0) {
+        vec3 p = vec3(was.xy / was.w * vec2(0.5, -0.5) + 0.5, nearSlice(length(v))), in_ = clamp(p, vec3(0.0), vec3(1.0));
+        kept = textureLod(raysBefore, in_, 0.0);
+        more = textureLod(openBefore, in_, 0.0).xy;
+        float off = max(abs(p.x - in_.x) * float(NEAR_RAYS.x), abs(p.y - in_.y) * float(NEAR_RAYS.y));
+        if (off > 0.5) more.y = off > 4.0 ? 0.0 : min(more.y, 1.0);
+    }
+    if ((pc.accumulated & 2u) == 0u && more.y >= 0.75 && ((id.x & 1) + 2 * (id.y & 1) + id.z + int(pc.frame) & 3) != 0) {
+        imageStore(raysNow, id, kept);
+        imageStore(openNow, id, vec4(more, 0.0, 0.0));
+        return;
+    }
+    rngState = pcg(uint(id.x) + pcg(uint(id.y) + pcg(uint(id.z) + pcg(pc.frame ^ pc.seed ^ 0x414952u))));
+    gSeen = false; gPad = 0.02; gFlatLeaf = true;
+    // Each cell goes through its places and directions in even steps from a start of its own (Roberts' sequence in seven dimensions): with chance alone the shadow of a tree flickers in the air
+    uint own = pcg(uint(id.x) + pcg(uint(id.y) + pcg(uint(id.z)))), own2 = pcg(own), own3 = pcg(own2), own4 = pcg(own3);
+    float turn = float(((pc.accumulated & 2u) != 0u ? pc.frame : pc.frame >> 2u) & 4095u);
+    vec4 even = fract(vec4(own & 65535u, own >> 16u, own2 & 65535u, own2 >> 16u) / 65536.0 + turn * vec4(0.9115923, 0.8310008, 0.7575340, 0.6905622));
+    vec3 even2 = fract(vec3(own3 & 65535u, own3 >> 16u, own4 & 65535u) / 65536.0 + turn * vec3(0.6295115, 0.5738566, 0.5231251));
+    at = (vec3(id) + even.xyz) / vec3(NEAR_RAYS);
+    v = cellWay(at.xy) * nearDist(at.z);
+    vec3 o = F.camPos.xyz + v, sl = sunLight(), ml = moonLight(), dt, db, light = vec3(0.0);
+    v.y += fp.eye.w;
+    bool useSun = lum(sl) >= lum(ml), covered = !aboveGround(o);
+    vec3 full = useSun ? sl : ml, disc = useSun ? sky.sunDir.xyz : sky.moonDir.xyz;
+    float sun = lum(full) <= 1e-7 ? 0.0 : fp.fogWaves.z > 1.5 ? 1.0 : farSunClear(o), sees = 1.0;
+    if (sun > 0.0) {
+        basis(disc, dt, db);
+        float cz = 1.0 - even.w * (1.0 - cos(sky.sunDir.w)), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * even2.x;
+        if (!airClear(o, normalize(dt * (sz * cos(ph)) + db * (sz * sin(ph)) + disc * cz), F.atlas.w, covered)) sun = 0.0;
+    }
+    vec3 around = fogAround(v.y, full, disc.y);
+    vec3 f = fp.fogAt.z > 0.0 ? fogOf(v.xz) : vec3(0.0, 0.0, 1.0);
+    float damp = max(fogAtHeight(f, v.y), covered ? caveFog(v) : 0.0);
+    bool inCloud = fp.fogWaves.z > 1.5, thick = inCloud || damp > 5e-4;           // in or near clouds: lamps for them
+    if (covered) {
+        vec3 S = wayOf(even2.yz);
+        Hit h;
+        if (!traceHit(o, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, 160.0, h)) {
+            sees = openSky(o, S, 160.0) ? 1.0 : 0.0;
+            if (sees > 0.0) light = S.y > 0.0 ? skyFrom(o, S, true) : around * 0.3;
+        } else {
+            sees = 0.0;
+            vec3 known = vec3(0.0);
+#ifdef RADCACHE
+            if (thick && h.front && h.mask == MASK_SOLID) {
+                uint c = rcFind(h.p - S * RC_OFF + lights.origin.xyz, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()));
+                if (c != RC_NONE) known = unpackLight(rc.hot[c].show);
+            }
+#endif
+            light = h.albedo * known;
+        }
+    } else light = around;
+    if (inCloud) light = vec3(0.0);          // lamps alone: what the sky sends there is known without rays (near_air.comp)
+    if (thick) {        // lamps, weaker the more fog lies between; both ways, as half of all lamps lie behind any one
+        vec3 sum = vec3(0.0);
+        int looks = more.y < 4.0 ? 3 : 1;
+        for (int i = 0; i < looks; i++) {
+            vec3 n = anyWay();
+            float ext = max(0.7 * damp, inCloud ? 0.05 : 0.0);
+            for (int k = 0; k < 2; k++) { gLampFar = 0.0; vec3 l = blockLight(o, k == 0 ? n : -n); sum += l * exp(-ext * gLampFar); }
+        }
+        light += sum * (0.5 / float(looks));
+    }
+    if (!all(lessThan(light, vec3(60000.0)))) light = kept.rgb;
+    float n = more.y + 1.0, mix_ = 1.0 / min(n, (pc.accumulated & 2u) != 0u ? 32.0 : 12.0);
+    if (n > 3.0) light *= min(1.0, (6.0 * lum(kept.rgb) + lum(around)) / max(lum(light), 1e-9));      // one lucky ray is not the light of a cell
+    imageStore(raysNow, id, vec4(mix(kept.rgb, light, thick ? 1.0 / min(n, 24.0) : mix_), mix(kept.a, sun, mix_)));
+    imageStore(openNow, id, vec4(mix(more.x, sees, mix_), min(n, 32.0), 0.0, 0.0));
 }
 #elif defined(SUN_PASS)
 // The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SPLIT): what of its light arrives.

@@ -32,7 +32,8 @@ final class FarPass {
     /** Bench scenes only: 0 no far land, 1 as in the game, 2 far land over the loaded chunks as well, to compare the two. */
     static int mode = 1;
 
-    private static final int PARAM_BYTES = 672 + HazeAir.PARAM_BYTES + CloudPass.PARAM_BYTES, AIR_LAYERS = 66, SUN = 128;      // the grid: airgrid.glsl
+    static final int FOG_AT = 672 + HazeAir.PARAM_BYTES + CloudPass.PARAM_BYTES;
+    static final int PARAM_BYTES = FOG_AT + FogMap.PARAM_BYTES + HeldLights.BYTES, AIR_LAYERS = 66, SUN = 128;      // the grid: airgrid.glsl
     private static ImageStage land, air, shadows;
     private static HazeSun hazeSun;
     private static HazeAir hazeAir;
@@ -76,7 +77,7 @@ final class FarPass {
             long[] b = AccelUtil.createBuffer(Vulkan.getAllocator(), PARAM_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
             params[i] = b[0]; paramAlloc[i] = b[1]; paramPtr[i] = b[2];
         }
-        land = new ImageStage("far.comp", "far land", 9, 3, true, 16, 1).linear(0, 1, 2, 8).repeating(7);
+        land = new ImageStage("far.comp", "far land", 10, 3, true, 16, 1).linear(0, 1, 2, 8).repeating(7, 9);
         air = new ImageStage("far_air.comp", "far air", 8, 1, true, 16, 1).linear(0, 1, 2, 3, 4, 5, 7).repeating(6);
         shadows = new ImageStage("far_sun.comp", "far sun", 2, 1, true, 16, 1).linear(0, 1);
         airFor = SkyQuality.haze;
@@ -176,6 +177,11 @@ final class FarPass {
                 hazeSun.put(b, x, z);
                 hazeAir.prepare(cb, slot, stack, x, z, b);
                 CloudPass.prepare(cb, slot, stack, paramsAddress(slot), x, y, z, hazeAir, far.haze() <= 0 || SkyPass.airless(), b);
+                haze = far.haze();
+                b.position(FOG_AT);
+                FogMap.prepare(cb, slot, stack, paramsAddress(slot), x, z, hazeAir, haze <= 0 || SkyPass.airless(), b);
+                b.position(FOG_AT + 32);
+                CaveFog.prepare(x, y, z, b);
             }
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), paramAlloc[slot], 0, PARAM_BYTES);
 
@@ -208,7 +214,21 @@ final class FarPass {
     }
 
     /** The clouds' light, or any image of its kind while there is none: then nobody looks at it. */
-    private static long cloudLight() { return CloudPass.lightView() != 0 ? CloudPass.lightView() : airTable[2]; }
+    private static float haze;
+    /** Far land is ready, and the haze before it is not only that of a cave deep below ground. */
+    static boolean airBefore() { return prepared && !failed && haze > 0 && !SkyPass.airless(); }
+    /** Far land's numbers are written, so the air close by can be worked out, whatever is in it. */
+    static boolean ready() { return prepared && !failed && !SkyPass.airless(); }
+    static long weatherView(int i) { return hazeAir.view(i); }
+    /** What the air close by needs that is only known once the lamps are: fogWaves.zw and held (farparams.glsl). The card reads it after this frame is handed over. */
+    static void nearAir(int slot, boolean near, boolean clouds, double[] eyeInScene) {
+        ByteBuffer b = MemoryUtil.memByteBuffer(paramPtr[slot], PARAM_BYTES).order(ByteOrder.nativeOrder());
+        b.position(FOG_AT + FogMap.PARAM_BYTES);
+        int held = near ? LightList.heldForAir(b, eyeInScene) : 0;
+        b.putFloat(FOG_AT + 24, clouds ? 2 : near ? 1 : 0).putFloat(FOG_AT + 28, held);
+        Vma.vmaFlushAllocation(Vulkan.getAllocator(), paramAlloc[slot], FOG_AT, FogMap.PARAM_BYTES + HeldLights.BYTES);
+    }
+    static long cloudLight() { return CloudPass.lightView() != 0 ? CloudPass.lightView() : airTable[2]; }
 
     private static void shadows(VkCommandBuffer cb, int slot, MemoryStack stack, int every, int turn) {
         ByteBuffer rows = stack.malloc(16).putLong(0, paramsAddress(slot)).putInt(8, every).putInt(12, turn);
@@ -236,7 +256,7 @@ final class FarPass {
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             // groups of 8 x 4, one wave of 32: twice the rows ImageStage counts with
             land.record(cb, slot, 0, stack, new long[]{SkyPass.skyViewView(), SkyPass.transView(), airTable[2], none, g.view[GBuffer.NORMAL],
-                            signals == null ? none : signals.view[SignalTargets.DIRECT], signals == null ? none : signals.view[SignalTargets.EXTRA], cloudLight(), CloudPass.picture()},
+                            signals == null ? none : signals.view[SignalTargets.DIRECT], signals == null ? none : signals.view[SignalTargets.EXTRA], cloudLight(), CloudPass.picture(), FogMap.view()},
                     new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.MOTION], colourView}, SkyPass.ubo(slot), 64, g.width, g.height * 2, push);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, AccelFrame.FAR + 1);
@@ -262,6 +282,8 @@ final class FarPass {
             sunLies = null;
         }
         CloudPass.close();
+        FogMap.close();
+        NearAir.close();
         if (MOD) FarLand.close();
     }
 }

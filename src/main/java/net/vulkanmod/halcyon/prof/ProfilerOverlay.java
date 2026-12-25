@@ -215,6 +215,7 @@ public final class ProfilerOverlay {
         if (sch != null) {
             Map<String, Object> sway = sch.swayReport();
             text(l, "Sway distance", Integer.toString(Math.round(SwayClock.radius())));
+            text(l, "Wind in plants", SwayClock.wind());
             text(l, "Swaying structures", String.valueOf(sway.get("structures")));
             text(l, "Swaying triangles", String.valueOf(sway.get("triangles")));
         }

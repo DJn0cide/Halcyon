@@ -178,7 +178,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
     float steps = farInWater || glow > 0.0 || (kind & FAR_WATER) != 0u ? 0.0 : farSteps(at, wide, d, slope, h, share);
     float lit = 1.0;        // one ray to the sun for the side that was hit and for the slope it is part of
     if (h.t < fp.bend.w * SHADOWS && (dot(n, s.dir) > 0.0 && steps < 1.0 || steps > 0.0) && s.dir.y > 0.0 && max(s.full.r, s.full.g) > 1e-7) lit = farLit(x, s.dir);
-    lit *= cloudShade(x);
+    lit *= cloudShade(x) * fogOnLand(x);
     sun *= lit;
     open += farLamps(at, wide, x.y - fp.bend.z, h.side);
     if (farInWater) {       // the bed under loaded water that ends here: light comes down to it through the water

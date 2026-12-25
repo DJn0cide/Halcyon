@@ -32,6 +32,19 @@ the cover: `0.5 + 0.24 * (noise - cut)`, so the share of the sky is exactly the 
 - On the land, far land and in the haze: times `cloudShade`. The radiance cache follows by itself.
 - **Grey sky:** since W3 from the picture of the whole sky (`whole-sky.md`); `cloudGrey`, one even grey for everything in sight, is what is left where there is no picture.
 
+## Close by and behind leaves
+- **Behind leaves:** a rebuilt cloud pixel without a distance of its own counted as standing before everything, so white clouds bled over leaves. `cloud_build.comp` now takes the distance of the clouds around, `cloud_lay.comp` lays none before the land without one.
+- **Inside a cloud** (within 256 blocks): the near grid of the fog draws it (`near_air.comp`, build `CLOUDS`; `CloudPass.closeBy`), and `cloud_march.comp` begins where that ends. Close to the eye it is thinner and in wisps. `@clouds=3`: the old way, to compare.
+- There the grid's rays bring lamps and whether a tree or a house stands before the sun (`gSunHere`), nothing else: how much cloud and mountain lies before it is worked out in `near_air.comp`, as it would count twice.
+  Their places and directions come in even steps (Roberts' sequence), not by chance.
+
+## Towers and the layers above are one cloud
+- `cloud_map.comp`, `fedBy`: around a tower the middle layer closes (750 blocks), and from its head the high one spreads with the wind (above 6 in map C: the anvil, `highCloud`).
+- `cloud.glsl`, `joins`: the heads of a tower grow where it passes the middle layer.
+- `cloudmarch.glsl`: the middle layer is laid in pieces, before a tower and after it. As a whole at one distance it was cut off along every tower's outline.
+- `veil.glsl`: its underside is ragged (`middleRags`) and its height wanders (`middleLift`, for flat looks only): one height is a ruler's line across the tower. Near towers it is as grey below as they are (`deep`).
+- Light on towers is read at two heights of the volume along the ray of light and blended, or their sides show bands.
+
 ## Settings (page Sky)
 `SkyQuality`; saved, `-Dhalcyon.cloudQuality`, `-Dhalcyon.hazeQuality`, bench keys of the same names. High is what everything here was made and measured with; costs: `debug/clouds/profile.md`.
 - Clouds: Off; Low half the steps, without the second height; Medium 0.7 of the steps; Ultra a ray for every pixel of the half-size picture.
@@ -59,4 +72,4 @@ The game's own until W5, drawn round the camera at any height. `RainBelowCloudsM
 - Tests: scenes `sky-*`; `@clouds=0` (none), `@clouds=2` (a ray for every pixel); fixed weather with `sx, sz, spot` makes a storm that stands alone. `-Dhalcyon.cloudSteps=2`: twice the steps, to compare.
 
 ## Left
-W4 fog, W5 rain and storms, W6 finish.
+W5 rain and storms, W6 finish. Far bright rims show a fine grain at half size: searching the edge to an eighth of a step, and more places in it, cost 0.1 ms and were no better.

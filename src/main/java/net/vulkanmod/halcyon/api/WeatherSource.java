@@ -2,7 +2,7 @@ package net.vulkanmod.halcyon.api;
 
 /**
  * The state of the air in the world the player is in, from whoever knows it: entry point "halcyon:weather". It says how warm, damp and restless the air is; Halcyon decides what
- * that looks like. {@link #fill} is called on a worker thread and must give the same answer for the same question, always.
+ * that looks like. {@link #fill} is called on a worker thread, for a single point also on the render thread at the same time, and must give the same answer for the same question, always.
  * No Minecraft class here: other mods compile against a copy of this file.
  */
 public interface WeatherSource {
@@ -22,7 +22,11 @@ public interface WeatherSource {
     int RAIN = 18, GROUND = 19, WATER = 20, PLANTS = 21;
     /** Height of the low land for some kilometres around, y: clouds hang over it, so mountains reach through them. */
     int LOWLAND = 22;
-    int VALUES = 23;
+    /** Of open water, degC; by how many degC air that cooled at the ground and ran into hollows is colder than TEMPERATURE. */
+    int WATER_TEMPERATURE = 23, CHILL = 24;
+    /** By how many degC the air between plants is nearer to its dew point than TEMPERATURE says: their shade, and what they breathe out. */
+    int BREATH = 25;
+    int VALUES = 26;
 
     /** Can this world be asked now? Render thread. */
     boolean ready();
@@ -32,4 +36,7 @@ public interface WeatherSource {
 
     /** across x across points from x0, z0 on, x first, step blocks apart, VALUES numbers each. seconds may lie ahead of the clock. */
     void fill(double seconds, double x0, double z0, double step, int across, float[] out);
+
+    /** Below which height, y, caves hold lakes of lava at a place; NaN: nobody knows. Render thread. */
+    default double lava(double x, double z) { return Double.NaN; }
 }

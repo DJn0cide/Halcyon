@@ -69,7 +69,7 @@ public final class HalcyonPages {
     static final double FAR_COST_MS = 1.22, FAR_CAVES_COST_MS = 0.42;
 
     /** Clouds, High against off, and haze, Ultra against High (debug/clouds/profile.md). */
-    static final double CLOUDS_COST_MS = 0.87, HAZE_COST_MS = 0.06;
+    static final double CLOUDS_COST_MS = 0.87, HAZE_COST_MS = 0.06, FOG_COST_MS = 0.28;
 
     private HalcyonPages() {}
 
@@ -238,8 +238,13 @@ public final class HalcyonPages {
                 () -> switch (SkyQuality.haze) { case LOW -> "Low"; case MEDIUM -> "Medium"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
         haze.setTranslator(Component::literal);
         haze.setTooltip(tooltip("How fine the haze and the shadows of mountains and clouds in it are worked out. How much haze there is does not change. Low and Medium blur the edges of sunbeams; Ultra sharpens them. Low saves about 0.05 ms against High.", HAZE_COST_MS, "Ultra against High, FSR Quality"));
-        for (Option<?> o : new Option<?>[]{clouds, haze}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{clouds, haze})};
+        CyclingOption<String> fog = new CyclingOption<>(Component.literal("Fog and light shafts"), new String[]{"Off", "Low", "High", "Ultra"},
+                v -> { SkyQuality.fog = SkyQuality.Fog.parse(v); HalcyonSettings.save(); },
+                () -> switch (SkyQuality.fog) { case OFF -> "Off"; case LOW -> "Low"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
+        fog.setTranslator(Component::literal);
+        fog.setTooltip(tooltip("Fog in valleys and over water when the weather makes it, the shadows of trees and houses in it and in the haze, and the glow of lamps. Low has the fog without shadows and glow; Ultra follows moving light sooner. In and near clouds the air close by is always worked out as with High.", FOG_COST_MS, "High against off, foggy forest, FSR Quality"));
+        for (Option<?> o : new Option<?>[]{clouds, haze, fog}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{clouds, haze, fog})};
     }
 
     private static OptionBlock[] performance() {

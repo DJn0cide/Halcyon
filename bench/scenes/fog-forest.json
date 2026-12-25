@@ -1,0 +1,36 @@
+{
+  "name": "fog-forest",
+  "position": [
+    -96,
+    71,
+    32,
+    0,
+    0
+  ],
+  "time": 1000,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:9;damp:0.97;wind:1;plants:1;chill:7;lake:9;ground:68"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p -96 71 32 0 0"
+  ],
+  "views": [
+    {
+      "name": "sun",
+      "yaw": 270,
+      "pitch": -8
+    },
+    {
+      "name": "side",
+      "yaw": 0,
+      "pitch": 0
+    }
+  ]
+}

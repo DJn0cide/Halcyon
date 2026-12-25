@@ -113,6 +113,17 @@ final class HeldLights {
         }
     }
 
+    /** For the air close by (fog, near_air.comp): place from the eye and how far it shines, then the light it sends to a place a block off from all sides, mean of all directions. eye: in the scene. */
+    static void writeAir(java.nio.ByteBuffer b, double[] eye, float power, float reach) {
+        for (int i = 0; i < count; i++) {
+            for (int k = 0; k < 3; k++) b.putFloat((float) (at[4 * i + k] - eye[k]));
+            float level = at[4 * i + 3];
+            b.putFloat(Math.max(level, 0.5f) * reach);
+            for (int k = 0; k < 3; k++) b.putFloat(colour[3 * i + k] * power * level * level / (float) (4 * Math.PI));
+            b.putFloat(0);
+        }
+    }
+
     /** Resource packs changed. */
     static void recolour() { COLOURS.clear(); }
 }
