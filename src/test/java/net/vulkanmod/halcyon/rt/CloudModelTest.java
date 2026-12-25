@@ -11,7 +11,7 @@ class CloudModelTest {
 
     private static float[] air(Object... kv) {
         float[] v = new float[WeatherSource.VALUES];
-        v[TEMPERATURE] = 18; v[DEW_POINT] = 10; v[HUMIDITY_LOW] = 0.5f; v[GROUND] = (float) GROUND_Y;
+        v[TEMPERATURE] = 18; v[DEW_POINT] = 10; v[HUMIDITY_LOW] = 0.5f; v[GROUND] = v[LOWLAND] = (float) GROUND_Y;
         for (int i = 0; i < kv.length; i += 2) v[(Integer) kv[i]] = ((Number) kv[i + 1]).floatValue();
         return v;
     }
@@ -29,6 +29,12 @@ class CloudModelTest {
     @Test void drierAirHasAHigherBase() {
         assertTrue(cloud(DEW_POINT, 4)[CloudModel.BASE] > cloud(DEW_POINT, 12)[CloudModel.BASE] + 50);
         assertEquals(GROUND_Y + 400, cloud(DEW_POINT, 10)[CloudModel.BASE], 1);          // 8 degrees: 1 km
+    }
+    /** A range does not carry its clouds up with it: 500 blocks over the plain it stands above an ordinary layer. */
+    @Test void mountainsRiseThroughClouds() {
+        float[] c = cloud(DEW_POINT, 14, HUMIDITY_LOW, 0.8, GROUND, GROUND_Y + 500);
+        assertTrue(c[CloudModel.BASE] + c[CloudModel.THICK] < GROUND_Y + 600, "top " + (c[CloudModel.BASE] + c[CloudModel.THICK]));
+        assertTrue(c[CloudModel.BASE] < GROUND_Y + 400);
     }
     @Test void baseNeverBelow110() { assertEquals(GROUND_Y + 110, cloud(DEW_POINT, 18)[CloudModel.BASE], 0.01); }
     @Test void dampAirCloses() { assertEquals(1, cloud(HUMIDITY_LOW, 1)[CloudModel.COVER], 1e-6); }

@@ -15,6 +15,8 @@ final class CloudModel {
     /** Lower clouds would be fog, and that is a step of its own (W4). */
     static final double LOWEST = 110;
     static final double LEAN_MOST = 0.6;
+    /** They hang over the low land around and climb a mountain by this share of its height only: it stands in them and above them. */
+    static final double CLIMB = 0.2;
 
     private CloudModel() {}
 
@@ -43,7 +45,7 @@ final class CloudModel {
         thick += (blocks(12000) - base - thick) * smoothstep(0.1, 0.8, storm);
 
         out[to + COVER] = (float) cover;
-        out[to + BASE] = (float) (v[from + GROUND] + base);
+        out[to + BASE] = (float) (v[from + LOWLAND] + CLIMB * (v[from + GROUND] - v[from + LOWLAND]) + base);
         out[to + THICK] = (float) Math.max(90, thick);
         out[to + INSTABLE] = (float) shape;
         out[to + LID] = (float) lid;

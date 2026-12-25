@@ -57,6 +57,7 @@ final class FarPass {
     /** Where the shading finds the parameters, 0 before {@link #prepare} had anything. */
     static long paramsAddress(int slot) { return params == null ? 0 : AccelUtil.bufferAddress(Vulkan.getVkDevice(), params[slot]); }
     static long airView() { return airTable == null ? 0 : airTable[2]; }
+    static long hazeSunView() { return hazeSun.view(); }
     static long sunView() { return sunTable == null ? 0 : sunTable[2]; }
     static void addGpuMs(double ms) { gpuSamples++; gpuMsSum += ms; gpuMsMax = Math.max(gpuMsMax, ms); }
     static double gpuMsPerFrame() { return gpuSamples == 0 ? 0 : gpuMsSum / gpuSamples; }

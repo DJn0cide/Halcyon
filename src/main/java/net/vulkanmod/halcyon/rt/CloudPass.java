@@ -32,7 +32,9 @@ final class CloudPass {
     static final double[] WIDTH = {MAP * 32.0, MAP * 128.0, MAP * 512.0};
     /** Seconds one of the two overlapping patterns lives. */
     static final double LIFE = 1800;
-    private static final double BILLOWS = 1024, LEAN_FROM = 463;
+    /** Blocks after which the noise of the heads repeats, the small ones' and the towers' (cloud.glsl). */
+    static final double BILLOWS = 1024, WIDE = 3520;
+    private static final double LEAN_FROM = 463;
     /** The light's way through the clouds is never flatter than 4 degrees. */
     private static final float FLATTEST = 0.07f;
 
@@ -98,7 +100,7 @@ final class CloudPass {
         noiseStage = new ImageStage("cloud_noise.comp", "cloud noise", 0, 1, false, 0, 1);
         mapStage = new ImageStage("cloud_map.comp", "cloud map", 4, 2, false, 16, 1).linear(1, 2, 3).repeating(0);
         lightStage = new ImageStage("cloud_light.comp", "cloud light", 5, 1, false, 48, 1).linear(2).repeating(0, 1, 3, 4);
-        marchStage = new ImageStage("cloud_march.comp", "cloud march", 9, 2, true, 24, 1).linear(2, 5, 6, 7).repeating(0, 1, 3, 4);
+        marchStage = new ImageStage("cloud_march.comp", "cloud march", 10, 2, true, 24, 1).linear(2, 5, 6, 7, 9).repeating(0, 1, 3, 4);
         buildStage = new ImageStage("cloud_build.comp", "cloud build", 4, 2, false, 24, 1);
         layStage = new ImageStage("cloud_lay.comp", "cloud lay", 6, 1, true, 8, 1).linear(3, 4, 5);
         flat = FarPass.table(CloudNoise.SIZE, CloudNoise.SIZE, 1, VK_FORMAT_R16G16_SFLOAT);
@@ -207,7 +209,7 @@ final class CloudPass {
             b.putFloat((float) age(seconds, 0)).putFloat((float) age(seconds, 1)).putFloat((float) share(seconds)).putFloat(1);
             for (int i = 0; i < 2; i++) b.putFloat((float) (born(seconds, i, 0) / 65536)).putFloat((float) (born(seconds, i, 1) / 65536)).putFloat(0).putFloat(0);
             b.putFloat((float) leanX).putFloat((float) leanZ).putFloat((float) LEAN_FROM).putFloat(0);
-            b.putFloat(within(x - driftX, BILLOWS)).putFloat(within(z - driftZ, BILLOWS)).putFloat(0).putFloat(0);
+            b.putFloat(within(x - driftX, BILLOWS)).putFloat(within(z - driftZ, BILLOWS)).putFloat(within(x - driftX, WIDE)).putFloat(within(z - driftZ, WIDE));
             for (int i = 0; i < 4; i++) b.putFloat(read[i]);
             for (int i = 4; i < 7; i++) b.putFloat(read[i]);
             b.putFloat(0);
@@ -264,7 +266,7 @@ final class CloudPass {
             barrier(cb, stack);
             long params = FarPass.paramsAddress(slot);
             ByteBuffer push = stack.calloc(24).putLong(0, params).putInt(8, frame).putInt(12, few ? 2 : 1).putFloat(16, finer).putInt(20, bySun ? 1 : 0);
-            marchStage.record(cb, slot, 0, stack, new long[]{mapA[2], mapB[2], table[2], noise[2], light[shown][2], SkyPass.transView(), SkyPass.skyViewView(), FarPass.airView(), g.view[GBuffer.HIT_T]},
+            marchStage.record(cb, slot, 0, stack, new long[]{mapA[2], mapB[2], table[2], noise[2], light[shown][2], SkyPass.transView(), SkyPass.skyViewView(), FarPass.airView(), g.view[GBuffer.HIT_T], FarPass.hazeSunView()},
                     few ? new long[]{rays[2], raysFar[2]} : new long[]{seen[now][2], far[now][2]}, SkyPass.ubo(slot), 64, few ? (w + 1) / 2 : w, few ? (h + 1) / 2 : h, push);
             barrier(cb, stack);
             if (few) {

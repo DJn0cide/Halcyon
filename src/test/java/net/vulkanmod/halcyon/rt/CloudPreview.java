@@ -129,10 +129,10 @@ class CloudPreview {
             return t[0] * .1f * (1 + m[6]);
         }
         float b = noise(wx, wy, wz, 0), out = b * t[2] * BILL, tall = ss(350, 1000, m[2]);
-        if (tall > 0) { float g = noise(wx * .29f + .37f, wy * .29f, wz * .29f + .61f, 0); out += g * t[2] * BIG * tall; b = mix(b, b * .5f + g * .8f, tall); } if (fine) out -= (noise(wx * 4, wy * 4, wz * 4, 1) - .4f) * t[1] * FRAY;
+        if (tall > 0) { float g = noise((x + ex) / 3520 + .37f, y / 3520, (z + ez) / 3520 + .61f, 0); out += g * t[2] * BIG * tall; b = mix(b, b * .5f + g * .8f, tall); } if (fine) out -= (noise(wx * 4, wy * 4, wz * 4, 1) - .4f) * t[1] * FRAY;
         p.bill = b;
         shape(m[0] + out * m[7], Math.clamp(h + (h * ROOM * t[2] * (BILL + BIG * tall) - out * mix(1, ss(0, .2f, h), ss(.05f, .3f, m[4]))) / m[2], .001f, 1f), m[4], m[5], t);
-        return t[0] * .1f * (1 + m[6]);
+        return Math.min(t[0] * mix(1.4f, 2.4f, ss(.05f, .4f, m[4])), 1) * .1f * (1 + m[6]);
     }
     static float ROOM = Float.parseFloat(System.getProperty("room", ".5")), BIG = 420, BILL = 170, FRAY = 50;
     static float hg(float c, float g) { float k = Math.max(1 + g * g - 2 * g * c, 1e-4f); return (1 - g * g) / (4 * (float) Math.PI * k * (float) Math.sqrt(k)); }
@@ -176,7 +176,7 @@ class CloudPreview {
                     float in = cl((Y - base) / thick), direct = ph0 * exp(-before) + ph1 * .55f * exp(-before * .22f), white = 1 - 1 / (1 + .11f * col);
                     direct += (.25f + .75f * Math.max(ly, 0)) / 3.14159f * white / (1 + .11f * before);
                     float open = .5f * (.5f + .5f * in) / (1 + .11f * col * (1 - in));
-                    if (variant > 0) { float hol = .35f + .65f * ss(-.45f, .35f, bill); open *= hol; direct *= .6f + .4f * hol; }
+                    if (variant > 0) { float hol = .6f + .4f * ss(-.45f, .35f, bill); open = hol * (.8f / (1 + .11f * col * (1 - in)) + .3f + .3f * in); direct *= .4f + .6f * hol; }
                     float pass = exp(-dens * dt), w = light * (1 - pass);
                     for (int k = 0; k < 3; k++) o[k] += w * (sun[k] * direct + up[k] * open + .085f * (sun[k] * ly / 3.14159f + up[k]) * new float[]{1, .9f, .6f}[k]);
                     fs += w * t; fw += w; light *= pass; if (light < .01f) { light = 0; break; } t += dt;

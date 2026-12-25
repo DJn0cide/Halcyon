@@ -22,13 +22,13 @@ void main() {
     vec4 q = fp.cloudAt[k];
     vec2 p = (fract((vec2(id) + 0.5) / 256.0 - q.xy + 0.5) - 0.5) / q.z;
     float layer = 1.0 / (span.y * 32.0), wide = 1.0 / (q.z * 256.0);
-    int looks = clamp(int(layer * sun.w / wide + 0.5), 2, 8);          // a low sun goes a long way from height to height
+    int looks = 2 * clamp(int(ceil(0.5 * layer * sun.w / wide)), 1, 6);          // a low sun goes a long way from height to height; even, as what is kept belongs to the middle
     float dy = layer / float(looks), sum = 0.0, y = span.z;
     for (int i = 31; i >= 0; i--) {
         for (int j = 0; j < looks; j++) {
             float h = y - (float(j) + 0.5) * dy;
             vec3 at = vec3(p + sun.xy * (h - sun.z), h).xzy;
-            float d = cloudDensity(at, cloudPlace(at), false) * dy * sun.w;
+            float d = cloudDensity(at, cloudPlace(at), 0.0) * dy * sun.w;
             sum += d;
             if (j == looks / 2 - 1) imageStore(outLight, ivec3(id, k * 32 + i), vec4(min(sum, 200.0)));
         }

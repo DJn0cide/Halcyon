@@ -1,0 +1,31 @@
+{
+  "name": "sky-deck",
+  "position": [
+    0,
+    900,
+    -900,
+    0,
+    25
+  ],
+  "time": 8000,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:16;damp:0.7;low:0.97;rising:0.4;inst:0.4;wind:3"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 0 900 -900 0 25"
+  ],
+  "views": [
+    {
+      "name": "s",
+      "yaw": 0,
+      "pitch": 25
+    }
+  ]
+}

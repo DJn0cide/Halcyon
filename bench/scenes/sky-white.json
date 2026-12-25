@@ -1,0 +1,36 @@
+{
+  "name": "sky-white",
+  "position": [
+    0,
+    110,
+    -900,
+    0,
+    -20
+  ],
+  "time": 7500,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:20;damp:0.55;low:0.5;rising:0.35;inst:0.45;wind:3"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 0 110 -900 0 -20"
+  ],
+  "views": [
+    {
+      "name": "s",
+      "yaw": 0,
+      "pitch": -20
+    },
+    {
+      "name": "n",
+      "yaw": 180,
+      "pitch": -20
+    }
+  ]
+}

@@ -20,7 +20,7 @@
 - The game does not know: monsters, sleep and daylight sensors follow its clock, also where it is polar night.
 
 ## Light
-- Moonlight: 1/540 of the sun at full moon as before (the real 1/400,000 would be black), by the real curve below that: a half moon gives a tenth. The Earth's shadow and the moon's distance count, too.
+- Moonlight: 1/240 of the sun at full moon (1/540 until 2026-12-25, too dark for the user; the real 1/400,000 would be black), by the real curve below that: a half moon gives a tenth. Stars and airglow stay as they were at 1/540 (`SkyPass.NIGHT`): nights without a moon are almost black, as the user wants them. The Earth's shadow and the moon's distance count, too.
 - The moon now lights the air: a blue night sky that hides faint stars, as in reality.
 - Stars, planets and the Milky Way have their real brightness **against the moonlight** (`misc.y`: radiance per cd/m2). By day that would show them, so it fades with the light of the air.
 - **Stars are for the eye alone** (2026-12-24, user): reflected and scattered rays do not see stars, planets or the Milky Way (`celestial(.., eye)`), only the even `STARLIGHT`; single stars made

@@ -21,6 +21,7 @@ layout(push_constant) uniform FarPush { FarParams fp; };
 #include "farwalk.glsl"
 #include "airgrid.glsl"
 #include "cloudshade.glsl"
+#include "hazeshadow.glsl"
 const int SIDES = 128;
 
 // Mean of the sky a surface facing n sees, weighted as a matt one takes it.
@@ -32,20 +33,6 @@ vec3 around(vec3 n) {
         if (d.y > 0.0) sum += skyLight(d);
     }
     return sum / float(SIDES);
-}
-
-// How much of the light the table was made for reaches a place: p from the eye along the flat map, y its height above the sea.
-float shadowed(vec2 p, float y) {
-    float seen = 1.0;
-    for (int i = 1; i >= 0; i--) {             // the near square lies over the wide one, both fade out at their edge
-        vec4 q = fp.hazeSun[i];
-        vec2 uv = (p + q.xy) * q.z, off = abs(uv - 0.5) * 2.0;
-        float here = 1.0 - smoothstep(0.88, 0.98, max(off.x, off.y));
-        if (here <= 0.0) continue;
-        vec2 h = textureLod(hazeSun, vec2((clamp(uv.x, 0.002, 0.998) + float(i)) * 0.5, uv.y), 0.0).xy;
-        seen = mix(seen, smoothstep(0.0, 1.0, (y - q.w - h.y) / max(h.x - h.y, 0.5)), here);
-    }
-    return seen;
 }
 
 const float HAZE_GLOW = MIE_SCAT / (MIE_SCAT + MIE_ABS) / (4.0 * PI);

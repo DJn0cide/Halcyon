@@ -14,6 +14,24 @@ class CloudPassTest {
         }
         assertEquals(0.75, CloudPass.within(-0.25 * w, w), 1e-6);
     }
+    /** The noise volume repeats after 1: the eye's place in it wraps, so it may only be multiplied by whole numbers. At 0.29 all towers changed their shape every 1,024 blocks. */
+    @Test void headsKeepTheirPlace() throws Exception {
+        String glsl = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/assets/vulkanmod/halcyon/cloud.glsl"));
+        double[] repeats = {number(glsl, "BILLOWS"), number(glsl, "WIDE")};
+        assertEquals(CloudPass.BILLOWS, repeats[0]);
+        assertEquals(CloudPass.WIDE, repeats[1]);
+        assertEquals(0, repeats[0] / number(glsl, "DETAIL") % 1);
+        assertFalse(java.util.regex.Pattern.compile("\\bn \\* [0-9.]").matcher(glsl).find(), "a wrapped place times a number that is not whole");
+        for (double w : repeats) for (double place = -5000; place < 5000; place += 333.3) {
+            double a = CloudPass.within(1018, w) + (place - 1018) / w, b = CloudPass.within(1030, w) + (place - 1030) / w;
+            assertEquals(0, Math.IEEEremainder(a - b, 1), 1e-5);
+        }
+    }
+    private static double number(String glsl, String name) {
+        var m = java.util.regex.Pattern.compile("\\b" + name + " = ([0-9.]+)").matcher(glsl);
+        assertTrue(m.find(), name);
+        return Double.parseDouble(m.group(1));
+    }
     /** What a row stands for may be as old as a whole round: at 2,000 blocks a second that is still beyond what is read. */
     @Test void edgesAreNeverRead() {
         double moved = 2000.0 / 60 * 2 * CloudPass.TURNS;           // the volume of light: made in one round, shown for the next

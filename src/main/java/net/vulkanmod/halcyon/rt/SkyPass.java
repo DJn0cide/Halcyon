@@ -32,9 +32,9 @@ final class SkyPass {
     /** Sun illuminance at the top of the atmosphere in render units: a clear noon sun gives about 2.6 radiance on white. */
     private static final float SUN_ILLUMINANCE = Float.parseFloat(System.getProperty("halcyon.rt.sunIlluminance", "10.2"));
     /** Moonlight against sunlight (a game choice: the real ratio is about 1/400000 and would be black). */
-    private static final float MOON_STRENGTH = 1f / 540f;
-    /** Radiance per cd/m2 at night: a full moon's 0.25 lux are MOON_STRENGTH of the sun, and starlight is as much stronger than real as moonlight is. */
-    private static final float NIGHT = SUN_ILLUMINANCE * MOON_STRENGTH / 0.25f;
+    private static final float MOON_STRENGTH = 1f / 240f;
+    /** Radiance per cd/m2 at night, for stars and airglow: as if a full moon's 0.25 lux were 1/540 of the sun. Moonlight alone was made brighter on 2026-12-25: nights without a moon stay as dark. */
+    private static final float NIGHT = SUN_ILLUMINANCE / 540f / 0.25f;
     /** Radiance of the moon's disc: real against the sun, but never so bright that eyes used to the dark would see nothing on it. */
     private static final float MOON_DISC = 0.39f, MOON_SHOWN = 0.42f;
     /** Bytes of the parameters: the first 64 for whoever reads the sky, all of them for celestial.glsl. */
@@ -183,7 +183,7 @@ final class SkyPass {
     private static final double EYES_MOST = 5.5;
     /** Log2 of the night sky's own light (AIRGLOW * NIGHT), the full moon's in the air against it, and how much darker than the exposure's middle grey a sky has to be. */
     private static double nightEyes(double sunY, double moonY, double moonLight) {
-        double air = 2.5e-4 * NIGHT + 6e-4 * moonLight * Math.clamp(moonY * 4 + 0.2, 0, 1);
+        double air = 2.5e-4 * NIGHT + 0.324 * MOON_STRENGTH * moonLight * Math.clamp(moonY * 4 + 0.2, 0, 1);
         double missing = (Math.log(0.18 / air) / Math.log(2)) * 0.75;
         double most = Math.clamp((missing - 6.6) * 2.4, 0, EYES_MOST), dusk = Math.clamp((-0.08 - sunY) / 0.14, 0, 1);
         return Math.pow(2, most * dusk * ExposurePass.darkAdapted());

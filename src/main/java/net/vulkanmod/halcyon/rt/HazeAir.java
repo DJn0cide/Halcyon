@@ -58,7 +58,7 @@ final class HazeAir {
         if (text.equals("off")) return OFF;
         double t = 15, damp = 0.6;
         float[] v = new float[WeatherSource.VALUES + 3];
-        v[WeatherSource.GROUND] = (float) PlanetModel.SURFACE_Y;
+        v[WeatherSource.GROUND] = v[WeatherSource.LOWLAND] = (float) PlanetModel.SURFACE_Y;
         for (String part : text.split("[,;]")) {
             String[] kv = part.split("[=:]");
             float f = Float.parseFloat(kv[1].trim());
@@ -77,7 +77,7 @@ final class HazeAir {
                 case "spot" -> v[WeatherSource.VALUES + 2] = f;
                 case "plants" -> v[WeatherSource.PLANTS] = f;
                 case "water" -> v[WeatherSource.WATER] = f;
-                case "ground" -> v[WeatherSource.GROUND] = f;
+                case "ground" -> v[WeatherSource.GROUND] = v[WeatherSource.LOWLAND] = f;
                 case "lid" -> { v[WeatherSource.LID_HEIGHT] = f * 1000; v[WeatherSource.LID_STRENGTH] = 1; }
                 default -> throw new IllegalArgumentException("halcyon.weather: " + part);
             }

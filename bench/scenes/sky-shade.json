@@ -1,0 +1,36 @@
+{
+  "name": "sky-shade",
+  "position": [
+    35500,
+    420,
+    -25200,
+    90,
+    -12
+  ],
+  "time": 11500,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:12;damp:0.7;low:0.6;rising:0.35;inst:0.4;wind:4;ground:200"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 35500 420 -25200 90 -12"
+  ],
+  "views": [
+    {
+      "name": "w",
+      "yaw": 90,
+      "pitch": -12
+    },
+    {
+      "name": "nw",
+      "yaw": 135,
+      "pitch": -12
+    }
+  ]
+}

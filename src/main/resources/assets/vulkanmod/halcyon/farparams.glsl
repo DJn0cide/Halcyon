@@ -26,7 +26,7 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 cloudLife;   // ages of the two lives in seconds, share of the second, 1 when there are clouds
     vec4 cloudBorn[2]; // xy where in the noise each life began
     vec4 cloudLean;   // xy blocks sideways a block up, z the height it counts from
-    vec4 cloudDrift;  // xy the eye in the 3D noise
+    vec4 cloudDrift;  // xy the eye in the 3D noise, zw in the wide copy of it for the heads of towers
     vec4 cloudSun;    // of the volume of light that is read: xy blocks toward the light a block up, z the height it counts from, w length of the way a block up
     vec4 cloudSpan;   // x lowest cloud, y 1 / height of all clouds, z highest; w unused
     vec4 cloudGrey;   // the sky over the camera: x how much of it is covered, y what comes through, z height of the clouds' foot, w 1 / their thickness

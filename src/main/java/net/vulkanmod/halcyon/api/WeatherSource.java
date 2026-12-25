@@ -20,7 +20,9 @@ public interface WeatherSource {
     int CARRY_X = 14, CARRY_Z = 15, CARRY_HIGH_X = 16, CARRY_HIGH_Z = 17;
     /** Rain, or snow where it is cold, 0 to 1; mean height of the land around, y; share of open water around, 0 to 1; how much of the land plants cover, 0 to 1. */
     int RAIN = 18, GROUND = 19, WATER = 20, PLANTS = 21;
-    int VALUES = 22;
+    /** Height of the low land for some kilometres around, y: clouds hang over it, so mountains reach through them. */
+    int LOWLAND = 22;
+    int VALUES = 23;
 
     /** Can this world be asked now? Render thread. */
     boolean ready();
