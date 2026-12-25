@@ -23,7 +23,7 @@ layout(set = 0, binding = 15, std140) uniform SkyParams { vec4 sunDir; vec4 geo;
 #include "skylookup.glsl"
 #include "farparams.glsl"
 #include "airgrid.glsl"
-layout(push_constant) uniform MarchPush { FarParams fp; int frame; int every; float finer; int bySun; float own; int smooth_; };      // every: 1 all pixels, 2 one in four; finer: times the steps; bySun: what the volume of light is of, own: how much of its
+layout(push_constant) uniform MarchPush { FarParams fp; int frame; int spaced; float finer; int bySun; float own; int smooth_; };      // spaced: 1 all pixels, 2 one in four, below 0 the same noise every frame (nothing collects the frames); finer: times the steps; bySun: what the volume of light is of, own: how much of its
 // light goes by it: near the change from sun to moon none does (CloudPass.own); smooth_: over two heights of it
 #include "cloudshade.glsl"
 #include "cloud.glsl"
@@ -34,6 +34,7 @@ void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy), size = imageSize(outLight);
     if (any(greaterThanEqual(id, size))) return;
     const ivec2 TURN[4] = ivec2[4](ivec2(0, 0), ivec2(1, 1), ivec2(1, 0), ivec2(0, 1));
+    int every = abs(spaced);
     ivec2 at2 = every == 1 ? id : id * 2 + TURN[frame & 3], px = min(at2 * 2, fp.dims.xy - 1);
     vec2 uv = (vec2(at2) * 2.0 + 1.0) / vec2(fp.dims.xy), ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     vec4 far = fp.invViewProj * vec4(ndc, 0.5, 1.0);
@@ -59,7 +60,7 @@ void main() {
     gEyeY = fp.eye.w;
     gWide = 2.0 * fp.lens.x;
     vec2 dist;
-    vec4 c = cloudsAlong(d, land, noiseOf(at2, every == 1 ? frame : frame >> 2), finer, dist);
+    vec4 c = cloudsAlong(d, land, noiseOf(at2, spaced < 0 ? 0 : every == 1 ? frame : frame >> 2), finer, dist);
     imageStore(outLight, id, c);
     imageStore(outFar, id, vec4(dist, 0.0, 0.0));
 }

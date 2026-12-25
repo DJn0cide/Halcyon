@@ -1,6 +1,7 @@
 // The clouds along a ray (docs/plans/V2/clouds.md, whole-sky.md): for the picture (cloud_march.comp) and for the whole sky around (sky_picture.comp). The including shader has the clouds'
 // images, skylookup.glsl, airgrid.glsl, hazeshadow.glsl and veil.glsl, and says bySun, own and smooth_ (CloudPass.java).
 const float GROUND = 0.25, REACH = 60000.0, NEAR_LIGHT = 52.0, LAYERS = 32.0;
+const float DEEP = 0.1;     // with less than this left to come through, the samples behind send what the last lit one did: together they are no more than a tenth of the picture there
 
 float gEyeY, gWide, gFrom = 0.0;   // the height the rays begin at, how wide one is a block away, how far off the first cloud is looked for
 float height(float t, vec3 d, float flat_) { return gEyeY + t * (d.y + fp.bend.x * flat_ * t); }
@@ -103,7 +104,7 @@ vec4 middleLayer(vec3 d, float flat_, float a, float b, float full, float jitter
     vec4 c = veilAt(d.xz * a);
     int looks = clamp(int((b - a) / 8.0), 6, gEyeY > gFoot - 60.0 && gEyeY < TOP + 60.0 ? 28 : 16);      // fewer show the grain of their places as dots
     float light = 1.0, mean = 0.0, weight = 0.0, fade = 1.0 - smoothstep(0.8 * REACH, REACH, a), above = -1.0;
-    vec3 sum = vec3(0.0);
+    vec3 sum = vec3(0.0), sends = vec3(0.0);
     for (int i = 0; i < looks; i++) {
         float s = a + (b - a) * (float(i) + 0.25 + 0.5 * jitter) / float(looks), dt = (b - a) / float(looks);
         vec3 at = vec3(d.x * s, height(s, d, flat_), d.z * s);
@@ -113,7 +114,8 @@ vec4 middleLayer(vec3 d, float flat_, float a, float b, float full, float jitter
         if (dens <= 0.002) continue;
         if (above < 0.0) above = middleAbove(at.xz, TOP);
         float pass = exp(-dens * fade * dt / MIDDLE_THICK), w = light * (1.0 - pass);
-        sum += w * middleSends(at, c, h, full, dens, wide, above);
+        if (light >= DEEP || weight == 0.0) sends = middleSends(at, c, h, full, dens, wide, above);
+        sum += w * sends;
         mean += w * s;
         weight += w;
         light *= pass;
@@ -225,8 +227,9 @@ vec4 cloudsAlong(vec3 d, float land, float jitter, float finer, out vec2 dist) {
     if (t1 <= t0 && !layers) return vec4(0, 0, 0, 1);
 
     cloudSetup(d);
-    vec3 sum = vec3(0.0);
+    vec3 sum = vec3(0.0), sends = vec3(0.0);
     float light = 1.0, begins = -1.0;
+    bool lit = false;
     vec2 mean = vec2(0.0);           // how far off, times its weight, and the weight
     int steps = int(180.0 * finer), empty = 9;
     float t = t0;
@@ -264,7 +267,8 @@ vec4 cloudsAlong(vec3 d, float land, float jitter, float finer, out vec2 dist) {
         if (empty > 0) { empty = 0; meetsOne = ++met < 3; if (meetsOne) continue; }          // the middle layer before it first
         if (begins < 0.0) begins = t;
         float pass = exp(-dens * dt);
-        sum += light * (1.0 - pass) * cloudSends(at, p, gLongWay ? fract(jitter + 0.618034 * float(i)) : 0.5);         // a low sun: another spot each step, along a ray they even out. Else they are grain on bright rims
+        if (light >= DEEP || !lit) { sends = cloudSends(at, p, gLongWay ? fract(jitter + 0.618034 * float(i)) : 0.5); lit = true; }
+        sum += light * (1.0 - pass) * sends;         // a low sun: another spot each step, along a ray they even out. Else they are grain on bright rims
         mean += light * (1.0 - pass) * vec2(t, 1.0);
         light *= pass;
         if (light < 0.01) { light = 0.0; break; }

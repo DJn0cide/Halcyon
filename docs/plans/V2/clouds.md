@@ -13,7 +13,7 @@ Only with Farfield, in a world with air. Nothing runs when no weather in reach h
 | `sky_picture.comp` | the whole sky for water, mirrors and the light on the land: `whole-sky.md` |
 | `cloud_march.comp`, `cloudmarch.glsl` | after far land: one ray in four of the half-size picture. Long steps, one back, then fine ones; ends at the land |
 | `cloud_build.comp` | the other three from the last picture, by the cloud's distance and the wind, held within what the rays around see |
-| `cloud_lay.comp` | over the picture before the upscaler, with the air before the cloud from the haze's grid |
+| `cloud_lay.comp` | over the picture before the upscaler, with the air before the cloud from the haze's grid. Against the sky by the card's own filtering |
 | `cloud.glsl`, `cloudshade.glsl` | what cloud there is at a place; what light arrives at a place |
 
 ## How a cloud is made
@@ -31,6 +31,11 @@ the cover: `0.5 + 0.24 * (noise - cut)`, so the share of the sky is exactly the 
 - **Sky and ground** light a cloud from straight up, from the sides and from below; only the sky above made it beige by day and orange at dusk. Sky light is made half grey first, or thick clouds show blue streaks. A low sun shines full on the side of a heap, but grazes a layer.
 - On the land, far land and in the haze: times `cloudShade`. The radiance cache follows by itself.
 - **Grey sky:** since W3 from the picture of the whole sky (`whole-sky.md`); `cloudGrey`, one even grey for everything in sight, is what is left where there is no picture.
+
+- Deep in a cloud (under `DEEP` of the light left) a sample is not lit anew: what the one before sent.
+
+## Without an upscaler
+Nothing collects frames then (`UpscalePass.collects`): the rays' noise and the fog's stays the same every frame, and `cloud_lay.comp` blends over more rays, or thin edges show as dots.
 
 ## Close by and behind leaves
 - **Behind leaves:** a rebuilt cloud pixel without a distance of its own counted as standing before everything, so white clouds bled over leaves. `cloud_build.comp` now takes the distance of the clouds around, `cloud_lay.comp` lays none before the land without one.

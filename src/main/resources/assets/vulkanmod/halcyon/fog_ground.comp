@@ -43,7 +43,8 @@ void main() {
     float n = 0.0;
     for (int i = 0; i < 9; i++) {
         bool known;
-        vec3 g = groundAt(p + (vec2(i % 3, i / 3) - 1.0) * 10.0, known);
+        // + 0.5: the places are whole blocks, and on the edge between two columns rounding would choose, anew with every step of the eye: trunk or ground, and the fog jumped
+        vec3 g = groundAt(p + (vec2(i % 3, i / 3) - 1.0) * 10.0 + 0.5, known);
         if (known) { sum += g; n += 1.0; }
     }
     imageStore(outGround, id, n > 0.0 ? vec4(sum / n, 0.0) : vec4(63.0, 0.0, 0.0, 0.0));

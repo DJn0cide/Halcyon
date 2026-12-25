@@ -14,7 +14,7 @@ layout(set = 0, binding = 8, std140) uniform SkyParams { vec4 sunDir; vec4 geo; 
 #include "skycommon.glsl"
 #include "skylookup.glsl"
 #include "farparams.glsl"
-layout(push_constant) uniform LayPush { FarParams fp; vec2 blown; };        // blocks the wind has carried the clouds since the last frame
+layout(push_constant) uniform LayPush { FarParams fp; vec2 blown; int soft; };        // blown: blocks the wind has carried the clouds since the last frame; soft: nothing collects the frames
 #include "airgrid.glsl"
 vec4 airTo(vec3 d, vec2 uv, float t) {          // as in farlight.glsl
     float t0 = airStart(d), s = pow(clamp((t - t0) / max(fp.bend.w - t0, 1.0), 0.0, 1.0), 1.0 / 3.0) * float(AIR_GRID.z);
@@ -30,22 +30,41 @@ void main() {
     vec2 f = q - vec2(i);
     float land = texelFetch(gHitT, px, 0).r;
     if (land < 0.0) land = 1e6;
-    // the four rays around, each only as far as it goes before the land here
     vec4 sum = vec4(0.0);
     float far = 0.0, weight = 0.0;
-    for (int k = 0; k < 4; k++) {
-        ivec2 o = ivec2(k & 1, k >> 1), p = clamp(i + o, ivec2(0), ivec2(size) - 1);
-        float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
-        vec4 c = texelFetch(cloudSeen, p, 0);
-        vec2 at = texelFetch(cloudFar, p, 0).rg;
-        float begins = min(at.y, 0.9 * at.x), before = smoothstep(begins, max(2.0 * at.x - begins, begins + 1.0), land);       // no cloud lies at 60,000: before the sky, never before a leaf
-        c = mix(vec4(0, 0, 0, 1), c, before);
-        sum += c * w;
-        far += at.x * w * (1.0 - c.a);
-        weight += w * (1.0 - c.a);
+    if (land >= 1e6) {          // the sky: no cloud lies behind it, so the card's own filtering will do. Without an upscaler four of them, half a ray apart, which is as soft as the nine below
+        vec2 texel = 1.0 / size, at = (q + 0.5) * texel;
+        if (soft != 0) sum = 0.25 * (textureLod(cloudSeen, at + 0.5 * texel, 0.0) + textureLod(cloudSeen, at - 0.5 * texel, 0.0)
+                                   + textureLod(cloudSeen, at + vec2(0.5, -0.5) * texel, 0.0) + textureLod(cloudSeen, at - vec2(0.5, -0.5) * texel, 0.0));
+        else sum = textureLod(cloudSeen, at, 0.0);
+        if (sum.a > 0.999) return;
+        vec4 off = textureGather(cloudFar, (vec2(i) + 1.0) * texel, 0), is = vec4(lessThan(off, vec4(5e4)));
+        float n = dot(is, vec4(1.0));
+        far = n > 0.0 ? dot(off, is) / n : 6e4;
+        weight = 1.0;
+    } else {
+        // The rays around, each only as far as it goes before the land here. With an upscaler the four nearest. Without one nothing evens out what single rays hit and their neighbours miss, and
+        // thin edges showed as dots: then the nine around, the nearest counting most
+        float all_ = 0.0;
+        int across = soft != 0 ? 3 : 2;
+        if (soft != 0) i = ivec2(floor(q + 0.5)) - 1;
+        for (int k = 0; k < across * across; k++) {
+            ivec2 o = ivec2(k % across, k / across), p = clamp(i + o, ivec2(0), ivec2(size) - 1);
+            vec2 each = soft != 0 ? max(1.5 - abs(vec2(i + o) - q), 0.0) : mix(1.0 - f, f, vec2(o));
+            float w = each.x * each.y;
+            all_ += w;
+            vec4 c = texelFetch(cloudSeen, p, 0);
+            vec2 at = texelFetch(cloudFar, p, 0).rg;
+            float begins = min(at.y, 0.9 * at.x), before = smoothstep(begins, max(2.0 * at.x - begins, begins + 1.0), land);       // no cloud lies at 60,000: before the sky, never before a leaf
+            c = mix(vec4(0, 0, 0, 1), c, before);
+            sum += c * w;
+            far += at.x * w * (1.0 - c.a);
+            weight += w * (1.0 - c.a);
+        }
+        sum /= all_;
+        far /= max(weight, 1e-4);
+        if (sum.a > 0.999) return;
     }
-    if (sum.a > 0.999) return;
-    far /= max(weight, 1e-4);
     vec4 ndc = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
     vec3 d = normalize(ndc.xyz / ndc.w - fp.eye.xyz);
     if (sum.a < 0.5 && fp.camDelta.w > 0.5) {           // the upscaler follows what one sees most of
