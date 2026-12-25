@@ -101,17 +101,17 @@ void main() {
     vec3 P0 = vec3(0.0, 0.0, sky.geo.x), L = vec3(0.0), thr = vec3(1.0), plainL = vec3(0.0), plainThr = vec3(1.0);
     float cosT = dot(D, S), mieP = miePhase(cosT, MIE_G), rayP = rayleighPhase(cosT), cosM = dot(D, Sm), mieM = miePhase(cosM, MIE_G), rayM = rayleighPhase(cosM);
     float t0 = airStart(d), before = t0, flatWay = dot(d.xz, d.xz);
-    int steps = t0 > 0.0 ? 3 : 1;       // from high up the slices that hold the air are far away and long
+    int steps = t0 > 0.0 ? 3 : 1, looks = max(SHADOW_STEPS / steps, 1);       // from high up the slices that hold the air are far away and long
     for (int i = 0; i < AIR_GRID.z; i++) {
         float s = float(i + 1) / float(AIR_GRID.z), t = t0 + max(fp.bend.w - t0, 1.0) * s * s * s;       // the end of the slice in blocks
         for (int j = 0; j < steps; j++) {
             float step_ = (t - before) / float(steps), begin = before + float(j) * step_, dt = step_ * sky.geo.z;       // the tables count in kilometres
             float clear = 0.0;          // shadows are finer than the air: more places a slice, spread evenly, so their edges are no stairs
-            for (int k = 0; k < SHADOW_STEPS; k++) {
-                float b = begin + (float(k) + 0.5) / float(SHADOW_STEPS) * step_;
+            for (int k = 0; k < looks; k++) {
+                float b = begin + (float(k) + 0.5) / float(looks) * step_;
                 clear += shadowed(d.xz * b, fp.eye.w + b * (d.y + fp.bend.x * flatWay * b));
             }
-            clear /= float(SHADOW_STEPS);
+            clear /= float(looks);
             vec3 P = P0 + D * ((begin + 0.5 * step_) * sky.geo.z);
             float r = max(length(P), BOTTOM + 0.001);
             Med plain = medium(r - BOTTOM), m = plain;
