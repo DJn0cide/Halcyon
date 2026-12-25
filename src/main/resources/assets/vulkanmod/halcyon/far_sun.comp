@@ -2,6 +2,7 @@
 // Shadows of far land on the loaded chunks (docs/plans/M7/far-light.md, S1): for every spot of a square around the camera the height from which the whole
 // sun (or moon) is clear of all far land (x), and the one below which none of it is (y), both from sunAt.w. One march a spot, over the heights
 // only. Chunks in the scene are left out: their own rays do them. Things that hang in the air with a wide gap below them throw no shadow here.
+// HAZE (HazeSun.java): two squares side by side for the haze, which has no rays, so there the chunks in the scene count, too.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler2D skyViewLut;
@@ -11,7 +12,14 @@ layout(set = 0, binding = 3, std140) uniform SkyParams { vec4 sunDir; vec4 geo; 
 #include "skycommon.glsl"
 #include "skylookup.glsl"
 #include "farparams.glsl"
-layout(push_constant) uniform FarPush { FarParams fp; int every, turn; };   // one row in every, the turn-th: the sun moves slowly
+layout(push_constant) uniform FarPush {
+    FarParams fp;
+    int every, turn;    // one row in every, the turn-th: the sun moves slowly
+#ifdef HAZE
+    vec4 square[2];     // xy: the eye minus the corner in blocks, z: 1 / its width, w: the height its heights count from
+    int row;            // the first of these rows
+#endif
+};
 #include "farwalk.glsl"
 const float GAP = 24.0, SHADOWS = 0.25 / 1.5;   // as far as in farlight.glsl
 
@@ -33,9 +41,19 @@ float standing(uint tile, uint code) {
 
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.x, gl_GlobalInvocationID.y * uint(every) + uint(turn)), size = imageSize(outSun);
+#ifdef HAZE
+    id.y += row;
+    size.x /= 2;
+    vec4 at = square[id.x / size.x];
+    ivec2 spot = ivec2(id.x % size.x, id.y);
+    if (id.y >= size.y) return;
+#else
+    vec4 at = fp.sunAt;
+    ivec2 spot = id;
     if (any(greaterThanEqual(id, size))) return;
+#endif
     vec3 l = lum(sunLight()) >= lum(moonLight()) ? sky.sunDir.xyz : sky.moonDir.xyz;     // as directLight picks it
-    vec2 o = (vec2(id) + 0.5) / (fp.sunAt.z * float(size.x)) - fp.sunAt.xy, dh = l.xz / max(length(l.xz), 1e-4);
+    vec2 o = (vec2(spot) + 0.5) / (at.z * float(size.x)) - at.xy, dh = l.xz / max(length(l.xz), 1e-4);
     dh = mix(dh, vec2(1e-6), lessThan(abs(dh), vec2(1e-6)));
     vec2 id2 = 1.0 / dh;
     float up = asin(clamp(l.y, -1.0, 1.0)), lowTan = tan(clamp(up - sky.sunDir.w, -1.5, 1.5)), highTan = tan(clamp(up + sky.sunDir.w, -1.5, 1.5)), k = fp.bend.x;
@@ -43,9 +61,9 @@ void main() {
     int L = 0, m = 4, levels = fp.dims.z, wide = fp.dims.w, S = wide * 64;
     ivec2 c = ivec2(floor((o + fp.level[0].xy) * fp.level[0].w));
     // nothing in the way: far below all land, not below the eye. From 500 blocks up the loaded chunks lay lower than that and were black (2026-12-24)
-    vec2 need = vec2(min(fp.bend.z, fp.sunAt.w) - 400.0);
+    vec2 need = vec2(min(fp.bend.z, at.w) - 400.0);
     float s = 0.0;
-    if (highTan <= 0.0 || up > 1.4) { imageStore(outSun, id, vec4(need.x - fp.sunAt.w)); return; }
+    if (highTan <= 0.0 || up > 1.4) { imageStore(outSun, id, vec4(need.x - at.w)); return; }
     for (int i = 0; i < 1024; i++) {
         if (((c.x | c.y) & ~(S - 1)) != 0) {
             if (++L >= levels) break;
@@ -78,12 +96,14 @@ void main() {
         drop = min(drop, end);                    // the lower edge may be below the horizon
         float H = float(top) + fp.bend.z;
         bool over = any(greaterThan(vec2(H) - drop, need));
+#ifndef HAZE
         if (over) {
             float wideAs = lv.z * float(1 << m);
             vec2 mid = (vec2(cm) + 0.5) * wideAs - lv.xy;
             ivec2 chunk = ivec2(floor((mid + fp.jitter.zw) / 16.0));
             if (wideAs <= 16.0 && max(abs(chunk.x), abs(chunk.y)) <= fp.near.z && farChunkShown(fp.near.xy + chunk)) over = false;
         }
+#endif
         if (over) {
             if (m > 0) {
                 if (finer) { m = m == 6 ? 5 : 6; continue; }
@@ -102,5 +122,5 @@ void main() {
         c = n;
         if (m < 7 && any(notEqual(parent, cm >> 1))) m++;
     }
-    imageStore(outSun, id, vec4(max(need.x, need.y + 0.5) - fp.sunAt.w, need.y - fp.sunAt.w, 0.0, 0.0));
+    imageStore(outSun, id, vec4(max(need.x, need.y + 0.5) - at.w, need.y - at.w, 0.0, 0.0));
 }

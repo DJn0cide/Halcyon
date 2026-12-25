@@ -1,5 +1,5 @@
 // The light far land sends back (docs/plans/M7/far-land.md): for the camera's rays (far.comp) and for what water, glass and mirrors show (shade.comp).
-// The including shader has farwalk.glsl and skylookup.glsl before this, and the table of the air as "air" (far_air.comp).
+// The including shader has farwalk.glsl and skylookup.glsl before this, and the table of the air as "air" (far_air.comp, airgrid.glsl).
 const float SHADOWS = 0.25 / 1.5;   // a quarter of the land's reach (bend.w is 1.5 times it): beyond it only the sides' own shade (user's decision, 2026-12-23)
 // Matched to the loaded chunks by drawing both ways (debug/far-terrain/profile.md, T1).
 const vec3 FAR_WATER_SIGMA = vec3(100.0, 20.0, 8.0) / 255.0;   // as in shade.comp
@@ -12,14 +12,12 @@ vec3 farSrgb(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4))
 
 // d: the ray's direction, uv: its place in the picture. The table's distances begin where the ray comes into thicker air (airStart).
 vec4 airTo(vec3 d, vec2 uv, float t) {
-    float t0 = airStart(d);
-    float s = pow(max(t - t0, 0.0) / max(fp.bend.w - t0, 1.0), 1.0 / 3.0) * 32.0 - 1.0;
-    float i = clamp(floor(s), 0.0, 30.0), f = clamp(s - i, -1.0, 1.0);
-    vec2 at = vec2(clamp(uv.x * 32.0, 0.5, 31.5), clamp(uv.y * 32.0, 0.5, 31.5)) / vec2(1024.0, 33.0);
-    vec4 a = textureLod(air, at + vec2(i / 32.0, 0.0), 0.0);
-    if (f < 0.0) return mix(vec4(0, 0, 0, 1), a, clamp(s + 1.0, 0.0, 1.0));       // nearer than the first slice
-    return mix(a, textureLod(air, at + vec2((i + 1.0) / 32.0, 0.0), 0.0), f);
+    float t0 = airStart(d), s = pow(clamp((t - t0) / max(fp.bend.w - t0, 1.0), 0.0, 1.0), 1.0 / 3.0) * float(AIR_GRID.z);
+    vec4 a = textureLod(air, vec3(uv, clamp(s - 0.5, 0.5, float(AIR_GRID.z) - 0.5) / float(AIR_LAYERS)), 0.0);
+    return mix(vec4(0, 0, 0, 1), a, min(s, 1.0));       // nearer than the first slice: less of it
 }
+// What to do with the sky's own colour at a place in the picture: times a, plus rgb (may be below nothing: shadow).
+vec4 airSky(vec2 uv) { return textureLod(air, vec3(uv, 1.0), 0.0); }
 
 float farLit(vec3 x, vec3 l) { FarHit h; return farWalk(x, l, 0.0, fp.bend.w, h) ? 0.0 : 1.0; }
 
@@ -90,8 +88,8 @@ void farFalls(vec3 n, uint side, uint kind, vec3 c, FarLamp s, out vec3 sun, out
     if ((kind & FAR_LEAF) != 0u) cosL = cosL * LEAF_TOP + LEAF_THROUGH * s.dir.y;      // light comes through a crown and out on every side
     sun = s.full * cosL;
     // what the land around throws back: taken to look like this block, half of what a wall sees and little of what lies open
-    vec3 land = mix(c, vec3(0.2), 0.5) * (texelFetch(air, ivec2(0, 32), 0).rgb + s.full * max(s.dir.y, 0.0));
-    open = texelFetch(air, ivec2(side, 32), 0).rgb + land * (side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);
+    vec3 land = mix(c, vec3(0.2), 0.5) * (texelFetch(air, ivec3(0, 0, AIR_SIDES), 0).rgb + s.full * max(s.dir.y, 0.0));
+    open = texelFetch(air, ivec3(side, 0, AIR_SIDES), 0).rgb + land * (side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);
     if ((kind & FAR_LEAF) != 0u) open *= LEAF_OPEN;                     // twigs shade each other
 }
 const float FAR_ROOFED = 0.5;

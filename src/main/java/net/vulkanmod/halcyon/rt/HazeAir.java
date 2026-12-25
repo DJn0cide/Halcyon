@@ -1,0 +1,150 @@
+package net.vulkanmod.halcyon.rt;
+
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.Level;
+import net.vulkanmod.Initializer;
+import net.vulkanmod.halcyon.api.WeatherSource;
+import net.vulkanmod.vulkan.Renderer;
+import net.vulkanmod.vulkan.Vulkan;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.util.vma.Vma;
+import org.lwjgl.vulkan.*;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import static org.lwjgl.vulkan.VK12.*;
+
+/** The haze by the weather on the card: {@link WeatherGrid}'s two marks as two images, three squares side by side in each. Whoever knows the weather: entry point "halcyon:weather". */
+final class HazeAir {
+    private static final int W = WeatherGrid.GRIDS * WeatherGrid.ACROSS, H = WeatherGrid.ACROSS, BYTES = W * H * HazeModel.VALUES * 2;
+    static final int PARAM_BYTES = 112;
+
+    private static List<WeatherSource> sources;
+    /** Bench scenes and -Dhalcyon.weather: the same air everywhere, "damp=0.95,wind=3"; empty: as the world says. */
+    private static volatile String fixedText = System.getProperty("halcyon.weather", "");
+    private static float[] fixed = parse(fixedText);
+    static void fix(String text) { fixedText = text; fixed = parse(text); }
+    static String fixed() { return fixedText; }
+
+    private final long[][] images = {FarPass.table(W, H, VK_FORMAT_R16G16B16A16_SFLOAT), FarPass.table(W, H, VK_FORMAT_R16G16B16A16_SFLOAT)};
+    private final long[] staging, stagingAlloc, stagingPtr;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "Halcyon weather"); t.setDaemon(true); t.setPriority(Thread.MIN_PRIORITY + 1); return t; });
+    private WeatherGrid grid = new WeatherGrid(worker);
+    private Level gridOf;
+    private float[] gridFixed;
+    private boolean fresh = true;
+
+    HazeAir() {
+        int n = Math.max(1, Renderer.getFramesNum());
+        staging = new long[n]; stagingAlloc = new long[n]; stagingPtr = new long[n];
+        for (int i = 0; i < n; i++) {
+            long[] b = AccelUtil.createBuffer(Vulkan.getAllocator(), BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
+            staging[i] = b[0]; stagingAlloc[i] = b[1]; stagingPtr[i] = b[2];
+        }
+    }
+
+    /** temp degC, damp 0 to 1 (relative humidity), and by their names wind, plants, water, lid (km), ground. */
+    static float[] parse(String text) {
+        if (text == null || text.isBlank()) return null;
+        double t = 15, damp = 0.6;
+        float[] v = new float[WeatherSource.VALUES];
+        v[WeatherSource.GROUND] = (float) PlanetModel.SURFACE_Y;
+        for (String part : text.split("[,;]")) {
+            String[] kv = part.split("[=:]");
+            float f = Float.parseFloat(kv[1].trim());
+            switch (kv[0].trim()) {
+                case "temp" -> t = f;
+                case "damp" -> damp = f;
+                case "wind" -> v[WeatherSource.WIND_X] = f;
+                case "plants" -> v[WeatherSource.PLANTS] = f;
+                case "water" -> v[WeatherSource.WATER] = f;
+                case "ground" -> v[WeatherSource.GROUND] = f;
+                case "lid" -> { v[WeatherSource.LID_HEIGHT] = f * 1000; v[WeatherSource.LID_STRENGTH] = 1; }
+                default -> throw new IllegalArgumentException("halcyon.weather: " + part);
+            }
+        }
+        double g = Math.log(Math.clamp(damp, 0.01, 1)) + 17.62 * t / (243.12 + t);
+        v[WeatherSource.TEMPERATURE] = (float) t;
+        v[WeatherSource.DEW_POINT] = (float) (243.12 * g / (17.62 - g));
+        return v;
+    }
+
+    private static WeatherSource source() {
+        if (sources == null) {
+            sources = new java.util.ArrayList<>();
+            for (var c : FabricLoader.getInstance().getEntrypointContainers("halcyon:weather", WeatherSource.class)) {
+                try { sources.add(c.getEntrypoint()); }
+                catch (Throwable t) { Initializer.LOGGER.error("Halcyon: the weather of {} cannot be used", c.getProvider().getMetadata().getId(), t); }
+            }
+        }
+        for (WeatherSource s : sources) if (s.ready()) return s;
+        return null;
+    }
+
+    private static WeatherGrid.Ask ask(WeatherSource s, float[] same) {
+        if (same != null) return (seconds, x0, z0, step, across, out) -> { for (int i = 0; i < across * across; i++) System.arraycopy(same, 0, out, i * WeatherSource.VALUES, same.length); };
+        return s == null ? null : s::fill;
+    }
+
+    long view(int i) { return images[i][2]; }
+
+    /** Before the haze is made: brings a new mark to the card, and writes where the squares lie (farparams.glsl, weather). */
+    void prepare(VkCommandBuffer cb, int slot, MemoryStack outer, double x, double z, ByteBuffer b) {
+        Level level = Minecraft.getInstance().level;
+        float[] same = fixed;
+        if (level != gridOf || same != gridFixed) { grid = new WeatherGrid(worker); gridOf = level; gridFixed = same; }
+        WeatherSource s = same != null || level == null ? null : source();
+        double wall = System.nanoTime() * 1e-9;
+        boolean anew = grid.update(s != null ? s.seconds() : 0, wall, x, z, ask(s, same));
+        if (fresh || anew) upload(cb, slot, outer, anew ? grid.after().haze() : null);
+        for (int i = 0; i < 2; i++) {
+            WeatherGrid.Grids g = i == grid.afterIndex() ? grid.after() : grid.before();
+            for (int l = 0; l < WeatherGrid.GRIDS; l++)
+                b.putFloat(g == null ? 0 : (float) (x - g.corners()[2 * l])).putFloat(g == null ? 0 : (float) (z - g.corners()[2 * l + 1])).putFloat(1f / WeatherGrid.STEP[l]).putFloat(0);
+        }
+        b.putFloat(grid.afterIndex() == 1 ? grid.weight() : 1 - grid.weight()).putFloat(grid.on()).putFloat(0).putFloat(0);
+    }
+
+    private void upload(VkCommandBuffer cb, int slot, MemoryStack outer, float[] haze) {
+        try (MemoryStack stack = outer.push()) {
+            if (fresh) {
+                var i = VkImageMemoryBarrier.calloc(2, stack);
+                for (int t = 0; t < 2; t++) {
+                    i.get(t).sType$Default().dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT).oldLayout(VK_IMAGE_LAYOUT_UNDEFINED).newLayout(VK_IMAGE_LAYOUT_GENERAL)
+                            .srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).image(images[t][0]);
+                    i.get(t).subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1);
+                }
+                vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, 0, null, null, i);
+                fresh = false;
+            }
+            if (haze == null) return;
+            var out = MemoryUtil.memByteBuffer(stagingPtr[slot], BYTES).order(ByteOrder.nativeOrder()).asShortBuffer();
+            for (int g = 0; g < WeatherGrid.GRIDS; g++) for (int y = 0; y < H; y++) for (int c = 0; c < H * HazeModel.VALUES; c++)      // squares side by side: row by row
+                out.put((y * W + g * H) * HazeModel.VALUES + c, Float.floatToFloat16(haze[(g * H + y) * H * HazeModel.VALUES + c]));
+            Vma.vmaFlushAllocation(Vulkan.getAllocator(), stagingAlloc[slot], 0, BYTES);
+            var m = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_READ_BIT).dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT);
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, m, null, null);
+            var copy = VkBufferImageCopy.calloc(1, stack);
+            copy.imageSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
+            copy.imageExtent().set(W, H, 1);
+            vkCmdCopyBufferToImage(cb, staging[slot], images[grid.afterIndex()][0], VK_IMAGE_LAYOUT_GENERAL, copy);
+            m.srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT);
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, m, null, null);
+        }
+    }
+
+    void close() {
+        worker.shutdownNow();
+        for (long[] t : images) {
+            vkDestroyImageView(Vulkan.getVkDevice(), t[2], null);
+            Vma.vmaDestroyImage(Vulkan.getAllocator(), t[0], t[1]);
+        }
+        for (int i = 0; i < staging.length; i++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), staging[i], stagingAlloc[i]);
+    }
+}

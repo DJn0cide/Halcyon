@@ -194,6 +194,8 @@ final class SkyPass {
 
     /** The sun has jumped when it moved more than 1.5 degrees (100 ticks) between two frames: a time command, or a night slept through. Light kept from before is then wrong. */
     private static final float JUMP = (float) Math.cos(Math.toRadians(1.5));
+    /** Towards the sun, as of the last frame. */
+    static Vector3f sun() { return lastSun; }
     private static final Vector3f lastSun = new Vector3f(Float.NaN), lastMoon = new Vector3f();
     private static boolean jumped;
     /** Counts the jumps (the bench waits for one). */

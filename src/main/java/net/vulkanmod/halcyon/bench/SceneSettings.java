@@ -76,6 +76,7 @@ final class SceneSettings {
         TraceQuality.parallax = parallax;
         DenoisePass.kind = denoiser;
         net.vulkanmod.halcyon.rt.PrimaryPass.farMode(1);
+        net.vulkanmod.halcyon.rt.PrimaryPass.fixWeather(System.getProperty("halcyon.weather", ""));
         still = moving = false;
         late = 0;
         burst = gap = 1;
@@ -113,6 +114,7 @@ final class SceneSettings {
                 case "farDistance" -> FarQuality.chunks = FarQuality.distance(Integer.parseInt(value));
                 case "farDetail" -> FarQuality.detail = FarQuality.Detail.parse(value);
                 case "farCaves" -> FarQuality.caves = Boolean.parseBoolean(value);
+                case "weather" -> net.vulkanmod.halcyon.rt.PrimaryPass.fixWeather(value);
                 case "still" -> still = Boolean.parseBoolean(value);
                 case "moving" -> moving = Boolean.parseBoolean(value);
                 case "late" -> late = Integer.parseInt(value);
