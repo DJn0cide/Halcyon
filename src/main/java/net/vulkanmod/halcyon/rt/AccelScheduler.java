@@ -272,7 +272,7 @@ public final class AccelScheduler implements AccelSource {
             tris[2] = 0;
         }
         long ns = keyFor(section, tris[0], false, false), nw = keyFor(section, tris[1], true, false);
-        long[] old = {info.solidKey, info.waterKey, info.foliageKey};
+        long oldSolid = info.solidKey, oldWater = info.waterKey, oldFoliage = info.foliageKey;
         info.solidKey = refile(section, info.solidKey, ns, false);
         info.waterKey = refile(section, info.waterKey, nw, true);
         info.foliageKey = refile(section, info.foliageKey, keyFor(section, tris[2], false, true), false);
@@ -280,7 +280,7 @@ public final class AccelScheduler implements AccelSource {
             infos.remove(section);
             // its chunk left or it is air now: a structure nothing is left in goes at once. In the queue it would wait behind nearer
             // builds, and be traced without its vertices (grey) until then.
-            for (long k : old) {
+            for (long k : new long[]{oldSolid, oldWater, oldFoliage}) {
                 Blas b = blases.get(k);
                 if (b == null || !b.members.isEmpty()) continue;
                 dirty.remove(b);

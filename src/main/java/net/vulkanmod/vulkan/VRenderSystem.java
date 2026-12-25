@@ -101,11 +101,11 @@ public abstract class VRenderSystem {
         mat.get(projectionMatrix.buffer.asFloatBuffer());
     }
 
-    public static void calculateMVP() {
-        org.joml.Matrix4f MV = new org.joml.Matrix4f(modelViewMatrix.buffer.asFloatBuffer());
-        org.joml.Matrix4f P = new org.joml.Matrix4f(projectionMatrix.buffer.asFloatBuffer());
+    private static final org.joml.Matrix4f WORK_MV = new org.joml.Matrix4f(), WORK_P = new org.joml.Matrix4f();   // render thread only
 
-        P.mul(MV).get(MVP.buffer);
+    public static void calculateMVP() {
+        WORK_MV.set(modelViewMatrix.buffer.asFloatBuffer());
+        WORK_P.set(projectionMatrix.buffer.asFloatBuffer()).mul(WORK_MV).get(MVP.buffer);
     }
 
     public static void setTextureMatrix(Matrix4f mat) {

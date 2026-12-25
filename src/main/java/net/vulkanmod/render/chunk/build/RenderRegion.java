@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.Level;
@@ -83,6 +84,8 @@ public class RenderRegion implements BlockAndTintGetter, RenderAttachedBlockView
     public void loadBlockStates() {
         blockData = BLOCKS.get();
         Arrays.fill(blockData, Blocks.AIR.defaultBlockState());
+        solids = SOLIDS.get();
+        Arrays.fill(solids, NOT_SOLID);
 
         for (int x = 0; x <= 2; ++x) {
             for (int z = 0; z <= 2; ++z) {
@@ -117,14 +120,16 @@ public class RenderRegion implements BlockAndTintGetter, RenderAttachedBlockView
     void loadSectionBlockStates(PalettedContainer<BlockState> container, BlockState[] blockStates,
                                 int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
 
+        BlockState last = null;
+        byte solid = NOT_SOLID;
         for (int y = minY; y < maxY; ++y) {
             for (int z = minZ; z < maxZ; ++z) {
-                for (int x = minX; x < maxX; ++x) {
-                    final int idx = getBlockIdx(x - this.minX, y - this.minY, z - this.minZ);
-
-                    blockStates[idx] = container != null ?
-                            container.get(x & 15, y & 15, z & 15)
-                            : Blocks.AIR.defaultBlockState();
+                int idx = getBlockIdx(minX - this.minX, y - this.minY, z - this.minZ);
+                for (int x = minX; x < maxX; ++x, ++idx) {
+                    BlockState s = container.get(x & 15, y & 15, z & 15);
+                    if (s != last) { last = s; solid = solidity(s); }         // mostly the same as the one before
+                    blockStates[idx] = s;
+                    solids[idx] = solid;
                 }
             }
         }
@@ -229,6 +234,32 @@ public class RenderRegion implements BlockAndTintGetter, RenderAttachedBlockView
         z -= minZ;
 
         return blockData[getBlockIdx(x, y, z)];
+    }
+
+    /** Solid and hiding the face of whatever stands beside it; solid, but seen through; its shape depends on the place: ask. */
+    private static final byte NOT_SOLID = 0, HIDES = 1, SOLID = 2, ASK = 3;
+    private static final ThreadLocal<byte[]> SOLIDS = ThreadLocal.withInitial(() -> new byte[BLOCK_COUNT]);
+    private byte[] solids;
+
+    /** As isSolidRender, for a block of this region. */
+    public boolean solid(BlockState s, BlockPos pos) {
+        byte v = level.isDebug() ? ASK : solids[getBlockIdx(pos.getX() - minX, pos.getY() - minY, pos.getZ() - minZ)];
+        return v == ASK ? s.isSolidRender(this, pos) : v != NOT_SOLID;
+    }
+
+    /** Is a block of the section shut in by six solid ones? Then none of its faces can be seen, and its model need not be asked. */
+    public boolean buried(BlockPos pos) {
+        if (level.isDebug()) return false;
+        int i = getBlockIdx(pos.getX() - minX, pos.getY() - minY, pos.getZ() - minZ), z = REGION_BLOCK_WIDTH, y = z * z;
+        byte[] h = solids;
+        return h[i - y] == HIDES && h[i + y] == HIDES && h[i - 1] == HIDES && h[i + 1] == HIDES && h[i - z] == HIDES && h[i + z] == HIDES;
+    }
+
+    /** Packed ice is frosted glass to the rays (AbstractBlockRenderContext.faceNotOccluded). */
+    private static byte solidity(BlockState s) {
+        if (s.getBlock().hasDynamicShape()) return ASK;
+        if (!s.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) return NOT_SOLID;
+        return net.vulkanmod.halcyon.rt.AccelFrame.ENABLED && net.vulkanmod.halcyon.material.Materials.packedIce(s) ? SOLID : HIDES;
     }
 
     public BlockState debugBlockState(BlockPos blockPos) {

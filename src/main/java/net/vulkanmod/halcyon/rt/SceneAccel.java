@@ -157,13 +157,14 @@ public final class SceneAccel implements AutoCloseable {
         Slot sl = ring[slot];
         if (sl == null) ring[slot] = sl = new Slot();
         // the entity part changes every frame; the chunk part is rewritten only when it changed (per slot)
-        List<AccelInstance> tail = new ArrayList<>();
+        List<AccelInstance> tail = new ArrayList<>(tailSize + 16);
         for (AccelSource s : sources) {
             if (!s.dynamic()) continue;
             int before = tail.size();
             s.collect(tail, rebaseX, rebaseY, rebaseZ);
             counts.put(s.name(), tail.size() - before);
         }
+        tailSize = tail.size();
         int tailGeoms = 0;
         for (AccelInstance in : tail) tailGeoms += in.geoms() == null ? 0 : in.geoms().length;
         boolean writeStatic = sl.version != staticVersion || sl.as == 0 || sl.staticCount + tail.size() > sl.capacity
@@ -186,13 +187,14 @@ public final class SceneAccel implements AutoCloseable {
         sl.sinceFull = refit ? sl.sinceFull + 1 : 0;
         sl.tailSig = sig;
         if (writeStatic) {
-            List<AccelInstance> all = new ArrayList<>();
+            List<AccelInstance> all = new ArrayList<>(staticSize + 64);
             for (AccelSource s : sources) {
                 if (s.dynamic()) continue;
                 int before = all.size();
                 s.collect(all, rebaseX, rebaseY, rebaseZ);
                 counts.put(s.name(), all.size() - before);
             }
+            staticSize = all.size();
             int geoms = tailGeoms;
             for (AccelInstance in : all) geoms += in.geoms() == null ? 0 : in.geoms().length;
             ensure(sl, all.size() + tail.size());
@@ -256,6 +258,8 @@ public final class SceneAccel implements AutoCloseable {
 
     /** Where the geometry entries start in the live shading table, in 32-bit words (the shader's view of it). */
     public static long tableEntryBaseWords(SceneAccel scene) { return scene.live == null ? 0 : tableEntryBase(scene.live) / 4; }
+
+    private int tailSize, staticSize;      // of the last time: the lists begin at that size
 
     private static void writeInstances(Slot sl, List<AccelInstance> list, int first, boolean isStatic) {
         long entryBase = tableEntryBase(sl);

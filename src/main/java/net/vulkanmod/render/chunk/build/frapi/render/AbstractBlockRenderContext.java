@@ -180,6 +180,8 @@ public abstract class AbstractBlockRenderContext extends AbstractRenderContext {
 
 			if (shape.isEmpty())
 				return true;
+			if (adjBlockState.isSolidRender(blockGetter, adjPos))		// a full block hides any face: no need to compare shapes
+				return false;
 
 			VoxelShape adjShape = adjBlockState.getFaceOcclusionShape(blockGetter, adjPos, face.getOpposite());
 
