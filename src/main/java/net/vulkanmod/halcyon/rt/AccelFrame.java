@@ -37,12 +37,14 @@ public final class AccelFrame {
     private static boolean failed;
     private static String error;
     private static long[] stampPools;
-    private static boolean[] stampUsed, primaryStamped, shadeStamped, skyStamped, upscaleStamped, denoiseStamped, farStamped;
+    private static boolean[] stampUsed, primaryStamped, shadeStamped, skyStamped, upscaleStamped, denoiseStamped, farStamped, cloudTables, cloudMarch;
     private static double timestampPeriod;
 
     /** Per slot: 0..2 entity and top level builds, 3..4 the whole primary pass record, 5..10 shade, sky, post, 11 primary rays done, 12..13 denoiser, 14.. after each of its passes but the last, then two around the far land. */
     static final int FAR = 14 + DenoisePass.PASSES - 1;
-    private static final int QUERIES = FAR + 4;
+    /** Clouds: maps and light, their end; march, laying over, its end. */
+    static final int CLOUD = FAR + 4;
+    private static final int QUERIES = CLOUD + 5;
 
     private AccelFrame() {}
 
@@ -129,6 +131,10 @@ public final class AccelFrame {
                 stamp(cb, slot, FAR + 1);
                 if (!FarPass.inShading()) { stamp(cb, slot, FAR + 2); stamp(cb, slot, FAR + 3); }
             }
+            cloudTables[slot] = CloudPass.tablesRan();
+            cloudMarch[slot] = CloudPass.marchRan();
+            if (!cloudTables[slot]) { stamp(cb, slot, CLOUD); stamp(cb, slot, CLOUD + 1); }
+            if (!cloudMarch[slot]) for (int i = 2; i < 5; i++) stamp(cb, slot, CLOUD + i);
             if (!primaryStamped[slot]) stamp(cb, slot, 11);
             if (!upscaleStamped[slot]) {
                 stamp(cb, slot, 9);
@@ -170,6 +176,8 @@ public final class AccelFrame {
             upscaleStamped = new boolean[frames];
             denoiseStamped = new boolean[frames];
             farStamped = new boolean[frames];
+            cloudTables = new boolean[frames];
+            cloudMarch = new boolean[frames];
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 LongBuffer p = stack.mallocLong(1);
                 for (int s = 0; s < frames; s++) {
@@ -209,6 +217,8 @@ public final class AccelFrame {
                         Prof.add("gpu.farTables", (r.get(FAR + 3) - r.get(FAR + 2)) * tick);
                         Prof.add("gpu.far", (r.get(FAR + 1) - r.get(FAR)) * tick);
                     }
+                    if (cloudTables[slot]) CloudPass.addTableMs((r.get(CLOUD + 1) - r.get(CLOUD)) * tick);
+                    if (cloudMarch[slot]) CloudPass.addMarchMs((r.get(CLOUD + 3) - r.get(CLOUD + 2)) * tick, (r.get(CLOUD + 4) - r.get(CLOUD + 3)) * tick);
                     if (upscaleStamped[slot]) Prof.add("gpu.post", (r.get(10) - r.get(9)) * tick);
                     var st0 = EntityCapture.get().stats();
                     st0.gpuEntityMsSum += (r.get(1) - r.get(0)) * timestampPeriod * 1e-6;

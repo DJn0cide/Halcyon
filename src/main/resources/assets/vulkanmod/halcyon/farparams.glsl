@@ -22,4 +22,12 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 hazeSun[2];  // the haze's table of the sun (HazeSun.java), near and wide square: xy eye minus corner, z 1 / width, w the height it counts from
     vec4 weather[6];  // the haze by the weather (HazeAir.java), three squares of 64 x 64 points in each of two images: xy eye minus corner, z 1 / blocks a point
     vec4 weatherOn;   // x how much of the second image, y how much of all this (0: the plain air of the sky)
+    vec4 cloudAt[3];  // the maps of clouds (CloudPass.java): xy the eye in them, 0 to 1, z 1 / their width in blocks
+    vec4 cloudLife;   // ages of the two lives in seconds, share of the second, 1 when there are clouds
+    vec4 cloudBorn[2]; // xy where in the noise each life began
+    vec4 cloudLean;   // xy blocks sideways a block up, z the height it counts from
+    vec4 cloudDrift;  // xy the eye in the 3D noise
+    vec4 cloudSun;    // of the volume of light that is read: xy blocks toward the light a block up, z the height it counts from, w length of the way a block up
+    vec4 cloudSpan;   // x lowest cloud, y 1 / height of all clouds, z highest; w unused
+    vec4 cloudGrey;   // the sky over the camera: x how much of it is covered, y what comes through, z height of the clouds' foot, w 1 / their thickness
 };

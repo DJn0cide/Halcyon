@@ -17,8 +17,8 @@ final class WeatherGrid {
 
     interface Ask { void fill(double seconds, double x0, double z0, double step, int across, float[] out); }
 
-    /** time: the clock's seconds it is meant for; corners: x, z of each square; haze, clouds: HazeModel.VALUES and CloudModel.VALUES a point. */
-    record Grids(double time, double[] corners, float[] haze, float[] clouds, boolean jumped) {}
+    /** time: the clock's seconds it is meant for; corners: x, z of each square; haze, clouds: HazeModel.VALUES and CloudModel.VALUES a point; low, high: between which heights there are clouds (low above high: none). */
+    record Grids(double time, double[] corners, float[] haze, float[] clouds, float low, float high, boolean jumped) {}
 
     private final Executor worker;
     private final Grids[] shown = new Grids[2];
@@ -112,9 +112,12 @@ final class WeatherGrid {
         return Math.max(Math.abs(x - g.corners[0] - half), Math.abs(z - g.corners[1] - half)) / half;
     }
 
+    private static int off(int point) { return Math.abs(point - ACROSS / 2); }
+
     private static Grids make(double time, double x, double z, Ask ask, boolean jumped) {
         double[] corners = new double[2 * GRIDS];
         float[] air = new float[ACROSS * ACROSS * WeatherSource.VALUES], haze = new float[POINTS * HazeModel.VALUES], clouds = new float[POINTS * CloudModel.VALUES];
+        float low = 1e9f, high = -1e9f;
         for (int g = 0; g < GRIDS; g++) {
             corners[2 * g] = corner(x, STEP[g]);
             corners[2 * g + 1] = corner(z, STEP[g]);
@@ -122,8 +125,12 @@ final class WeatherGrid {
             for (int i = 0; i < ACROSS * ACROSS; i++) {
                 HazeModel.haze(air, i * WeatherSource.VALUES, haze, (g * ACROSS * ACROSS + i) * HazeModel.VALUES);
                 CloudModel.cloud(air, i * WeatherSource.VALUES, clouds, (g * ACROSS * ACROSS + i) * CloudModel.VALUES);
+                int c = (g * ACROSS * ACROSS + i) * CloudModel.VALUES;
+                if (clouds[c + CloudModel.COVER] <= 0.001f || g == 2 && off(i % ACROSS) + off(i / ACROSS) > 16) continue;       // the widest square: what can be seen above the horizon
+                low = Math.min(low, clouds[c + CloudModel.BASE]);
+                high = Math.max(high, clouds[c + CloudModel.BASE] + clouds[c + CloudModel.THICK]);
             }
         }
-        return new Grids(time, corners, haze, clouds, jumped);
+        return new Grids(time, corners, haze, clouds, low, high, jumped);
     }
 }

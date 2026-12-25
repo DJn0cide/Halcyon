@@ -127,7 +127,7 @@ final class ShadePass {
                     VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER};
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER};
             var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
             for (int i = 0; i < types.length; i++)
                 bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(i == ENTITY_TEXTURES ? EntityCapture.TEXTURES : 1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
@@ -153,7 +153,7 @@ final class ShadePass {
             sizes.get(0).type(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).descriptorCount(frames);
             sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(2 * frames);
             sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(9 * frames);
-            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount((9 + EntityCapture.TEXTURES) * frames);
+            sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount((10 + EntityCapture.TEXTURES) * frames);
             sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(14 * frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
                     .pPoolSizes(sizes), null, p), "shade pool");
@@ -305,7 +305,7 @@ final class ShadePass {
                 rest = new long[]{b[0], b[1], restBytes};
             }
             int signalCount = sig ? SignalTargets.COUNT : 0;
-            var writes = VkWriteDescriptorSet.calloc(30 + signalCount + (sunPass ? 1 : 0) + (restPass ? 1 : 0), stack);
+            var writes = VkWriteDescriptorSet.calloc(31 + signalCount + (sunPass ? 1 : 0) + (restPass ? 1 : 0), stack);
             long set = sets[slot];
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));
@@ -339,9 +339,11 @@ final class ShadePass {
             PrimaryPass.sampledGeneral(writes.get(25), set, 31, far ? FarPass.airView() : SkyPass.transView(), SkyPass.sampler(), stack);
             PrimaryPass.sampledGeneral(writes.get(26), set, 32, far ? FarPass.sunView() : SkyPass.transView(), SkyPass.sampler(), stack);
             StarSky.write(writes, 27, set, 33, stack);
-            if (sig) for (int i = 0; i < SignalTargets.COUNT; i++) PrimaryPass.storageImage(writes.get(30 + i), set, 17 + i, signals.view[i], stack);
-            if (sunPass) PrimaryPass.storageImage(writes.get(30 + signalCount), set, 21, sun.view[0], stack);
-            if (restPass) PrimaryPass.buffer(writes.get(30 + signalCount + (sunPass ? 1 : 0)), set, 22, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, rest[0], restBytes, stack);
+            boolean clouds = far && CloudPass.lightView() != 0;
+            PrimaryPass.sampledGeneral(writes.get(30), set, 36, clouds ? CloudPass.lightView() : far ? FarPass.airView() : SkyPass.transView(), clouds ? CloudPass.repeating() : SkyPass.sampler(), stack);
+            if (sig) for (int i = 0; i < SignalTargets.COUNT; i++) PrimaryPass.storageImage(writes.get(31 + i), set, 17 + i, signals.view[i], stack);
+            if (sunPass) PrimaryPass.storageImage(writes.get(31 + signalCount), set, 21, sun.view[0], stack);
+            if (restPass) PrimaryPass.buffer(writes.get(31 + signalCount + (sunPass ? 1 : 0)), set, 22, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, rest[0], restBytes, stack);
             vkUpdateDescriptorSets(dev, writes, null);
             if (sig) signals.recordInit(cb, stack);
             if (sunPass) sun.recordInit(cb, stack);

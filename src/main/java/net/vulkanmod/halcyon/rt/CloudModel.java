@@ -29,7 +29,7 @@ final class CloudModel {
         double lid = v[from + LID_STRENGTH];
         // layers by humidity (weather models take a root here, which shuts the last tenth of the sky at once), and heaps where the ground warms the air
         double low = Math.clamp((double) v[from + HUMIDITY_LOW], 0, 1), layer = low <= LAYER_FROM ? 0 : 1 - Math.pow((1 - low) / (1 - LAYER_FROM), 0.85);
-        double lifts = smoothstep(0, 0.5, v[from + RISING]) * smoothstep(0.2, 0.55, humid), cover = Math.max(layer, 0.45 * lifts);
+        double lifts = smoothstep(0, 0.5, v[from + RISING]) * smoothstep(0.12, 0.42, humid), cover = Math.max(layer, 0.45 * lifts);
         cover = Math.max(cover, smoothstep(0, 0.4, storm));
 
         double base = Math.max(LOWEST, blocks(125 * Math.max(0, t - dew)));

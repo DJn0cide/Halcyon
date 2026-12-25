@@ -83,13 +83,16 @@ vec3 farColourAt(uint i, vec3 x) {
 const uint FAR_WATER = 1u, FAR_SHINY = 2u, FAR_LEAF = 4u, FAR_GRASS = 8u;      // the colours' highest byte (FarColours.java)
 
 // What falls on the side of a block: from the sun if nothing stands before it, and from all around.
-void farFalls(vec3 n, uint side, uint kind, vec3 c, FarLamp s, out vec3 sun, out vec3 open) {
+void farFalls(vec3 n, uint side, uint kind, vec3 c, float y, FarLamp s, out vec3 sun, out vec3 open) {
     float cosL = max(0.0, dot(n, s.dir));
     if ((kind & FAR_LEAF) != 0u) cosL = cosL * LEAF_TOP + LEAF_THROUGH * s.dir.y;      // light comes through a crown and out on every side
     sun = s.full * cosL;
     // what the land around throws back: taken to look like this block, half of what a wall sees and little of what lies open
     vec3 land = mix(c, vec3(0.2), 0.5) * (texelFetch(air, ivec3(0, 0, AIR_SIDES), 0).rgb + s.full * max(s.dir.y, 0.0));
-    open = texelFetch(air, ivec3(side, 0, AIR_SIDES), 0).rgb + land * (side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);
+    vec3 above = texelFetch(air, ivec3(side, 0, AIR_SIDES), 0).rgb;
+    float grey = fp.cloudLife.w > 0.0 ? cloudGrey(y) : 0.0;
+    if (grey > 0.0) above = mix(above, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb * (side == 0u ? 1.0 : side == 1u ? 0.0 : 0.4), grey);
+    open = above + land * (side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);
     if ((kind & FAR_LEAF) != 0u) open *= LEAF_OPEN;                     // twigs shade each other
 }
 const float FAR_ROOFED = 0.5;
@@ -167,12 +170,13 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
     FarLamp s = farSky();
     bool top = h.side == 0u, water = (kind & FAR_WATER) != 0u && top;
     if ((kind & FAR_GRASS) != 0u && top) c *= GRASS_COVER;
-    farFalls(n, h.side, kind, c, s, sun, open);
+    farFalls(n, h.side, kind, c, x.y, s, sun, open);
     float glow = float(kind >> 4) / 15.0, slope = d.y + 2.0 * fp.bend.x * dot(d.xz, d.xz) * h.t;        // the ray has bent on its way: the land there lies flat
     vec3 share;
     float steps = farInWater || glow > 0.0 || (kind & FAR_WATER) != 0u ? 0.0 : farSteps(at, wide, d, slope, h, share);
     float lit = 1.0;        // one ray to the sun for the side that was hit and for the slope it is part of
     if (h.t < fp.bend.w * SHADOWS && (dot(n, s.dir) > 0.0 && steps < 1.0 || steps > 0.0) && s.dir.y > 0.0 && max(s.full.r, s.full.g) > 1e-7) lit = farLit(x, s.dir);
+    lit *= cloudShade(x);
     sun *= lit;
     open += farLamps(at, wide, x.y - fp.bend.z, h.side);
     if (farInWater) {       // the bed under loaded water that ends here: light comes down to it through the water
@@ -187,7 +191,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
         for (uint i = 0u; i < 3u; i++) {
             if (share[i] <= 0.0) continue;
             uint side = i == 0u ? 0u : i == 1u ? (d.x > 0.0 ? 2u : 3u) : (d.z > 0.0 ? 4u : 5u);
-            farFalls(FAR_NORMAL[side], side, k1, ground, s, s1, o1);
+            farFalls(FAR_NORMAL[side], side, k1, ground, x.y, s, s1, o1);
             mean += share[i] * (s1 * lit + o1 + lamps) * (i == 0u && (k1 & FAR_GRASS) != 0u ? GRASS_COVER : vec3(1.0));
         }
         sum = mix(sum, ground * mean, steps);
@@ -200,12 +204,14 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
     }
     if (water || (kind & FAR_SHINY) != 0u && top) {
         vec3 r = normalize(vec3(d.x, max(-slope, 0.004), d.z)), seen = skyLight(normalize(vec3(d.x, max(-d.y, 0.02), d.z)));
+        if (fp.cloudLife.w > 0.0) seen = mix(seen, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb * cloudFrom(-d.y), cloudGrey(x.y));
 #ifndef FAR_SKY_MIRROR
         FarHit m;
         if (water && farWalk(x, r, 0.0, fp.bend.w, m)) {
             uint mk = fp.colours.v[m.colour] >> 24;
             vec3 mc = farColourAt(m.colour, x + r * m.t), msun, mopen;
-            farFalls(FAR_NORMAL[m.side], m.side, mk, mc, s, msun, mopen);
+            farFalls(FAR_NORMAL[m.side], m.side, mk, mc, x.y, s, msun, mopen);
+            msun *= cloudShade(x + r * m.t);
             mopen += farLamps(farAt, farWide, x.y + r.y * m.t - fp.bend.z, m.side);
             float mg = float(mk >> 4) / 15.0, passes = airTo(vec3(r.x, max(r.y, 0.0), r.z), vec2(0.5), m.t).a;
             seen = (mk & FAR_WATER) != 0u ? seen : mix(seen, mc * (mopen + msun + FAR_EMIT * mg * mg), passes);

@@ -2,7 +2,7 @@
  "name": "sky-grey",
  "position": [
   0,
-  220,
+  150,
   -900,
   0,
   -5
@@ -19,7 +19,7 @@
  "rig": [
   "weather clear",
   "gamemode spectator @p",
-  "tp @p 0 220 -900 0 -5"
+  "tp @p 0 150 -900 0 -5"
  ],
  "views": [
   {

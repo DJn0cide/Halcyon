@@ -1,0 +1,112 @@
+#version 460
+// The clouds along the camera's rays (docs/plans/V2/clouds.md), at half size, after far land has written how far the land is. Long steps until there is cloud, one back, then fine ones.
+// Out: light the clouds send here (without the air before them) and what passes them; how far off they are, in the middle and where they begin.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler3D cloudMapA;
+layout(set = 0, binding = 1) uniform sampler3D cloudMapB;
+layout(set = 0, binding = 2) uniform sampler3D cloudTable;
+layout(set = 0, binding = 3) uniform sampler3D cloudNoise;
+layout(set = 0, binding = 4) uniform sampler3D cloudLight;
+layout(set = 0, binding = 5) uniform sampler2D transLut;
+layout(set = 0, binding = 6) uniform sampler2D skyViewLut;
+layout(set = 0, binding = 7) uniform sampler3D air;
+layout(set = 0, binding = 8) uniform sampler2D gHitT;
+layout(set = 0, binding = 9, rgba16f) uniform writeonly image2D outLight;
+layout(set = 0, binding = 10, rg16f) uniform writeonly image2D outFar;
+layout(set = 0, binding = 11, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#include "skycommon.glsl"
+#include "skylookup.glsl"
+#include "farparams.glsl"
+#include "airgrid.glsl"
+layout(push_constant) uniform MarchPush { FarParams fp; int frame; int every; float finer; int bySun; };      // every: 1 all pixels, 2 one in four; finer: more steps, for comparing
+#include "cloudshade.glsl"
+#include "cloud.glsl"
+const float GROUND = 0.17, REACH = 60000.0, SHORT_STEPS[2] = float[2](14.0, 38.0);
+
+float height(float t, vec3 d, float flat_) { return fp.eye.w + t * (d.y + fp.bend.x * flat_ * t); }
+// Where the ray is at a height: the first and the second time, -1 for never.
+vec2 meets(float Y, vec3 d, float flat_) {
+    float a = max(fp.bend.x * flat_, 1e-12), b = d.y, c = fp.eye.w - Y;
+    float disc = b * b - 4.0 * a * c;
+    if (disc < 0.0) return vec2(-1.0);
+    float s = sqrt(disc);
+    if (c < 0.0) return vec2(b >= 0.0 ? -2.0 * c / (b + s) : (s - b) / (2.0 * a), -1.0);          // from below: once
+    return b < 0.0 ? vec2(2.0 * c / (s - b), (s - b) / (2.0 * a)) : vec2(-1.0);
+}
+float hg(float c, float g) { return (1.0 - g * g) / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5)); }
+float noiseOf(ivec2 p, int f) {            // interleaved gradient noise, moved on every frame
+    vec2 q = vec2(p) + 5.588238 * float(f & 63);
+    return fract(52.9829189 * fract(dot(q, vec2(0.06711056, 0.00583715))));
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy), size = imageSize(outLight);
+    if (any(greaterThanEqual(id, size))) return;
+    const ivec2 TURN[4] = ivec2[4](ivec2(0, 0), ivec2(1, 1), ivec2(1, 0), ivec2(0, 1));
+    ivec2 at2 = every == 1 ? id : id * 2 + TURN[frame & 3], px = min(at2 * 2, fp.dims.xy - 1);
+    vec2 uv = (vec2(at2) * 2.0 + 1.0) / vec2(fp.dims.xy), ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    vec4 far = fp.invViewProj * vec4(ndc, 0.5, 1.0);
+    vec3 d = normalize(far.xyz / far.w - fp.eye.xyz);
+    // to the farthest land of the pixels this ray stands for
+    float land = 0.0;
+    int w = every == 1 ? 1 : 3;
+    ivec2 from = every == 1 ? px : (id * 4);
+    for (int i = 0; i < 4; i++) { float z = texelFetch(gHitT, min(from + ivec2(i & 1, i >> 1) * w, fp.dims.xy - 1), 0).r; land = max(land, z < 0.0 ? REACH : z); }
+
+    float flat_ = dot(d.xz, d.xz), low = fp.cloudSpan.x, high = fp.cloudSpan.z, t0, t1;
+    vec2 toLow = meets(low, d, flat_), toHigh = meets(high, d, flat_);
+    if (fp.eye.w < low) { t0 = toLow.x; t1 = toHigh.x; }
+    else if (fp.eye.w < high) { t0 = 0.0; t1 = toLow.x > 0.0 ? toLow.x : toHigh.x; }
+    else { t0 = toHigh.x; t1 = toLow.x > 0.0 ? toLow.x : toHigh.y; }
+    t1 = min(t1, min(land, REACH));
+    if (t0 < 0.0 || t1 <= t0) { imageStore(outLight, id, vec4(0, 0, 0, 1)); imageStore(outFar, id, vec4(REACH)); return; }
+
+    vec3 l = bySun != 0 ? sky.sunDir.xyz : sky.moonDir.xyz;
+    vec3 full = bySun != 0 ? vec3(sky.geo.y) : vec3(sky.geo.y * sky.moonDir.w) * MOON_TINT;
+    float rLow = BOTTOM + max(low - 63.0, 0.0) * sky.geo.z, rHigh = BOTTOM + (high - 63.0) * sky.geo.z;
+    vec3 sunLow = full * throughAir(rLow, l.y) * aboveHorizon(l.y, rLow), sunHigh = full * throughAir(rHigh, l.y) * aboveHorizon(l.y, rHigh);
+    float c = dot(d, l), phase0 = mix(hg(c, 0.8), hg(c, -0.25), 0.3), phase1 = mix(hg(c, 0.35), hg(c, -0.1), 0.4);
+    vec3 up = texelFetch(air, ivec3(0, 0, AIR_SIDES), 0).rgb, sum = vec3(0.0);
+    for (int i = 1; i < 6; i++) up = max(up, texelFetch(air, ivec3(i, 0, AIR_SIDES), 0).rgb);      // the open side: the one straight up
+
+    vec3 ground = 0.5 * GROUND * (sunLow * max(l.y, 0.0) / PI + up);          // the lower half of all that shines on a cloud
+    float grow = log(max(t1, 64.0) / max(t0, 64.0)) / (90.0 * finer), least = max(16.0, (t1 - t0) / 400.0) / finer, light = 1.0, farSum = 0.0, farWeight = 0.0, begins = -1.0;
+    int steps = int(160.0 * finer), empty = 9;
+    float t = t0, jitter = noiseOf(id, frame);
+    t += max(t * grow, least) * jitter;
+    for (int i = 0; i < steps && t < t1; i++) {
+        float long_ = max(t * grow, least), dt = empty > 5 ? long_ : long_ * 0.3;
+        vec3 at = vec3(d.x * t, height(t, d, flat_), d.z * t);
+        CloudPlace p = cloudPlace(at);
+        float dens = cloudDensity(at, p, long_ < 160.0);
+        if (dens <= 0.0) { empty++; t += dt; continue; }
+        if (empty > 5) { empty = 0; t = max(t0, t - long_ * 0.8); continue; }          // it begins somewhere on the last long step
+        empty = 0;
+        if (begins < 0.0) begins = t;
+        float before = 0.0;
+        for (int j = 0; j < 2; j++) {
+            vec3 q = at + l * SHORT_STEPS[j];
+            p.s = cloudRead(cloudMapA, cloudFoot(q), cloudLevel(cloudFoot(q))).x;
+            before += cloudDensity(q, p, false) * (j == 0 ? 24.0 : 28.0);
+        }
+        before += cloudAbove(at + l * 52.0);
+        float h = clamp((at.y - low) * fp.cloudSpan.y, 0.0, 1.0), in_ = clamp((at.y - p.base) / p.thick, 0.0, 1.0);
+        vec3 sun = mix(sunLow, sunHigh, h);
+        float direct = phase0 * exp(-before) + phase1 * 0.55 * exp(-before * 0.22);
+        // what has been scattered so often that it comes from everywhere: thick cloud keeps it (its top is white), and it dies away slowly on the way through
+        float white = 1.0 - 1.0 / (1.0 + 0.11 * p.column);
+        direct += (0.25 + 0.75 * max(l.y, 0.0)) / PI * white / (1.0 + 0.11 * before);
+        // the sky from above through what lies over it, and what the land sends back up
+        vec3 around = up * (0.5 * (0.5 + 0.5 * in_) / (1.0 + 0.11 * p.column * (1.0 - in_))) + ground;
+        float pass = exp(-dens * dt);
+        sum += light * (1.0 - pass) * (sun * direct + around);
+        farSum += light * (1.0 - pass) * t;
+        farWeight += light * (1.0 - pass);
+        light *= pass;
+        if (light < 0.01) { light = 0.0; break; }
+        t += dt;
+    }
+    imageStore(outLight, id, vec4(sum, light));
+    imageStore(outFar, id, vec4(farWeight > 0.0 ? farSum / farWeight : REACH, begins < 0.0 ? REACH : begins, 0.0, 0.0));
+}

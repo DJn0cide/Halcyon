@@ -51,12 +51,13 @@ final class HazeAir {
     }
 
     private static final float[] OFF = {};
-    /** "off": the plain air everywhere. Else temp degC, damp 0 to 1 (relative humidity), and by their names wind, plants, water, lid (km), ground, low (humidity at the clouds' height), rising, inst, storm, rain, high (wind up there). */
+    /** "off": the plain air everywhere. Else temp degC, damp 0 to 1 (relative humidity), and by their names wind, plants, water, lid (km), ground, low (humidity at the clouds' height), rising, inst, storm, rain, high (wind up there).
+     * sx, sz, spot: only within spot blocks of that place, and fair weather around. */
     static float[] parse(String text) {
         if (text == null || text.isBlank()) return null;
         if (text.equals("off")) return OFF;
         double t = 15, damp = 0.6;
-        float[] v = new float[WeatherSource.VALUES];
+        float[] v = new float[WeatherSource.VALUES + 3];
         v[WeatherSource.GROUND] = (float) PlanetModel.SURFACE_Y;
         for (String part : text.split("[,;]")) {
             String[] kv = part.split("[=:]");
@@ -71,6 +72,9 @@ final class HazeAir {
                 case "inst" -> v[WeatherSource.INSTABILITY] = f;
                 case "storm" -> v[WeatherSource.STORM] = f;
                 case "rain" -> v[WeatherSource.RAIN] = f;
+                case "sx" -> v[WeatherSource.VALUES] = f;
+                case "sz" -> v[WeatherSource.VALUES + 1] = f;
+                case "spot" -> v[WeatherSource.VALUES + 2] = f;
                 case "plants" -> v[WeatherSource.PLANTS] = f;
                 case "water" -> v[WeatherSource.WATER] = f;
                 case "ground" -> v[WeatherSource.GROUND] = f;
@@ -96,13 +100,35 @@ final class HazeAir {
         return null;
     }
 
-    private static WeatherGrid.Ask ask(WeatherSource s, float[] same) {
+    static WeatherGrid.Ask ask(WeatherSource s, float[] same) {
         if (same == OFF) return null;
-        if (same != null) return (seconds, x0, z0, step, across, out) -> { for (int i = 0; i < across * across; i++) System.arraycopy(same, 0, out, i * WeatherSource.VALUES, same.length); };
+        if (same != null) return (seconds, x0, z0, step, across, out) -> {
+            for (int i = 0; i < across * across; i++) {
+                int o = i * WeatherSource.VALUES;
+                System.arraycopy(same, 0, out, o, WeatherSource.VALUES);
+                double spot = same[WeatherSource.VALUES + 2];
+                if (spot <= 0) continue;
+                double far = Math.hypot(x0 + i % across * step - same[WeatherSource.VALUES], z0 + i / across * step - same[WeatherSource.VALUES + 1]) / spot;
+                float in = (float) Math.clamp(1.5 - far, 0, 1);         // fair around it
+                out[o + WeatherSource.STORM] *= in;
+                out[o + WeatherSource.RAIN] *= in;
+                out[o + WeatherSource.HUMIDITY_LOW] = 0.55f + (out[o + WeatherSource.HUMIDITY_LOW] - 0.55f) * in;
+                out[o + WeatherSource.INSTABILITY] = 0.45f + (out[o + WeatherSource.INSTABILITY] - 0.45f) * in;
+                out[o + WeatherSource.RISING] = 0.35f + (out[o + WeatherSource.RISING] - 0.35f) * in;
+            }
+        };
         return s == null ? null : s::fill;
     }
 
     long view(int i) { return images[i][2]; }
+    WeatherGrid.Grids before() { return grid.before(); }
+    WeatherGrid.Grids after() { return grid.after(); }
+    float on() { return grid.on(); }
+    /** One of the clouds' numbers (CloudModel) where the camera is. */
+    float cloud(int value) { return grid.cloud(value); }
+    /** The clock the clouds drift by; it jumps when the time is set. */
+    double seconds() { return seconds; }
+    private double seconds;
 
     /** Before the haze is made: brings a new mark to the card, and writes where the squares lie (farparams.glsl, weather). */
     void prepare(VkCommandBuffer cb, int slot, MemoryStack outer, double x, double z, ByteBuffer b) {
@@ -111,6 +137,8 @@ final class HazeAir {
         if (level != gridOf || same != gridFixed) { grid = new WeatherGrid(worker); gridOf = level; gridFixed = same; }
         WeatherSource s = same != null || level == null ? null : source();
         double wall = System.nanoTime() * 1e-9;
+        WeatherSource clock = s != null || level == null ? s : source();
+        seconds = clock != null ? clock.seconds() : level == null ? 0 : level.getDayTime() / 20.0;
         boolean anew = grid.update(s != null ? s.seconds() : 0, wall, x, z, ask(s, same));
         if (fresh || anew) upload(cb, slot, outer, anew ? grid.after() : null);
         for (int i = 0; i < 2; i++) {

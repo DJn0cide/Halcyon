@@ -12,12 +12,12 @@ def line(pts, x):
         if x <= b: return u + (v - u) * ss(a, b, x)
     return pts[-1][1]
 # at which strength it becomes cloud, by height; then the edge's softness; density; fray; billows
-def deck(h):  return .49 + .55 * max(0.0, (h - .5) / .5) ** 1.6, .13, .62 + .38 * h, .12 + .2 * ss(.5, 1, h), .03 + .05 * ss(.4, .9, h)
-def heap(h):  return .49 + .5 * h ** 1.25, .08, .5 + .5 * h ** .5, .3 + .45 * ss(.05, .5, h), .17 * ss(.03, .3, h)
+def deck(h):  return .49 + .55 * max(0.0, (h - .5) / .5) ** 1.6, .08, .62 + .38 * h, .12 + .2 * ss(.5, 1, h), .03 + .05 * ss(.4, .9, h)
+def heap(h):  return .49 + .5 * h ** 1.25, .045, .5 + .5 * h ** .5, .3 + .45 * ss(.05, .5, h), .17 * ss(.03, .3, h)
 NECK = [(0, .49), (.07, .5), (.2, .6), (.45, .66), (.66, .64), (.77, .5), (.87, .33), (.94, .36), (1, .95)]
 def tower(h):
     anvil = ss(.68, .85, h)
-    return line(NECK, h), .06 + .1 * anvil, (.55 + .45 * h ** .5) * (1 - .55 * anvil), .3 + .45 * ss(.05, .3, h) - .2 * anvil, .2 * ss(.03, .2, h) * (1 - .75 * anvil)
+    return line(NECK, h), .04 + .09 * anvil, (.55 + .45 * h ** .5) * (1 - .55 * anvil), .3 + .45 * ss(.05, .3, h) - .2 * anvil, .2 * ss(.03, .2, h) * (1 - .75 * anvil)
 def value(s, h, i, l):
     e = i * (1 - .75 * l); a, b = ss(-.05, .5, e), ss(.35, 1, e)
     d, m, t = deck(h), heap(h), tower(h)

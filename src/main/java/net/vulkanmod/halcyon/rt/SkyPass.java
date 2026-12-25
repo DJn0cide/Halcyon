@@ -196,6 +196,7 @@ final class SkyPass {
     private static final float JUMP = (float) Math.cos(Math.toRadians(1.5));
     /** Towards the sun, as of the last frame. */
     static Vector3f sun() { return lastSun; }
+    static Vector3f moon() { return lastMoon; }
     private static final Vector3f lastSun = new Vector3f(Float.NaN), lastMoon = new Vector3f();
     private static boolean jumped;
     /** Counts the jumps (the bench waits for one). */
