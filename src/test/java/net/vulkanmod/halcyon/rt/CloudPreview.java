@@ -131,7 +131,7 @@ class CloudPreview {
             return t[0] * .1f * (1 + m[6]);
         }
         float b = noise(wx, wy, wz, 0), out = b * t[2] * BILL, tall = ss(350, 1000, m[2]);
-        if (tall > 0) { float g = noise((x + ex) / 3520 + .37f, y / 3520, (z + ez) / 3520 + .61f, 0); out += g * t[2] * BIG * tall; b = mix(b, b * .5f + g * .8f, tall); } if (fine) out -= (noise(wx * 4, wy * 4, wz * 4, 1) - .4f) * t[1] * FRAY;
+        if (tall > 0) { float g = noise((x + ex) / 3520 + .37f, y / 3520, (z + ez) / 3520 + .61f, 0); out += g * t[2] * BIG * tall; b = mix(b, b * .5f + g * .8f, tall); } if (fine) { float sm = noise(wx * 4, wy * 4, wz * 4, 0); out += sm * t[2] * SMALL - (noise(wx * 4, wy * 4, wz * 4, 1) - .4f) * t[1] * FRAY; b += .45f * sm; }
         p.bill = b;
         shape(m[0] + out * m[7], Math.clamp(h + (h * ROOM * t[2] * (BILL + BIG * tall) - out * mix(1, ss(0, .2f, h), ss(.05f, .3f, m[4]))) / m[2], .001f, 1f), m[4], m[5], t);
         return Math.min(t[0] * mix(1.4f, 2.4f, ss(.05f, .4f, m[4])), 1) * .1f * (1 + m[6]);
@@ -190,7 +190,7 @@ class CloudPreview {
         for (int j = 0; j < more; j++) { float g = mix(way, way2, (j + spot) / more); sum += density(x + lx * g, y + ly * g, z + lz * g, q, false, of) * (way2 - way) / more; }
         return first + mix(sum + above(x + lx * way2, y + ly * way2, z + lz * way2), above(x + lx * way, y + ly * way, z + lz * way), share);
     }
-    static float ROOM = Float.parseFloat(System.getProperty("room", ".5")), BIG = 420, BILL = 170, FRAY = 50;
+    static float ROOM = Float.parseFloat(System.getProperty("room", ".5")), BIG = 420, BILL = 170, FRAY = 50, SMALL = 60;
     static float hg(float c, float g) { float k = Math.max(1 + g * g - 2 * g * c, 1e-4f); return (1 - g * g) / (4 * (float) Math.PI * k * (float) Math.sqrt(k)); }
     static float height(float t, float dy, float f) { return ey + t * (dy + f * t / 796000f); }
 
@@ -259,6 +259,8 @@ class CloudPreview {
                 case "tower" -> scene("temp:26;damp:0.7;low:0.62;rising:0.8;inst:1;storm:1;wind:5;sx:-5000;sz:-900;spot:3000", 0, 220, -900, 90, -10, .25f, 40, W, H, img);
                 case "towerback" -> scene("temp:26;damp:0.7;low:0.62;rising:0.8;inst:1;storm:1;wind:5;sx:-5000;sz:-900;spot:3000", 0, 220, -900, 90, -10, .25f, 100, W, H, img);
                 case "stormw" -> scene("temp:26;damp:0.7;low:0.62;rising:0.8;inst:1;storm:1;wind:5;sx:-5000;sz:-900;spot:3000", 1500, 220, 2600, 120, -14, .25f, 90, W, H, img);
+                case "heads" -> scene("temp:26;damp:0.6;low:0.5;rising:0.8;inst:1;storm:0.3;wind:3;sx:-3500;sz:-900;spot:2000", 0, 220, -900, 90, -14, .3f, 20, W, H, img);
+                case "headsback" -> scene("temp:26;damp:0.6;low:0.5;rising:0.8;inst:1;storm:0.3;wind:3;sx:-3500;sz:-900;spot:2000", 0, 220, -900, 90, -14, .2f, 120, W, H, img);
                 case "dusk" -> scene("temp:20;damp:0.7;low:0.7;rising:0.8;inst:1;storm:1;wind:5;sx:-7000;sz:-900;spot:3000", 0, 900, -900, 90, 0, .07f, 0, W, H, img);
                 case "duskside" -> scene("temp:20;damp:0.7;low:0.7;rising:0.8;inst:1;storm:1;wind:5;sx:-7000;sz:-900;spot:3000", 0, 1100, -900, 100, 0, .07f, -40, W, H, img);
                 case "land" -> scene("temp:20;damp:0.55;low:0.62;rising:0.35;inst:0.45;wind:3", 0, 560, -900, 0, 12, .7f, 120, W, H, img);

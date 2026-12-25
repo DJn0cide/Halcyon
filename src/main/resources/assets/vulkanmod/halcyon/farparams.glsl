@@ -30,4 +30,8 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 cloudSun;    // of the volume of light that is read: xy blocks toward the light a block up, z the height it counts from, w length of the way a block up
     vec4 cloudSpan;   // x lowest cloud, y 1 / height of all clouds, z highest, w how much of the land's light goes by that volume (cloudShade)
     vec4 cloudGrey;   // the sky over the camera: x how much of it is covered, y what comes through, z height of the clouds' foot, w 1 / their thickness
+    vec4 veil;        // xy the eye in the cells of the middle layer, zw in the fibres of the high one (veil.glsl)
+    vec4 veilWide;    // the eye in the patches both stand in: xy the middle one's, zw the high one's
+    vec4 veilOn;      // x how much there is of the middle layer, y of the high one (0: none in reach), z the highest low cloud (0: none)
+    vec4 skyAt;       // the picture of the sky (skypicture.glsl): x the height it is seen from, y 1 when there is one, z 1 when that lies under the clouds, w how many times the plain sky's dust is in the air
 };

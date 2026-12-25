@@ -85,12 +85,12 @@ final class ImageStage {
     }
 
     long repeating() { return repeatSampler; }
-    /** These sampled bindings are filtered and repeat. */
+    /** These sampled bindings are filtered and repeat; of images in several sizes, between the sizes, too. */
     ImageStage repeating(int... bindings) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer p = stack.mallocLong(1);
             check(vkCreateSampler(Vulkan.getVkDevice(), VkSamplerCreateInfo.calloc(stack).sType$Default().magFilter(VK_FILTER_LINEAR).minFilter(VK_FILTER_LINEAR)
-                    .addressModeU(VK_SAMPLER_ADDRESS_MODE_REPEAT).addressModeV(VK_SAMPLER_ADDRESS_MODE_REPEAT).addressModeW(VK_SAMPLER_ADDRESS_MODE_REPEAT), null, p), "repeating sampler");
+                    .mipmapMode(VK_SAMPLER_MIPMAP_MODE_LINEAR).maxLod(16).addressModeU(VK_SAMPLER_ADDRESS_MODE_REPEAT).addressModeV(VK_SAMPLER_ADDRESS_MODE_REPEAT).addressModeW(VK_SAMPLER_ADDRESS_MODE_REPEAT), null, p), "repeating sampler");
             repeatSampler = p.get(0);
         }
         for (int b : bindings) repeatBindings |= 1L << b;

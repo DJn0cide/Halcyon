@@ -110,8 +110,11 @@ vec3 gSigD, gSigS, gSigB, gSigX, gModD = vec3(1.0), gModS = vec3(1.0); float gSi
 layout(set = 0, binding = 31) uniform sampler3D air;
 layout(set = 0, binding = 32) uniform sampler2D farSunMap;
 layout(set = 0, binding = 36) uniform sampler3D cloudLight;
+layout(set = 0, binding = 37) uniform sampler2D skyPicture;
+layout(set = 0, binding = 38) uniform sampler2D skySoft;
 #include "airgrid.glsl"
 #include "cloudshade.glsl"
+#include "skypicture.glsl"
 // How much of the sun (or the moon) is clear of far mountains and of clouds.
 float farSun(vec3 o) {
     if (fp.sunAt.z == 0.0) return 1.0;
@@ -395,13 +398,24 @@ int groundTop(vec3 e) {
 }
 // The sky as seen from o: from up in the air the black one, from the land the ground's (skylookup.glsl).
 bool straight(vec3 d, vec3 looks) { return distance(d, looks) < 1e-3; }      // past a pane of glass light goes on as it came: the eye still sees the stars there
-vec3 skyFrom(vec3 o, vec3 d) {
-    if ((o.y + pc.groundY - 63.0) * sky.geo.z > 40.0) return skyRadiance(d);
-    vec3 l = skyLight(d);
-#ifdef FARLAND
-    if (fp.cloudLife.w > 0.0) l = mix(l, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb * cloudFrom(d.y), cloudGrey(o.y - F.camPos.y + fp.eye.w));
+#ifdef SIGNALS
+#define SOFT_SKY !(b == 0u && gLobeSpec)
+#else
+#define SOFT_SKY false
 #endif
-    return l;
+float gSkyClear = 1.0;       // what the clouds let through of the sun, the moon and the stars there (celestial)
+vec3 skyFrom(vec3 o, vec3 d, bool soft) {       // soft: for light from everywhere, not for mirrors
+    gSkyClear = 1.0;
+    if ((o.y + pc.groundY - 63.0) * sky.geo.z > 40.0) return skyRadiance(d);
+#ifdef FARLAND
+    float y = o.y - F.camPos.y + fp.eye.w;
+    vec3 grey = texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb;
+    vec4 l = soft ? skyOver(d, y, grey, skySoft) : skyOver(d, y, grey, skyPicture);
+    gSkyClear = l.a;
+    return l.rgb;
+#else
+    return skyLight(d);
+#endif
 }
 bool aboveGround(vec3 e) { return e.y + pc.groundY > float(groundTop(e)) + 1.0; }
 #if defined(SUN_PASS) || defined(CACHE_UPDATE)
@@ -650,13 +664,21 @@ vec3 waterTransmit(vec3 o, vec3 d, float tmax, bool inW, vec3 sig) {
 }
 
 // A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.leafScatter times as wide
-void sunRay(vec3 lightDir, out vec3 L, out vec3 Lw) {
+// Thin cloud before it makes the light a wider patch: what goes on nearly straight through drops and ice comes from up to 6 degrees around, and shadows' edges are as soft.
+float sunWide(vec3 o) {
+    float r = sky.sunDir.w;
+#ifdef FARLAND
+    if (fp.cloudLife.w > 0.0 && fp.cloudSpan.w > 0.0) r += (0.105 - r) * fp.cloudSpan.w * smoothstep(0.05, 3.0, cloudAbove(vec3(o.x - F.camPos.x, o.y - F.camPos.y + fp.eye.w, o.z - F.camPos.z)));
+#endif
+    return r;
+}
+void sunRay(vec3 lightDir, float wide, out vec3 L, out vec3 Lw) {
     vec3 st, sb;
     basis(lightDir, st, sb);
-    float cosMax = cos(sky.sunDir.w);   // the sun's and the moon's disc radius (SkyPass)
+    float cosMax = cos(wide);   // the sun's and the moon's disc radius (SkyPass), or more: sunWide
     float cz = 1.0 - rnd() * (1.0 - cosMax), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
     L = normalize(st * (sz * cos(ph)) + sb * (sz * sin(ph)) + lightDir * cz);
-    float wz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w * pc.leafScatter)), ws = sqrt(max(0.0, 1.0 - wz * wz)), wph = 6.2831853 * rnd();
+    float wz = 1.0 - rnd() * (1.0 - cos(max(sky.sunDir.w * pc.leafScatter, wide))), ws = sqrt(max(0.0, 1.0 - wz * wz)), wph = 6.2831853 * rnd();
     Lw = normalize(st * (ws * cos(wph)) + sb * (ws * sin(wph)) + lightDir * wz);
 }
 #if defined(SUN_SPLIT) || defined(SUN_PASS)
@@ -699,7 +721,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     uint kept = rngState;
     if (gSeen) rngState = sunSeed();   // the same ray as in the sun's own pass
 #endif
-    sunRay(lightDir, L, Lw);
+    sunRay(lightDir, sunWide(o), L, Lw);
 #ifdef SUN_SPLIT
     if (gSeen) rngState = kept;
 #endif
@@ -856,7 +878,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
 #endif
         if (!bounceHit) {
             if (furnace()) sum += throughput * weight;
-            else if (openSky(vo, S, bounceLength())) sum += throughput * weight * skyFrom(vo, S);
+            else if (openSky(vo, S, bounceLength())) sum += throughput * weight * skyFrom(vo, S, SOFT_SKY);
             break;
         }
         throughput *= weight;
@@ -928,8 +950,8 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
             gone = true; break;      // looked up after the loop, as in splitWalk
 #endif
             if (inM && wet && !furnace()) break;      // water without an end is dark: no sky behind it
-            vec3 s = furnace() ? vec3(1.0) : skyFrom(o, d);
-            if (!furnace()) s += celestial(d, s, straight(d, looks));
+            vec3 s = furnace() ? vec3(1.0) : skyFrom(o, d, false);
+            if (!furnace()) s += gSkyClear * celestial(d, s, straight(d, looks));
             sum += thr * s;
 #ifdef SIGNALS
             gSigX = thr * s;
@@ -995,7 +1017,7 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         if (furnace()) land = vec3(1.0);
         else if (farBeyond(o, d, inM, dist, lightReach(thr, sig), land, t)) { if (inM) thr *= exp(-sig * t); }
         else if (inM && wet) land = vec3(0.0);      // water without an end is dark: no sky behind it
-        else { land = skyFrom(o, d); land += celestial(d, land, straight(d, looks)); }
+        else { land = skyFrom(o, d, false); land += gSkyClear * celestial(d, land, straight(d, looks)); }
         sum += thr * land;
 #ifdef SIGNALS
         gSigX = thr * land;
@@ -1086,7 +1108,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
 #ifdef FARLAND
                 w.gone = true; w.albedo = at; w.n = w.d; break;      // looked up at the end: here it would cost everybody 46 registers (0.4 to 0.9 ms)
 #else
-                if (!(w.inM && w.wet)) { vec3 s = skyFrom(at, w.d); w.light = s + celestial(w.d, s, straight(w.d, d)); }
+                if (!(w.inM && w.wet)) { vec3 s = skyFrom(at, w.d, false); w.light = s + gSkyClear * celestial(w.d, s, straight(w.d, d)); }
                 w.dist = FAR_AWAY; break;
 #endif
             }
@@ -1153,7 +1175,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             e[i].dist = min(e[i].dist + t * camIor / (e[i].inM ? WATER_IOR : 1.0), FAR_AWAY - 8.0);      // below FAR_AWAY: far.comp gives it its motion
         } else {
             if (e[i].inM && e[i].wet) e[i].light = vec3(0.0);      // water without an end is dark: no sky behind it
-            else { vec3 s = skyFrom(at, way); e[i].light = s + celestial(way, s, straight(way, d)); }
+            else { vec3 s = skyFrom(at, way, false); e[i].light = s + gSkyClear * celestial(way, s, straight(way, d)); }
             e[i].dist = FAR_AWAY;
         }
     }
@@ -1357,7 +1379,7 @@ void main() {
         Hit h;
         gBounceRay = true;
         if (!traceHit(o, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, h)) {
-            if (openSky(o, S, F.atlas.w)) s += skyFrom(o, S);
+            if (openSky(o, S, F.atlas.w)) s += skyFrom(o, S, true);
         } else {
             vec3 there = mean + farMean, known;   // a mob, or a place nothing is known about yet: as if lit like this one
             if (h.mask == MASK_SOLID && rcRead(h.p - S * RC_OFF, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known)) there = known;
@@ -1424,7 +1446,7 @@ void main() {
         vec3 S2 = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + h.n * sqrt(max(0.0, 1.0 - r * r)));
         Hit f;
         gBounceRay = true;
-        if (!traceHit(o, S2, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, f)) { if (openSky(o, S2, bounceLength())) around += skyFrom(o, S2); }
+        if (!traceHit(o, S2, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, f)) { if (openSky(o, S2, bounceLength())) around += skyFrom(o, S2, true); }
         else if (f.mask == MASK_SOLID && rcRead(f.p - S2 * RC_OFF, f.n, rcSize(distance(f.p, F.camPos.xyz), rnd()), known))
             around += wholeAlbedo(surfOf(f.row, f.albedo, f.pack), -dot(f.n, S2)) * known;
         gBounceRay = false;
@@ -1447,7 +1469,11 @@ void main() {
     bool useSun = lum(sl) >= lum(ml);
     rngState = sunSeed();
     vec3 L, Lw, n = octDecode(imageLoad(gNormal, px).rg);
-    sunRay(useSun ? sky.sunDir.xyz : sky.moonDir.xyz, L, Lw);
+    vec3 seenAt = F.camPos.xyz;
+#ifdef FARLAND
+    if (fp.cloudLife.w > 0.0) { vec2 e = (vec2(px) + 0.5 + F.jitter.xy) / vec2(F.dims.xy) * 2.0 - 1.0; vec4 q = F.invViewProj * vec4(e.x, -e.y, 0.5, 1.0); seenAt += normalize(q.xyz / q.w - F.eye.xyz) * t; }
+#endif
+    sunRay(useSun ? sky.sunDir.xyz : sky.moonDir.xyz, sunWide(seenAt), L, Lw);
     float nl = dot(n, L);
     bool through = nl < 0.0;   // leaves and plants: the ray starts behind them (see directLight)
     if (lum(useSun ? sl : ml) > 1e-5 && nl != 0.0 && (!through || (mats.rows[(ids >> 8) & 0xFFFFu].y & 3u) != 0u)) {

@@ -11,8 +11,9 @@ layout(set = 0, binding = 3) uniform sampler2D hazeSun;
 layout(set = 0, binding = 4) uniform sampler2D weather0;
 layout(set = 0, binding = 5) uniform sampler2D weather1;
 layout(set = 0, binding = 6) uniform sampler3D cloudLight;
-layout(set = 0, binding = 7, rgba16f) uniform writeonly image3D outAir;
-layout(set = 0, binding = 8, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+layout(set = 0, binding = 7) uniform sampler2D skySoft;
+layout(set = 0, binding = 8, rgba16f) uniform writeonly image3D outAir;
+layout(set = 0, binding = 9, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 #include "skycommon.glsl"
 #include "skyintegrate.glsl"
 #include "skylookup.glsl"
@@ -22,15 +23,19 @@ layout(push_constant) uniform FarPush { FarParams fp; int shadowSteps; };
 #include "airgrid.glsl"
 #include "cloudshade.glsl"
 #include "hazeshadow.glsl"
+#include "skypicture.glsl"
 const int SIDES = 128;
 
 // Mean of the sky a surface facing n sees, weighted as a matt one takes it.
-vec3 around(vec3 n) {
+vec3 around(vec3 n, bool clouds) {       // clouds: as the picture has them
     vec3 sum = vec3(0.0), a = abs(n.y) > 0.5 ? vec3(1, 0, 0) : vec3(0, 1, 0), b = cross(n, a);
     for (int i = 0; i < SIDES; i++) {
         float r = sqrt((float(i) + 0.5) / float(SIDES)), w = float(i) * 2.399963;
         vec3 d = normalize(n * sqrt(max(0.0, 1.0 - r * r)) + (a * cos(w) + b * sin(w)) * r);
-        if (d.y > 0.0) sum += skyLight(d);
+        if (d.y <= 0.0) continue;
+        vec3 l = skyLight(d);
+        if (clouds) { vec4 p = textureLod(skySoft, skyPicAt(d), 0.0); l = l * p.a + p.rgb; }
+        sum += l;
     }
     return sum / float(SIDES);
 }
@@ -42,12 +47,12 @@ vec3 haze(sampler2D of, int first, vec2 p) {
         vec4 q = fp.weather[first + i];
         vec2 at = (p + q.xy) * q.z;
         if (i < 2 && any(greaterThan(abs(at - 32.0), vec2(28.0)))) continue;
-        vec3 v = textureLod(of, (clamp(at, 0.0, 63.0) + 0.5 + vec2(float(i) * 64.0, 0.0)) / vec2(192.0, 256.0), 0.0).xyz;
+        vec3 v = textureLod(of, (clamp(at, 0.0, 63.0) + 0.5 + vec2(float(i) * 64.0, 0.0)) / vec2(192.0, 384.0), 0.0).xyz;
         if (i == 2) return v;
         float out_ = smoothstep(24.0, 28.0, max(abs(at.x - 32.0), abs(at.y - 32.0)));       // on into the coarser square
         if (out_ <= 0.0) return v;
         vec4 n = fp.weather[first + i + 1];
-        return mix(v, textureLod(of, (clamp((p + n.xy) * n.z, 0.0, 63.0) + 0.5 + vec2(float(i + 1) * 64.0, 0.0)) / vec2(192.0, 256.0), 0.0).xyz, out_);
+        return mix(v, textureLod(of, (clamp((p + n.xy) * n.z, 0.0, 63.0) + 0.5 + vec2(float(i + 1) * 64.0, 0.0)) / vec2(192.0, 384.0), 0.0).xyz, out_);
     }
     return vec3(1.0, MIE_H, 63.0);
 }
@@ -77,11 +82,15 @@ void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);
     ivec2 size = imageSize(outAir).xy;
     if (any(greaterThanEqual(id, size))) return;
-    if (id.y == 0 && id.x < 6) imageStore(outAir, ivec3(id.x, 0, AIR_SIDES), vec4(around(FAR_NORMAL[id.x]), 1.0));
-    if (id == ivec2(6, 0)) {       // a grey sky, its mean on level ground
-        vec3 all = around(vec3(0, 1, 0)) + sunLight() * max(sky.sunDir.y, 0.0) + moonLight() * max(sky.moonDir.y, 0.0);
-        imageStore(outAir, ivec3(6, 0, AIR_SIDES), vec4(all * fp.cloudGrey.y, 1.0));
+    if (id.y == 0 && id.x < 6) imageStore(outAir, ivec3(id.x, 0, AIR_SIDES), vec4(around(FAR_NORMAL[id.x], false), 1.0));
+    bool pictured = fp.skyAt.y > 0.0 && fp.skyAt.z > 0.0;
+    if (id == ivec2(6, 0) || id.y == 0 && id.x >= 8 && id.x < 14 && !pictured) {       // a grey sky, its mean on level ground
+        vec3 all = around(vec3(0, 1, 0), false) + sunLight() * max(sky.sunDir.y, 0.0) + moonLight() * max(sky.moonDir.y, 0.0);
+        all *= fp.cloudGrey.y;
+        if (id.x >= 8) all = mix(around(FAR_NORMAL[id.x - 8], false), all * (id.x == 8 ? 1.0 : id.x == 9 ? 0.0 : 0.4), fp.cloudGrey.x);
+        imageStore(outAir, ivec3(id.x, 0, AIR_SIDES), vec4(all, 1.0));
     }
+    if (id.y == 0 && id.x >= 8 && id.x < 14 && pictured) imageStore(outAir, ivec3(id.x, 0, AIR_SIDES), vec4(around(FAR_NORMAL[id.x - 8], true), 1.0));       // the six sides under the clouds
     if (space()) {          // no air: nothing is lost, nothing is added
         for (int i = 0; i < AIR_GRID.z; i++) imageStore(outAir, ivec3(id, i), vec4(0.0, 0.0, 0.0, 1.0));
         imageStore(outAir, ivec3(id, AIR_SKY), vec4(0.0, 0.0, 0.0, 1.0));

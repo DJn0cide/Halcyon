@@ -1,0 +1,69 @@
+#version 460
+// The middle and the high clouds under a made-up sky, for VeilPreview.java: their own code, with stand-ins for all it reads from the game.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0, rgba8) uniform writeonly image2D outPicture;
+layout(binding = 1) uniform sampler2DArray veilFibres;
+layout(binding = 2) uniform sampler2DArray veilCells;
+uniform float v[10];     // high, mid, rest, pitch, yaw, sun, eye, away, fov, seed
+const float PI = 3.14159265, BOTTOM = 6360.0;
+const int bySun = 1, smooth_ = 0;
+const vec3 MOON_TINT = vec3(0.0);
+struct Params { vec4 veil, veilWide, veilOn, bend, cloudSun; } fp;
+struct Sky { vec4 sunDir, moonDir, geo, misc; } sky;
+float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 sunLight() { return vec3(1.0); }
+vec3 moonLight() { return vec3(0.0); }
+float shadowed(vec2 p, float y) { return 1.0; }
+float cloudAbove(vec3 p) { return 0.0; }
+vec3 sunColour() { float e = max(v[5], 0.5); return 20.0 * exp(-vec3(0.06, 0.13, 0.30) * min(1.0 / sin(radians(e)), 14.0) * 0.55); }
+vec3 lightAt(vec3 l, vec3 full, vec3 at) { return l.y == sky.sunDir.y ? sunColour() : vec3(0.0); }
+
+// what cloud_map.comp does, with a noise of its own
+float dots(ivec2 c, vec2 f) { uint h = uint(c.x) * 0x27d4eb2du ^ uint(c.y) * 0x165667b1u ^ uint(v[9] * 977.0); h = (h ^ h >> 15) * 0x85ebca6bu; h ^= h >> 13; float w = float(h & 0xFFFFu) / 65536.0 * 6.2831853; return cos(w) * f.x + sin(w) * f.y; }
+float perlin(vec2 x) { ivec2 i = ivec2(floor(x)); vec2 f = x - vec2(i), w = f * f * (3.0 - 2.0 * f); return mix(mix(dots(i, f), dots(i + ivec2(1, 0), f - vec2(1, 0)), w.x), mix(dots(i + ivec2(0, 1), f - vec2(0, 1)), dots(i + ivec2(1), f - vec2(1)), w.x), w.y); }
+float wide(vec2 p) { return (perlin(p) + 0.5 * perlin(p * 2.1 + 7.3) + 0.25 * perlin(p * 4.3 + 3.1)) * 3.4; }
+float cut(float cover) {
+    float x = 1.0 - 2.0 * clamp(cover, 0.0, 1.0);
+    if (abs(x) > 0.9999) return sign(x) * 2.8;
+    float l = log(1.0 - x * x), k = 4.3307468 + l / 2.0;
+    return clamp(sign(x) * sqrt(2.0 * (sqrt(k * k - l / 0.147) - k)), -2.8, 2.8);
+}
+vec4 veilAt(vec2 p) {
+    return vec4(0.8 * wide(p / 24576.0 * 5.0 + 11.0) - 1.13 * cut(v[1]) - 4.0 * max(0.0, 1.0 - 100.0 * v[1]), v[2], 0.6 * wide(p / 49152.0 * 5.0) - 1.23 * cut(v[0]) - 4.0 * max(0.0, 1.0 - 100.0 * v[0]), 2.3 + v[9]);
+}
+//VEIL
+//MARCH
+
+vec3 skyColour(vec3 d) {
+    float low = exp(-5.0 * max(d.y, 0.0)), c = max(dot(d, sky.sunDir.xyz), 0.0), dusk = 1.0 - smoothstep(4.0, 25.0, v[5]);
+    vec3 day = mix(vec3(0.16, 0.36, 0.85), vec3(0.85, 1.15, 1.45), low), set = mix(vec3(0.12, 0.2, 0.38), vec3(1.3, 0.75, 0.4), low * (0.4 + 0.6 * c));
+    return mix(day, set, dusk) + sunColour() * (0.02 * pow(c, 24.0) + (c > 0.99996 ? 20.0 : 0.0));
+}
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy), size = imageSize(outPicture);
+    if (any(greaterThanEqual(id, size))) return;
+    fp.veil = vec4(0.31, 0.12, 0.43, 0.77) + 0.137 * v[9]; fp.veilOn = vec4(v[1] > 0.0, v[0] > 0.0, 0, 0); fp.bend = vec4(1.0 / 796000.0); fp.veilWide = vec4(0);
+    float el = radians(v[5]), az = radians(v[4] + v[7]), yaw = radians(v[4]), pitch = radians(v[3]);
+    sky.sunDir = vec4(sin(az) * cos(el), sin(el), cos(az) * cos(el), 0); sky.moonDir = vec4(0, -1, 0, 0); sky.geo = vec4(0, 1, 0.016, 0); sky.misc = vec4(0);
+    fp.cloudSun = vec4(sky.sunDir.xz / max(sky.sunDir.y, 0.07), 0, 1.0 / max(sky.sunDir.y, 0.07));
+    vec3 fore = vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)), right = vec3(cos(yaw), 0, -sin(yaw)), up = cross(fore, right), sum = vec3(0);
+    float k = tan(radians(v[8]) * 0.5);
+    gEyeY = v[6]; gWide = 2.0 * k / float(size.y) * 1.5;
+    for (int n = 0; n < 8; n++) {
+        vec2 uv = ((vec2(id) + vec2(fract(float(n) * 0.618), (float(n) + 0.5) / 8.0)) / vec2(size) * 2.0 - 1.0) * vec2(float(size.x) / float(size.y), -1.0) * k;
+        vec3 d = normalize(fore + uv.x * right + uv.y * up);
+        gToLight = vec3(fp.cloudSun.x, 1.0, fp.cloudSun.y) / fp.cloudSun.w;
+        gCos = vec2(dot(d, sky.sunDir.xyz), -1.0); gPhaseS = phases(gCos.x); gPhaseM = vec2(0); gOwn = 0.0;
+        gUp = mix(vec3(0.4, 0.6, 1.0), vec3(0.35, 0.36, 0.42), 1.0 - smoothstep(4.0, 25.0, v[5])); gSides = gUp * 1.1; gGround = 0.12 * sunColour() * sin(el) / PI * 2.0;
+        float flat_ = dot(d.xz, d.xz), land = d.y < -0.0 && gEyeY < 900.0 ? 1.0 : gEyeY > 900.0 && d.y < 0.0 ? gEyeY / -d.y : REACH, w0 = REACH, w1 = REACH;
+        vec3 c = d.y < 0.0 ? mix(vec3(0.12, 0.13, 0.08), skyColour(vec3(d.x, 0, d.z)), gEyeY > 900.0 ? 0.6 : 0.0) : skyColour(d);
+        vec4 a = vec4(0, 0, 0, 1), b = a;
+        if (fp.veilOn.x > 0.0) a = middleLayer(d, flat_, land, fract(noiseOf(id, n)), 0.0, w0);
+        if (fp.veilOn.y > 0.0) b = highLayer(d, flat_, land, w1);
+        c = w0 < w1 ? a.rgb + a.a * (b.rgb + b.a * c) : b.rgb + b.a * (a.rgb + a.a * c);
+        sum += c / 8.0;
+    }
+    vec3 x = sum * 0.55;
+    x = clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    imageStore(outPicture, id, vec4(pow(x, vec3(1.0 / 2.2)), 1.0));
+}

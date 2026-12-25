@@ -1,0 +1,68 @@
+#version 460
+// The patterns of the middle and high clouds, once (docs/plans/V2/whole-sky.md): one of 16 directions of the wind at a time, everything repeats. Values: 0.5 + 1/8 a spread.
+// FIBRES: noise drawn out along a way that bends more and more: thick heads, thin tails, hooks. Else: cells, small puffs in rows across the wind. Second channel: where they stand.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rg8) uniform writeonly image2DArray outVeil;
+layout(push_constant) uniform VeilPush { int turn; };
+const float FIBRE_SPREAD = 0.53, BODY_SPREAD = 0.77, CELL_SPREAD = 0.42, FIELD_SPREAD = 0.4;       // measured by VeilPreview
+const float TAU = 6.2831853;
+uint hash(ivec2 p, int seed) {
+    uint h = uint(p.x) * 0x27d4eb2du ^ uint(p.y) * 0x165667b1u ^ uint(seed) * 0x9e3779b9u;
+    h = (h ^ h >> 15) * 0x85ebca6bu;
+    h = (h ^ h >> 13) * 0xc2b2ae35u;
+    return h ^ h >> 16;
+}
+ivec2 wrap(ivec2 p, int n) { return ((p % n) + n) % n; }
+float slope(ivec2 c, vec2 f, int n, int seed) { float w = float(hash(wrap(c, n), seed) & 0xFFFFu) / 65536.0 * TAU; return cos(w) * f.x + sin(w) * f.y; }
+float perlin(vec2 u, int n, int seed) {
+    vec2 x = u * float(n);
+    ivec2 i = ivec2(floor(x));
+    vec2 f = x - vec2(i), w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(slope(i, f, n, seed), slope(i + ivec2(1, 0), f - vec2(1, 0), n, seed), w.x),
+               mix(slope(i + ivec2(0, 1), f - vec2(0, 1), n, seed), slope(i + ivec2(1), f - vec2(1), n, seed), w.x), w.y) * 1.4;
+}
+#ifdef FIBRES
+const int STEPS = 64;
+// x: threads, y: the soft bodies they lie in, drawn out along the same bending ways but less
+vec2 value(vec2 u, vec2 way) {
+    vec2 x = u, side = vec2(-way.y, way.x);
+    vec3 sum = vec3(0.0), square = vec3(0.0);
+    for (int k = 0; k < STEPS; k++) {
+        float t = float(k) / float(STEPS);
+        vec3 w = exp(-vec3(1.4, 2.0, 1.0) * t) * min(1.0, 8.0 * (1.0 - t));
+        sum += w * vec3(perlin(x, 53, 1) + 0.7 * perlin(x, 101, 2), perlin(x, 173, 3) + 0.8 * perlin(x, 283, 4), perlin(x, 13, 7) + 0.6 * perlin(x, 29, 8));
+        square += w * w;
+        float bend = (1.5 * perlin(x, 4, 5) + 1.3 * perlin(x, 11, 6)) * (0.35 + 1.2 * t);
+        x -= (way + side * bend) * 0.0036;
+    }
+    sum /= sqrt(square);
+    return vec2(0.8 * sum.x + 0.6 * sum.y, 0.55 * sum.z + 1.1 * perlin(u, 6, 9) + 0.5 * perlin(u + 0.004 * vec2(perlin(u, 60, 11), perlin(u, 60, 12)), 23, 10)) / vec2(FIBRE_SPREAD, BODY_SPREAD);
+}
+#else
+float heads(vec2 u, int n, int seed) {
+    vec2 x = u * float(n);
+    ivec2 i = ivec2(floor(x));
+    float most = 0.0;
+    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+        ivec2 c = i + ivec2(dx, dy);
+        uint h = hash(wrap(c, n), seed);
+        vec2 p = vec2(c) + vec2(h & 1023u, h >> 10 & 1023u) / 1023.0 - x;
+        float size = 0.5 + 0.5 * float(h >> 20 & 1023u) / 1023.0;
+        most = max(most, (1.0 - dot(p, p) / (size * size)) * size);
+    }
+    return most;
+}
+vec2 value(vec2 u, vec2 way) {
+    vec2 wide = 0.012 * vec2(perlin(u, 9, 21), perlin(u, 9, 22)), x = u + 0.011 * vec2(perlin(u, 70, 23), perlin(u, 70, 24)), waves = round(way * 15.0);       // whole waves, or it would not repeat
+    float row = cos(TAU * dot(waves, u + 2.2 * wide)), fray = perlin(u, 90, 33) + 0.8 * perlin(u, 180, 34);
+    // x: puffs, frayed, y: the fields they stand in
+    return vec2((0.75 * heads(x + wide, 41, 31) + 0.45 * heads(x + vec2(-wide.y, wide.x), 83, 32) + 0.16 * row + 0.8 * fray + 0.4 * perlin(u + wide, 37, 35) - 0.585) / CELL_SPREAD,
+                (perlin(u + wide, 5, 36) + 0.7 * perlin(u + 2.0 * wide, 11, 37) + 0.4 * perlin(u, 23, 38)) / FIELD_SPREAD);
+}
+#endif
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy), size = imageSize(outVeil).xy;
+    if (any(greaterThanEqual(id, size))) return;
+    float a = float(turn) / 16.0 * TAU;
+    imageStore(outVeil, ivec3(id, turn), vec4(0.5 + 0.125 * value((vec2(id) + 0.5) / vec2(size), vec2(cos(a), sin(a))), 0.0, 0.0));
+}
