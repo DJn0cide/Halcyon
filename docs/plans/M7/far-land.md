@@ -10,6 +10,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | `FarLand` | which tiles are wanted, uploads (3 MB or 0.7 ms a frame), the table of tiles, `report()` for the bench |
 | `FarLayout` | one tile as arrays for the shader; layers nobody can look into are left out, the bed under water is kept |
 | `FarColours` | a block's one colour: mean of its top texture times its own tint. Asks the block's colour rule through a fake world (`ASK`), so other mods' trees are right; leaves are darkened by their holes. The top byte: water (ice too: loaded ice is as clear), packed ice, leaves, grass, and how strongly it glows (light level times the pack's emission map) |
+| `FarSeasons` | what the season does to plants, `far-seasons.md` |
 | `NearMask` | one bit per chunk: does it stand in the ray tracing scene? Only then far land is left out there |
 | `RunPool` | places in the buffer of runs |
 | `CaveCut.heights` | the highest solid block of each column of a loaded chunk, measured once for `NearMask`, `GroundMap` and `CaveCut` until a block changes there |
@@ -17,7 +18,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | `CaveSpace` | caves: open space to cross in one step, and light in a grid (`far-caves.md`) |
 | `farparams.glsl`, `farlight.glsl` | what the shaders read; the light of a far hit, shared by `far.comp` and `shade.comp` |
 | `far_sun.comp` | table around the camera: from which height on the sun clears far land; read by `shade.comp` |
-| `far_air.comp` | table of the haze (32 x 32 directions, 32 distances) and of the sky's light on a block's six sides |
+| `far_air.comp` | grid of the haze and of the sky's light on a block's six sides (`../V2/air.md`) |
 | `farwalk.glsl` | the walk through the columns, and where it may look (`farSee`) |
 | `far.comp` | the pass itself; also gives water and glass that show mostly far land that land's motion |
 

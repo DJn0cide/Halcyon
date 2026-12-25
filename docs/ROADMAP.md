@@ -67,6 +67,9 @@ with its "done" test and what it won't do.
 - 8.1 Light reuse (ReSTIR) as a speed setting (was 5.6; `plans/M5/restir.md`), then 5.9 on its buffers.
 - Done: every "finished means" line in `VERSION-1.md`.
 
+## V2 Weather and atmosphere, then water
+W1 air: haze by the weather, with shadows (done 2026-12-25, `plans/V2/air.md`). Then W2 first clouds, W3 whole sky, W4 fog, W5 rain and storms, W6 finish; design in Geoforge's `docs/superpowers/specs/`.
+
 ## After version 1 (order to be decided)
 Particle lights, shadows and reflections (`plans/M2/design.md`), full subsurface scattering, clouds and volumetrics, weather, more
 post effects, Nether and End.

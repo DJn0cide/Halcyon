@@ -23,6 +23,15 @@ public interface FarWorld {
     /** Degrees north of the equator at a block's z. */
     default double latitude(double z) { return 40; }
 
+    /**
+     * What the season does to the colour of plants at {@code across} x {@code across} x {@code high} points, x first, then z, then the height: yellow, orange, grey, 0 for each, 0 to 255.
+     * False: there are no seasons here. Mixed as in Geoforge's {@code PlantSeason.mix}.
+     */
+    default boolean seasons(double x0, double z0, double step, int across, double y0, double yStep, int high, byte[] out) { return false; }
+
+    /** How a block takes the season's colour: 0 not at all, 1 autumn, 2 evergreen, 3 grass; its autumn colour (0xRRGGBB) from bit 8 on. */
+    default int plant(int blockState) { return 0; }
+
     /** World height of the lowest block. */
     int floor();
 

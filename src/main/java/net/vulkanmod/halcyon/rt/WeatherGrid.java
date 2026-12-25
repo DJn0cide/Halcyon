@@ -1,0 +1,118 @@
+package net.vulkanmod.halcyon.rt;
+
+import net.vulkanmod.halcyon.api.WeatherSource;
+
+import java.util.concurrent.Executor;
+
+/**
+ * The haze of the land around the camera, in time: three squares of 64 x 64 points, 256, 1,024 and 4,096 blocks apart, for the mark of the world's clock before now and the one after.
+ * Between them the shader blends, so the picture is never late. Asked for on a worker thread. No Vulkan here: {@link HazeAir} brings it to the card.
+ */
+final class WeatherGrid {
+    static final int ACROSS = 64, GRIDS = 3, POINTS = GRIDS * ACROSS * ACROSS;
+    static final int[] STEP = {256, 1024, 4096};
+    static final double MARK = 10, FADE = 2;
+    /** The clock may run this much faster or slower than the frame before it counts as set. */
+    private static final double JUMP = 5;
+
+    interface Ask { void fill(double seconds, double x0, double z0, double step, int across, float[] out); }
+
+    /** time: the clock's seconds it is meant for; corners: x, z of each square; haze: HazeModel.VALUES a point. */
+    record Grids(double time, double[] corners, float[] haze, boolean jumped) {}
+
+    private final Executor worker;
+    private final Grids[] shown = new Grids[2];
+    private int after;
+    private volatile Grids ready;
+    private volatile boolean failed;
+    private boolean asked, askedAnew, blendByWall;
+    private int round;
+    private double lastNow = Double.NaN, lastWall, fadeFrom, now, wall, on;
+
+    WeatherGrid(Executor worker) { this.worker = worker; }
+
+    static long mark(double seconds) { return (long) Math.floor(seconds / MARK); }
+    /** Where a square begins: the eye is between its two middle points. */
+    static double corner(double eye, double step) { return (Math.floor(eye / step) - ACROSS / 2) * step; }
+
+    /** Which image shows the later mark; the other one shows the earlier. */
+    int afterIndex() { return after; }
+    Grids before() { return shown[1 - after]; }
+    Grids after() { return shown[after]; }
+    /** Between the two, 0 to 1. */
+    float weight() {
+        if (before() == null) return 1;
+        double w = blendByWall ? (wall - fadeFrom) / FADE : (now - before().time) / (after().time - before().time);
+        return (float) Math.clamp(w, 0, 1);
+    }
+    /** How much of all this counts: 0 where nobody knows the weather. */
+    float on() { return (float) on; }
+
+    /** Once a frame. now: the world's clock, wall: real seconds, ask: null when nobody can be asked. True: {@link #after} is new and has to go to its image. */
+    boolean update(double now, double wall, double x, double z, Ask ask) {
+        double dt = Double.isNaN(lastNow) ? 0 : Math.clamp(wall - lastWall, 0, 0.25);
+        boolean set = !Double.isNaN(lastNow) && Math.abs(now - lastNow) > JUMP;
+        this.now = lastNow = now;
+        this.wall = lastWall = wall;
+        boolean can = ask != null && !failed;
+        on = Math.clamp(on + (can && after() != null ? dt : -dt) / FADE, 0, 1);
+        if (!can) {
+            if (on == 0) { shown[0] = shown[1] = null; }
+            round++;
+            ready = null;
+            asked = false;
+            return false;
+        }
+        Grids a = after(), r = ready;
+        boolean away = a != null && away(a, x, z);
+        if (set || away && !(asked && askedAnew)) { round++; ready = r = null; asked = false; }
+        boolean take = r != null && (r.jumped || a == null || now >= a.time);
+        if (take) {
+            boolean near = a != null && off(a, x, z) < 0.85;
+            after = 1 - after;
+            shown[after] = r;
+            if (!near) shown[1 - after] = null;         // what was shown lies elsewhere: nothing to blend with
+            blendByWall = r.jumped;
+            fadeFrom = wall;
+            ready = null;
+            asked = false;
+        }
+        if (!asked) {
+            Grids last = after();
+            boolean anew = last == null || set || away(last, x, z) || now > last.time + MARK;
+            double time = anew ? (mark(now) + 1) * MARK : last.time + MARK;
+            int mine = round;
+            asked = true;
+            askedAnew = anew;
+            worker.execute(() -> {
+                try {
+                    Grids g = make(time, x, z, ask, anew);
+                    if (mine == round) ready = g;
+                } catch (Throwable t) {
+                    failed = true;
+                    net.vulkanmod.Initializer.LOGGER.error("Halcyon: the weather could not be asked for, plain air from now on", t);
+                }
+            });
+        }
+        return take;
+    }
+
+    private static boolean away(Grids g, double x, double z) { return off(g, x, z) > 0.5; }
+    /** How far off the middle of the finest square, 1 at its edge. */
+    private static double off(Grids g, double x, double z) {
+        double half = ACROSS / 2.0 * STEP[0];
+        return Math.max(Math.abs(x - g.corners[0] - half), Math.abs(z - g.corners[1] - half)) / half;
+    }
+
+    private static Grids make(double time, double x, double z, Ask ask, boolean jumped) {
+        double[] corners = new double[2 * GRIDS];
+        float[] air = new float[ACROSS * ACROSS * WeatherSource.VALUES], haze = new float[POINTS * HazeModel.VALUES];
+        for (int g = 0; g < GRIDS; g++) {
+            corners[2 * g] = corner(x, STEP[g]);
+            corners[2 * g + 1] = corner(z, STEP[g]);
+            ask.fill(time, corners[2 * g], corners[2 * g + 1], STEP[g], ACROSS, air);
+            for (int i = 0; i < ACROSS * ACROSS; i++) HazeModel.haze(air, i * WeatherSource.VALUES, haze, (g * ACROSS * ACROSS + i) * HazeModel.VALUES);
+        }
+        return new Grids(time, corners, haze, jumped);
+    }
+}

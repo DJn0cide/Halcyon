@@ -107,7 +107,7 @@ vec3 gSigD, gSigS, gSigB, gSigX, gModD = vec3(1.0), gModS = vec3(1.0); float gSi
 #ifdef FARLAND
 // Land beyond the loaded chunks (docs/plans/M7/far-light.md)
 #define fp pc.far
-layout(set = 0, binding = 31) uniform sampler2D air;
+layout(set = 0, binding = 31) uniform sampler3D air;
 layout(set = 0, binding = 32) uniform sampler2D farSunMap;
 // How much of the sun (or the moon) is clear of far mountains.
 float farSun(vec3 o) {
@@ -119,6 +119,7 @@ float farSun(vec3 o) {
 #ifndef OPAQUE
 #define FAR_SKY_MIRROR      // far water seen in water mirrors the sky alone
 #include "farwalk.glsl"
+#include "airgrid.glsl"
 #include "farlight.glsl"
 // A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: blocks it goes in water at most. t: how far off the land is that it meets.
 bool farBeyond(vec3 o, vec3 d, bool inWater, float before, float most, out vec3 light, out float t) {

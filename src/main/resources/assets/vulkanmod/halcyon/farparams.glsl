@@ -17,6 +17,9 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     FarWords columns; // [tile] 4096 in Morton order: first run (20 bits, from the tile's own) and number of runs
     FarWords runBase; // [tile] where its runs begin, where its light from lamps is (0: none)
     FarWords runs;    // top above the floor (12 bits), colour (20 bits, 0 = air); from the top down, the last goes on to the floor
-    FarWords colours; // sRGB, what it is in the highest byte
+    FarWords colours; // [65536] sRGB, what it is in the highest byte; [65536] what plant it is (FarColours.java); the season's grid (FarSeasons.java)
     FarWords lights;  // [light] two words a column in Morton order (FarLamps.java); of caves a grid (CaveSpace.java)
+    vec4 hazeSun[2];  // the haze's table of the sun (HazeSun.java), near and wide square: xy eye minus corner, z 1 / width, w the height it counts from
+    vec4 weather[6];  // the haze by the weather (HazeAir.java), three squares of 64 x 64 points in each of two images: xy eye minus corner, z 1 / blocks a point
+    vec4 weatherOn;   // x how much of the second image, y how much of all this (0: the plain air of the sky)
 };

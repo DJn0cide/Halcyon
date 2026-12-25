@@ -5,7 +5,7 @@
 layout(local_size_x = 8, local_size_y = 4) in;
 layout(set = 0, binding = 0) uniform sampler2D skyViewLut;
 layout(set = 0, binding = 1) uniform sampler2D transLut;
-layout(set = 0, binding = 2) uniform sampler2D air;
+layout(set = 0, binding = 2) uniform sampler3D air;
 layout(set = 0, binding = 3) uniform usampler2D gIds;
 layout(set = 0, binding = 4) uniform sampler2D gNormal;
 layout(set = 0, binding = 5) uniform usampler2D sigDirect;     // shade.comp, splitWalk
@@ -20,6 +20,7 @@ layout(set = 0, binding = 10, std140) uniform SkyParams { vec4 sunDir; vec4 geo;
 layout(push_constant) uniform FarPush { FarParams fp; int signals; };   // signals: the denoiser's images are there
 #include "farwalk.glsl"
 
+#include "airgrid.glsl"
 #include "farlight.glsl"
 #include "packlight.glsl"
 
@@ -66,7 +67,11 @@ void main() {
     FarHit h;
     float from;
     vec3 o = vec3(0.0, fp.eye.w, 0.0);
-    if (!farSee(o, d, h, from)) return;
+    if (!farSee(o, d, h, from)) {           // the sky, with the shadows land throws through the air before it
+        vec4 a = airSky(uv);
+        imageStore(colour, px, vec4(max(imageLoad(colour, px).rgb * a.a + a.rgb, 0.0), 1.0));
+        return;
+    }
     vec3 sum = farLight(o, d, h, from);
     vec4 a = farCave ? vec4(0, 0, 0, 1) : airTo(d, uv, hazed(h.t));
     imageStore(colour, px, vec4(sum * a.a + a.rgb, 1.0));

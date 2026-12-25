@@ -45,3 +45,6 @@ __pycache__/
 # AMD FidelityFX SDK: local reference copy, never committed or redistributed (docs/plans/M4/upscaler.md)
 /FidelityFX-SDK-2.4.0/
 /halcyon/fsr/
+
+# written by unit tests
+/logs/

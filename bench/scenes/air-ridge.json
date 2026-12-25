@@ -1,0 +1,33 @@
+{
+ "name": "air-ridge",
+ "position": [
+  2656,
+  190,
+  -3168,
+  90,
+  0
+ ],
+ "time": 12450,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 2656 190 -3168 90 0"
+ ],
+ "views": [
+  {
+   "name": "sun",
+   "yaw": 90,
+   "pitch": -2
+  },
+  {
+   "name": "side",
+   "yaw": 0,
+   "pitch": 2
+  }
+ ]
+}
