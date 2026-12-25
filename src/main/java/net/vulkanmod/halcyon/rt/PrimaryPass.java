@@ -57,7 +57,7 @@ public final class PrimaryPass {
     private static int jitterFrame;
     private static float jitterX, jitterY, prevJitterX, prevJitterY;
     private static final int COUNTERS = 64;
-    private static final int UBO_BYTES = 400;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter, entity history
+    private static final int UBO_BYTES = 432;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter, entity history, wet ground (at 400)
 
     /** Debug camera: x, y, z, yaw, pitch (degrees, the game's convention); null uses the player's camera. */
     private static volatile double[] camera;
@@ -334,6 +334,7 @@ public final class PrimaryPass {
             bb.putInt(304, histMask).putInt(308, ShadePass.cameraInWater() ? 1 : 0).putInt(312, !PbrAtlas.active() ? 0 : 1 | (relief ? 2 : 0) | (relief && TraceQuality.parallax > 1 ? 4 : 0)).putFloat(316, TraceQuality.relief);
             bb.putFloat(320, SwayClock.wrap[0]).putFloat(324, SwayClock.wrap[1]).putFloat(328, SwayClock.wrap[2]).putFloat(332, SwayClock.radius);
             for (int i = 0; i < SwayWind.VALUES; i++) bb.putFloat(336 + 4 * i, SwayClock.now[i]).putFloat(368 + 4 * i, SwayClock.previous[i]);
+            RainPass.soak(bb, slot, cam[0], cam[1], cam[2], ShadePass.cameraInWater() || SkyPass.airless());
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO_BYTES);
             int rows = Math.min(Materials.rowCount(), Materials.MAX_ROWS);
             for (int r = 0; r < rows; r++) {
@@ -420,8 +421,11 @@ public final class PrimaryPass {
                 NearAir.place(slot, at);
                 if (over && within) NearAir.distantFog(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
                 if (over && !within) NearAir.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), true);
+                Lightning.update(cam[0], cam[1], cam[2]);
                 CloudPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
                 if (!over || within) NearAir.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), !over);
+                RainPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), FarPass.paramsAddress(slot), cam[0] + eye.x, cam[1] + eye.y, cam[2] + eye.z,
+                        ShadePass.cameraInWater() || SkyPass.airless());
             }
             if (up && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 9);
@@ -751,6 +755,7 @@ public final class PrimaryPass {
     public static void shutdown() {
         VkDevice dev = Vulkan.getVkDevice();
         ShadePass.shutdown();
+        RainPass.close();
         DenoisePass.close();
         SkyPass.shutdown();
         FarPass.close();

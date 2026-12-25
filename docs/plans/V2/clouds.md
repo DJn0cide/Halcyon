@@ -56,7 +56,7 @@ Nothing collects frames then (`UpscalePass.collects`): the rays' noise and the f
 - Haze: directions x looks for the sun on each piece of the way: Low 96 x 54, 1; Medium 128 x 72, 2; High 160 x 90, 3; Ultra 240 x 135, 5. The 64 distances stay, all lookups count on them.
 
 ## Rain and snow
-The game's own until W5, drawn round the camera at any height. `RainBelowCloudsM` ends them at the clouds' foot over the camera; above it there are no splashes and no sound either.
+Halcyon's own since W5 (`rain.md`): drops near the camera, curtains and the rainbow in `cloudmarch.glsl` under wet clouds. The game's rain picture is off (`RainBelowCloudsM`).
 
 ## Gotchas
 - **The eye's place in a noise wraps**, so it may only be multiplied by whole numbers: at 0.29 every tower changed its shape at each line of 1,024 blocks. The heads of towers have their own place, `cloudDrift.zw`, repeating after 3,520 (`CloudPassTest.headsKeepTheirPlace`).
@@ -77,4 +77,4 @@ The game's own until W5, drawn round the camera at any height. `RainBelowCloudsM
 - Tests: scenes `sky-*`; `@clouds=0` (none), `@clouds=2` (a ray for every pixel); fixed weather with `sx, sz, spot` makes a storm that stands alone. `-Dhalcyon.cloudSteps=2`: twice the steps, to compare.
 
 ## Left
-W5 rain and storms, W6 finish. Far bright rims show a fine grain at half size: searching the edge to an eighth of a step, and more places in it, cost 0.1 ms and were no better.
+W6 finish. Fine diagonal hatching in clouds near the horizon (there without rain curtains, too). Far bright rims show a fine grain at half size: searching the edge to an eighth of a step, and more places in it, cost 0.1 ms and were no better.

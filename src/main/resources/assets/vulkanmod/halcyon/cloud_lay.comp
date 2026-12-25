@@ -14,7 +14,8 @@ layout(set = 0, binding = 8, std140) uniform SkyParams { vec4 sunDir; vec4 geo; 
 #include "skycommon.glsl"
 #include "skylookup.glsl"
 #include "farparams.glsl"
-layout(push_constant) uniform LayPush { FarParams fp; vec2 blown; int soft; };        // blown: blocks the wind has carried the clouds since the last frame; soft: nothing collects the frames
+// blown: blocks the wind has carried the clouds since the last frame; soft: nothing collects the frames; flash: lightning in a cloud, xyz from the camera, w how bright (Lightning.java)
+layout(push_constant) uniform LayPush { FarParams fp; vec2 blown; int soft; vec4 flash; };
 #include "airgrid.glsl"
 vec4 airTo(vec3 d, vec2 uv, float t) {          // as in farlight.glsl
     float t0 = airStart(d), s = pow(clamp((t - t0) / max(fp.bend.w - t0, 1.0), 0.0, 1.0), 1.0 / 3.0) * float(AIR_GRID.z);
@@ -22,6 +23,14 @@ vec4 airTo(vec3 d, vec2 uv, float t) {          // as in farlight.glsl
     return mix(vec4(0, 0, 0, 1), a, min(s, 1.0));
 }
 float hazed(float t) { return t * t / (t + float(fp.near.z) * 16.0); }
+float flashHash(ivec3 p) { uint h = uint(p.x) * 374761393u + uint(p.y) * 668265263u + uint(p.z) * 2246822519u; h = (h ^ h >> 13) * 1274126177u; return float(h >> 8) / 16777216.0; }
+float flashNoise(vec3 p) {
+    vec3 f = fract(p);
+    ivec3 i = ivec3(floor(p));
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(flashHash(i), flashHash(i + ivec3(1, 0, 0)), f.x), mix(flashHash(i + ivec3(0, 1, 0)), flashHash(i + ivec3(1, 1, 0)), f.x), f.y),
+               mix(mix(flashHash(i + ivec3(0, 0, 1)), flashHash(i + ivec3(1, 0, 1)), f.x), mix(flashHash(i + ivec3(0, 1, 1)), flashHash(i + 1), f.x), f.y), f.z);
+}
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(px, fp.dims.xy))) return;
@@ -74,5 +83,12 @@ void main() {
         imageStore(gMotion, px, vec4((was.xy / was.w - vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0)) * vec2(0.5, -0.5), 0.0, 0.0));
     }
     vec4 a = airTo(d, uv, hazed(min(far, land)));
-    imageStore(colour, px, vec4(imageLoad(colour, px).rgb * sum.a + a.rgb * (1.0 - sum.a) + sum.rgb * a.a, 1.0));
+    vec3 lit = sum.rgb;
+    if (flash.w > 0.0) {          // laid here, after the frames are collected, so it is there at once and gone at once
+        vec3 from = fp.eye.xyz + d * far - flash.xyz;
+        float near_ = 1.0 / (1.0 + dot(from, from) / (350.0 * 350.0));
+        float lumps = smoothstep(0.25, 0.75, 0.65 * flashNoise(from / 150.0) + 0.35 * flashNoise(from / 55.0));          // billows lit from inside, not one even dome
+        lit += vec3(0.7, 0.8, 1.0) * (flash.w * (0.8 * near_ * near_ + 0.03 * near_) * (0.1 + 1.5 * lumps * lumps)) * (1.0 - sum.a) * (1.0 - sum.a);
+    }
+    imageStore(colour, px, vec4(imageLoad(colour, px).rgb * sum.a + a.rgb * (1.0 - sum.a) + lit * a.a, 1.0));
 }

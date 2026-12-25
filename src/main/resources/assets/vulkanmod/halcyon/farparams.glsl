@@ -32,7 +32,7 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 cloudGrey;   // the sky over the camera: x how much of it is covered, y what comes through, z height of the clouds' foot, w 1 / their thickness
     vec4 veil;        // xy the eye in the cells of the middle layer, zw in the fibres of the high one (veil.glsl)
     vec4 veilWide;    // the eye in the patches both stand in: xy the middle one's, zw the high one's
-    vec4 veilOn;      // x how much there is of the middle layer, y of the high one (0: none in reach), z the highest low cloud (0: none)
+    vec4 veilOn;      // x how much there is of the middle layer, y of the high one (0: none in reach), z the highest low cloud (0: none), w how wet the wettest cloud in reach is (0: no curtains of rain)
     vec4 skyAt;       // the picture of the sky (skypicture.glsl): x the height it is seen from, y 1 when there is one, z 1 when that lies under the clouds, w how many times the plain sky's dust is in the air
     vec4 fogAt;       // the map of fog (FogMap.java): xy the eye in it, 0 to 1, z 1 / its width in blocks (0: no fog in reach), w no fog lies higher than that
     vec4 fogWaves;    // xy the eye in the waves on its top, z 1 when the near grid is drawn (NearAir.java), 2 when it has the clouds in it, w how many held lamps

@@ -2,6 +2,9 @@ package net.vulkanmod.halcyon.rt;
 
 /** The player's choices for clouds and haze (docs/plans/V2/clouds.md, "Settings"). HIGH is what both were made and measured with. */
 public final class SkyQuality {
+    /** Rain leaves the ground wet: darker, smoother, puddles (RainPass.soak). */
+    public static boolean wetGround = true;
+
     public enum Clouds {
         OFF(0, false, false), LOW(0.5f, false, false), MEDIUM(0.7f, false, true), HIGH(1, false, true),
         /** A ray for every pixel of the half-size picture. */

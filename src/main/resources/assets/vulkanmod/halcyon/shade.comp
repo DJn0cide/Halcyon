@@ -1665,7 +1665,7 @@ void main() {
 
         uint row0 = (imageLoad(gIds, px).r >> 8) & 0xFFFFu;
         Surf cur = surfOf(row0, albedo, 0u);
-        if (F.histInfo.z != 0u || kind == KIND_ENTITY || kind == KIND_HAND) {   // with a pack every texel has its own (a table value stays the same through the image)
+        if (F.histInfo.z != 0u || kind == KIND_ENTITY || kind == KIND_HAND || (imageLoad(gIds, px).r & (32u << 24)) != 0u) {   // wet, or with a pack: every texel has its own (a table value stays the same through the image)
             vec4 m = imageLoad(gMaterial, px);
             cur.rough = m.r; cur.metal = m.g; cur.emis = m.b; cur.f0 = packF0(m.a);
             gBump = octDecode(imageLoad(gShadeNormal, px).rg);

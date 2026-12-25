@@ -1,0 +1,31 @@
+{
+  "name": "rain-bow",
+  "position": [
+    3872,
+    110,
+    -1720,
+    90,
+    -10
+  ],
+  "time": 1000,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:20;damp:0.7;low:0.25;rising:0.5;inst:0.6;storm:0.6;rain:0.6;wind:4;sx:1872;sz:-1720;spot:1500"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 3872 130 -1720 90 3"
+  ],
+  "views": [
+    {
+      "name": "w",
+      "yaw": 90,
+      "pitch": -10
+    }
+  ]
+}

@@ -65,6 +65,23 @@ class WeatherGridTest {
         assertEquals(WeatherGrid.mark(t + 5000) * 10 + 10, ground(g.after()), 10.01);
     }
 
+    /** The clock stands (doDaylightCycle off) and a command changes the air: it is seen within seconds, and the moment shown stays the same. */
+    @Test
+    void standingClock() {
+        WeatherGrid g = new WeatherGrid(Runnable::run);
+        double[] air = {1};
+        WeatherGrid.Ask ask = (seconds, x0, z0, step, across, out) -> {
+            for (int i = 0; i < across * across; i++) out[i * WeatherSource.VALUES + WeatherSource.GROUND] = (float) (seconds + air[0]);
+        };
+        double wall = 0;
+        for (; wall < 3; wall += 0.05) g.update(100, wall, 0, 0, ask);
+        double before = ground(g.after());
+        air[0] = 1001;
+        for (; wall < 20; wall += 0.05) g.update(100, wall, 0, 0, ask);
+        assertEquals(before + 1000, ground(g.after()), 1e-3);
+        assertEquals(1, g.weight(), 1e-6);
+    }
+
     /** Nobody knows the weather: nothing of it is drawn, and it comes and goes over two seconds. */
     @Test
     void notReady() {

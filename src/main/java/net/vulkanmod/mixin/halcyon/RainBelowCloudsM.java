@@ -21,6 +21,12 @@ public class RainBelowCloudsM {
     @ModifyVariable(method = "renderSnowAndRain", at = @At(value = "STORE", ordinal = 0), index = 30, require = 0)
     private int halcyon$to(int y) { return Math.min(y, PrimaryPass.rainTop()); }
 
+    /** While the rays draw the world they draw the rain too (RainPass). */
+    @Inject(method = "renderSnowAndRain", at = @At("HEAD"), cancellable = true, require = 0)
+    private void halcyon$ours(CallbackInfo ci) {
+        if (net.vulkanmod.halcyon.rt.RainPass.draws()) ci.cancel();
+    }
+
     /** Splashes and the sound of rain. */
     @Inject(method = "tickRain", at = @At("HEAD"), cancellable = true, require = 0)
     private void halcyon$splashes(Camera camera, CallbackInfo ci) {

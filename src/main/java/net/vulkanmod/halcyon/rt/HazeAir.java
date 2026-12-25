@@ -32,6 +32,22 @@ final class HazeAir {
     private static float[] fixed = parse(fixedText);
     static void fix(String text) { fixedText = text; fixed = parse(text); }
     static String fixed() { return fixedText; }
+    /** How wet the ground is at a place, 0 to 1: from what fell there in the last five minutes (docs/plans/V2/rain.md). out: room for a point's values. */
+    static float soaked(Level level, double x, double z, float[] out) {
+        float[] same = fixed;
+        WeatherSource s = same != null || level == null ? null : source();
+        WeatherGrid.Ask ask = ask(s, same);
+        if (ask == null) return 0;
+        double now = s == null ? 0 : s.seconds();
+        float sum = 0;
+        for (int k = 0; k <= 10; k++) {
+            ask.fill(now - 30 * k, x, z, 1, 1, out);
+            if (out[WeatherSource.TEMPERATURE] > 0.5f) sum += Math.clamp(out[WeatherSource.RAIN] * 2.5f, 0, 1) * (1 - k / 11f) * 0.5f;          // snow leaves no puddles
+        }
+        return Math.min(1, sum);
+    }
+    /** Bench scenes: weather fixed below freezing snows, whatever the biome says. */
+    static boolean fixedFrost() { float[] v = fixed; return v != null && v.length > WeatherSource.TEMPERATURE && v[WeatherSource.TEMPERATURE] < 0; }
 
     private final long[][] images = {FarPass.table(W, ROWS, VK_FORMAT_R16G16B16A16_SFLOAT), FarPass.table(W, ROWS, VK_FORMAT_R16G16B16A16_SFLOAT)};
     private final long[] staging, stagingAlloc, stagingPtr;
@@ -52,12 +68,12 @@ final class HazeAir {
 
     private static final float[] OFF = {};
     /** "off": the plain air everywhere. Else temp degC, damp 0 to 1 (relative humidity), and by their names wind, plants, water, lid (km), ground, low (humidity at the clouds' height), rising, inst, storm, rain, high (wind up there).
-     * sx, sz, spot: only within spot blocks of that place, and fair weather around. */
+     * sx, sz, spot: only within spot blocks of that place, and fair weather around; flash: a flash of lightning that stays there. */
     static float[] parse(String text) {
         if (text == null || text.isBlank()) return null;
         if (text.equals("off")) return OFF;
         double t = 15, damp = 0.6;
-        float[] v = new float[WeatherSource.VALUES + 3];
+        float[] v = new float[WeatherSource.VALUES + 4];
         v[WeatherSource.GROUND] = v[WeatherSource.LOWLAND] = (float) PlanetModel.SURFACE_Y;
         for (String part : text.split("[,;]")) {
             String[] kv = part.split("[=:]");
@@ -78,6 +94,7 @@ final class HazeAir {
                 case "sx" -> v[WeatherSource.VALUES] = f;
                 case "sz" -> v[WeatherSource.VALUES + 1] = f;
                 case "spot" -> v[WeatherSource.VALUES + 2] = f;
+                case "flash" -> v[WeatherSource.VALUES + 3] = f;
                 case "plants" -> v[WeatherSource.PLANTS] = f;
                 case "chill" -> v[WeatherSource.CHILL] = f;
                 case "breath" -> v[WeatherSource.BREATH] = f;
@@ -114,6 +131,28 @@ final class HazeAir {
         if (ask == null) return false;
         ask.fill(s == null ? 0 : s.seconds(), x, z, 1, 1, out);
         return true;
+    }
+
+    /** The same at another time of the world's clock. Render thread. */
+    static boolean at(Level level, double seconds, double x, double z, float[] out) {
+        float[] same = fixed;
+        WeatherSource s = same != null || level == null ? null : source();
+        WeatherGrid.Ask ask = ask(s, same);
+        if (ask == null) return false;
+        ask.fill(seconds, x, z, 1, 1, out);
+        return true;
+    }
+
+    /** The weather's clock, in seconds; without one the world's. Render thread. */
+    static double clock(Level level) {
+        WeatherSource s = fixed != null ? null : source();
+        return s != null ? s.seconds() : level.getGameTime() / 20.0;
+    }
+
+    /** Bench scenes: "flash:1,sx:..,sz:.." holds one flash of that strength there; else null. */
+    static float[] fixedFlash() {
+        float[] v = fixed;
+        return v == null || v.length == 0 || v[WeatherSource.VALUES + 3] <= 0 ? null : new float[] {v[WeatherSource.VALUES + 3], v[WeatherSource.VALUES], v[WeatherSource.VALUES + 1]};
     }
 
     /** Below which height caves hold lava there; NaN: nobody knows. Render thread. */

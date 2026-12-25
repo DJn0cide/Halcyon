@@ -18,7 +18,7 @@ final class WeatherGrid {
     interface Ask { void fill(double seconds, double x0, double z0, double step, int across, float[] out); }
 
     /** time: the clock's seconds it is meant for; corners: x, z of each square; haze, clouds: HazeModel.VALUES and CloudModel.VALUES a point; low, high: between which heights there are low clouds (low above high: none), fog: no fog lies higher (far below everything: none); middle, ice: are there any of the layers above. */
-    record Grids(double time, double[] corners, float[] haze, float[] clouds, float low, float high, float fog, boolean middle, boolean ice, boolean jumped) {}
+    record Grids(double time, double[] corners, float[] haze, float[] clouds, float low, float high, float fog, boolean middle, boolean ice, float rain, boolean jumped) {}
 
     private final Executor worker;
     private final Grids[] shown = new Grids[2];
@@ -27,7 +27,7 @@ final class WeatherGrid {
     private volatile boolean failed;
     private boolean asked, askedAnew, blendByWall;
     private int round;
-    private double lastNow = Double.NaN, lastWall, fadeFrom, now, wall, on;
+    private double lastNow = Double.NaN, lastWall, moved, fadeFrom, now, wall, on;
 
     WeatherGrid(Executor worker) { this.worker = worker; }
 
@@ -66,7 +66,10 @@ final class WeatherGrid {
     /** Once a frame. now: the world's clock, wall: real seconds, ask: null when nobody can be asked. True: {@link #after} is new and has to go to its image. */
     boolean update(double now, double wall, double x, double z, Ask ask) {
         double dt = Double.isNaN(lastNow) ? 0 : Math.clamp(wall - lastWall, 0, 0.25);
-        boolean set = !Double.isNaN(lastNow) && Math.abs(now - lastNow) > JUMP;
+        // A clock that stands still (gamerule, pause) never reaches the next mark: the same moment is asked anew, so what a command changes is seen
+        if (now != lastNow) moved = wall;
+        boolean set = !Double.isNaN(lastNow) && Math.abs(now - lastNow) > JUMP || wall - moved > MARK;
+        if (set) moved = wall;
         this.now = lastNow = now;
         this.wall = lastWall = wall;
         boolean can = ask != null && !failed;
@@ -124,7 +127,7 @@ final class WeatherGrid {
     private static Grids make(double time, double x, double z, Ask ask, boolean jumped) {
         double[] corners = new double[2 * GRIDS];
         float[] air = new float[ACROSS * ACROSS * WeatherSource.VALUES], haze = new float[POINTS * HazeModel.VALUES], clouds = new float[POINTS * CloudModel.VALUES];
-        float low = 1e9f, high = -1e9f, fog = -1e9f, middle = 0, ice = 0;
+        float low = 1e9f, high = -1e9f, fog = -1e9f, middle = 0, ice = 0, rain = 0;
         for (int g = 0; g < GRIDS; g++) {
             corners[2 * g] = corner(x, STEP[g]);
             corners[2 * g + 1] = corner(z, STEP[g]);
@@ -137,11 +140,12 @@ final class WeatherGrid {
                 if (g == 0 && Math.max(clouds[c + CloudModel.FOREST], Math.max(haze[h + HazeModel.FOG], clouds[c + CloudModel.STEAM])) > 0.01f) fog = Math.max(fog, haze[h + 2] + FogModel.HIGHEST);
                 middle = Math.max(middle, clouds[c + CloudModel.MID_COVER]);
                 ice = Math.max(ice, clouds[c + CloudModel.HIGH_COVER]);
+                rain = Math.max(rain, clouds[c + CloudModel.WET]);
                 if (clouds[c + CloudModel.COVER] <= 0.001f || g == 2 && off(i % ACROSS) + off(i / ACROSS) > 16) continue;       // the widest square: what can be seen above the horizon
                 low = Math.min(low, clouds[c + CloudModel.BASE]);
                 high = Math.max(high, clouds[c + CloudModel.BASE] + clouds[c + CloudModel.THICK]);
             }
         }
-        return new Grids(time, corners, haze, clouds, low, high, fog, middle > 0.01f, ice > 0.01f, jumped);
+        return new Grids(time, corners, haze, clouds, low, high, fog, middle > 0.01f, ice > 0.01f, rain, jumped);
     }
 }

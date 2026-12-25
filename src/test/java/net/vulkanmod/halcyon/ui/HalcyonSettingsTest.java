@@ -78,6 +78,17 @@ class HalcyonSettingsTest {
     }
 
     @Test
+    void wetGroundIsKept() {
+        assertTrue(SkyQuality.wetGround);
+        SkyQuality.wetGround = false;
+        String json = HalcyonSettings.current().toString();
+        SkyQuality.wetGround = true;
+        HalcyonSettings.apply(HalcyonSettings.read(json));
+        assertFalse(SkyQuality.wetGround);
+        SkyQuality.wetGround = true;
+    }
+
+    @Test
     void parallaxIsKeptByName() {
         assertEquals(2, TraceQuality.parallax);   // the default: with silhouettes
         TraceQuality.parallax = 1;

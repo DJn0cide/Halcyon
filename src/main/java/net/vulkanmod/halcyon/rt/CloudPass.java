@@ -145,7 +145,7 @@ final class CloudPass {
         lightStage = new ImageStage("cloud_light.comp", "cloud light", 8, 1, false, 48, 1).linear(2).repeating(0, 1, 3, 4, 5, 6, 7);
         marchStage = new ImageStage("cloud_march.comp", "cloud march", 13, 2, true, 32, 1).linear(2, 5, 6, 7, 9).repeating(0, 1, 3, 4, 10, 11, 12);
         buildStage = new ImageStage("cloud_build.comp", "cloud build", 4, 2, false, 24, 1);
-        layStage = new ImageStage("cloud_lay.comp", "cloud lay", 6, 2, true, 24, 1).linear(0, 3, 4, 5);
+        layStage = new ImageStage("cloud_lay.comp", "cloud lay", 6, 2, true, 48, 1).linear(0, 3, 4, 5);
         flat = FarPass.table(CloudNoise.SIZE, CloudNoise.SIZE, 1, VK_FORMAT_R16G16_SFLOAT);
         table = FarPass.table(CloudShapes.STRENGTHS, CloudShapes.HEIGHTS * CloudShapes.TILES, CloudShapes.TILES, VK_FORMAT_R16G16B16A16_SFLOAT);
         noise = FarPass.table(128, 128, 128, VK_FORMAT_R16G16_SFLOAT);
@@ -284,7 +284,7 @@ final class CloudPass {
             b.putFloat(cover > 0.01f ? base : (float) CloudModel.MIDDLE).putFloat(1 / (cover > 0.01f ? Math.max(thick, 1) : (float) CloudModel.MIDDLE_THICK));
             b.putFloat(within(x - midX, CELLS)).putFloat(within(z - midZ, CELLS)).putFloat(within(x - highX, FIBRES)).putFloat(within(z - highZ, FIBRES));
             b.putFloat(within(x - midX, CELL_PATCHES)).putFloat(within(z - midZ, CELL_PATCHES)).putFloat(within(x - highX, FIBRE_PATCHES)).putFloat(within(z - highZ, FIBRE_PATCHES));
-            b.putFloat(middle ? 1 : 0).putFloat(ice ? 1 : 0).putFloat(some ? high : 0).putFloat(0);
+            b.putFloat(middle ? 1 : 0).putFloat(ice ? 1 : 0).putFloat(some ? high : 0).putFloat(Math.max(after.rain(), before == null ? 0 : before.rain()));
             pictured &= was;
             repaint |= anew || !pictured;
             float seenFrom = Math.max(ground(x, z), 63) + 2, foot = cover > 0.01f ? base : (float) CloudModel.MIDDLE;
@@ -374,7 +374,8 @@ final class CloudPass {
             fresh = false;
             AccelFrame.stamp(cb, slot, AccelFrame.CLOUD + 3);
             layStage.record(cb, slot, 0, stack, new long[]{seen[now][2], far[now][2], g.view[GBuffer.HIT_T], FarPass.airView(), SkyPass.skyViewView(), SkyPass.transView()}, new long[]{colourView, g.view[GBuffer.MOTION]}, SkyPass.ubo(slot), 64,
-                    g.width, g.height, stack.calloc(24).putLong(0, params).putFloat(8, blownX).putFloat(12, blownZ).putInt(16, UpscalePass.collects() ? 0 : 1));
+                    g.width, g.height, stack.calloc(48).putLong(0, params).putFloat(8, blownX).putFloat(12, blownZ).putInt(16, UpscalePass.collects() ? 0 : 1)
+                            .putFloat(32, Lightning.x).putFloat(36, Lightning.y).putFloat(40, Lightning.z).putFloat(44, Lightning.light));
             barrier(cb, stack);
             AccelFrame.stamp(cb, slot, AccelFrame.CLOUD + 4);
             marchRan = true;

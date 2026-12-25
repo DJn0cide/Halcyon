@@ -1,0 +1,197 @@
+#version 460
+// Rain and snow within a few blocks (docs/plans/V2/rain.md), over the picture before the upscaler: one line of drops in each small column of the world, so nothing moves with the eye; none under a
+// roof. The rain far off hangs from the clouds (cloudmarch.glsl). Snow where the column's biome snows.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D gHitT;
+layout(set = 0, binding = 1) uniform sampler2D skySoft;
+layout(set = 0, binding = 2) uniform sampler2D skyViewLut;
+layout(set = 0, binding = 3) uniform sampler2D transLut;
+layout(set = 0, binding = 4) uniform sampler2D gAlbedo;
+layout(set = 0, binding = 5) uniform sampler2D gNormal;
+layout(set = 0, binding = 6, rgba16f) uniform image2D colour;
+layout(set = 0, binding = 7, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#include "skycommon.glsl"
+#include "skylookup.glsl"
+#include "farparams.glsl"
+// Columns around the eye, 64 x 64: bits 0-15 the height above which the sky is open (+32768), 16-17 what falls (1 rain, 2 snow), 18-21 the lamps' light there.
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Columns { uint c[]; };
+layout(push_constant) uniform RainPush {
+    FarParams fp; Columns columns;
+    vec4 eye;       // xz: the eye inside its column (0 to 1), y: its height in the world, w: seconds, wraps at 3600
+    ivec4 at;       // xy: the eye's column, zw: the column the table begins at
+    vec4 look;      // x: rain 0 to 1, yz: blocks the wind carries a drop for each block it falls, w: 1 when flakes fall somewhere in the table
+    vec4 flash;     // lightning (Lightning.java): xyz its middle in the cloud from the camera, w how bright
+    vec4 bolt;      // its bolt: x the height of its foot, y of its cloud (from the camera), z a seed, w how bright (0: none)
+};
+const float CELL = 0.75, REACH = 11.0, TIME_WRAP = 3600.0;
+uint hash(uvec3 v) {
+    v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16; v.x += v.y * v.z;
+    return v.x;
+}
+float unit(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }
+vec2 skyPicAt(vec3 d) {          // as in skypicture.glsl
+    d.y = max(d.y, 0.0);
+    d /= abs(d.x) + d.y + abs(d.z);
+    return vec2(d.x + d.z, d.x - d.z) * 0.5 + 0.5;
+}
+uint column(vec2 p) {          // p: blocks from the eye's column
+    ivec2 i = at.xy + ivec2(floor(p)) - at.zw;
+    return any(lessThan(i, ivec2(0))) || any(greaterThanEqual(i, ivec2(64))) ? 0u : columns.c[i.y * 64 + i.x];
+}
+// What a flash lights: the open land around it. Under a roof only as far as the columns reach; farther off all is taken to be open, unless the eye itself is under a roof.
+void flashLand(ivec2 px, vec3 d, float land) {
+    if (land < 0.0) return;
+    vec3 P = fp.eye.xyz + d * land, n = texelFetch(gNormal, px, 0).xyy;
+    vec2 e = n.xy;
+    n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0) n.xy = (1.0 - abs(e.yx)) * vec2(e.x >= 0.0 ? 1.0 : -1.0, e.y >= 0.0 ? 1.0 : -1.0);
+    n = normalize(n);
+    vec3 albedo = texelFetch(gAlbedo, px, 0).rgb;
+    if (albedo == vec3(0.0)) { albedo = vec3(0.06); n = vec3(0.0, 1.0, 0.0); }          // the far land keeps no surface: taken as dull and flat
+    vec2 away = eye.xz + P.xz - fp.eye.xz + vec2(n.x, n.z) * 0.02;
+    uint col = column(away);
+    if (col == 0u) col = column(eye.xz);
+    else if (eye.y + P.y - fp.eye.y + n.y * 0.02 < float(col & 65535u) - 32768.06) return;
+    if (col != 0u && max(abs(away.x), abs(away.y)) >= 30.0 && eye.y < float(column(eye.xz) & 65535u) - 32768.0) return;
+    vec3 toward = flash.xyz - P;
+    float far2 = dot(toward, toward), facing = max(dot(n, toward * inversesqrt(far2)), 0.0) * 0.7 + 0.3 * (0.5 + 0.5 * n.y);
+    vec4 c = imageLoad(colour, px);
+    imageStore(colour, px, vec4(c.rgb + albedo * vec3(0.7, 0.8, 1.0) * (flash.w * 0.9 * facing / (1.0 + far2 / (500.0 * 500.0))), c.a));
+}
+// How far aside a line with this seed runs at a height (0 its foot, 1 the cloud): kinks at four sizes.
+float crook(float up, uint seed, float size) {
+    float side = 0.0;
+    for (int o = 0; o < 4; o++) {
+        float k = up * float(4 << (o * 2)), i = floor(k);
+        side += size * (mix(unit(hash(uvec3(seed, uint(i), uint(o)))), unit(hash(uvec3(seed, uint(i) + 1u, uint(o)))), k - i) * 2.0 - 1.0);
+        size *= 0.4;
+    }
+    return side;
+}
+// The bolt: a crooked line from the cloud down to its foot with two branches, drawn where nothing lies before it.
+void drawBolt(ivec2 px, vec3 d, float land, float pixel) {
+    vec2 mid = flash.xz - fp.eye.xz, way = d.xz;
+    float flat_ = dot(way, way);
+    if (flat_ < 1e-4) return;
+    float near_ = dot(mid, way) / flat_;          // blocks along the ray to where it passes the bolt
+    if (near_ <= 0.0 || (land >= 0.0 && land < near_)) return;
+    float high = bolt.y - bolt.x, spread = 0.3 * high;
+    float aside = -dot(mid, vec2(-way.y, way.x)) * inversesqrt(flat_);
+    if (abs(aside) > spread + 0.2 * high) return;
+    float up = (fp.eye.y + d.y * near_ - bolt.x) / high;
+    if (up < 0.0 || up > 1.0) return;
+    uint s = uint(bolt.z);
+    float wide = max(0.6, near_ * pixel * 0.8), off = abs(aside - crook(up, s, spread) * (1.0 - up * up));
+    float lit = max(1.0 - off / wide, 0.0) + 0.012 * max(1.0 - off / (wide * 10.0), 0.0);
+    for (uint b = 1u; b <= 2u; b++) {
+        float from = 0.3 + 0.45 * unit(hash(uvec3(s, b, 9u))), down = from - up;
+        if (down <= 0.0 || down > 0.25) continue;
+        float side = crook(from, s, spread) * (1.0 - from * from) + down * high * (b == 1u ? 0.45 : -0.35) + crook(up, s + b * 17u, 0.3 * spread) - crook(from, s + b * 17u, 0.3 * spread);
+        lit = max(lit, 0.4 * (1.0 - down / 0.25) * max(1.0 - abs(aside - side) / wide, 0.0));
+    }
+    if (lit <= 0.0) return;
+    vec4 c = imageLoad(colour, px);
+    imageStore(colour, px, vec4(c.rgb + vec3(0.75, 0.82, 1.0) * (bolt.w * 8.0 * lit / (1.0 + near_ / 3000.0)), c.a));
+}
+// The sky in a direction, with what the clouds do to it.
+vec3 skyFrom(vec3 way) {
+    vec3 l = skyLight(way);
+    if (fp.skyAt.y > 0.0) { vec4 p = textureLod(skySoft, skyPicAt(way), 0.0); l = l * p.a + p.rgb; }
+    return l;
+}
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(px, fp.dims.xy))) return;
+    vec2 uv = (vec2(px) + 0.5 + fp.jitter.xy) / vec2(fp.dims.xy);
+    vec4 ndc = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
+    vec3 d = normalize(ndc.xyz / ndc.w - fp.eye.xyz);
+    float land = texelFetch(gHitT, px, 0).r, limit = land < 0.0 ? REACH : min(land, REACH);
+    float pixel = fp.lens.x;          // radians a pixel
+    if (flash.w > 0.0) flashLand(px, d, land);
+    if (bolt.w > 0.0) drawBolt(px, d, land, pixel);
+    if (look.x <= 0.0) return;
+    // the eye, and the ray, in a space sheared so that all that falls falls straight down
+    // counted from a block that is a multiple of 3, so whole cells: a drop stays where it is in the world when the eye steps into the next column
+    ivec2 off = ivec2(mod(vec2(at.xy), 3.0)), base = at.xy - off;
+    vec2 lean = look.yz, o = eye.xz + vec2(off) + lean * fp.eye.y, way = d.xz + lean * d.y;
+    float flat_ = dot(way, way);
+    if (flat_ < 1e-6) { way = vec2(1e-3, 0.0); flat_ = 1e-6; }
+    // the columns along the ray, nearest first
+    ivec2 cell = ivec2(floor(o / CELL)), step_ = ivec2(way.x >= 0.0 ? 1 : -1, way.y >= 0.0 ? 1 : -1);
+    vec2 per = abs(CELL / max(abs(way), vec2(1e-5))), next = ((vec2(cell) + max(vec2(step_), vec2(0.0))) * CELL - o) / (abs(way) + 1e-5) * vec2(step_);
+    ivec2 origin = base / 3 * 4;       // that block in cells: the same cell has the same drops wherever one stands
+    float rain = look.x, through = 1.0, t = 0.0, lamps = 0.0, gain = 0.0, snow = 0.0;
+    float over = inversesqrt(flat_);
+    for (int n = 0; n < 40 && t < limit && through > 0.3; n++) {
+        ivec2 world = origin + cell;
+        float leave = min(next.x, next.y);
+        uint base_ = hash(uvec3(uvec2(world & 4095), 0u));
+        for (int k = 0; k < 2; k++) {          // two lines of drops a column; the second only in heavy rain
+            if (k == 1 && rain < 0.45) break;
+            uint h = k == 0 ? base_ : base_ * 2246822519u + 3266489917u;
+            vec2 spot = (vec2(cell) + 0.1 + 0.8 * vec2(unit(h), unit(h * 2654435761u))) * CELL;
+            // most lines pass the ray by: that is plain arithmetic, so it comes before the table is read
+            float about = dot(spot - o, way) / flat_;
+            if (about < 0.15 || about >= limit + 0.4) continue;
+            bool straight = abs((spot.x - o.x) * way.y - (spot.y - o.y) * way.x) * over <= 0.004 + about * pixel, sways = false;
+            vec2 swayed = spot;
+            if (look.w > 0.0) {          // flakes fall somewhere: where this line would be as flakes
+                swayed += 0.22 * vec2(sin(eye.w * 1.3 + float(h & 255u)), cos(eye.w * 0.9 + float(h >> 8 & 255u)));
+                sways = abs((swayed.x - o.x) * way.y - (swayed.y - o.y) * way.x) * over <= 0.021 + about * pixel;
+            }
+            if (!straight && !sways) continue;
+            uint col = column(spot - lean * (fp.eye.y + d.y * min(about, limit)) - vec2(off));          // where the line stands where the ray passes it; the shear counts from the camera's height
+            uint kind = col >> 16 & 3u;
+            if (kind == 0u) continue;
+            bool flakes = kind == 2u;
+            if (flakes) spot = swayed;
+            float near_ = dot(spot - o, way) / flat_;
+            if (near_ < 0.15 || near_ >= limit) continue;
+            float aside = abs((spot.x - o.x) * way.y - (spot.y - o.y) * way.x) * over;
+            float wide = flakes ? 0.02 : 0.004, soft = near_ * pixel;
+            if (aside > wide + soft) continue;
+            float y = eye.y + d.y * near_;
+            if (y < float(col & 65535u) - 32768.0) continue;          // under a roof
+            // what falls on this line: one in each stretch, moving down
+            float stretch = flakes ? 1.7 : 3.4, speed = flakes ? 1.1 : 13.0;
+            // the speed is chosen so that a whole number of stretches passes before the clock wraps
+            speed = round(speed * TIME_WRAP / stretch) * stretch / TIME_WRAP;
+            float fell = (y + eye.w * speed) / stretch + unit(h * 40503u);
+            uint which = uint(mod(floor(fell), round(speed * TIME_WRAP / stretch)));
+            float in_ = fract(fell) * stretch;
+            if (unit(hash(uvec3(h, which, 7u))) > rain * (flakes ? 1.0 : 0.8) + 0.05) continue;
+            float cover;
+            if (flakes) {
+                float off = length(vec2(aside, (in_ - 0.5 * stretch) * sqrt(max(1.0 - d.y * d.y, 0.0))));
+                cover = clamp((wide + soft - off) / (2.0 * soft + 1e-4), 0.0, 1.0) * min(1.0, wide / max(soft, 1e-4)) * 0.85;
+            } else {
+                float len = 0.45, along = smoothstep(0.0, 0.2, in_) * (1.0 - smoothstep(len - 0.2, len, in_));
+                cover = clamp((wide + soft - aside) / (2.0 * soft + 1e-4), 0.0, 1.0) * min(1.0, wide / max(soft, 1e-4)) * along * 0.4;
+            }
+            cover *= smoothstep(0.4, 2.0, near_) * (1.0 - smoothstep(REACH - 4.0, REACH, near_));          // close to the eye a drop is a blur, not a line
+            float add = through * cover;
+            gain += add;
+            lamps += add * float(col >> 18 & 15u) / 15.0;
+            snow += add * (flakes ? 1.0 : 0.0);
+            through -= add;
+        }
+        bool xFirst = next.x < next.y;
+        t = leave;
+        cell += xFirst ? ivec2(step_.x, 0) : ivec2(0, step_.y);
+        next += xFirst ? vec2(per.x, 0.0) : vec2(0.0, per.y);
+    }
+    if (gain <= 0.0) return;
+    // the light the drops send: the sky around and above, the sun or moon from behind them, lamps. Three plain calls: summed in a loop, the driver made an invalid number of it at night
+    vec3 side = normalize(vec3(d.x, 0.25, d.z));
+    float around = max((lum(skyFrom(vec3(0.0, 1.0, 0.0))) + lum(skyFrom(side)) + lum(skyFrom(vec3(-side.x, side.y, -side.z)))) / 3.0, 0.0);
+    float open = clamp(1.0 - fp.cloudGrey.x, 0.0, 1.0), forward = pow(max(dot(d, sky.sunDir.xyz), 0.0), 8.0), lamp = lamps / gain;
+    // the sky's light without its colour: blue night sky and an orange lamp added up to purple streaks, which the tone curve made glaring
+    vec3 drop_ = vec3(around) * mix(0.95, 1.5, snow / gain) + vec3(1.0, 0.62, 0.32) * (lamp * lamp) * (lamp * lamp) * 0.35;
+    // only while they are up: far below the land their light's table has no value
+    if (sky.sunDir.y > -0.05) drop_ += sunLight() * open * (0.02 + 0.2 * forward);
+    if (sky.moonDir.y > -0.05) drop_ += moonLight() * open * 0.02;
+    vec4 c = imageLoad(colour, px);
+    imageStore(colour, px, vec4(c.rgb * (1.0 - gain) + drop_ * gain, c.a));
+}

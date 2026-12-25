@@ -1,0 +1,36 @@
+{
+  "name": "rain-flash",
+  "position": [
+    3872,
+    130,
+    -1720,
+    90,
+    3
+  ],
+  "time": 18000,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:20;damp:0.8;low:0.85;rising:0.8;inst:1;storm:1;rain:0.6;wind:6;sx:2872;sz:-1720;spot:2500;flash:1.2"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 3872 130 -1720 90 3"
+  ],
+  "views": [
+    {
+      "name": "w",
+      "yaw": 90,
+      "pitch": -8
+    },
+    {
+      "name": "down",
+      "yaw": 90,
+      "pitch": 20
+    }
+  ]
+}

@@ -29,6 +29,8 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there (motion vectors from them); y: 1 with the camera under water; z: bit 0 with material maps, bits 1 and 2 relief.glsl, w: strength of the normal maps (float)
     vec4 sway;          // camera position mod 1024, w sway distance
     vec4 swayDrift, swayPush, swayDriftPrev, swayPushPrev;   // the wind this frame and the last, sway.glsl
+    vec4 soakAt;        // xyz: the camera from where the table of open sky begins (x, z) and its height in the world, w: how wet the ground is (RainPass.soak)
+    uvec4 soak;         // xy the table's address, z how hard it rains, w seconds (floats)
 } F;
 layout(set = 0, binding = 2, std430) readonly buffer Table { uint words[]; } table;
 layout(set = 0, binding = 3) uniform sampler2D atlasTex;
@@ -52,6 +54,7 @@ layout(set = 0, binding = 15, std430) readonly buffer Areas { uvec2 base[]; } ar
 #define ENTITY_TEXTURES 16
 #include "rtcommon.glsl"
 #include "sway.glsl"
+#include "soak.glsl"
 #ifdef RELIEF   // parallax, a build of its own: its registers would cost those who have it off
 #define RELIEF_MAP packNormal
 #include "relief.glsl"
@@ -377,9 +380,15 @@ void shade(uvec2 id) {
 #ifdef RELIEF
     imageStore(gRelief, px, uvec4(relief, 0u, 0u));
 #endif
+    bool wet = F.soakAt.w > 0.0 && t >= 0.0 && kind == KIND_TERRAIN && emis == 0.0 && openAbove(P, nrm);          // what glows keeps its colour
+    if (wet) {
+        soakIn(P, nrm, t, (m2.y & 3u) != 0u, albedo, rough, metal, bump);
+        imageStore(gAlbedo, px, vec4(albedo, 1.0));
+        imageStore(gMaterial, px, vec4(rough, metal, emis, pm.a));
+    }
     imageStore(gShadeNormal, px, vec4(octEncode(bump), 0.0, 0.0));
     // ids: kind (8 bits) | material row (16 bits) | flags (8 bits), docs/plans/M4/contract.md
-    uint flags = ((m2.y & 3u)) | ((((m2.x >> 16) & 255u) != 0u ? 1u : 0u) << 2) | (((m2.x >> 24) & 3u) << 3);
+    uint flags = ((m2.y & 3u)) | ((((m2.x >> 16) & 255u) != 0u ? 1u : 0u) << 2) | (((m2.x >> 24) & 3u) << 3) | (wet ? 32u : 0u);          // 32: shade.comp reads this pixel's own material
     imageStore(gIds, px, uvec4(kind | ((row & 0xFFFFu) << 8) | (flags << 24), 0u, 0u, 0u));
     imageStore(gMotion, px, vec4(motion, 0.0, 0.0));
 
