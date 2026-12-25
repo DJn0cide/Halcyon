@@ -1,0 +1,31 @@
+{
+  "name": "tower-near",
+  "position": [
+    -2200,
+    900,
+    -900,
+    90,
+    0
+  ],
+  "time": 10800,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:20;damp:0.7;low:0.7;rising:0.8;inst:1;storm:1;wind:5;high:14;highz:5;mid:0.82;top:0.84;sx:-6000;sz:-900;spot:3000"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p -2200 900 -900 90 0"
+  ],
+  "views": [
+    {
+      "name": "w",
+      "yaw": 90,
+      "pitch": -8
+    }
+  ]
+}

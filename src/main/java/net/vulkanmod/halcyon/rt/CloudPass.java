@@ -22,7 +22,7 @@ import static org.lwjgl.vulkan.VK12.*;
  * ({@link #prepare}). After far land: the march along the camera's rays, laid over the picture before the upscaler ({@link #record}). Works on {@link FarPass}' parameters.
  */
 final class CloudPass {
-    /** 0 none, 1 as in the game, 2 a ray for every pixel of the half-size picture (bench key "clouds"; -Dhalcyon.clouds). */
+    /** 0 none, 1 as in the game, 2 a ray for every pixel of the half-size picture, 3 without those close by in the near grid (bench key "clouds"; -Dhalcyon.clouds). */
     static int mode = Integer.getInteger("halcyon.clouds", 1);
     /** Dev: this many times the steps, to compare with. */
     static float finer = Float.parseFloat(System.getProperty("halcyon.cloudSteps", "1"));
@@ -64,7 +64,7 @@ final class CloudPass {
     private static long madeAt;
     /** The picture: which part comes next; there is one; all of it anew; the height it is seen from. */
     private static int round, rest;
-    private static boolean pictured, repaint;
+    private static boolean pictured, repaint, closeBy;
     private static double lastSeconds = Double.NaN, lastX, lastZ, driftX, driftZ, leanX, leanZ, midX, midZ, highX, highZ;
     private static double mapsMs, marchMs, layMs;
     private static long mapSamples, marchSamples;
@@ -119,6 +119,14 @@ final class CloudPass {
     /** The game's rain and snow end here, the foot of the clouds over the camera. Without clouds of ours they go up as far as the game likes. */
     /** Between which heights low clouds are, y; the first above the second: none. */
     static float foot() { return on ? base : 1e9f; }
+    /** There may be clouds within the near grid's reach: then they are in it, and the march begins behind it (NearAir). */
+    static boolean closeBy() { return on && closeBy; }
+    /** Is a height that near to a layer? */
+    static boolean near(double y, double from, double to) { return y > from - 256 && y < to + 256; }
+    /** What near_air.comp reads of the clouds, in the order of its bindings. */
+    static long[] views() { return new long[]{mapA[2], mapB[2], mapC[2], table[2], noise[2], light[shown][2], FarPass.airView(), FarPass.hazeSunView(), veil.fibres(), veil.cells()}; }
+    /** As the march gets it: which light the volume is of, how much goes by it, over two heights of it or not. */
+    static void pushLight(ByteBuffer push, int at) { push.putInt(at, bySun ? 1 : 0).putFloat(at + 4, own).putInt(at + 8, SkyQuality.clouds.smooth ? 1 : 0); }
     static int rainTop() { return on && System.nanoTime() - madeAt < 1_000_000_000L ? (int) Math.floor(base) : Integer.MAX_VALUE; }
 
     /** What the middle layer lets through of all light, where it is closed. */
@@ -281,6 +289,7 @@ final class CloudPass {
             repaint |= anew || !pictured;
             float seenFrom = Math.max(ground(x, z), 63) + 2, foot = cover > 0.01f ? base : (float) CloudModel.MIDDLE;
             b.putFloat(seenFrom).putFloat(pictured ? 1 : 0).putFloat(seenFrom < foot ? 1 : 0).putFloat(air.dust());
+            closeBy = mode != 3 && (some && near(y, low, high) || middle && near(y, CloudModel.MIDDLE, CloudModel.MIDDLE + CloudModel.MIDDLE_THICK));
             on = true;
 
             try (MemoryStack stack = outer.push()) {

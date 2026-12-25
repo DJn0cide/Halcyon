@@ -12,7 +12,7 @@ import static org.lwjgl.vulkan.VK10.*;
  * open water by it and by the weather (fog_map.comp). An eighth of both a frame.
  */
 final class FogMap {
-    static final int SIZE = 256, TURNS = 8, PARAM_BYTES = 32;
+    static final int SIZE = 256, TURNS = 8, PARAM_BYTES = 48;
     static final double WIDTH = SIZE * 32.0;
     /** The waves on top of the fog repeat after so many blocks; they wander so many a second. */
     private static final double WAVES = 512, WANDER = 0.6;
@@ -43,7 +43,7 @@ final class FogMap {
         if (map == null) {
             groundStage = new ImageStage("fog_ground.comp", "fog ground", 0, 1, false, 16, 1);
             mapStage = new ImageStage("fog_map.comp", "fog map", 3, 1, false, 16, 1).repeating(0).linear(1, 2);
-            ground = FarPass.table(SIZE, SIZE, VK_FORMAT_R16G16_SFLOAT);
+            ground = FarPass.table(SIZE, SIZE, VK_FORMAT_R16G16B16A16_SFLOAT);
             map = FarPass.table(SIZE, SIZE, VK_FORMAT_R16G16B16A16_SFLOAT);
             CloudPass.toGeneral(cb, outer, ground, map);
             anew = true;

@@ -134,7 +134,7 @@ final class WeatherGrid {
                 CloudModel.cloud(air, i * WeatherSource.VALUES, clouds, (g * ACROSS * ACROSS + i) * CloudModel.VALUES);
                 int c = (g * ACROSS * ACROSS + i) * CloudModel.VALUES;
                 int h = (g * ACROSS * ACROSS + i) * HazeModel.VALUES;
-                if (g == 0 && Math.max(haze[h + HazeModel.FOG], clouds[c + CloudModel.STEAM]) > 0.01f) fog = Math.max(fog, haze[h + 2] + FogModel.HIGHEST);
+                if (g == 0 && Math.max(clouds[c + CloudModel.FOREST], Math.max(haze[h + HazeModel.FOG], clouds[c + CloudModel.STEAM])) > 0.01f) fog = Math.max(fog, haze[h + 2] + FogModel.HIGHEST);
                 middle = Math.max(middle, clouds[c + CloudModel.MID_COVER]);
                 ice = Math.max(ice, clouds[c + CloudModel.HIGH_COVER]);
                 if (clouds[c + CloudModel.COVER] <= 0.001f || g == 2 && off(i % ACROSS) + off(i / ACROSS) > 16) continue;       // the widest square: what can be seen above the horizon

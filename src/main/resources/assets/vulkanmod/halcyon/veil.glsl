@@ -25,8 +25,16 @@ float highCloud(vec2 p, vec4 c, float foot) {
     float much = smoothstep(-1.6, 1.8, veilNoise(veilFibres, fp.veil.wz + p.yx / FIBRE_BLOCKS, c.w, FIBRE_BLOCKS / 1024.0, max(foot, 60.0)).y);         // here hardly a breath, there a veil
     float hair = fibresAt(p, 11.0, c.w, foot).x, kind = smoothstep(-1.2, 1.2, wide.x + 0.4 * near.y), k = mix(0.25, 0.8, kind);
     float threads = exp(k * (0.95 * near.x + 0.5 * hair) - 0.65 * k * k);
-    return mix(0.05, 0.28, much) * body * sqrt(body) * threads;
+    float anvil = smoothstep(3.6, 11.0, c.z + 1.3 * wide.y + 1.1 * near.y + 0.5 * near.x);                     // spread from the head of a tower: thick and smooth, frayed at its edge
+    return mix(mix(0.05, 0.28, much), 1.3, anvil) * body * sqrt(body) * mix(threads, 1.0, 0.6 * anvil);
 }
+// Its height wanders by some 70 blocks to either side: seen along it, one height is a ruler's line before every tower. Not for a steep look, where a slope would draw it out. up: the ray's y
+float middleLift(vec2 p, vec4 c, float foot, float up) {
+    float flat_ = 1.0 - smoothstep(0.08, 0.25, abs(up));
+    return flat_ > 0.0 ? flat_ * 32.0 * clamp(veilNoise(veilCells, fp.veil.xy + p / CELL_BLOCKS, c.w, CELL_BLOCKS / 512.0, max(foot, 90.0)).y, -2.2, 2.2) : 0.0;
+}
+// A closed layer hangs down in rags instead of beginning at one height: with that it drew a line across every tower it met. What its density is multiplied by; ragged: its noise there.
+float middleRags(vec4 c, float ragged, float h) { return mix(1.0, 1.6 * smoothstep(-0.05, 0.85, h + 0.3 * ragged), smoothstep(1.0, 2.8, c.x)); }
 // Of the middle layer: how strong it is at a place, and from that its optical thickness straight up at a height in it (0 to 1), as if all of it were like there.
 float middleStrength(vec2 p, vec4 c, float foot) {
     if (c.x < -3.2) return -4.0;

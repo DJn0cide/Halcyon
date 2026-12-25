@@ -38,7 +38,7 @@ void main() {
         float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
         vec4 c = texelFetch(cloudSeen, p, 0);
         vec2 at = texelFetch(cloudFar, p, 0).rg;
-        float before = at.y > 5e4 ? 1.0 : smoothstep(at.y, max(2.0 * at.x - at.y, at.y + 1.0), land);
+        float begins = min(at.y, 0.9 * at.x), before = smoothstep(begins, max(2.0 * at.x - begins, begins + 1.0), land);       // no cloud lies at 60,000: before the sky, never before a leaf
         c = mix(vec4(0, 0, 0, 1), c, before);
         sum += c * w;
         far += at.x * w * (1.0 - c.a);

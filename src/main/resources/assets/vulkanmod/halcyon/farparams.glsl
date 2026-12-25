@@ -35,6 +35,7 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 veilOn;      // x how much there is of the middle layer, y of the high one (0: none in reach), z the highest low cloud (0: none)
     vec4 skyAt;       // the picture of the sky (skypicture.glsl): x the height it is seen from, y 1 when there is one, z 1 when that lies under the clouds, w how many times the plain sky's dust is in the air
     vec4 fogAt;       // the map of fog (FogMap.java): xy the eye in it, 0 to 1, z 1 / its width in blocks (0: no fog in reach), w no fog lies higher than that
-    vec4 fogWaves;    // xy the eye in the waves on its top, z 1 when the near grid is drawn (NearAir.java), w how many held lamps
+    vec4 fogWaves;    // xy the eye in the waves on its top, z 1 when the near grid is drawn (NearAir.java), 2 when it has the clouds in it, w how many held lamps
+    vec4 caveFog;     // damp air deep in caves (CaveFog.java): x the height it begins at, y 1 / the way from there down to the lava, z how much it takes a block at the lava (0: none)
     vec4 held[16];    // glowing things in hands (HeldLights.java): place from the eye and light level, colour
 };

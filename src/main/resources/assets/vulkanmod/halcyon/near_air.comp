@@ -10,19 +10,54 @@ layout(set = 0, binding = 3) uniform sampler3D open;
 layout(set = 0, binding = 4) uniform sampler2D weather0;
 layout(set = 0, binding = 5) uniform sampler2D weather1;
 layout(set = 0, binding = 6) uniform sampler2D fogMap;
+#ifdef CLOUDS
+layout(set = 0, binding = 7) uniform sampler3D cloudMapA;
+layout(set = 0, binding = 8) uniform sampler3D cloudMapB;
+layout(set = 0, binding = 9) uniform sampler3D cloudMapC;
+layout(set = 0, binding = 10) uniform sampler3D cloudTable;
+layout(set = 0, binding = 11) uniform sampler3D cloudNoise;
+layout(set = 0, binding = 12) uniform sampler3D cloudLight;
+layout(set = 0, binding = 13) uniform sampler3D air;
+layout(set = 0, binding = 14) uniform sampler2D hazeSun;
+layout(set = 0, binding = 15) uniform sampler2DArray veilFibres;
+layout(set = 0, binding = 16) uniform sampler2DArray veilCells;
+layout(set = 0, binding = 17, rgba16f) uniform writeonly image3D outAir;
+layout(set = 0, binding = 18, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#else
 layout(set = 0, binding = 7, rgba16f) uniform writeonly image3D outAir;
 layout(set = 0, binding = 8, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#endif
 #define skyViewLut transLut
 #include "skycommon.glsl"
 #include "skyintegrate.glsl"
 #include "skylookup.glsl"
 #include "farparams.glsl"
-layout(push_constant) uniform NearPush { FarParams fp; };
+layout(push_constant) uniform NearPush { FarParams fp; int bySun; float own; int smooth_; };         // the last three as in cloud_march.comp
 #include "neargrid.glsl"
 #include "weathermap.glsl"
 #include "hazeair.glsl"
+#ifdef CLOUDS
+#define FOG_AROUND
+#include "airgrid.glsl"
+#include "cloudshade.glsl"
+#include "cloud.glsl"
+#include "hazeshadow.glsl"
+#include "veil.glsl"
+#include "cloudmarch.glsl"
+#include "skypicture.glsl"
+#endif
 #include "fog.glsl"
 
+// Of glowing things in hands, at a place from the eye.
+vec3 heldAt(vec3 v, int held) {
+    vec3 sum = vec3(0.0);
+    for (int k = 0; k < held; k++) {
+        vec3 a = fp.held[2 * k].xyz - v;
+        float d2 = dot(a, a), q = d2 / (fp.held[2 * k].w * fp.held[2 * k].w), win = max(1.0 - q * q, 0.0);
+        sum += fp.held[2 * k + 1].rgb * (win * win / (d2 + 0.25));
+    }
+    return sum;
+}
 float hazed(float t) { return t * t / (t + float(fp.near.z) * 16.0); }
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);
@@ -32,27 +67,42 @@ void main() {
     vec4 far = fp.invViewProj * vec4(ndc.x, -ndc.y, 0.5, 1.0);
     vec3 d = normalize(far.xyz / far.w - fp.eye.xyz);
     vec3 sl = sunLight(), ml = moonLight();
-    bool bySun = lum(sl) >= lum(ml);
-    vec3 dir = bySun ? sky.sunDir.xyz : sky.moonDir.xyz, full = bySun ? sl : ml, tint = bySun ? vec3(1.0) : MOON_TINT * sky.moonDir.w;
+    bool day = lum(sl) >= lum(ml);
+    vec3 dir = day ? sky.sunDir.xyz : sky.moonDir.xyz, full = day ? sl : ml, tint = day ? vec3(1.0) : MOON_TINT * sky.moonDir.w;
     float cosL = dot(d, dir), mie = miePhase(cosL, MIE_G), ray = rayleighPhase(cosL), phase = fogPhase(cosL);
-    bool haze = fp.lens.z > 0.0 && !space(), foggy = fp.fogAt.z > 0.0;
+    bool haze = fp.lens.z > 0.0 && !space(), foggy = fp.fogAt.z > 0.0, caves = fp.caveFog.z > 0.0;
     int held = int(fp.fogWaves.w);
     vec3 L = vec3(0.0), thr = vec3(1.0);
     float before = 0.0, hazeBefore = 0.0;
     // the haze changes little over so few blocks: its numbers once, for a place some way off
     vec3 w = fp.weatherOn.y > 0.0 ? weatherAt(d.xz * 64.0, 0).xyz : vec3(1.0, MIE_H, 63.0);
+#ifdef CLOUDS
+    // Clouds as the march would show them, but the same for all pixels of a cell: no edge that jumps from ray to ray, no grain of steps (cloud_march.comp begins where this ends)
+    gEyeY = fp.eye.w;
+    gWide = 2.0 * fp.lens.x;
+    cloudSetup(d);
+    float flat_ = dot(d.xz, d.xz);
+#endif
     for (int i = 0; i < size.z; i++) {
+        if (max(thr.x, max(thr.y, thr.z)) < 0.002) { imageStore(outAir, ivec3(id, i), vec4(L, 0.0)); continue; }         // nothing shows behind that
         float t = nearDist((float(i) + 1.0) / float(size.z)), mid = 0.5 * (before + t), way = t - before;
         vec3 at = vec3(uv, (float(i) + 0.5) / float(size.z));
         vec4 r = textureLod(rays, at, 0.0);
         float seen = textureLod(open, at, 0.0).x;
-        if (foggy) {      // the light from all sides is one random ray at a time: a little wider, so no blots show around lamps
+#ifndef CLOUDS
+        if (foggy || caves)
+#endif
+        {      // the light from all sides is one random ray at a time: a little wider, so no blots show around lamps
             vec2 e = 0.8 / vec2(NEAR_RAYS.xy);
             r.rgb = 0.25 * (textureLod(rays, at + vec3(e.x, e.y, 0.0), 0.0).rgb + textureLod(rays, at + vec3(-e.x, e.y, 0.0), 0.0).rgb
                           + textureLod(rays, at + vec3(e.x, -e.y, 0.0), 0.0).rgb + textureLod(rays, at - vec3(e.x, e.y, 0.0), 0.0).rgb);
         }
         vec3 v = d * mid, src = vec3(0.0), ext = vec3(0.0);
         float y = fp.eye.w + v.y;
+#ifdef CLOUDS
+        gSunHere = mix(r.a, 1.0, smoothstep(192.0, 256.0, mid));          // trees and houses alone; beyond the grid nobody knows
+        r.a *= cloudShade(vec3(v.x, y, v.z)) * shadowed(v.xz, y);
+#endif
         if (haze) {
             float now = hazed(t) * fp.lens.z, len = (now - hazeBefore) * sky.geo.z, h = sky.geo.x - BOTTOM + 0.5 * (now + hazeBefore) * d.y * sky.geo.z, rad = BOTTOM + max(h, 0.001);
             hazeBefore = now;
@@ -69,16 +119,42 @@ void main() {
             float tau = fogBetween(f, fp.eye.w + d.y * before, fp.eye.w + d.y * t, way) * smoothstep(0.0, 0.08, seen);       // none in caves, little in rooms
             if (tau > 1e-5) {
                 float direct = fogThrough(f, y, dir.y);
-                vec3 light = r.rgb + fogSun(full, phase, direct, dir.y) * mix(r.a, 1.0, 0.25 * (1.0 - direct) * min(2.0 * seen, 1.0));
-                for (int k = 0; k < held; k++) {
-                    vec3 a = fp.held[2 * k].xyz - vec3(v.x, v.y, v.z);
-                    float d2 = dot(a, a), q = d2 / (fp.held[2 * k].w * fp.held[2 * k].w), win = max(1.0 - q * q, 0.0);
-                    light += fp.held[2 * k + 1].rgb * (win * win / (d2 + 0.25));
-                }
-                src += tau * light;
+                vec3 light = r.rgb
+#ifdef CLOUDS
+                    + fogAround(y, full, dir.y) * min(1.3 * seen, 1.0)            // the rays bring lamps alone here
+#endif
+                    + fogSun(full, phase, direct, dir.y) * mix(r.a, 1.0, 0.25 * (1.0 - direct) * min(2.0 * seen, 1.0));
+                src += tau * (light + heldAt(v, held));
                 ext += tau;
             }
         }
+        if (caves) {
+            float tau = caveFog(vec3(v.x, y, v.z)) * way * (1.0 - smoothstep(0.05, 0.4, seen));          // where no daylight comes
+            if (tau > 1e-5) { src += tau * (r.rgb + heldAt(v, held)); ext += tau; }
+        }
+#ifdef CLOUDS
+        float in_ = smoothstep(0.0, 0.08, seen), high_ = height(mid, d, flat_);          // none in caves
+        vec3 q = vec3(v.x, high_, v.z);
+        if (in_ > 0.0 && high_ > gLow && high_ < fp.veilOn.z) {
+            CloudPlace p = cloudPlace(q);
+            float tau = p.s < 0.12 ? 0.0 : cloudDensity(q, p, 1.0) * way * in_;
+            // As thick as seen from outside, one would stand before a grey wall five blocks off. Close by it is thinner and in wisps, thinnest between the heads
+            tau *= mix(clamp(0.2 + 0.45 * cloudHead, 0.05, 0.6), 1.0, smoothstep(0.0, 192.0, mid));
+            if (tau > 1e-4) {
+                src += tau * (cloudSends(q, p, 0.5) + r.rgb);       // and lamps, which the rays have found
+                ext += tau;
+            }
+        }
+        if (in_ > 0.0 && fp.veilOn.x > 0.0 && abs(high_ - MIDDLE_FOOT - 55.0) < 130.0) {
+            vec4 c = veilAt(q.xz);
+            float foot_ = MIDDLE_FOOT + middleLift(q.xz, c, 1.0, d.y), in2 = clamp((high_ - foot_) / MIDDLE_THICK, 0.0, 1.0);
+            float full_ = min(middleTop(c.y) + 0.08, 1.0), strong = middleStrength(q.xz, c, 1.0), dens = middleCloud(strong, c.y, in2) * middleRags(c, strong - c.x, in2), tau = dens * way * in_ / MIDDLE_THICK;
+            if (tau > 1e-4) {
+                src += tau * middleSends(q, c, in2, full_, dens, 1.0, middleAbove(q.xz, foot_ + MIDDLE_THICK * full_));
+                ext += tau;
+            }
+        }
+#endif
         vec3 st = exp(-ext);
         L += thr * src * mix(vec3(1.0), (1.0 - st) / max(ext, vec3(1e-6)), greaterThan(ext, vec3(1e-4)));
         thr *= st;

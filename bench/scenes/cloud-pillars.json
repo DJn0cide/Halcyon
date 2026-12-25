@@ -1,0 +1,47 @@
+{
+  "name": "cloud-pillars",
+  "position": [
+    10000,
+    215,
+    -4300,
+    270,
+    -8
+  ],
+  "time": 1500,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 100,
+  "settings": {
+    "weather": "temp:9;damp:0.95;low:0.85;rising:0.3;inst:0.3;wind:3;ground:20"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 10000 215 -4300 270 -8",
+    "fill 10014 206 -4302 10015 236 -4301 oak_log",
+    "fill 10010 224 -4306 10018 229 -4297 oak_leaves[persistent=true] keep",
+    "fill 10030 206 -4312 10031 240 -4311 oak_log",
+    "fill 10024 206 -4289 10025 240 -4288 oak_log",
+    "gamerule doDaylightCycle true"
+  ],
+  "views": [
+    {
+      "name": "sun",
+      "yaw": 270,
+      "pitch": -8
+    }
+  ],
+  "shotMovePerFrame": [
+    0,
+    0,
+    0.03
+  ],
+  "cleanup": [
+    "fill 10014 206 -4302 10015 236 -4301 air",
+    "fill 10010 224 -4306 10018 229 -4297 air",
+    "fill 10030 206 -4312 10031 240 -4311 air",
+    "fill 10024 206 -4289 10025 240 -4288 air"
+  ]
+}

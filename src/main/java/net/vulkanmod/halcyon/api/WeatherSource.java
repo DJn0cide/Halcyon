@@ -24,7 +24,9 @@ public interface WeatherSource {
     int LOWLAND = 22;
     /** Of open water, degC; by how many degC air that cooled at the ground and ran into hollows is colder than TEMPERATURE. */
     int WATER_TEMPERATURE = 23, CHILL = 24;
-    int VALUES = 25;
+    /** By how many degC the air between plants is nearer to its dew point than TEMPERATURE says: their shade, and what they breathe out. */
+    int BREATH = 25;
+    int VALUES = 26;
 
     /** Can this world be asked now? Render thread. */
     boolean ready();
@@ -34,4 +36,7 @@ public interface WeatherSource {
 
     /** across x across points from x0, z0 on, x first, step blocks apart, VALUES numbers each. seconds may lie ahead of the clock. */
     void fill(double seconds, double x0, double z0, double step, int across, float[] out);
+
+    /** Below which height, y, caves hold lakes of lava at a place; NaN: nobody knows. Render thread. */
+    default double lava(double x, double z) { return Double.NaN; }
 }

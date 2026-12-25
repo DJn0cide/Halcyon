@@ -1,0 +1,42 @@
+{
+  "name": "canopy-clouds",
+  "position": [
+    -96,
+    71,
+    32,
+    0,
+    -60
+  ],
+  "time": 6000,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 120,
+  "settings": {
+    "weather": "temp:20;damp:0.7;low:0.75;rising:0.35;inst:0.45;wind:3"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p -96 71 32 0 -60"
+  ],
+  "views": [
+    {
+      "name": "up",
+      "yaw": 200,
+      "pitch": -62
+    },
+    {
+      "name": "side",
+      "yaw": 20,
+      "pitch": -35
+    }
+  ],
+  "shotYawPerFrame": 0.4,
+  "shotMovePerFrame": [
+    0.04,
+    0.0,
+    0.0
+  ]
+}

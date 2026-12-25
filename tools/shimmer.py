@@ -21,20 +21,24 @@ def main():
         env = dict(os.environ, CAPTURE_PROPS=",".join(x for x in (f"halcyonBenchRecord=1,halcyonFsrDir={fsr.as_posix()}", os.environ.get("CAPTURE_PROPS")) if x))
         subprocess.run([sys.executable, str(ROOT / "tools/captures.py"), "run", label, *runs], cwd=ROOT, env=env, stdout=subprocess.DEVNULL)
     for s, r in zip(scenes, runs):
-        files = sorted(glob.glob(str(OUT / label / (glob.escape(r) + "_*.png"))), key=lambda f: int(f.rsplit("~", 1)[1][:-4]) if "~" in f else 0)
-        a = [Image.open(f).convert("L") for f in files if "heat" not in f]
-        if len(a) < 3: print(label, s, "no photographs"); continue
-        heat = None
-        for before, now, after in zip(a, a[1:], a[2:]):
-            d = ImageChops.difference(now, Image.blend(before, after, 0.5))
-            heat = d if heat is None else ImageChops.add(heat, d)      # up to 255: seven differences rarely reach it
-        w, h = heat.size
-        rows = []
-        for i in range(10):
-            hist = heat.crop((0, h * i // 10, w, h * (i + 1) // 10)).histogram(); n = sum(hist)
-            rows.append((sum(v * c for v, c in enumerate(hist)) / n / (len(a) - 2), 100 * sum(hist[8 * (len(a) - 2):]) / n))
-        print(f"{label:8} {s:26} mean " + " ".join(f"{m:5.2f}" for m, _ in rows) + "   over 8: " + " ".join(f"{o:4.1f}%" for _, o in rows), flush=True)
-        heat.save(str(OUT / label / (r + "_heat.png")))
+        views = {}           # each on its own: two views mixed measured how different they are (2026-12-25)
+        for f in glob.glob(str(OUT / label / (glob.escape(r) + "_*.png"))):
+            view, _, n = Path(f).stem[len(r) + 1:].partition("~")
+            if "heat" not in view: views.setdefault(view, []).append((int(n or 0), f))
+        for view, files in sorted(views.items()) or [("", [])]:
+            a = [Image.open(f).convert("L") for _, f in sorted(files)]
+            if len(a) < 3: print(label, s, view, "no photographs"); continue
+            heat = None
+            for before, now, after in zip(a, a[1:], a[2:]):
+                d = ImageChops.difference(now, Image.blend(before, after, 0.5))
+                heat = d if heat is None else ImageChops.add(heat, d)      # up to 255: seven differences rarely reach it
+            w, h = heat.size
+            rows = []
+            for i in range(10):
+                hist = heat.crop((0, h * i // 10, w, h * (i + 1) // 10)).histogram(); n = sum(hist)
+                rows.append((sum(v * c for v, c in enumerate(hist)) / n / (len(a) - 2), 100 * sum(hist[8 * (len(a) - 2):]) / n))
+            print(f"{label:8} {s + ' ' + view:30} mean " + " ".join(f"{m:5.2f}" for m, _ in rows) + "   over 8: " + " ".join(f"{o:4.1f}%" for _, o in rows), flush=True)
+            heat.save(str(OUT / label / (r + "_heat" + view + ".png")))
 
 
 if __name__ == "__main__":

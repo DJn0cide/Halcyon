@@ -35,6 +35,7 @@ class FarParamsTest {
         assertEquals(672, at.get("weather"));
         assertEquals(672 + HazeAir.PARAM_BYTES, at.get("cloudAt"));
         assertEquals(FarPass.FOG_AT, at.get("fogAt"));
+        assertEquals(FarPass.FOG_AT + 32, at.get("caveFog"));
         assertEquals(FarPass.FOG_AT + FogMap.PARAM_BYTES, at.get("held"));
         assertEquals(FarPass.PARAM_BYTES, o);
     }

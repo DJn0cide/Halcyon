@@ -28,6 +28,14 @@ float fogOnLand(vec3 v) {           // from the eye, y in the world
     vec3 f = fogOf(v.xz);
     return f.x <= 0.0 ? 1.0 : mix(fogThrough(f, v.y, max(abs(sky.sunDir.y), 0.1)), 1.0, 0.25);
 }
+// Damp air deep in caves, 1 / blocks at a place (from the eye, y in the world): thicker and thicker down to the lava, in slow swathes.
+float caveFog(vec3 v) {
+    float s = clamp((fp.caveFog.x - v.y) * fp.caveFog.y, 0.0, 1.1);
+    if (fp.caveFog.z <= 0.0 || s <= 0.0) return 0.0;
+    vec2 w = v.xz * 0.0122718 + fp.fogWaves.xy;
+    float swathe = sin(w.x * 4.0 + 0.11 * v.y + 1.4 * sin(w.y * 3.0)) + 0.6 * sin(w.y * 7.0 - 0.23 * v.y + sin(w.x * 5.0));
+    return fp.caveFog.z * s * s * (1.0 + 0.3 * swathe);
+}
 #ifdef FOG_AROUND
 // Mean light from all sides in the open at a height (y in the world), with what the land throws back: needs the grid of the haze as air, airgrid.glsl and skypicture.glsl. full: as sunLight().
 vec3 fogAround(float y, vec3 full, float sine) {

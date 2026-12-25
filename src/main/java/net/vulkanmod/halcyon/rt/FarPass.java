@@ -180,6 +180,8 @@ final class FarPass {
                 haze = far.haze();
                 b.position(FOG_AT);
                 FogMap.prepare(cb, slot, stack, paramsAddress(slot), x, z, hazeAir, haze <= 0 || SkyPass.airless(), b);
+                b.position(FOG_AT + 32);
+                CaveFog.prepare(x, y, z, b);
             }
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), paramAlloc[slot], 0, PARAM_BYTES);
 
@@ -215,13 +217,15 @@ final class FarPass {
     private static float haze;
     /** Far land is ready, and the haze before it is not only that of a cave deep below ground. */
     static boolean airBefore() { return prepared && !failed && haze > 0 && !SkyPass.airless(); }
+    /** Far land's numbers are written, so the air close by can be worked out, whatever is in it. */
+    static boolean ready() { return prepared && !failed && !SkyPass.airless(); }
     static long weatherView(int i) { return hazeAir.view(i); }
     /** What the air close by needs that is only known once the lamps are: fogWaves.zw and held (farparams.glsl). The card reads it after this frame is handed over. */
-    static void nearAir(int slot, boolean near, double[] eyeInScene) {
+    static void nearAir(int slot, boolean near, boolean clouds, double[] eyeInScene) {
         ByteBuffer b = MemoryUtil.memByteBuffer(paramPtr[slot], PARAM_BYTES).order(ByteOrder.nativeOrder());
         b.position(FOG_AT + FogMap.PARAM_BYTES);
         int held = near ? LightList.heldForAir(b, eyeInScene) : 0;
-        b.putFloat(FOG_AT + 24, near ? 1 : 0).putFloat(FOG_AT + 28, held);
+        b.putFloat(FOG_AT + 24, clouds ? 2 : near ? 1 : 0).putFloat(FOG_AT + 28, held);
         Vma.vmaFlushAllocation(Vulkan.getAllocator(), paramAlloc[slot], FOG_AT, FogMap.PARAM_BYTES + HeldLights.BYTES);
     }
     static long cloudLight() { return CloudPass.lightView() != 0 ? CloudPass.lightView() : airTable[2]; }

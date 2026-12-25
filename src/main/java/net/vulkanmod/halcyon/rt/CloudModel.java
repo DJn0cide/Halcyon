@@ -8,7 +8,7 @@ import static net.vulkanmod.halcyon.api.WeatherSource.*;
  */
 final class CloudModel {
     static final int COVER = 0, BASE = 1, THICK = 2, INSTABLE = 3, LID = 4, WET = 5, STORMY = 6, STEAM = 7, CARRIED_X = 8, CARRIED_Z = 9, LEAN_X = 10, LEAN_Z = 11,
-            MID_COVER = 12, MID_RESTLESS = 13, HIGH_COVER = 14, MID_X = 16, MID_Z = 17, HIGH_X = 18, HIGH_Z = 19, VALUES = 20;
+            MID_COVER = 12, MID_RESTLESS = 13, HIGH_COVER = 14, FOREST = 15, MID_X = 16, MID_Z = 17, HIGH_X = 18, HIGH_Z = 19, VALUES = 20;
     /** Real metres above the ground and the blocks they become: a real 1 km would be 62 blocks at the planet's scale. */
     private static final double[] REAL = {0, 1000, 3500, 8000, 12000}, BLOCKS = {0, 400, 900, 1500, 1900};
     /** Below this humidity at their height no layer forms by itself. */
@@ -72,7 +72,7 @@ final class CloudModel {
         out[to + MID_COVER] = (float) Math.max(smoothstep(0.6, 0.97, mid), smoothstep(0, 0.3, v[from + RAIN]));
         out[to + MID_RESTLESS] = (float) ((1 - smoothstep(0.78, 0.92, mid)) * (1 - smoothstep(0, 0.2, v[from + RAIN])));
         out[to + HIGH_COVER] = (float) smoothstep(0.58, 0.98, high);
-        out[to + 15] = 0;
+        out[to + FOREST] = FogModel.forest(v, from);
         out[to + HIGH_X] = v[from + CARRY_HIGH_X];
         out[to + HIGH_Z] = v[from + CARRY_HIGH_Z];
         out[to + MID_X] = 0.5f * (v[from + CARRY_X] + v[from + CARRY_HIGH_X]);

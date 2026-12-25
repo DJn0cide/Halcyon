@@ -27,7 +27,7 @@ import java.util.List;
  */
 public final class HalcyonSettings {
     private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser", PBR = "pbrPacks", RELIEF = "relief", PARALLAX = "parallax",
-            FAR_DISTANCE = "farDistance", FAR_DETAIL = "farDetail", FAR_CAVES = "farCaves", FAR_THREADS = "farThreads", CLOUDS = "cloudQuality", HAZE = "hazeQuality";
+            FAR_DISTANCE = "farDistance", FAR_DETAIL = "farDetail", FAR_CAVES = "farCaves", FAR_THREADS = "farThreads", CLOUDS = "cloudQuality", HAZE = "hazeQuality", FOG = "fogQuality";
     private static final List<String> PARALLAX_NAMES = List.of("off", "on", "silhouettes");
 
     private static boolean upscalerChosen = overridden(UPSCALER);
@@ -57,6 +57,7 @@ public final class HalcyonSettings {
             case FAR_CAVES -> System.getProperty("halcyon.farCaves") != null;
             case CLOUDS -> System.getProperty("halcyon.cloudQuality") != null;
             case HAZE -> System.getProperty("halcyon.hazeQuality") != null;
+            case FOG -> System.getProperty("halcyon.fog") != null;
             case FAR_THREADS -> System.getProperty("halcyon.farThreads") != null;
             default -> System.getProperty("halcyon.exposure") != null || System.getProperty("halcyon.exposureBias") != null;
         };
@@ -144,6 +145,7 @@ public final class HalcyonSettings {
         o.addProperty(FAR_THREADS, FarQuality.threads);
         o.addProperty(CLOUDS, SkyQuality.clouds.name());
         o.addProperty(HAZE, SkyQuality.haze.name());
+        o.addProperty(FOG, SkyQuality.fog.name());
         return o;
     }
 
@@ -185,6 +187,7 @@ public final class HalcyonSettings {
         if (!overridden(FAR_THREADS) && o.has(FAR_THREADS) && o.get(FAR_THREADS).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_THREADS).isNumber()) FarQuality.threads = FarQuality.threads(o.get(FAR_THREADS).getAsInt());
         if (!overridden(CLOUDS) && isString(o, CLOUDS)) SkyQuality.clouds = SkyQuality.Clouds.parse(o.get(CLOUDS).getAsString());
         if (!overridden(HAZE) && isString(o, HAZE)) SkyQuality.haze = SkyQuality.Haze.parse(o.get(HAZE).getAsString());
+        if (!overridden(FOG) && isString(o, FOG)) SkyQuality.fog = SkyQuality.Fog.parse(o.get(FOG).getAsString());
         if (overridden(MANUAL)) return;
         if (o.has(MANUAL) && o.get(MANUAL).isJsonPrimitive() && o.getAsJsonPrimitive(MANUAL).isBoolean()) ExposurePass.manual = o.get(MANUAL).getAsBoolean();
         if (o.has(COMPENSATION) && o.get(COMPENSATION).isJsonPrimitive() && o.getAsJsonPrimitive(COMPENSATION).isNumber()) {

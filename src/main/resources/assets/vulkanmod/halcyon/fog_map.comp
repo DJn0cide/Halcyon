@@ -1,5 +1,5 @@
 #version 460
-// Where fog lies (docs/plans/V2/fog.md): cold air runs downhill and fills hollows to a level; over open water warmer than the air it steams. How much of each the weather allows: FogModel.java.
+// Where fog lies (docs/plans/V2/fog.md): cold air runs downhill and fills hollows to a level; over open water warmer than the air it steams; between trees it hangs in the damp they breathe out. How much of each the weather allows: FogModel.java.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler2D ground;
@@ -9,16 +9,16 @@ layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D outMap;
 #include "farparams.glsl"
 layout(push_constant) uniform FogPush { FarParams fp; int row; };
 #include "weathermap.glsl"
-const float VALLEY = 0.028, STEAM = 0.022;       // taken a block: one sees some 100 blocks far
+const float VALLEY = 0.028, STEAM = 0.022, FOREST = 0.03;       // taken a block: one sees some 100 blocks far
 
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);
     id.y += row;
     vec2 uv = (vec2(id) + 0.5) / 256.0, p = (fract(uv - fp.fogAt.xy + 0.5) - 0.5) / fp.fogAt.z;
-    float valley = weatherAt(p, 0).w * fp.weatherOn.y, steam = weatherAt(p, 2).w * fp.weatherOn.y;
+    float valley = weatherAt(p, 0).w * fp.weatherOn.y, steam = weatherAt(p, 2).w * fp.weatherOn.y, forest = weatherAt(p, 4).w * fp.weatherOn.y;
     vec4 here = textureLod(ground, uv, 0.0);
-    if (valley + steam <= 0.001) { imageStore(outMap, id, vec4(0.0, here.x, 4.0, 0.0)); return; }
-    float mean = here.x, low = exp2(-(here.x - 63.0) * 0.1), most = low, next = 0.0, mostW = 1.0, water = here.y, all_ = 1.0, close = 1.0;
+    if (valley + steam + forest <= 0.001) { imageStore(outMap, id, vec4(0.0, here.x, 4.0, 0.0)); return; }
+    float mean = here.x, low = exp2(-(here.x - 63.0) * 0.1), most = low, next = 0.0, mostW = 1.0, water = here.y, trees = here.z, all_ = 1.0, close = 1.0;
     for (int r = 0; r < 4; r++) {
         int n = 6 + 2 * r;
         float far = 2.0 + 1.6 * float(r * r + r), w = exp(-far * far / 128.0);       // 64, 166, 371, 678 blocks
@@ -31,15 +31,23 @@ void main() {
             low += w * e;
             if (e > most) { next = most; most = e; mostW = w; } else next = max(next, e);
             all_ += w;
-            if (r < 1) { water += g.y; close += 1.0; }
+            if (r < 1) { water += g.y; trees += g.z; close += 1.0; }
         }
     }
     mean /= all_;
     low -= mostW * (most - next);                      // the deepest place counts as the second deepest: one pit does not draw the fog of a mile into it
     low = 63.0 - 10.0 * log2(low / all_);              // the low land around, smooth
     water /= close;
+    trees /= close;
     float deep = max(mean - low, 0.0), full = sqrt(valley);
     vec3 a = vec3(VALLEY * valley, low + (3.5 + 0.7 * min(deep, 60.0)) * full, 1.2 + 0.16 * min(deep, 60.0)), b = vec3(STEAM * steam * smoothstep(0.15, 0.7, water), low + 4.5, 2.2);
     float all2 = a.x + b.x;
-    imageStore(outMap, id, vec4(max(a.x, b.x), all2 > 0.0 ? mix(a.yz, b.yz, b.x / all2) : a.yz, 0.0));
+    vec3 low_ = vec3(max(a.x, b.x), all2 > 0.0 ? mix(a.yz, b.yz, b.x / all2) : a.yz);
+    // follows the ground, up to the crowns. The other two only count where they reach up to it; none high over the land around (WeatherGrid.java, fog)
+    float top = here.x + 9.0, c = FOREST * forest * mix(0.4, 1.0, smoothstep(0.02, 0.35, trees)) * (1.0 - smoothstep(35.0, 50.0, top - weatherAt(p, 0).z)) * (1.0 - smoothstep(0.3, 0.8, water));
+    if (c > 1e-5) {
+        float there = low_.x / (1.0 + exp(clamp((here.x - low_.y) / low_.z, -30.0, 30.0))), w = c / (c + there);
+        low_ = vec3(mix(low_.x, max(c, there), w), mix(low_.yz, vec2(top, 5.0), w));
+    }
+    imageStore(outMap, id, vec4(low_, 0.0));
 }
