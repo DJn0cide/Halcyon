@@ -53,12 +53,12 @@ vec3 haze(sampler2D of, int first, vec2 p) {
         vec4 q = fp.weather[first + i];
         vec2 at = (p + q.xy) * q.z;
         if (i < 2 && any(greaterThan(abs(at - 32.0), vec2(28.0)))) continue;
-        vec3 v = textureLod(of, (clamp(at, 0.0, 63.0) + 0.5 + vec2(float(i) * 64.0, 0.0)) / vec2(192.0, 64.0), 0.0).xyz;
+        vec3 v = textureLod(of, (clamp(at, 0.0, 63.0) + 0.5 + vec2(float(i) * 64.0, 0.0)) / vec2(192.0, 256.0), 0.0).xyz;
         if (i == 2) return v;
         float out_ = smoothstep(24.0, 28.0, max(abs(at.x - 32.0), abs(at.y - 32.0)));       // on into the coarser square
         if (out_ <= 0.0) return v;
         vec4 n = fp.weather[first + i + 1];
-        return mix(v, textureLod(of, (clamp((p + n.xy) * n.z, 0.0, 63.0) + 0.5 + vec2(float(i + 1) * 64.0, 0.0)) / vec2(192.0, 64.0), 0.0).xyz, out_);
+        return mix(v, textureLod(of, (clamp((p + n.xy) * n.z, 0.0, 63.0) + 0.5 + vec2(float(i + 1) * 64.0, 0.0)) / vec2(192.0, 256.0), 0.0).xyz, out_);
     }
     return vec3(1.0, MIE_H, 63.0);
 }

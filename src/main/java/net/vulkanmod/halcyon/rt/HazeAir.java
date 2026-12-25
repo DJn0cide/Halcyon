@@ -20,9 +20,10 @@ import java.util.concurrent.Executors;
 
 import static org.lwjgl.vulkan.VK12.*;
 
-/** The haze by the weather on the card: {@link WeatherGrid}'s two marks as two images, three squares side by side in each. Whoever knows the weather: entry point "halcyon:weather". */
+/** The haze by the weather on the card: {@link WeatherGrid}'s two marks as two images, three squares side by side in each; the haze in the first 64 rows,
+ * the clouds' numbers (CloudModel) in the next three times 64. Whoever knows the weather: entry point "halcyon:weather". */
 final class HazeAir {
-    private static final int W = WeatherGrid.GRIDS * WeatherGrid.ACROSS, H = WeatherGrid.ACROSS, BYTES = W * H * HazeModel.VALUES * 2;
+    private static final int W = WeatherGrid.GRIDS * WeatherGrid.ACROSS, H = WeatherGrid.ACROSS, GROUPS = 1 + CloudModel.VALUES / 4, ROWS = H * GROUPS, BYTES = W * ROWS * 8;
     static final int PARAM_BYTES = 112;
 
     private static List<WeatherSource> sources;
@@ -32,7 +33,7 @@ final class HazeAir {
     static void fix(String text) { fixedText = text; fixed = parse(text); }
     static String fixed() { return fixedText; }
 
-    private final long[][] images = {FarPass.table(W, H, VK_FORMAT_R16G16B16A16_SFLOAT), FarPass.table(W, H, VK_FORMAT_R16G16B16A16_SFLOAT)};
+    private final long[][] images = {FarPass.table(W, ROWS, VK_FORMAT_R16G16B16A16_SFLOAT), FarPass.table(W, ROWS, VK_FORMAT_R16G16B16A16_SFLOAT)};
     private final long[] staging, stagingAlloc, stagingPtr;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "Halcyon weather"); t.setDaemon(true); t.setPriority(Thread.MIN_PRIORITY + 1); return t; });
     private WeatherGrid grid = new WeatherGrid(worker);
@@ -50,7 +51,7 @@ final class HazeAir {
     }
 
     private static final float[] OFF = {};
-    /** "off": the plain air everywhere. Else temp degC, damp 0 to 1 (relative humidity), and by their names wind, plants, water, lid (km), ground. */
+    /** "off": the plain air everywhere. Else temp degC, damp 0 to 1 (relative humidity), and by their names wind, plants, water, lid (km), ground, low (humidity at the clouds' height), rising, inst, storm, rain, high (wind up there). */
     static float[] parse(String text) {
         if (text == null || text.isBlank()) return null;
         if (text.equals("off")) return OFF;
@@ -64,6 +65,12 @@ final class HazeAir {
                 case "temp" -> t = f;
                 case "damp" -> damp = f;
                 case "wind" -> v[WeatherSource.WIND_X] = f;
+                case "high" -> v[WeatherSource.WIND_HIGH_X] = f;
+                case "low" -> v[WeatherSource.HUMIDITY_LOW] = f;
+                case "rising" -> v[WeatherSource.RISING] = f;
+                case "inst" -> v[WeatherSource.INSTABILITY] = f;
+                case "storm" -> v[WeatherSource.STORM] = f;
+                case "rain" -> v[WeatherSource.RAIN] = f;
                 case "plants" -> v[WeatherSource.PLANTS] = f;
                 case "water" -> v[WeatherSource.WATER] = f;
                 case "ground" -> v[WeatherSource.GROUND] = f;
@@ -105,7 +112,7 @@ final class HazeAir {
         WeatherSource s = same != null || level == null ? null : source();
         double wall = System.nanoTime() * 1e-9;
         boolean anew = grid.update(s != null ? s.seconds() : 0, wall, x, z, ask(s, same));
-        if (fresh || anew) upload(cb, slot, outer, anew ? grid.after().haze() : null);
+        if (fresh || anew) upload(cb, slot, outer, anew ? grid.after() : null);
         for (int i = 0; i < 2; i++) {
             WeatherGrid.Grids g = i == grid.afterIndex() ? grid.after() : grid.before();
             for (int l = 0; l < WeatherGrid.GRIDS; l++)
@@ -114,7 +121,7 @@ final class HazeAir {
         b.putFloat(grid.afterIndex() == 1 ? grid.weight() : 1 - grid.weight()).putFloat(grid.on()).putFloat(0).putFloat(0);
     }
 
-    private void upload(VkCommandBuffer cb, int slot, MemoryStack outer, float[] haze) {
+    private void upload(VkCommandBuffer cb, int slot, MemoryStack outer, WeatherGrid.Grids g_) {
         try (MemoryStack stack = outer.push()) {
             if (fresh) {
                 var i = VkImageMemoryBarrier.calloc(2, stack);
@@ -126,16 +133,19 @@ final class HazeAir {
                 vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, 0, null, null, i);
                 fresh = false;
             }
-            if (haze == null) return;
+            if (g_ == null) return;
             var out = MemoryUtil.memByteBuffer(stagingPtr[slot], BYTES).order(ByteOrder.nativeOrder()).asShortBuffer();
-            for (int g = 0; g < WeatherGrid.GRIDS; g++) for (int y = 0; y < H; y++) for (int c = 0; c < H * HazeModel.VALUES; c++)      // squares side by side: row by row
-                out.put((y * W + g * H) * HazeModel.VALUES + c, Float.floatToFloat16(haze[(g * H + y) * H * HazeModel.VALUES + c]));
+            for (int g = 0; g < WeatherGrid.GRIDS; g++) for (int y = 0; y < H; y++) for (int x = 0; x < H; x++) {      // squares side by side: row by row
+                int i = (g * H + y) * H + x;
+                for (int k = 0; k < GROUPS; k++) for (int c = 0; c < 4; c++)
+                    out.put(((k * H + y) * W + g * H + x) * 4 + c, Float.floatToFloat16(k == 0 ? g_.haze()[i * HazeModel.VALUES + c] : g_.clouds()[i * CloudModel.VALUES + (k - 1) * 4 + c]));
+            }
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), stagingAlloc[slot], 0, BYTES);
             var m = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_READ_BIT).dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, m, null, null);
             var copy = VkBufferImageCopy.calloc(1, stack);
             copy.imageSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-            copy.imageExtent().set(W, H, 1);
+            copy.imageExtent().set(W, ROWS, 1);
             vkCmdCopyBufferToImage(cb, staging[slot], images[grid.afterIndex()][0], VK_IMAGE_LAYOUT_GENERAL, copy);
             m.srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, m, null, null);

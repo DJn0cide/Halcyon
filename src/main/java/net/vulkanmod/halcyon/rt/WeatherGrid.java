@@ -5,7 +5,7 @@ import net.vulkanmod.halcyon.api.WeatherSource;
 import java.util.concurrent.Executor;
 
 /**
- * The haze of the land around the camera, in time: three squares of 64 x 64 points, 256, 1,024 and 4,096 blocks apart, for the mark of the world's clock before now and the one after.
+ * The haze and the clouds of the land around the camera, in time: three squares of 64 x 64 points, 256, 1,024 and 4,096 blocks apart, for the mark of the world's clock before now and the one after.
  * Between them the shader blends, so the picture is never late. Asked for on a worker thread. No Vulkan here: {@link HazeAir} brings it to the card.
  */
 final class WeatherGrid {
@@ -17,8 +17,8 @@ final class WeatherGrid {
 
     interface Ask { void fill(double seconds, double x0, double z0, double step, int across, float[] out); }
 
-    /** time: the clock's seconds it is meant for; corners: x, z of each square; haze: HazeModel.VALUES a point. */
-    record Grids(double time, double[] corners, float[] haze, boolean jumped) {}
+    /** time: the clock's seconds it is meant for; corners: x, z of each square; haze, clouds: HazeModel.VALUES and CloudModel.VALUES a point. */
+    record Grids(double time, double[] corners, float[] haze, float[] clouds, boolean jumped) {}
 
     private final Executor worker;
     private final Grids[] shown = new Grids[2];
@@ -47,6 +47,14 @@ final class WeatherGrid {
     }
     /** How much of all this counts: 0 where nobody knows the weather. */
     float on() { return (float) on; }
+
+    /** One of the clouds' numbers where the eye is, blended as the picture is. */
+    float cloud(int value) {
+        if (after() == null) return 0;
+        int i = ((ACROSS / 2) * ACROSS + ACROSS / 2) * CloudModel.VALUES + value;
+        float a = after().clouds[i];
+        return before() == null ? a : before().clouds[i] + (a - before().clouds[i]) * weight();
+    }
 
     /** Once a frame. now: the world's clock, wall: real seconds, ask: null when nobody can be asked. True: {@link #after} is new and has to go to its image. */
     boolean update(double now, double wall, double x, double z, Ask ask) {
@@ -106,13 +114,16 @@ final class WeatherGrid {
 
     private static Grids make(double time, double x, double z, Ask ask, boolean jumped) {
         double[] corners = new double[2 * GRIDS];
-        float[] air = new float[ACROSS * ACROSS * WeatherSource.VALUES], haze = new float[POINTS * HazeModel.VALUES];
+        float[] air = new float[ACROSS * ACROSS * WeatherSource.VALUES], haze = new float[POINTS * HazeModel.VALUES], clouds = new float[POINTS * CloudModel.VALUES];
         for (int g = 0; g < GRIDS; g++) {
             corners[2 * g] = corner(x, STEP[g]);
             corners[2 * g + 1] = corner(z, STEP[g]);
             ask.fill(time, corners[2 * g], corners[2 * g + 1], STEP[g], ACROSS, air);
-            for (int i = 0; i < ACROSS * ACROSS; i++) HazeModel.haze(air, i * WeatherSource.VALUES, haze, (g * ACROSS * ACROSS + i) * HazeModel.VALUES);
+            for (int i = 0; i < ACROSS * ACROSS; i++) {
+                HazeModel.haze(air, i * WeatherSource.VALUES, haze, (g * ACROSS * ACROSS + i) * HazeModel.VALUES);
+                CloudModel.cloud(air, i * WeatherSource.VALUES, clouds, (g * ACROSS * ACROSS + i) * CloudModel.VALUES);
+            }
         }
-        return new Grids(time, corners, haze, jumped);
+        return new Grids(time, corners, haze, clouds, jumped);
     }
 }
