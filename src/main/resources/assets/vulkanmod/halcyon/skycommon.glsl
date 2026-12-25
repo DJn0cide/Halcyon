@@ -6,7 +6,7 @@ const float PI = 3.14159265358979;
 const float BOTTOM = 6360.0, TOP = 6460.0;
 const vec3 RAY_SCAT = vec3(0.005802, 0.013558, 0.033100);   // per km at sea level
 const float RAY_H = 8.0, MIE_H = 1.2;
-const float MIE_SCAT = 0.003996, MIE_ABS = 0.004440, MIE_G = 0.8;
+const float MIE_SCAT = 0.003996, MIE_ABS = 0.000444, MIE_G = 0.8;     // 0.00444 is scattering and absorption together (dust sends on 90 % of the light)
 const vec3 OZONE_ABS = vec3(0.000650, 0.001881, 0.000085);
 const vec3 GROUND_ALBEDO = vec3(0.3);
 const float PLANET_OFFSET = 0.01;

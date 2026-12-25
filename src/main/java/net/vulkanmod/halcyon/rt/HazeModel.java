@@ -7,8 +7,8 @@ final class HazeModel {
     static final int VALUES = 4;
     /** Times the dust of the sky's own, very clear air: an ordinary day at 60 % humidity. */
     private static final double ORDINARY = 4;
-    /** Damp particles swell up to here; from there on it is fog. */
-    private static final double DAMPEST = 0.99;
+    /** Damp particles swell up to here; above lies the shallow layer at the ground that is damp every other night, and that is fog (W4). */
+    private static final double DAMPEST = 0.95;
 
     private HazeModel() {}
 

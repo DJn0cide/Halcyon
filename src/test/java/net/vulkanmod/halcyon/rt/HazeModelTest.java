@@ -22,8 +22,7 @@ class HazeModelTest {
     void dampIsHazier() {
         assertEquals(4.0, haze(air(20, 0.60, 0))[0], 0.08);
         assertEquals(13.9, haze(air(20, 0.95, 0))[0], 0.28);
-        assertEquals(36.6, haze(air(20, 0.99, 0))[0], 0.73);
-        assertEquals(haze(air(20, 0.99, 0))[0], haze(air(20, 1, 0))[0], 0.01);       // no more than that: fog is another matter
+        assertEquals(haze(air(20, 0.95, 0))[0], haze(air(20, 1, 0))[0], 0.01);       // no more than that: fog is another matter
     }
 
     @Test

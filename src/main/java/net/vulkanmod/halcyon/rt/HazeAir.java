@@ -49,9 +49,11 @@ final class HazeAir {
         }
     }
 
-    /** temp degC, damp 0 to 1 (relative humidity), and by their names wind, plants, water, lid (km), ground. */
+    private static final float[] OFF = {};
+    /** "off": the plain air everywhere. Else temp degC, damp 0 to 1 (relative humidity), and by their names wind, plants, water, lid (km), ground. */
     static float[] parse(String text) {
         if (text == null || text.isBlank()) return null;
+        if (text.equals("off")) return OFF;
         double t = 15, damp = 0.6;
         float[] v = new float[WeatherSource.VALUES];
         v[WeatherSource.GROUND] = (float) PlanetModel.SURFACE_Y;
@@ -88,6 +90,7 @@ final class HazeAir {
     }
 
     private static WeatherGrid.Ask ask(WeatherSource s, float[] same) {
+        if (same == OFF) return null;
         if (same != null) return (seconds, x0, z0, step, across, out) -> { for (int i = 0; i < across * across; i++) System.arraycopy(same, 0, out, i * WeatherSource.VALUES, same.length); };
         return s == null ? null : s::fill;
     }
