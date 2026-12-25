@@ -1516,10 +1516,10 @@ Lightning seen and heard: the game's bolts and distant strikes of storms, the sa
 - L35 `Strike(x, z, ground, foot, at, seed, bolt)`
 - L54 `update(camX, camY, camZ)`
 - L110 `envelope(t)` — A first stroke and two that follow it.
-- L118 `plan(level, seconds, camX, camZ, rainTop)` — The strikes of the slot after this one, a cell or a few a frame: only a cell whose die allows a strike is a...
-- L139 `games(level, rainTop, now)`
-- L148 `mix(h)`
-- L154 `hash(die, which)`
+- L118 `plan(level, seconds, camX, camZ, rainTop)` — The strikes of the slot after this one, at most one a cell: only a cell whose die allows a strike is asked ...
+- L140 `games(level, rainTop, now)`
+- L149 `mix(h)`
+- L155 `hash(die, which)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/NearAir.java`

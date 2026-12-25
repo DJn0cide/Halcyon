@@ -19,9 +19,9 @@ import java.util.Set;
  * everyone. Their light is laid over the picture after everything that collects frames (cloud_lay.comp, rain.comp), so it comes and goes in one frame. Render thread.
  */
 final class Lightning {
-    private static final int CELL = 1024, SLOT = 4, REACH = 6;                     // blocks a cell, seconds a slot, cells to every side that are asked
-    private static final int SIDE = 2 * REACH + 1;
-    private static final float CHANCE = 0.2f;                                       // of a strike in a cell in a slot, in a full storm
+    private static final int CELL = 4096, SLOT = 4, REACH = 1;                     // blocks a cell, seconds a slot, cells to every side that are asked
+    private static final int SIDE = 2 * REACH + 1, TRIES = 3;                       // places of a cell tried for one that lies in the storm
+    private static final float CHANCE = 0.35f;                                      // of a strike in a cell in a slot: a storm all around strikes 0.8 times a second
     private static final double NEAR = 200;                                         // closer than this the server strikes, with damage
     private static final float SOUND = 340, LASTS = 0.6f;
 
@@ -114,19 +114,20 @@ final class Lightning {
         return Math.min(e, 1.5f);
     }
 
-    /** The strikes of the slot after this one, a cell or a few a frame: only a cell whose die allows a strike is asked about its weather, and one a frame. */
+    /** The strikes of the slot after this one, at most one a cell: only a cell whose die allows a strike is asked about its weather, one place a frame. */
     private static void plan(ClientLevel level, double seconds, double camX, double camZ, int rainTop) {
         long slot = (long) Math.floor(seconds / SLOT) + 1;
         if (slot != planned) { planned = slot; next = 0; }
         int cx = Math.floorDiv((int) Math.floor(camX), CELL), cz = Math.floorDiv((int) Math.floor(camZ), CELL);
-        while (next < SIDE * SIDE) {
-            int i = next++;
-            int gx = cx - REACH + i % SIDE, gz = cz - REACH + i / SIDE;
+        while (next < SIDE * SIDE * TRIES) {
+            int i = next++, cell = i / TRIES, spot = 6 + 2 * (i % TRIES);
+            int gx = cx - REACH + cell % SIDE, gz = cz - REACH + cell / SIDE;
             int die = mix(gx * 73856093 ^ gz * 19349663 ^ (int) slot * 83492791);
             float roll = hash(die, 0);
-            if (roll >= CHANCE) continue;
-            double sx = (gx + hash(die, 1)) * CELL, sz = (gz + hash(die, 2)) * CELL;
+            if (roll >= CHANCE) { next = (cell + 1) * TRIES; continue; }
+            double sx = (gx + hash(die, spot)) * CELL, sz = (gz + hash(die, spot + 1)) * CELL;
             if (!HazeAir.at(level, slot * SLOT, sx, sz, air) || roll >= CHANCE * air[WeatherSource.STORM]) return;
+            next = (cell + 1) * TRIES;
             double dx = sx - camX, dz = sz - camZ;
             if (dx * dx + dz * dz < NEAR * NEAR) return;
             int bx = (int) Math.floor(sx), bz = (int) Math.floor(sz);

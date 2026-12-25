@@ -24,7 +24,7 @@ Plan: `docs/superpowers/plans/2026-12-25-weather-5-rain-and-storms.md` of Geofor
 - Darker and smoother; puddles on flat tops from noise; drops ring in them while it rains. Not mobs, water, glass, glowing blocks.
 
 ## Lightning (`Lightning.java`)
-- The game's bolts (drawn by the game, with damage) and, from 200 to about 6,000 blocks, strikes of storms that are only seen and heard: a die per cell of 1,024 blocks and slot of 4 s against the storm's strength there, a function of place and time, so the same for everyone. One weather question a frame.
+- The game's bolts (drawn by the game, with damage) and, from 200 to about 6,000 blocks, strikes of storms that are only seen and heard: a die per cell of 4,096 blocks and slot of 4 s against the storm's strength at up to three places of it, a function of place and time, so the same for everyone. One weather question a frame. By calculation: a storm all around (`/weather thunder`) strikes 0.8 times a second within 6 km, a storm 2 km across about every 20 s.
 - Light comes after everything that collects frames: the glow inside the cloud in `cloud_lay.comp`, the open land and the bolt in `rain.comp`. Land under a roof stays dark within the column table; farther off only when the eye itself is under open sky.
 - Thunder comes late by the distance. The game's "Hide Lightning Flashes" takes the glow away, not the bolt.
 - Bench: `flash:1,sx:..,sz:..` in the weather holds one flash (scene `rain-flash`).
