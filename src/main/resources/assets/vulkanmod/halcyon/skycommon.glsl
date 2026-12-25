@@ -26,7 +26,8 @@ Med medium(float h) {
 float rayleighPhase(float c) { return 3.0 / (16.0 * PI) * (1.0 + c * c); }
 float miePhase(float c, float g) {   // Cornette-Shanks
     float k = 3.0 / (8.0 * PI) * (1.0 - g * g) / (2.0 + g * g);
-    return k * (1.0 + c * c) / pow(1.0 + g * g - 2.0 * g * c, 1.5);
+    float a = 1.0 + g * g - 2.0 * g * c;
+    return k * (1.0 + c * c) / (a * sqrt(a));
 }
 
 // Nearest non-negative hit of a sphere at the origin, or -1 (from inside: the exit).

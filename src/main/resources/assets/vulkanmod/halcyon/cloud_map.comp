@@ -1,0 +1,76 @@
+#version 460
+// Where the clouds stand (docs/plans/V2/clouds.md): three maps of 512 x 512, 32, 128 and 512 blocks a pixel, side by side in the dispatch. A pixel stands for the places of the world that
+// fall on it, of those for the one nearest the eye: nothing moves with the camera. A: strength, base y, thickness, optical thickness straight up. B: instability, lid, wetness, cover.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D flatNoise;      // CloudNoise.java
+layout(set = 0, binding = 1) uniform sampler3D cloudTable;
+layout(set = 0, binding = 2) uniform sampler2D weather0;
+layout(set = 0, binding = 3) uniform sampler2D weather1;
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image3D outA;
+layout(set = 0, binding = 5, rgba16f) uniform writeonly image3D outB;
+#include "farparams.glsl"
+layout(push_constant) uniform MapPush { FarParams fp; int row; };
+const float MOST = 2.8, GROWS = 0.24, LIFE = 1800.0;       // CloudNoise.java, CloudPass.java
+
+// Group g of the clouds' numbers (CloudModel.java) at a place, from the three squares of points.
+vec4 weatherOf(sampler2D of, int first, vec2 p, int g) {
+    vec2 size = vec2(192.0, 256.0);
+    for (int i = 0; i < 3; i++) {
+        vec4 q = fp.weather[first + i];
+        vec2 at = (p + q.xy) * q.z;
+        float e = max(abs(at.x - 32.0), abs(at.y - 32.0));
+        if (i < 2 && e > 28.0) continue;
+        vec4 v = textureLod(of, (clamp(at, 0.0, 63.0) + 0.5 + vec2(float(i) * 64.0, float(g) * 64.0)) / size, 0.0);
+        if (i == 2 || e <= 24.0) return v;
+        vec4 n = fp.weather[first + i + 1];
+        return mix(v, textureLod(of, (clamp((p + n.xy) * n.z, 0.0, 63.0) + 0.5 + vec2(float(i + 1) * 64.0, float(g) * 64.0)) / size, 0.0), smoothstep(24.0, 28.0, e));
+    }
+    return vec4(0.0);
+}
+vec4 weatherAt(vec2 p, int g) { return mix(weatherOf(weather0, 0, p, g), weatherOf(weather1, 3, p, g), fp.weatherOn.x); }
+
+vec3 shape(float s, float h, float inst, float lid) {
+    float l = floor(clamp(lid, 0.0, 1.0) * 15.0 + 0.5);
+    return textureLod(cloudTable, vec3((clamp(s, 0.0, 1.0) * 31.0 + 0.5) / 32.0, (l * 64.0 + h * 63.0 + 0.5) / 1024.0, (clamp(inst, 0.0, 1.0) * 15.0 + 0.5) / 16.0), 0.0).rgb;
+}
+float blend(float a, float b, float w) { return (a * (1.0 - w) + b * w) / sqrt((1.0 - w) * (1.0 - w) + w * w); }
+float cut(float cover) {
+    float x = 1.0 - 2.0 * clamp(cover, 0.0, 1.0);
+    if (abs(x) > 0.9999) return sign(x) * MOST;
+    float l = log(1.0 - x * x), k = 4.3307468 + l / 2.0;       // 2 / (pi a), a = 0.147
+    return clamp(sign(x) * sqrt(2.0 * (sqrt(k * k - l / 0.147) - k)), -MOST, MOST);
+}
+
+// How strong the cloud is at a place. thin: 0 to 1, where a closed deck is thinner.
+float strength(vec2 p, vec4 a, vec4 w, out float thin) {
+    float cover = a.x * fp.weatherOn.y, small = 0.75 - 0.25 * smoothstep(0.4, 0.9, a.w), n[2];
+    for (int j = 0; j < 2; j++) {              // two lives, each carried by the steady wind since its birth, so the pattern is never drawn out for long
+        vec2 at = p - w.xy * (fp.cloudLife[j] - 0.5 * LIFE), born = fp.cloudBorn[j].xy;
+        n[j] = blend(textureLod(flatNoise, fp.cloudAt[1].xy + at * fp.cloudAt[1].z + born.yx, 0.0).g, textureLod(flatNoise, fp.cloudAt[0].xy + at * fp.cloudAt[0].z + born, 0.0).r, small);
+    }
+    float both = blend(n[0], n[1], fp.cloudLife.z);
+    thin = clamp(0.5 - 0.35 * both, 0.0, 1.0);
+    return cover <= 0.001 ? 0.0 : clamp(0.5 + GROWS * (both - cut(cover)), -0.5, 2.0);
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    int k = id.x / 512;
+    id.x -= k * 512;
+    id.y += row;
+    if (k > 2 || id.y > 511) return;
+    vec4 q = fp.cloudAt[k];
+    vec2 p = (fract((vec2(id) + 0.5) / 512.0 - q.xy + 0.5) - 0.5) / q.z;
+    vec4 a = weatherAt(p, 1), b = weatherAt(p, 2), w = weatherAt(p, 3);
+    float thin, other, s = strength(p, a, w, thin), sum = 0.0, d = 1.0 / (512.0 * q.z);
+    // how fast it falls a block sideways: what moves the edge by blocks needs it (cloud.glsl)
+    vec2 east = p + vec2(d, 0.0), south = p + vec2(0.0, d);
+    float steep = length(vec2(strength(east, a, w, other) - s, strength(south, a, w, other) - s)) / d;
+    steep = clamp(steep, 1.0 / 900.0, 1.0 / 80.0);
+    s = clamp(s, 0.0, 1.0);
+    a.z *= 1.0 - 0.4 * thin * (1.0 - smoothstep(0.3, 0.7, a.w));
+    if (s > 0.2) for (int h = 0; h < 12; h++) sum += shape(s, (float(h) + 0.5) / 12.0, a.w, b.x).r;
+    imageStore(outA, ivec3(id, k), vec4(s, a.y, a.z, sum / 12.0 * a.z * 0.1 * (1.0 + b.y)));
+    imageStore(outB, ivec3(id, k), vec4(a.w, b.x, b.y, steep));
+}

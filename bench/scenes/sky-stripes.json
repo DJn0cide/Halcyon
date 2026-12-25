@@ -1,0 +1,36 @@
+{
+  "name": "sky-stripes",
+  "position": [
+    0,
+    1100,
+    -900,
+    0,
+    14
+  ],
+  "time": 12300,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:20;damp:0.55;low:0.62;rising:0.6;inst:0.7;wind:3"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 0 1100 -900 0 14"
+  ],
+  "views": [
+    {
+      "name": "s",
+      "yaw": 0,
+      "pitch": 14
+    },
+    {
+      "name": "e",
+      "yaw": 270,
+      "pitch": 14
+    }
+  ]
+}

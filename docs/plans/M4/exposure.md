@@ -10,6 +10,7 @@ shade (linear RGBA16F) -> `ExposurePass` -> upscaler (optional) -> `tonemap.comp
 ## Exposure (`exposure.comp`, `ExposurePass`)
 - 128-bin log2 luminance histogram of every second pixel (-14..8), mean of the 40th..95th percentile.
 - `EV = clamp((log2(0.18) - avg) * 0.75, -5, +4) + bias`: 0.75 keeps night darker than day; +4 is the most it brightens.
+- **White stays white:** from 1.7 EV over middle grey on (`WHITE`: a view full of cloud or snow) only 15 % of the rest is taken away. Without it a closed deck from above was grey.
 - Adapts exponentially: 4/s toward darker exposure, 2/s toward brighter. CPU readback: only `S.dark` and the bench numbers.
 - **Used to the dark** (`S.dark`, 0 to 1, read by the sky pass a frame or two later): 1 when the plain mean luminance (`S.glare`) is under 2^-8.8 and no lamp is in view, 0 over 2^-7.2 or when
   0.15 % of the view is lamp-bright (over 2^-3; the exposure's own mean leaves the brightest 5 % out, so it cannot tell). Seven seconds to get used, a third of one to lose it. Bench: `darkAdapted`, `glareLog2`.

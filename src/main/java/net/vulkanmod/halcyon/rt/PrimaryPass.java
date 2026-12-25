@@ -152,6 +152,7 @@ public final class PrimaryPass {
         LightCells.resetStats();
         SkyPass.resetStats();
         FarPass.resetStats();
+        CloudPass.resetStats();
         UpscalePass.resetStats();
         DenoisePass.resetStats();
     }
@@ -394,6 +395,7 @@ public final class PrimaryPass {
             ShadePass.denoise = up && DenoisePass.wanted(debugView);
             if (!ShadePass.denoise) DenoisePass.close();
             FarPass.newRecord();
+            CloudPass.newRecord();
             if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack)) {
                 if (up) FarPass.prepare(cb, slot, stack, gbuffer, invViewProj, prevViewProj, cam, hasPrev[0], eye, jitterX, jitterY);
                 ShadePass.far = up && FarPass.inShading();
@@ -409,6 +411,7 @@ public final class PrimaryPass {
                 AccelFrame.stamp(cb, slot, 13);
             }
             if (up && ShadePass.dispatchedLastRecord()) FarPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), ShadePass.denoise ? ShadePass.signals() : null);
+            if (up && ShadePass.dispatchedLastRecord()) CloudPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
             if (up && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 9);
                 net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "upscaler and exposure");
@@ -455,6 +458,9 @@ public final class PrimaryPass {
     /** Bench scenes: FarPass.mode. */
     public static void farMode(int mode) { FarPass.mode = mode; }
     /** Bench scenes: the same air everywhere, as "damp:0.95;wind:3" (HazeAir.parse); empty: as the world says. */
+    public static void clouds(int mode) { CloudPass.mode = mode; }
+    /** The height at which the game's rain and snow end (RainBelowCloudsM). */
+    public static int rainTop() { return CloudPass.rainTop(); }
     public static void fixWeather(String text) { if (FarPass.MOD) HazeAir.fix(text); }
     /** The block textures changed: far land takes its colours from them. */
     public static void texturesChanged() { if (FarPass.MOD) FarLand.texturesChanged(); }
@@ -706,6 +712,9 @@ public final class PrimaryPass {
             if (FarPass.MOD) {
                 m.put("farGpuMsPerFrame", Math.round(FarPass.gpuMsPerFrame() * 1000) / 1000.0);
                 m.put("farTablesGpuMs", Math.round(FarPass.tableMsPerFrame() * 1000) / 1000.0);
+                m.put("cloudTablesGpuMs", Math.round(CloudPass.tableMsPerFrame() * 1000) / 1000.0);
+                m.put("cloudMarchGpuMs", Math.round(CloudPass.marchMsPerFrame() * 1000) / 1000.0);
+                m.put("cloudLayGpuMs", Math.round(CloudPass.layMsPerFrame() * 1000) / 1000.0);
                 m.put("farGpuMsMax", Math.round(FarPass.gpuMsMax() * 1000) / 1000.0);
                 m.put("far", FarLand.get().report());
             }

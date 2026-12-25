@@ -1,0 +1,63 @@
+#version 460
+// Rebuilds the clouds' half-size picture from one ray in four a frame (docs/plans/V2/clouds.md): the rest comes from the last picture, where the cloud was then by its distance and the
+// wind, held within what the rays around it see now.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D rays;           // cloud_march.comp
+layout(set = 0, binding = 1) uniform sampler2D raysFar;
+layout(set = 0, binding = 2) uniform sampler2D last;
+layout(set = 0, binding = 3) uniform sampler2D lastFar;
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D outLight;
+layout(set = 0, binding = 5, rg16f) uniform writeonly image2D outFar;
+#include "farparams.glsl"
+layout(push_constant) uniform BuildPush { FarParams fp; int frame; int anew; vec2 blown; };        // blown: blocks the wind has carried the clouds since the last frame
+const float NEW = 0.35;       // of a pixel's own ray: the rest smooths the grain of the steps
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy), size = imageSize(outLight), few = textureSize(rays, 0);
+    if (any(greaterThanEqual(id, size))) return;
+    const ivec2 TURN[4] = ivec2[4](ivec2(0, 0), ivec2(1, 1), ivec2(1, 0), ivec2(0, 1));
+    ivec2 turn = TURN[frame & 3], q = min(id / 2, few - 1);
+    bool own = all(equal(id & 1, turn));
+    vec4 here = texelFetch(rays, q, 0), lo = here, hi = here;
+    vec2 hereFar = texelFetch(raysFar, q, 0).rg;
+    for (int i = 0; i < 9; i++) {
+        if (i == 4) continue;
+        ivec2 p = clamp(q + ivec2(i % 3, i / 3) - 1, ivec2(0), few - 1);
+        vec4 c = texelFetch(rays, p, 0);
+        lo = min(lo, c);
+        hi = max(hi, c);
+        vec2 f = texelFetch(raysFar, p, 0).rg;
+        if (f.x < hereFar.x) hereFar = f;                 // an edge moves with the cloud, not with the sky behind it
+    }
+    // between the rays of this frame, for what has no past
+    vec2 at = (vec2(id) - vec2(turn)) * 0.5, f = fract(at);
+    ivec2 a = ivec2(floor(at));
+    vec4 plain = vec4(0.0);
+    for (int i = 0; i < 4; i++) plain += texelFetch(rays, clamp(a + ivec2(i & 1, i >> 1), ivec2(0), few - 1), 0) * (((i & 1) == 1 ? f.x : 1.0 - f.x) * (i >> 1 == 1 ? f.y : 1.0 - f.y));
+    if (own) plain = here;
+
+    vec2 uv = (vec2(id) * 2.0 + 1.0) / vec2(fp.dims.xy);
+    vec4 w = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
+    vec3 d = normalize(w.xyz / w.w - fp.eye.xyz), x = fp.eye.xyz + d * hereFar.x + fp.camDelta.xyz;
+    x.xz -= blown;
+    vec4 c = fp.prevViewProj * vec4(x, 1.0);
+    vec2 was = (c.xy / max(c.w, 1e-4) * vec2(0.5, -0.5) + 0.5) * vec2(fp.dims.xy) * 0.5 - 0.5;
+    bool known = anew == 0 && fp.camDelta.w > 0.5 && c.w > 0.0 && all(greaterThanEqual(was, vec2(-0.5))) && all(lessThanEqual(was, vec2(size) - 0.5));
+    vec4 result = plain;
+    vec2 resultFar = texelFetch(raysFar, q, 0).rg;
+    if (known) {
+        was = clamp(was, vec2(0.0), vec2(size) - 1.0);
+        ivec2 b = ivec2(was);
+        f = was - vec2(b);
+        vec4 old = vec4(0.0);
+        for (int i = 0; i < 4; i++) old += texelFetch(last, min(b + ivec2(i & 1, i >> 1), size - 1), 0) * (((i & 1) == 1 ? f.x : 1.0 - f.x) * (i >> 1 == 1 ? f.y : 1.0 - f.y));
+        old = clamp(old, lo, hi);
+        result = own ? mix(old, here, NEW) : old;
+        if (!own) {
+            vec2 oldFar = texelFetch(lastFar, min(ivec2(was + 0.5), size - 1), 0).rg;
+            if (oldFar.x > hereFar.x * 0.5 && (oldFar.x < 5e4 || resultFar.x > 5e4)) resultFar = oldFar;
+        }
+    }
+    imageStore(outLight, id, result);
+    imageStore(outFar, id, vec4(resultFar, 0.0, 0.0));
+}

@@ -1,0 +1,36 @@
+{
+ "name": "sky-moon",
+ "position": [
+  0,
+  110,
+  0,
+  0,
+  0
+ ],
+ "time": 18000,
+ "hideGui": true,
+ "warmupSeconds": 14,
+ "recordSeconds": 2,
+ "debugView": "shaded",
+ "shotFrames": 90,
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 110 0 0 0"
+ ],
+ "views": [
+  {
+   "name": "moon",
+   "yaw": -23,
+   "pitch": -46
+  },
+  {
+   "name": "land",
+   "yaw": 157,
+   "pitch": 5
+  }
+ ],
+ "settings": {
+  "weather": "temp:20;damp:0.55;low:0.62;rising:0.35;inst:0.45;wind:3"
+ }
+}

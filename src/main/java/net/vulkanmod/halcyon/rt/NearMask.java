@@ -93,6 +93,8 @@ final class NearMask {
         }
         RenderSection top = null;
         for (int y = lo >> 4; y <= hi >> 4; y++) {
+            int in = chunk.getSectionIndexFromSectionY(y);     // only air, between the ground and what floats over it: may never be built, and nothing is missing
+            if (in >= 0 && in < chunk.getSectionsCount() && chunk.getSection(in).hasOnlyAir()) continue;
             RenderSection s = grid.getSectionAtBlockPos(x << 4, y << 4, z << 4);
             if (s == null) continue;
             if (s.xOffset() != x << 4 || s.zOffset() != z << 4 || !s.isCompiled() || structures.waiting(s)) return false;

@@ -262,8 +262,8 @@ public abstract class Pipeline {
         }
 
         private void updateUniforms(UniformBuffer globalUB) {
-            int i = 0;
-            for (UBO ubo : pipeline.buffers) {
+            for (int i = 0; i < pipeline.buffers.size(); ++i) {
+                UBO ubo = pipeline.buffers.get(i);
                 boolean useOwnUB = ubo.getUniformBuffer() != null;
                 UniformBuffer ub = useOwnUB ? ubo.getUniformBuffer() : globalUB;
 
@@ -279,8 +279,6 @@ public abstract class Pipeline {
                     ubo.update(ub.getPointer());
                     ub.updateOffset(alignedSize);
                 }
-
-                ++i;
             }
         }
 

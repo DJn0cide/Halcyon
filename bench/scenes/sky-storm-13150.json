@@ -1,0 +1,36 @@
+{
+  "name": "sky-storm-13150",
+  "position": [
+    0,
+    1000,
+    -900,
+    90,
+    3
+  ],
+  "time": 13150,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:20;damp:0.7;low:0.7;rising:0.8;inst:1;storm:1;wind:5;sx:-7000;sz:-900;spot:3000"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 0 1000 -900 90 3"
+  ],
+  "views": [
+    {
+      "name": "w",
+      "yaw": 90,
+      "pitch": 3
+    },
+    {
+      "name": "s",
+      "yaw": 20,
+      "pitch": 3
+    }
+  ]
+}

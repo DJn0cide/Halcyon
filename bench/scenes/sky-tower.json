@@ -1,0 +1,36 @@
+{
+ "name": "sky-tower",
+ "position": [
+  0,
+  220,
+  -900,
+  0,
+  -8
+ ],
+ "time": 11000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "settings": {
+  "weather": "temp:26;damp:0.7;low:0.62;rising:0.8;inst:1;storm:1;wind:5;sx:-5000;sz:-900;spot:3000"
+ },
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 220 -900 0 -8"
+ ],
+ "views": [
+  {
+   "name": "w",
+   "yaw": 90,
+   "pitch": -10
+  },
+  {
+   "name": "s",
+   "yaw": 0,
+   "pitch": -10
+  }
+ ]
+}

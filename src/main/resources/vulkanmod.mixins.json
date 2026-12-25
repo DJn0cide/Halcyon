@@ -42,6 +42,7 @@
     "halcyon.BenchMinecraftM",
     "halcyon.BenchTitleM",
     "halcyon.RtWarningM",
+    "halcyon.RainBelowCloudsM",
     "profiling.GuiMixin",
     "profiling.KeyboardHandlerM",
     "profiling.LevelRendererMixin",

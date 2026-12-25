@@ -36,6 +36,8 @@ Mod id stays `vulkanmod`.
 | `vulkanmod.accesswidener` | `SpriteContents.originalImage` (the texel check) |
 | `render/chunk/build/task/BuildTask.java` | debug only: `WaterVolumeCheck.check` after the quads are written |
 | `render/chunk/build/RenderRegionBuilder.java`, `RenderRegion.java`, `build/biome/BiomeData.java`, `render/chunk/WorldRenderer.java` | copies of blocks, light and biomes are shared by all sections built in one frame (`newFrame`), working arrays kept per builder thread |
+| `RenderRegion.java`, `task/BuildTask.java`, `frapi/render/AbstractBlockRenderContext.java`, `build/biome/BiomeData.java` | each block is marked solid or not when a section is loaded: a solid block shut in by six others is not asked for its model (`buried`), a full neighbour hides a face without comparing shapes. Packed ice hides nothing, shapes that depend on the place are asked. Sections of one biome share one array; where the 8 cells around agree, that is the biome |
+| `vulkan/VRenderSystem.java` (`calculateMVP`), `vulkan/shader/Pipeline.java` (`updateUniforms`) | same results without throwaway matrices and iterators, once per draw |
 | `render/chunk/build/color/TintCache.java`, `render/chunk/build/task/TaskDispatcher.java` | a tint asked outside the cached block range comes from the level (Nature's Spirit reads y -64 at any height and crashed every builder); a section that throws is logged (first 5) and skipped, the thread lives on |
 | `mixin/util/CubicSamplerM.java`, `WeightedRandomM.java` | ours: the game's sky colour and weighted model choice without throwaway objects, same results |
 | `vulkanmod.mixins.json` | lists our `halcyon.*` mixins; the ray tracing ones are `halcyon.accel.*` |

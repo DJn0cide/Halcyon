@@ -1,0 +1,51 @@
+#version 460
+// Lays the clouds over the picture, before the upscaler (docs/plans/V2/clouds.md). The picture already has all the air up to the land in it: the part before the cloud stays, the rest is behind it.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D cloudSeen;
+layout(set = 0, binding = 1) uniform sampler2D cloudFar;
+layout(set = 0, binding = 2) uniform sampler2D gHitT;
+layout(set = 0, binding = 3) uniform sampler3D air;
+layout(set = 0, binding = 4) uniform sampler2D skyViewLut;
+layout(set = 0, binding = 5) uniform sampler2D transLut;
+layout(set = 0, binding = 6, rgba16f) uniform image2D colour;
+layout(set = 0, binding = 7, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#include "skycommon.glsl"
+#include "skylookup.glsl"
+#include "farparams.glsl"
+layout(push_constant) uniform LayPush { FarParams fp; };
+#include "airgrid.glsl"
+vec4 airTo(vec3 d, vec2 uv, float t) {          // as in farlight.glsl
+    float t0 = airStart(d), s = pow(clamp((t - t0) / max(fp.bend.w - t0, 1.0), 0.0, 1.0), 1.0 / 3.0) * float(AIR_GRID.z);
+    vec4 a = textureLod(air, vec3(uv, clamp(s - 0.5, 0.5, float(AIR_GRID.z) - 0.5) / float(AIR_LAYERS)), 0.0);
+    return mix(vec4(0, 0, 0, 1), a, min(s, 1.0));
+}
+float hazed(float t) { return t * t / (t + float(fp.near.z) * 16.0); }
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(px, fp.dims.xy))) return;
+    vec2 uv = (vec2(px) + 0.5 + fp.jitter.xy) / vec2(fp.dims.xy), size = vec2(textureSize(cloudSeen, 0)), q = uv * vec2(fp.dims.xy) * 0.5 - 0.5;
+    ivec2 i = ivec2(floor(q));
+    vec2 f = q - vec2(i);
+    float land = texelFetch(gHitT, px, 0).r;
+    if (land < 0.0) land = 1e6;
+    // the four rays around, each only as far as it goes before the land here
+    vec4 sum = vec4(0.0);
+    float far = 0.0, weight = 0.0;
+    for (int k = 0; k < 4; k++) {
+        ivec2 o = ivec2(k & 1, k >> 1), p = clamp(i + o, ivec2(0), ivec2(size) - 1);
+        float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+        vec4 c = texelFetch(cloudSeen, p, 0);
+        vec2 at = texelFetch(cloudFar, p, 0).rg;
+        float before = at.y > 5e4 ? 1.0 : smoothstep(at.y, max(2.0 * at.x - at.y, at.y + 1.0), land);
+        c = mix(vec4(0, 0, 0, 1), c, before);
+        sum += c * w;
+        far += at.x * w * (1.0 - c.a);
+        weight += w * (1.0 - c.a);
+    }
+    if (sum.a > 0.999) return;
+    far /= max(weight, 1e-4);
+    vec4 ndc = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
+    vec4 a = airTo(normalize(ndc.xyz / ndc.w - fp.eye.xyz), uv, hazed(min(far, land)));
+    imageStore(colour, px, vec4(imageLoad(colour, px).rgb * sum.a + a.rgb * (1.0 - sum.a) + sum.rgb * a.a, 1.0));
+}

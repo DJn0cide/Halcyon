@@ -105,7 +105,8 @@ public class BuildTask extends ChunkTask {
                     blockPos.set(section.xOffset() + x, section.yOffset() + y, section.zOffset() + z);
 
                     BlockState blockState = this.region.getBlockState(blockPos);
-                    if (blockState.isSolidRender(this.region, blockPos)) {
+                    boolean solid = this.region.solid(blockState, blockPos);
+                    if (solid) {
                         visGraph.setOpaque(blockPos);
                     }
 
@@ -121,7 +122,7 @@ public class BuildTask extends ChunkTask {
                         fluidRenderer.renderLiquid(blockState, fluidState, blockPos);
                     }
 
-                    if (blockState.getRenderShape() == RenderShape.MODEL) {
+                    if (blockState.getRenderShape() == RenderShape.MODEL && !(solid && this.region.buried(blockPos))) {
                         pos.set(blockPos.getX() & 15, blockPos.getY() & 15, blockPos.getZ() & 15);
                         blockRenderer.renderBlock(blockState, blockPos, pos);
                     }

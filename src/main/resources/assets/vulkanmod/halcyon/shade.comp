@@ -109,17 +109,20 @@ vec3 gSigD, gSigS, gSigB, gSigX, gModD = vec3(1.0), gModS = vec3(1.0); float gSi
 #define fp pc.far
 layout(set = 0, binding = 31) uniform sampler3D air;
 layout(set = 0, binding = 32) uniform sampler2D farSunMap;
-// How much of the sun (or the moon) is clear of far mountains.
+layout(set = 0, binding = 36) uniform sampler3D cloudLight;
+#include "airgrid.glsl"
+#include "cloudshade.glsl"
+// How much of the sun (or the moon) is clear of far mountains and of clouds.
 float farSun(vec3 o) {
     if (fp.sunAt.z == 0.0) return 1.0;
     vec3 v = o - F.camPos.xyz;
     vec2 h = textureLod(farSunMap, (v.xz + fp.sunAt.xy) * fp.sunAt.z, 0.0).xy;
-    return smoothstep(0.0, 1.0, (v.y + fp.eye.w - fp.sunAt.w - h.y) / max(h.x - h.y, 0.5));
+    float clear = smoothstep(0.0, 1.0, (v.y + fp.eye.w - fp.sunAt.w - h.y) / max(h.x - h.y, 0.5));
+    return clear <= 0.0 ? 0.0 : clear * cloudShade(vec3(v.x, v.y + fp.eye.w, v.z));
 }
 #ifndef OPAQUE
 #define FAR_SKY_MIRROR      // far water seen in water mirrors the sky alone
 #include "farwalk.glsl"
-#include "airgrid.glsl"
 #include "farlight.glsl"
 // A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: blocks it goes in water at most. t: how far off the land is that it meets.
 bool farBeyond(vec3 o, vec3 d, bool inWater, float before, float most, out vec3 light, out float t) {
@@ -392,7 +395,14 @@ int groundTop(vec3 e) {
 }
 // The sky as seen from o: from up in the air the black one, from the land the ground's (skylookup.glsl).
 bool straight(vec3 d, vec3 looks) { return distance(d, looks) < 1e-3; }      // past a pane of glass light goes on as it came: the eye still sees the stars there
-vec3 skyFrom(vec3 o, vec3 d) { return (o.y + pc.groundY - 63.0) * sky.geo.z > 40.0 ? skyRadiance(d) : skyLight(d); }
+vec3 skyFrom(vec3 o, vec3 d) {
+    if ((o.y + pc.groundY - 63.0) * sky.geo.z > 40.0) return skyRadiance(d);
+    vec3 l = skyLight(d);
+#ifdef FARLAND
+    if (fp.cloudLife.w > 0.0) l = mix(l, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb * cloudFrom(d.y), cloudGrey(o.y - F.camPos.y + fp.eye.w));
+#endif
+    return l;
+}
 bool aboveGround(vec3 e) { return e.y + pc.groundY > float(groundTop(e)) + 1.0; }
 #if defined(SUN_PASS) || defined(CACHE_UPDATE)
 // Below ground nearly every ray to the sun ends at rock. One that sees nothing but solid rock finds it far sooner than one that asks about every leaf and water face on its way (lamp cave: 0.37 of 0.5 ms).

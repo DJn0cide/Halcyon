@@ -1,0 +1,31 @@
+{
+ "name": "sky-grey",
+ "position": [
+  0,
+  150,
+  -900,
+  0,
+  -5
+ ],
+ "time": 6000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "settings": {
+  "weather": "temp:12;damp:0.85;low:1;rising:0.3;inst:0.05;lid:1.5;rain:0.1;wind:4"
+ },
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 150 -900 0 -5"
+ ],
+ "views": [
+  {
+   "name": "s",
+   "yaw": 0,
+   "pitch": -5
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "name": "sky-row",
+ "position": [
+  0,
+  220,
+  -900,
+  0,
+  -8
+ ],
+ "time": 9000,
+ "hideGui": true,
+ "warmupSeconds": 15,
+ "recordSeconds": 3,
+ "debugView": "shaded",
+ "shotFrames": 30,
+ "settings": {
+  "weather": "temp:24;damp:0.42;low:0.4;rising:0.45;inst:0.35;lid:2.2;wind:4"
+ },
+ "rig": [
+  "weather clear",
+  "gamemode spectator @p",
+  "tp @p 0 220 -900 0 -8"
+ ],
+ "views": [
+  {
+   "name": "w",
+   "yaw": 90,
+   "pitch": -8
+  },
+  {
+   "name": "s",
+   "yaw": 0,
+   "pitch": -8
+  }
+ ]
+}

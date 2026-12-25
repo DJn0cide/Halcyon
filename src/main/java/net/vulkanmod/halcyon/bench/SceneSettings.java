@@ -4,6 +4,7 @@ import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.DenoisePass;
 import net.vulkanmod.halcyon.rt.FarQuality;
+import net.vulkanmod.halcyon.rt.SkyQuality;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
@@ -70,6 +71,8 @@ final class SceneSettings {
         FarQuality.chunks = farDistance;
         FarQuality.detail = farDetail;
         FarQuality.caves = farCaves;
+        SkyQuality.clouds = SkyQuality.Clouds.parse(System.getProperty("halcyon.cloudQuality"));
+        SkyQuality.haze = SkyQuality.Haze.parse(System.getProperty("halcyon.hazeQuality"));
         boolean packs = TraceQuality.pbrPacks;
         TraceQuality.pbrPacks = pbr;
         TraceQuality.relief = relief;
@@ -77,6 +80,7 @@ final class SceneSettings {
         DenoisePass.kind = denoiser;
         net.vulkanmod.halcyon.rt.PrimaryPass.farMode(1);
         net.vulkanmod.halcyon.rt.PrimaryPass.fixWeather(System.getProperty("halcyon.weather", ""));
+        net.vulkanmod.halcyon.rt.PrimaryPass.clouds(Integer.getInteger("halcyon.clouds", 1));
         still = moving = false;
         late = 0;
         burst = gap = 1;
@@ -115,6 +119,9 @@ final class SceneSettings {
                 case "farDetail" -> FarQuality.detail = FarQuality.Detail.parse(value);
                 case "farCaves" -> FarQuality.caves = Boolean.parseBoolean(value);
                 case "weather" -> net.vulkanmod.halcyon.rt.PrimaryPass.fixWeather(value);
+                case "cloudQuality" -> SkyQuality.clouds = SkyQuality.Clouds.parse(value);
+                case "hazeQuality" -> SkyQuality.haze = SkyQuality.Haze.parse(value);
+                case "clouds" -> net.vulkanmod.halcyon.rt.PrimaryPass.clouds(Integer.parseInt(value));
                 case "still" -> still = Boolean.parseBoolean(value);
                 case "moving" -> moving = Boolean.parseBoolean(value);
                 case "late" -> late = Integer.parseInt(value);

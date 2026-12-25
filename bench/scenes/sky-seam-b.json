@@ -1,0 +1,31 @@
+{
+  "name": "sky-seam-b",
+  "position": [
+    1030,
+    560,
+    -900,
+    90,
+    0
+  ],
+  "time": 7000,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:26;damp:0.7;low:0.7;rising:0.8;inst:1;storm:1;wind:5"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 1030 560 -900 90 0"
+  ],
+  "views": [
+    {
+      "name": "w",
+      "yaw": 90,
+      "pitch": 0
+    }
+  ]
+}

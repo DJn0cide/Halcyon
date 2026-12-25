@@ -1,0 +1,36 @@
+{
+  "name": "sky-range",
+  "position": [
+    33000,
+    900,
+    -22000,
+    180,
+    14
+  ],
+  "time": 8500,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:12;damp:0.85;low:0.8;rising:0.1;inst:0.1;wind:4;ground:200"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 33000 900 -22000 180 14"
+  ],
+  "views": [
+    {
+      "name": "n",
+      "yaw": 180,
+      "pitch": 14
+    },
+    {
+      "name": "e",
+      "yaw": 270,
+      "pitch": 10
+    }
+  ]
+}

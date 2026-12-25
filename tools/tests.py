@@ -7,6 +7,7 @@
 --far-pictures: all pictures once more with far land on, after a change to farwalk.glsl or FarLand (only that long run lost the card, 2026-12-23).
 --samples N: samples per pixel of a reference picture (default 256; 2048 for a ground truth worth keeping, outside the time limits).
 
+TEST_PROPS="geoforgeJar=F:/.../geoforge-0.1.0.jar,key=value": Gradle properties for every launch.
 Run without -I (captures.py needs Pillow).
 """
 import json, os, subprocess, sys, time
@@ -34,6 +35,7 @@ FURNACE = ["furnace-box", "pbr-rig", "reference-forest"]
 def capture(label, scenes, props, samples, validate=False):
     start = time.time()
     all_props = {"halcyonSwayTime": "10", "halcyonBenchSamples": str(samples), "halcyonBenchRecord": "3", "halcyonBenchFlight": "20", "halcyonFar": "false", "halcyonPlainSky": "true", **props}
+    all_props.update(x.split("=", 1) for x in os.environ.get("TEST_PROPS", "").split(",") if x)
     if FSR.is_dir():
         all_props.setdefault("halcyonFsrDir", FSR.as_posix())
     env = dict(os.environ, CAPTURE_PROPS=",".join(f"{k}={v}" for k, v in all_props.items()))

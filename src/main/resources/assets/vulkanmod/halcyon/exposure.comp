@@ -31,6 +31,7 @@ const float LOG_MIN = -20.0, LOG_MAX = 8.0;   // log2 luminance range of the his
 const float KEY = 0.18;                       // a scene of average luminance KEY keeps exposure 1
 const float STRENGTH = 0.75;                  // part of the gap to KEY that is closed: night stays darker than day
 const float EV_MIN = -5.0, EV_MAX = 4.0;
+const float WHITE = 1.7, WHITE_STRENGTH = 0.15;   // a view this many EV over KEY is bright because it is white (clouds, snow): from there on hardly any more is taken away, or white turns grey
 const float FLOOR = -14.0;                    // darker than this counts as this dark
 const float LOW_CUT = 0.40, HIGH_CUT = 0.95;  // average between these fractions: ignores the darkest and the sun/lamps
 const float DARK_LO = -8.8, DARK_HI = -7.2;   // the eye gets fully used to a view this dark (log2 of its plain mean luminance), and not at all to one this bright
@@ -65,7 +66,9 @@ void main() {
         seen += c;
     }
     float avgLog = n > 0.0 ? sum / n : log2(KEY);
-    float target = clamp((log2(KEY) - avgLog) * STRENGTH, EV_MIN, EV_MAX) + pc.bias;
+    float gap = log2(KEY) - avgLog;
+    gap = max(gap, -WHITE) + WHITE_STRENGTH * min(gap + WHITE, 0.0);
+    float target = clamp(gap * STRENGTH, EV_MIN, EV_MAX) + pc.bias;
     float ev = S.ev;
     if (pc.manual > 0.0) ev = log2(pc.manual);
     else if ((pc.reset & 1u) != 0u || S.valid == 0u) ev = target;

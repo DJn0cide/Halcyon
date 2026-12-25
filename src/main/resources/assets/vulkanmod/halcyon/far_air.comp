@@ -10,15 +10,18 @@ layout(set = 0, binding = 2) uniform sampler2D skyViewLut;
 layout(set = 0, binding = 3) uniform sampler2D hazeSun;
 layout(set = 0, binding = 4) uniform sampler2D weather0;
 layout(set = 0, binding = 5) uniform sampler2D weather1;
-layout(set = 0, binding = 6, rgba16f) uniform writeonly image3D outAir;
-layout(set = 0, binding = 7, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+layout(set = 0, binding = 6) uniform sampler3D cloudLight;
+layout(set = 0, binding = 7, rgba16f) uniform writeonly image3D outAir;
+layout(set = 0, binding = 8, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 #include "skycommon.glsl"
 #include "skyintegrate.glsl"
 #include "skylookup.glsl"
 #include "farparams.glsl"
-layout(push_constant) uniform FarPush { FarParams fp; };
+layout(push_constant) uniform FarPush { FarParams fp; int shadowSteps; };
 #include "farwalk.glsl"
 #include "airgrid.glsl"
+#include "cloudshade.glsl"
+#include "hazeshadow.glsl"
 const int SIDES = 128;
 
 // Mean of the sky a surface facing n sees, weighted as a matt one takes it.
@@ -32,20 +35,6 @@ vec3 around(vec3 n) {
     return sum / float(SIDES);
 }
 
-// How much of the light the table was made for reaches a place: p from the eye along the flat map, y its height above the sea.
-float shadowed(vec2 p, float y) {
-    float seen = 1.0;
-    for (int i = 1; i >= 0; i--) {             // the near square lies over the wide one, both fade out at their edge
-        vec4 q = fp.hazeSun[i];
-        vec2 uv = (p + q.xy) * q.z, off = abs(uv - 0.5) * 2.0;
-        float here = 1.0 - smoothstep(0.88, 0.98, max(off.x, off.y));
-        if (here <= 0.0) continue;
-        vec2 h = textureLod(hazeSun, vec2((clamp(uv.x, 0.002, 0.998) + float(i)) * 0.5, uv.y), 0.0).xy;
-        seen = mix(seen, smoothstep(0.0, 1.0, (y - q.w - h.y) / max(h.x - h.y, 0.5)), here);
-    }
-    return seen;
-}
-
 const float HAZE_GLOW = MIE_SCAT / (MIE_SCAT + MIE_ABS) / (4.0 * PI);
 // The haze of a place (HazeModel.java): x times the sky's own dust at the ground, y the height in km over which it thins, z the ground's height.
 vec3 haze(sampler2D of, int first, vec2 p) {
@@ -53,12 +42,12 @@ vec3 haze(sampler2D of, int first, vec2 p) {
         vec4 q = fp.weather[first + i];
         vec2 at = (p + q.xy) * q.z;
         if (i < 2 && any(greaterThan(abs(at - 32.0), vec2(28.0)))) continue;
-        vec3 v = textureLod(of, (clamp(at, 0.0, 63.0) + 0.5 + vec2(float(i) * 64.0, 0.0)) / vec2(192.0, 64.0), 0.0).xyz;
+        vec3 v = textureLod(of, (clamp(at, 0.0, 63.0) + 0.5 + vec2(float(i) * 64.0, 0.0)) / vec2(192.0, 256.0), 0.0).xyz;
         if (i == 2) return v;
         float out_ = smoothstep(24.0, 28.0, max(abs(at.x - 32.0), abs(at.y - 32.0)));       // on into the coarser square
         if (out_ <= 0.0) return v;
         vec4 n = fp.weather[first + i + 1];
-        return mix(v, textureLod(of, (clamp((p + n.xy) * n.z, 0.0, 63.0) + 0.5 + vec2(float(i + 1) * 64.0, 0.0)) / vec2(192.0, 64.0), 0.0).xyz, out_);
+        return mix(v, textureLod(of, (clamp((p + n.xy) * n.z, 0.0, 63.0) + 0.5 + vec2(float(i + 1) * 64.0, 0.0)) / vec2(192.0, 256.0), 0.0).xyz, out_);
     }
     return vec3(1.0, MIE_H, 63.0);
 }
@@ -86,14 +75,19 @@ float spread(float direct, float sine) { return (1.0 - direct) * min(2.0 * max(s
 
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(id, AIR_GRID.xy))) return;
+    ivec2 size = imageSize(outAir).xy;
+    if (any(greaterThanEqual(id, size))) return;
     if (id.y == 0 && id.x < 6) imageStore(outAir, ivec3(id.x, 0, AIR_SIDES), vec4(around(FAR_NORMAL[id.x]), 1.0));
+    if (id == ivec2(6, 0)) {       // a grey sky, its mean on level ground
+        vec3 all = around(vec3(0, 1, 0)) + sunLight() * max(sky.sunDir.y, 0.0) + moonLight() * max(sky.moonDir.y, 0.0);
+        imageStore(outAir, ivec3(6, 0, AIR_SIDES), vec4(all * fp.cloudGrey.y, 1.0));
+    }
     if (space()) {          // no air: nothing is lost, nothing is added
         for (int i = 0; i < AIR_GRID.z; i++) imageStore(outAir, ivec3(id, i), vec4(0.0, 0.0, 0.0, 1.0));
         imageStore(outAir, ivec3(id, AIR_SKY), vec4(0.0, 0.0, 0.0, 1.0));
         return;
     }
-    vec2 ndc = (vec2(id) + 0.5) / vec2(AIR_GRID.xy) * 2.0 - 1.0;
+    vec2 ndc = (vec2(id) + 0.5) / vec2(size) * 2.0 - 1.0;
     ndc.y = -ndc.y;
     vec4 far = fp.invViewProj * vec4(ndc, 0.5, 1.0);
     vec3 d = normalize(far.xyz / far.w - fp.eye.xyz), D = vec3(d.x, d.z, d.y), S = vec3(sky.sunDir.x, sky.sunDir.z, sky.sunDir.y), Sm = vec3(sky.moonDir.x, sky.moonDir.z, sky.moonDir.y);
@@ -101,19 +95,22 @@ void main() {
     vec3 P0 = vec3(0.0, 0.0, sky.geo.x), L = vec3(0.0), thr = vec3(1.0), plainL = vec3(0.0), plainThr = vec3(1.0);
     float cosT = dot(D, S), mieP = miePhase(cosT, MIE_G), rayP = rayleighPhase(cosT), cosM = dot(D, Sm), mieM = miePhase(cosM, MIE_G), rayM = rayleighPhase(cosM);
     float t0 = airStart(d), before = t0, flatWay = dot(d.xz, d.xz);
-    int steps = t0 > 0.0 ? 3 : 1, looks = max(SHADOW_STEPS / steps, 1);       // from high up the slices that hold the air are far away and long
+    int steps = t0 > 0.0 ? 3 : 1, looks = max(shadowSteps / steps, 1);       // from high up the slices that hold the air are far away and long
     for (int i = 0; i < AIR_GRID.z; i++) {
         float s = float(i + 1) / float(AIR_GRID.z), t = t0 + max(fp.bend.w - t0, 1.0) * s * s * s;       // the end of the slice in blocks
         for (int j = 0; j < steps; j++) {
             float step_ = (t - before) / float(steps), begin = before + float(j) * step_, dt = step_ * sky.geo.z;       // the tables count in kilometres
-            float clear = 0.0;          // shadows are finer than the air: more places a slice, spread evenly, so their edges are no stairs
-            for (int k = 0; k < looks; k++) {
-                float b = begin + (float(k) + 0.5) / float(looks) * step_;
-                clear += shadowed(d.xz * b, fp.eye.w + b * (d.y + fp.bend.x * flatWay * b));
-            }
-            clear /= float(looks);
             vec3 P = P0 + D * ((begin + 0.5 * step_) * sky.geo.z);
             float r = max(length(P), BOTTOM + 0.001);
+            vec3 up = normalize(P);
+            float sunLit = raySphere(up * (r + PLANET_OFFSET), S, BOTTOM) >= 0.0 ? 0.0 : 1.0, moonLit = moon && raySphere(up * (r + PLANET_OFFSET), Sm, BOTTOM) < 0.0 ? 1.0 : 0.0;
+            float clear = 0.0;          // shadows are finer than the air: more places a slice, spread evenly, so their edges are no stairs
+            if ((bySun ? sunLit : moonLit) > 0.0) for (int k = 0; k < looks; k++) {
+                float b = begin + (float(k) + 0.5) / float(looks) * step_;
+                vec3 at = vec3(d.x * b, fp.eye.w + b * (d.y + fp.bend.x * flatWay * b), d.z * b);
+                clear += shadowed(at.xz, at.y) * cloudShade(at);
+            }
+            clear /= float(looks);
             Med plain = medium(r - BOTTOM), m = plain;
             float above = 0.0;
             if (fp.weatherOn.y > 0.0) {
@@ -122,20 +119,20 @@ void main() {
                 m = hazy(plain, r - BOTTOM, w);
                 above = hazeAbove(r - BOTTOM, w);
             }
-            vec3 up = normalize(P), st = exp(-dt * m.ext), plainSt = exp(-dt * plain.ext);
-            float sunCos = dot(up, S), lit = raySphere(up * (r + PLANET_OFFSET), S, BOTTOM) >= 0.0 ? 0.0 : 1.0;
-            vec3 light = lit * transmittanceTo(r, sunCos), round = msLookup(sunCos, r);
+            vec3 st = exp(-dt * m.ext), plainSt = exp(-dt * plain.ext);
+            float grey = fp.cloudLife.w > 0.0 ? 1.0 - cloudGrey(63.0 + (r - BOTTOM) / sky.geo.z) * (1.0 - fp.cloudGrey.y) : 1.0;       // less from all sides, too
+            float sunCos = dot(up, S);
+            vec3 light = sunLit * transmittanceTo(r, sunCos), round = msLookup(sunCos, r);
             float direct = throughHaze(above, sunCos);       // what does not come straight comes from all sides
-            vec3 straight = light * direct * (m.scatM * mieP + m.scatR * rayP), src = (round + light * spread(direct, sunCos)) * m.scat, own = light * (plain.scatM * mieP + plain.scatR * rayP) + round * plain.scat;
+            vec3 straight = light * direct * (m.scatM * mieP + m.scatR * rayP), src = (round + light * spread(direct, sunCos)) * m.scat * grey, own = light * (plain.scatM * mieP + plain.scatR * rayP) + round * plain.scat;
             if (bySun) straight *= clear;
             if (moon) {
                 sunCos = dot(up, Sm);
-                lit = raySphere(up * (r + PLANET_OFFSET), Sm, BOTTOM) >= 0.0 ? 0.0 : 1.0;
-                light = lit * transmittanceTo(r, sunCos) * MOON_TINT * sky.moonDir.w;
+                light = moonLit * transmittanceTo(r, sunCos) * MOON_TINT * sky.moonDir.w;
                 round = msLookup(sunCos, r) * MOON_TINT * sky.moonDir.w;
                 direct = throughHaze(above, sunCos);
                 vec3 more = light * direct * (m.scatM * mieM + m.scatR * rayM);
-                src += (round + light * spread(direct, sunCos)) * m.scat;
+                src += (round + light * spread(direct, sunCos)) * m.scat * grey;
                 own += light * (plain.scatM * mieM + plain.scatR * rayM) + round * plain.scat;
                 straight += bySun ? more : more * clear;
             }
