@@ -1,0 +1,36 @@
+{
+  "name": "storm-above",
+  "position": [
+    3872,
+    2300,
+    -1720,
+    90,
+    14
+  ],
+  "time": 6000,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:20;damp:0.8;low:0.7;rising:0.8;inst:1;storm:0.8;rain:0.7;wind:6"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 3872 2300 -1720 90 14"
+  ],
+  "views": [
+    {
+      "name": "w",
+      "yaw": 90,
+      "pitch": 14
+    },
+    {
+      "name": "s",
+      "yaw": 0,
+      "pitch": 22
+    }
+  ]
+}

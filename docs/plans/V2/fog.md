@@ -11,7 +11,7 @@ Design and plan: `docs/superpowers/` of Geoforge, `2026-12-25-weather-*`. Number
 | `fog.glsl` | fog at a place and a height, between two heights (exact), what sunlight gets through and what is scattered; `fogOnLand` dims the sun on what lies in or under fog |
 | `NearAir`, `AIR_RAYS` in `shade.comp` | near grid 80 x 45 x 64 to 256 blocks: does the sun or moon reach the cell (one ray), light from all sides (open cells: worked out; under a roof: one random ray), lamps through the light tree. A quarter of the cells a frame, kept 12 to 24 looks |
 | `near_air.comp` | adds up fog and haze from the eye on, 160 x 90 x 64; lamps in hands without history |
-| `air_lay.comp` | lays it over the picture: distant fog walked pixel by pixel (14 steps), then the haze of the first 256 blocks taken out and the near grid's put in |
+| `air_lay.comp` | lays it over the picture: the haze of the first 256 blocks taken out and the near grid's put in. Distant fog: on the clouds' rays (`softUpTo`); only under a sky without clouds walked here, pixel by pixel (14 steps) |
 
 | `CaveFog` | damp air deep in caves, from the biomes around the camera |
 

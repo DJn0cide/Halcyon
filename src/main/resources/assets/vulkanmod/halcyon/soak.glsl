@@ -45,13 +45,21 @@ void soakIn(vec3 P, vec3 n, float t, float share, bool plant, inout vec3 albedo,
     if (dot(bump, bump) > 0.0) bump = normalize(mix(normalize(bump), n, puddle));          // water lies flat
     float rain = uintBitsToFloat(F.soak.z), fade = 1.0 - smoothstep(8.0, 16.0, t);
     if (rain <= 0.0 || fade <= 0.0) return;
-    // a drop in each cell of half a block: a ring that grows and dies
-    ivec2 cell = ivec2(floor(at * 2.0));
-    float when = fract(uintBitsToFloat(F.soak.w) * 1.5 + soakHash(cell & 2047));
-    vec2 middle = (vec2(cell) + 0.3 + 0.4 * vec2(soakHash((cell + 17) & 2047), soakHash((cell + 39) & 2047))) * 0.5, from = at - middle;
-    float far_ = length(from), off = (far_ - 0.14 * when) / 0.015;
-    if (far_ > 1e-3) {
-        float tilt = -off * exp(-off * off) * (1.0 - when) * 0.25 * min(rain * 2.0, 1.0) * puddle * fade;
-        bump = normalize((dot(bump, bump) > 0.0 ? bump : n) + vec3(from.x, 0.0, from.y) / far_ * tilt);
+    // Drops at random: rings that grow and die, in two grids of cells of half a block, one shifted against the other. A cell's turn comes every 2/3 s; each time the drop falls
+    // somewhere else in it, and in a light rain often not at all.
+    vec2 tilted = vec2(0.0);
+    float time = uintBitsToFloat(F.soak.w) * 1.5;          // whole at the clock's wrap (3,600 s)
+    for (int g = 0; g < 2; g++) {
+        vec2 p = at * 2.0 + float(g) * vec2(0.5, 0.37);
+        ivec2 cell = ivec2(floor(p)) & 2047;
+        float run = time + soakHash(cell + g * 71);
+        ivec2 turn = cell + int(run) * ivec2(3011, 5839) + g * 9973;
+        if (soakHash(turn + 5) > rain) continue;
+        float when = fract(run);
+        vec2 from = (fract(p) - 0.3 - 0.4 * vec2(soakHash(turn + 17), soakHash(turn + 39))) * 0.5;
+        float far_ = length(from), off = (far_ - 0.14 * when) / 0.015;
+        if (far_ > 1e-3) tilted += from / far_ * (-off * exp(-off * off) * (1.0 - when));
     }
+    tilted *= 0.25 * min(rain * 2.0, 1.0) * puddle * fade;
+    if (tilted != vec2(0.0)) bump = normalize((dot(bump, bump) > 0.0 ? bump : n) + vec3(tilted.x, 0.0, tilted.y));
 }

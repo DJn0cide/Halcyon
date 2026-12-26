@@ -419,11 +419,11 @@ public final class PrimaryPass {
                 double[] at = {cam[0] + eye.x - scene.rebaseX(), cam[1] + eye.y - scene.rebaseY(), cam[2] + eye.z - scene.rebaseZ()};
                 boolean within = NearAir.hasClouds();             // those close by are in the grid, which then lies before all others
                 NearAir.place(slot, at);
-                if (over && within) NearAir.distantFog(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
-                if (over && !within) NearAir.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), true);
+                boolean marched = CloudPass.carriesFog();
+                if (over && !within) NearAir.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), !marched);
                 Lightning.update(cam[0], cam[1], cam[2]);
                 CloudPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
-                if (!over || within) NearAir.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), !over);
+                if (!over || within) NearAir.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), !over && !marched);
                 RainPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), FarPass.paramsAddress(slot), invViewProj, eye, cam[0] + eye.x, cam[1] + eye.y, cam[2] + eye.z,
                         ShadePass.cameraInWater() || SkyPass.airless());
             }

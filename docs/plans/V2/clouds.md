@@ -56,7 +56,7 @@ Nothing collects frames then (`UpscalePass.collects`): the rays' noise and the f
 - Haze: directions x looks for the sun on each piece of the way: Low 96 x 54, 1; Medium 128 x 72, 2; High 160 x 90, 3; Ultra 240 x 135, 5. The 64 distances stay, all lookups count on them.
 
 ## Rain and snow
-Halcyon's own since W5 (`rain.md`): drops near the camera, curtains and the rainbow in `cloudmarch.glsl` under wet clouds. The game's rain picture is off (`RainBelowCloudsM`).
+Halcyon's own since W5 (`rain.md`): drops near the camera; rain, fog and the rainbow in the march of `cloudmarch.glsl` (`softUpTo`), one air with the clouds. The game's rain picture is off (`RainBelowCloudsM`).
 
 ## Gotchas
 - **The eye's place in a noise wraps**, so it may only be multiplied by whole numbers: at 0.29 every tower changed its shape at each line of 1,024 blocks. The heads of towers have their own place, `cloudDrift.zw`, repeating after 3,520 (`CloudPassTest.headsKeepTheirPlace`).

@@ -1,5 +1,5 @@
 #version 460
-// The clouds along the camera's rays (docs/plans/V2/clouds.md), at half size, after far land has written how far the land is. Long steps until there is cloud, one back, then fine ones.
+// The clouds, the rain and the fog along the camera's rays (docs/plans/V2/clouds.md), at half size, after far land has written how far the land is. Long steps until there is cloud, one back, then fine ones.
 // Out: light the clouds send here (without the air before them) and what passes them; how far off they are, in the middle and where they begin.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -16,9 +16,10 @@ layout(set = 0, binding = 9) uniform sampler2D hazeSun;
 layout(set = 0, binding = 10) uniform sampler3D cloudMapC;
 layout(set = 0, binding = 11) uniform sampler2DArray veilFibres;
 layout(set = 0, binding = 12) uniform sampler2DArray veilCells;
-layout(set = 0, binding = 13, rgba16f) uniform writeonly image2D outLight;
-layout(set = 0, binding = 14, rg16f) uniform writeonly image2D outFar;
-layout(set = 0, binding = 15, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+layout(set = 0, binding = 13) uniform sampler2D fogMap;
+layout(set = 0, binding = 14, rgba16f) uniform writeonly image2D outLight;
+layout(set = 0, binding = 15, rg16f) uniform writeonly image2D outFar;
+layout(set = 0, binding = 16, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 #include "skycommon.glsl"
 #include "skylookup.glsl"
 #include "farparams.glsl"
@@ -30,6 +31,8 @@ layout(push_constant) uniform MarchPush { FarParams fp; int frame; int spaced; f
 #include "hazeshadow.glsl"
 #include "veil.glsl"
 #include "rainair.glsl"
+#define FOG_IN_MARCH          // the fog past the near grid is on these rays (air_lay.comp has it only where there are no clouds)
+#include "fog.glsl"
 #include "cloudmarch.glsl"
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy), size = imageSize(outLight);

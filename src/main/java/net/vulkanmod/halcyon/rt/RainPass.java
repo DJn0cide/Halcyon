@@ -215,9 +215,9 @@ public final class RainPass {
         if (failed || level == null) return;
         long now = System.nanoTime();
         drawnAt = now;
-        boolean lit = Lightning.light > 0 || Lightning.bolt > 0;
+        boolean lit = Lightning.light > 0, above = y > CloudPass.rainTop();          // the bolt is cloud_lay's
         lastHard = 0;
-        if (under || y > CloudPass.rainTop()) return;
+        if (under || above && !lit) return;
         double dt = lastNanos == 0 ? 1 : Math.min(1, (now - lastNanos) * 1e-9);
         lastNanos = now;
         if (!HazeAir.here(level, x, z, air)) return;
@@ -229,7 +229,7 @@ public final class RainPass {
         windZ += (air[WeatherSource.WIND_Z] - windZ) * k;
         // the height the wind's lean is counted from follows the eye slowly: a jump must not shift the rain aside
         leanFrom = Math.abs((float) y - leanFrom) > 32 ? (float) y : leanFrom + ((float) y - leanFrom) * (float) Math.min(1, dt * 0.2);
-        float hard = Math.clamp((rain - 0.05f) / 0.6f, 0, 1);
+        float hard = above ? 0 : Math.clamp((rain - 0.05f) / 0.6f, 0, 1);          // above the clouds nothing falls, but the land below still flashes
         frost = snowShare(air[WeatherSource.TEMPERATURE]);
         if (hard <= 0 && !lit) return;
         try (MemoryStack stack = outer.push()) {
@@ -270,11 +270,10 @@ public final class RainPass {
                 lastHard = hard;
             }
             if (!lit) return;
-            if (flash == null) flash = new ImageStage("flash.comp", "lightning", 3, 1, false, 64, 1);
-            ByteBuffer push = stack.calloc(64).putLong(0, params).putLong(8, address + HEADER);
+            if (flash == null) flash = new ImageStage("flash.comp", "lightning", 3, 1, false, 48, 1);
+            ByteBuffer push = stack.calloc(48).putLong(0, params).putLong(8, address + HEADER);
             push.putFloat(16, (float) (x - originX)).putFloat(20, (float) y).putFloat(24, (float) (z - originZ));
             push.putFloat(32, Lightning.x).putFloat(36, Lightning.y).putFloat(40, Lightning.z).putFloat(44, Lightning.light);
-            push.putFloat(48, Lightning.boltFoot).putFloat(52, Lightning.boltTop).putFloat(56, Lightning.seed).putFloat(60, Lightning.bolt);
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "lightning");
             CloudPass.barrier(cb, stack);
             flash.record(cb, slot, 0, stack, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.ALBEDO], g.view[GBuffer.NORMAL]}, new long[]{colourView}, 0, 0, g.width, g.height, push);

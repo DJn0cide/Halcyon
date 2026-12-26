@@ -19,7 +19,7 @@ import java.util.Set;
  * everyone. Their light is laid over the picture after everything that collects frames (cloud_lay.comp, flash.comp), so it comes and goes in one frame. Render thread.
  */
 final class Lightning {
-    private static final int CELL = 4096, SLOT = 4, REACH = 1;                     // blocks a cell, seconds a slot, cells to every side that are asked
+    private static final int CELL = 4096, SLOT = 4, REACH = 2;                     // blocks a cell, seconds a slot, cells to every side that are asked (some 10 km)
     private static final int SIDE = 2 * REACH + 1, TRIES = 3;                       // places of a cell tried for one that lies in the storm
     private static final float CHANCE = 0.35f;                                      // of a strike in a cell in a slot: a storm all around strikes 0.8 times a second
     private static final double NEAR = 200;                                         // closer than this the server strikes, with damage

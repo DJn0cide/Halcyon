@@ -1,0 +1,31 @@
+{
+  "name": "storm-2k-night",
+  "position": [
+    3872,
+    230,
+    -1720,
+    90,
+    3
+  ],
+  "time": 18000,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:22;damp:0.6;low:0.85;rising:0.8;inst:1;storm:1;rain:0.7;wind:6;sx:2272;sz:-1720;spot:900;flash:1.2"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 3872 230 -1720 90 3"
+  ],
+  "views": [
+    {
+      "name": "w",
+      "yaw": 90,
+      "pitch": 0
+    }
+  ]
+}

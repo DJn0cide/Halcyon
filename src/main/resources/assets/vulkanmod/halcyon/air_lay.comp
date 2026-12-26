@@ -1,5 +1,6 @@
 #version 460
-// Lays fog over the picture, and the shadows in the air of the first blocks (docs/plans/V2/fog.md). Fog further off is walked here, pixel by pixel. The haze is in the picture already:
+// Lays fog over the picture, and the shadows in the air of the first blocks (docs/plans/V2/fog.md). Fog further off is walked here, pixel by pixel, only where there are no clouds:
+// else it is on their rays (cloud_march.comp). The haze is in the picture already:
 // that of the first 256 blocks is taken out again and the near grid's, which has the shadows, put in its place.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -44,8 +45,8 @@ void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(px, fp.dims.xy))) return;
     float z = texelFetch(gHitT, px, 0).r;
-    bool near_ = fp.fogWaves.z > 0.0;         // steps < 0: only the fog in the distance, for when the clouds lie before it; 0: only the air close by
-    int looks = abs(steps);
+    bool near_ = fp.fogWaves.z > 0.0;
+    int looks = steps;          // 0: only the air close by
     vec2 uv = (vec2(px) + 0.5 + fp.jitter.xy) / vec2(fp.dims.xy);
     vec4 far = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
     vec3 d = normalize(far.xyz / far.w - fp.eye.xyz), sum = imageLoad(colour, px).rgb;
@@ -83,7 +84,7 @@ void main() {
             }
         }
     }
-    if (near_ && steps >= 0) {
+    if (near_) {
         float m = z < 0.0 ? NEAR_END : min(z, NEAR_END), s = nearSlice(m) * float(NEAR_RAYS.z);
         vec4 n = mix(vec4(0, 0, 0, 1), textureLod(nearAir, vec3(uv, max(s - 0.5, 0.5) / float(NEAR_RAYS.z)), 0.0), min(s, 1.0));
         vec4 f = z >= 0.0 && z <= 12.0 || fp.lens.z <= 0.0 ? vec4(0, 0, 0, 1) : airTo(d, uv, hazed(m) * fp.lens.z);

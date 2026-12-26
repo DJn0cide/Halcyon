@@ -1,5 +1,5 @@
 #version 460
-// A flash of lightning on the open land, and its bolt (Lightning.java, docs/plans/V2/rain.md), over the picture before the upscaler. Only while one is lit.
+// A flash of lightning on the open land (Lightning.java, docs/plans/V2/rain.md), over the picture before the upscaler. Only while one is lit. The bolt: cloud_lay.comp.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler2D gHitT;
@@ -13,7 +13,6 @@ layout(push_constant) uniform FlashPush {
     FarParams fp; Columns columns;          // Columns: RainPass's table (precip.comp)
     vec4 eye;       // xz: the eye from the table's corner, y: its height in the world
     vec4 flash;     // xyz its middle in the cloud from the camera, w how bright
-    vec4 bolt;      // x the height of its foot, y of its cloud (from the camera), z a seed, w how bright (0: none)
 };
 uint hash(uvec3 v) {
     v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
@@ -45,48 +44,11 @@ void flashLand(ivec2 px, vec3 d, float land) {
     vec4 c = imageLoad(colour, px);
     imageStore(colour, px, vec4(c.rgb + albedo * vec3(0.7, 0.8, 1.0) * (flash.w * 0.9 * facing / (1.0 + far2 / (500.0 * 500.0))), c.a));
 }
-// How far aside a line with this seed runs at a height (0 its foot, 1 the cloud): kinks at four sizes.
-float crook(float up, uint seed, float size) {
-    float side = 0.0;
-    for (int o = 0; o < 4; o++) {
-        float k = up * float(4 << (o * 2)), i = floor(k);
-        side += size * (mix(unit(hash(uvec3(seed, uint(i), uint(o)))), unit(hash(uvec3(seed, uint(i) + 1u, uint(o)))), k - i) * 2.0 - 1.0);
-        size *= 0.4;
-    }
-    return side;
-}
-// The bolt: a crooked line from the cloud down to its foot with two branches, drawn where nothing lies before it.
-void drawBolt(ivec2 px, vec3 d, float land, float pixel) {
-    vec2 mid = flash.xz - fp.eye.xz, way = d.xz;
-    float flat_ = dot(way, way);
-    if (flat_ < 1e-4) return;
-    float near_ = dot(mid, way) / flat_;          // blocks along the ray to where it passes the bolt
-    if (near_ <= 0.0 || (land >= 0.0 && land < near_)) return;
-    float high = bolt.y - bolt.x, spread = 0.3 * high;
-    float aside = -dot(mid, vec2(-way.y, way.x)) * inversesqrt(flat_);
-    if (abs(aside) > spread + 0.2 * high) return;
-    float up = (fp.eye.y + d.y * near_ - bolt.x) / high;
-    if (up < 0.0 || up > 1.0) return;
-    uint s = uint(bolt.z);
-    float wide = max(0.6, near_ * pixel * 0.8), off = abs(aside - crook(up, s, spread) * (1.0 - up * up));
-    float lit = max(1.0 - off / wide, 0.0) + 0.012 * max(1.0 - off / (wide * 10.0), 0.0);
-    for (uint b = 1u; b <= 2u; b++) {
-        float from = 0.3 + 0.45 * unit(hash(uvec3(s, b, 9u))), down = from - up;
-        if (down <= 0.0 || down > 0.25) continue;
-        float side = crook(from, s, spread) * (1.0 - from * from) + down * high * (b == 1u ? 0.45 : -0.35) + crook(up, s + b * 17u, 0.3 * spread) - crook(from, s + b * 17u, 0.3 * spread);
-        lit = max(lit, 0.4 * (1.0 - down / 0.25) * max(1.0 - abs(aside - side) / wide, 0.0));
-    }
-    if (lit <= 0.0) return;
-    vec4 c = imageLoad(colour, px);
-    imageStore(colour, px, vec4(c.rgb + vec3(0.75, 0.82, 1.0) * (bolt.w * 8.0 * lit / (1.0 + near_ / 3000.0)), c.a));
-}
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(px, fp.dims.xy))) return;
     vec2 uv = (vec2(px) + 0.5 + fp.jitter.xy) / vec2(fp.dims.xy);
     vec4 ndc = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
     vec3 d = normalize(ndc.xyz / ndc.w - fp.eye.xyz);
-    float land = texelFetch(gHitT, px, 0).r;
-    if (flash.w > 0.0) flashLand(px, d, land);
-    if (bolt.w > 0.0) drawBolt(px, d, land, fp.lens.x);
+    flashLand(px, d, texelFetch(gHitT, px, 0).r);
 }

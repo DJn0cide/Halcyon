@@ -828,9 +828,10 @@ Records the clouds: maps, light, march, rebuild, laying over; clock, drift, para
 - L189 `bring(cb, slot, outer, f)`
 - L216 `prepare(cb, slot, outer, params, x, y, z, air...)` — Before the haze: writes the clouds' part of the parameters, renews a part of the maps and of the light.
 - L320 `pictureOf(cb, slot, outer)` — After the haze's tables, before the shading: a part of the picture of the whole sky, and its soft copy.
-- L340 `record(cb, slot, outer, g, colourView)` — After far land: the march, and its picture over the frame's.
-- L387 `destroy(t)`
-- L393 `close()`
+- L340 `carriesFog()` — The march runs, and the far fog is on its rays: air_lay leaves it alone.
+- L343 `record(cb, slot, outer, g, colourView)` — After far land: the march, and its picture over the frame's.
+- L391 `destroy(t)`
+- L397 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/CloudShapes.java`
@@ -1541,10 +1542,9 @@ Air of the first 256 blocks: images and passes for its rays, near_air.comp and a
 - L89 `hasClouds()` — The clouds close by are in the grid this frame: it is laid after the march, which begins behind it.
 - L90 `layStage()`
 - L91 `lay(cb, slot, stack, g, colourView, steps)`
-- L98 `place(slot, eyeInScene)` — Once, before both #distantFog and the clouds.
-- L101 `distantFog(cb, slot, outer, g, colourView)` — From above the clouds, with some close by: the fog on the land goes under them, the grid with the clouds ov...
-- L111 `record(cb, slot, outer, g, colourView, distant)` — Over the picture that has far land in it; before or after the clouds, whichever is nearer.
-- L142 `close()`
+- L98 `place(slot, eyeInScene)` — Once, before the clouds.
+- L101 `record(cb, slot, outer, g, colourView, distant)` — Over the picture that has far land in it; before or after the clouds, whichever is nearer.
+- L132 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/NearMask.java`
@@ -1742,10 +1742,10 @@ Near rain and snow (table of open columns around the camera) and the wet ground'
 - L192 `rows(level, heights, heightX, heightZ, SOA...)`
 - L200 `buffers(bytes)`
 - L211 `record(cb, slot, outer, g, colourView, param...)` — After the clouds and the near air: what the falling layers need of this frame, for #display, and a flash of...
-- L287 `fail(t)`
-- L297 `display(cb, slot, outer, g, source, exposure,...)` — The display pass while something falls (precip.comp): the upscaled picture, the layers over it, exposure an...
-- L340 `closeMist()`
-- L348 `close()`
+- L286 `fail(t)`
+- L296 `display(cb, slot, outer, g, source, exposure,...)` — The display pass while something falls (precip.comp): the upscaled picture, the layers over it, exposure an...
+- L339 `closeMist()`
+- L347 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RayReconstruction.java`
@@ -4820,27 +4820,27 @@ Upstream VulkanMod.
 ### `src/main/resources/assets/vulkanmod/halcyon/air_lay.comp`
 Lays fog over the picture: distant fog walked per pixel, the first 256 blocks from the near grid.
 <!-- auto -->
-- L6 binding 0: sampler3D `nearAir`
-- L7 binding 1: sampler3D `air`
-- L8 binding 2: sampler2D `gHitT`
-- L9 binding 3: sampler2D `fogMap`
-- L10 binding 4: sampler2D `hazeSun`
-- L11 binding 5: sampler3D `cloudLight`
-- L12 binding 6: sampler2D `transLut`
-- L13 binding 7: image2D `colour`
-- L14 binding 8: uniform `SkyParams`
-- L16 include skycommon.glsl
-- L17 include skylookup.glsl
-- L18 include farparams.glsl
-- L19 push constants
-- L20 include airgrid.glsl
-- L21 include cloudshade.glsl
-- L22 include hazeshadow.glsl
-- L23 include skypicture.glsl
-- L24 include neargrid.glsl
-- L26 include fog.glsl
-- L36 `below(d, from, to)` — Where a ray lies lower than any fog: from x to y blocks.
-- L43 `main()`
+- L7 binding 0: sampler3D `nearAir`
+- L8 binding 1: sampler3D `air`
+- L9 binding 2: sampler2D `gHitT`
+- L10 binding 3: sampler2D `fogMap`
+- L11 binding 4: sampler2D `hazeSun`
+- L12 binding 5: sampler3D `cloudLight`
+- L13 binding 6: sampler2D `transLut`
+- L14 binding 7: image2D `colour`
+- L15 binding 8: uniform `SkyParams`
+- L17 include skycommon.glsl
+- L18 include skylookup.glsl
+- L19 include farparams.glsl
+- L20 push constants
+- L21 include airgrid.glsl
+- L22 include cloudshade.glsl
+- L23 include hazeshadow.glsl
+- L24 include skypicture.glsl
+- L25 include neargrid.glsl
+- L27 include fog.glsl
+- L37 `below(d, from, to)` — Where a ray lies lower than any fog: from x to y blocks.
+- L44 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/airgrid.glsl`
@@ -4897,7 +4897,10 @@ Lays the clouds over the picture, before the upscaler.
 - L18 push constants
 - L19 include airgrid.glsl
 - L27 `flashNoise(p)`
-- L34 `main()`
+- L34 `hash(v)`
+- L41 `crook(up, seed, size)` — How far aside a line with this seed runs at a height (0 its foot, 1 the cloud): kinks at four sizes.
+- L51 `boltLit(d, pixel, near_)` — The bolt: a crooked line from the cloud down to its foot with two branches.
+- L74 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud_light.comp`
@@ -4957,21 +4960,23 @@ Clouds along the camera's rays, with their light.
 - L16 binding 10: sampler3D `cloudMapC`
 - L17 binding 11: sampler2DArray `veilFibres`
 - L18 binding 12: sampler2DArray `veilCells`
-- L19 binding 13: image2D `outLight`
-- L20 binding 14: image2D `outFar`
-- L21 binding 15: uniform `SkyParams`
-- L22 include skycommon.glsl
-- L23 include skylookup.glsl
-- L24 include farparams.glsl
-- L25 include airgrid.glsl
-- L26 push constants
-- L28 include cloudshade.glsl
-- L29 include cloud.glsl
-- L30 include hazeshadow.glsl
-- L31 include veil.glsl
-- L32 include rainair.glsl
-- L33 include cloudmarch.glsl
-- L34 `main()`
+- L19 binding 13: sampler2D `fogMap`
+- L20 binding 14: image2D `outLight`
+- L21 binding 15: image2D `outFar`
+- L22 binding 16: uniform `SkyParams`
+- L23 include skycommon.glsl
+- L24 include skylookup.glsl
+- L25 include farparams.glsl
+- L26 include airgrid.glsl
+- L27 push constants
+- L29 include cloudshade.glsl
+- L30 include cloud.glsl
+- L31 include hazeshadow.glsl
+- L32 include veil.glsl
+- L33 include rainair.glsl
+- L35 include fog.glsl
+- L36 include cloudmarch.glsl
+- L37 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud_noise.comp`
@@ -5014,9 +5019,10 @@ The clouds along a ray, low ones marched, the middle and high layer laid in wher
 - L153 `cloudSends(at, p, spot)` — What a place in a low cloud sends on of the light that falls on it.
 - L206 `rainOf(at, column)` — The rain of a place (x, z from the eye, y in the world) as the cloud map has it: how much mist it makes (mi...
 - L215 `rainAround(y, full, sine)` — The sky's light from all sides on rain at a height: fogAround of fog.glsl, so that the near grid and the ma...
-- L224 `rainAlong(d, flat_, land, jitter, at_, begins_)`
-- L261 `layIn(v, at, sum, light, mean, begins)`
-- L270 `cloudsAlong(d, land, jitter, finer, dist)` — The clouds along a ray from the height gEyeY over the camera's place, up to the land.
+- L225 `softSetup(d, flat_, land, jitter)`
+- L252 `softUpTo(t, d, flat_, sum, light, mean, begins)` — Every piece whose middle lies before t: its rain (the shafts, the near grid's look) and its fog, lit by the...
+- L292 `layIn(v, at, sum, light, mean, begins)`
+- L301 `cloudsAlong(d, land, jitter, finer, dist)` — The clouds along a ray from the height gEyeY over the camera's place, up to the land.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloudshade.glsl`
@@ -5267,11 +5273,9 @@ A flash of lightning on the open land, and its bolt, over the picture before the
 - L8 binding 3: image2D `colour`
 - L9 include farparams.glsl
 - L12 push constants
-- L18 `hash(v)`
-- L29 `flashLand(px, d, land)` — What a flash lights: the open land around it.
-- L49 `crook(up, seed, size)` — How far aside a line with this seed runs at a height (0 its foot, 1 the cloud): kinks at four sizes.
-- L59 `drawBolt(px, d, land, pixel)` — The bolt: a crooked line from the cloud down to its foot with two branches, drawn where nothing lies before...
-- L83 `main()`
+- L17 `hash(v)`
+- L28 `flashLand(px, d, land)` — What a flash lights: the open land around it.
+- L47 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/fog.glsl`
@@ -5484,7 +5488,7 @@ Rain and snow in the air, for the fog grid and the far curtains: how much mist b
 - L24 `rainLumps(u, mask)`
 - L32 `rainShafts(p, wide)`
 - L47 `rainDensity(amount, t)` — How much one block takes t blocks off where so much mist falls (mistOf), without the shafts.
-- L52 `strikeLight(from)` — A stroke of lightning is a lamp in the air (from: the place from the camera).
+- L54 `strikeLight(from)` — A stroke of lightning is a lamp in the air (from: the place from the camera).
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/relief.glsl`

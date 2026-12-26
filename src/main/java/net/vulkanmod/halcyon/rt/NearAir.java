@@ -87,29 +87,19 @@ final class NearAir {
 
     /** The clouds close by are in the grid this frame: it is laid after the march, which begins behind it. */
     static boolean hasClouds() { return cast && !failed && CloudPass.closeBy() && FarPass.airBefore(); }
-    private static void layStage() { if (lay == null) lay = new ImageStage("air_lay.comp", "air laid", 7, 1, true, 16, 2).linear(0, 1, 4, 6).repeating(3, 5); }
+    private static void layStage() { if (lay == null) lay = new ImageStage("air_lay.comp", "air laid", 7, 1, true, 16, 1).linear(0, 1, 4, 6).repeating(3, 5); }
     private static void lay(VkCommandBuffer cb, int slot, MemoryStack stack, GBuffer g, long colourView, int steps) {
-        lay.record(cb, slot, steps < 0 ? 1 : 0, stack, new long[]{cast ? air[2] : FarPass.airView(), FarPass.airView(), g.view[GBuffer.HIT_T], FogMap.view(), FarPass.hazeSunView(), FarPass.cloudLight(), SkyPass.transView()},
+        lay.record(cb, slot, 0, stack, new long[]{cast ? air[2] : FarPass.airView(), FarPass.airView(), g.view[GBuffer.HIT_T], FogMap.view(), FarPass.hazeSunView(), FarPass.cloudLight(), SkyPass.transView()},
                 new long[]{colourView}, SkyPass.ubo(slot), 64, g.width, g.height, stack.calloc(16).putLong(0, FarPass.paramsAddress(slot)).putInt(8, UpscalePass.collects() ? frame : 0).putInt(12, steps));
         CloudPass.barrier(cb, stack);
     }
 
-    /** Once, before both {@link #distantFog} and the clouds. */
+    /** Once, before the clouds. */
     static void place(int slot, double[] eyeInScene) { if (!failed && (cast || FogMap.on())) FarPass.nearAir(slot, cast, hasClouds(), eyeInScene); }
 
-    /** From above the clouds, with some close by: the fog on the land goes under them, the grid with the clouds over them. */
-    static void distantFog(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView) {
-        if (failed || !FogMap.on() || !FarPass.airBefore() || ShadePass.cameraInWater()) return;
-        try (MemoryStack stack = outer.push()) {
-            layStage();
-            CloudPass.barrier(cb, stack);
-            lay(cb, slot, stack, g, colourView, -SkyQuality.fog.steps);
-        }
-    }
-
-    /** Over the picture that has far land in it; before or after the clouds, whichever is nearer. distant: with the fog far off. */
+    /** Over the picture that has far land in it; before or after the clouds, whichever is nearer. distant: with the fog far off, which the march of the clouds does not have. */
     static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView, boolean distant) {
-        if (failed || !cast && !FogMap.on() || !air() || ShadePass.cameraInWater()) return;
+        if (failed || !cast && (!distant || !FogMap.on()) || !air() || ShadePass.cameraInWater()) return;
         try (MemoryStack stack = outer.push()) {
             layStage();
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "fog");

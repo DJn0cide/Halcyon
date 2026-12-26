@@ -1,4 +1,4 @@
-// Rain and snow as stuff in the air (docs/plans/V2/rain.md): how much close by, and where drops and flakes send light. For near_air.comp and the far rain of cloudmarch.glsl.
+// Rain and snow as stuff in the air (docs/plans/V2/rain.md): how much close by, and where drops and flakes send light. For near_air.comp and the march of cloudmarch.glsl.
 // Include after farparams.glsl and the push constants that hold fp.
 const float RAIN_NEAR = 0.002, RAIN_FAR = 0.0008;          // 1 / block in heavy rain (0.7), close by and far off
 // How much mist an intensity of rain or snow (0 to 1) makes: hardly any from a drizzle, twice a heavy rain's from a downpour. RainPass.mistOf too.
@@ -48,6 +48,8 @@ float rainDensity(float amount, float t) {
     float far = smoothstep(24.0, 160.0, t);
     return mix(amount * RAIN_NEAR, min(amount, sqrt(amount)) * RAIN_FAR, far) * mix(1.0, 1.4, fp.rainAir.y);          // snow hides more than rain
 }
+// Rain sends back less of the light than cloud: its curtains stand darker than the clouds they hang from. Snow stays nearly as white.
+float rainShade() { return mix(0.55, 0.9, fp.rainAir.y); }
 // A stroke of lightning is a lamp in the air (from: the place from the camera).
 vec3 strikeLight(vec3 from) {
     if (fp.strike.w <= 0.0) return vec3(0.0);

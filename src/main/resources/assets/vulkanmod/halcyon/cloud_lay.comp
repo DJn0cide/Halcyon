@@ -15,7 +15,7 @@ layout(set = 0, binding = 8, std140) uniform SkyParams { vec4 sunDir; vec4 geo; 
 #include "skylookup.glsl"
 #include "farparams.glsl"
 // blown: blocks the wind has carried the clouds since the last frame; soft: nothing collects the frames; flash: lightning in a cloud, xyz from the camera, w how bright (Lightning.java)
-layout(push_constant) uniform LayPush { FarParams fp; vec2 blown; int soft; vec4 flash; };
+layout(push_constant) uniform LayPush { FarParams fp; vec2 blown; int soft; vec4 flash; vec4 bolt; };          // bolt: x the height of its foot, y of its cloud (from the camera), z a seed, w how bright (0: none)
 #include "airgrid.glsl"
 vec4 airTo(vec3 d, vec2 uv, float t) {          // as in farlight.glsl
     float t0 = airStart(d), s = pow(clamp((t - t0) / max(fp.bend.w - t0, 1.0), 0.0, 1.0), 1.0 / 3.0) * float(AIR_GRID.z);
@@ -31,6 +31,46 @@ float flashNoise(vec3 p) {
     return mix(mix(mix(flashHash(i), flashHash(i + ivec3(1, 0, 0)), f.x), mix(flashHash(i + ivec3(0, 1, 0)), flashHash(i + ivec3(1, 1, 0)), f.x), f.y),
                mix(mix(flashHash(i + ivec3(0, 0, 1)), flashHash(i + ivec3(1, 0, 1)), f.x), mix(flashHash(i + ivec3(0, 1, 1)), flashHash(i + 1), f.x), f.y), f.z);
 }
+uint hash(uvec3 v) {
+    v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16; v.x += v.y * v.z;
+    return v.x;
+}
+float unit(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }
+// How far aside a line with this seed runs at a height (0 its foot, 1 the cloud): kinks at four sizes.
+float crook(float up, uint seed, float size) {
+    float side = 0.0;
+    for (int o = 0; o < 4; o++) {
+        float k = up * float(4 << (o * 2)), i = floor(k);
+        side += size * (mix(unit(hash(uvec3(seed, uint(i), uint(o)))), unit(hash(uvec3(seed, uint(i) + 1u, uint(o)))), k - i) * 2.0 - 1.0);
+        size *= 0.4;
+    }
+    return side;
+}
+// The bolt: a crooked line from the cloud down to its foot with two branches. The light of it on the ray d, 0 for none; near_: how far off it is.
+float boltLit(vec3 d, float pixel, out float near_) {
+    near_ = 0.0;
+    vec2 mid = flash.xz - fp.eye.xz, way = d.xz;
+    float flat_ = dot(way, way);
+    if (flat_ < 1e-4) return 0.0;
+    near_ = dot(mid, way) / flat_;          // blocks along the ray to where it passes the bolt
+    if (near_ <= 0.0) return 0.0;
+    float high = bolt.y - bolt.x, spread = 0.3 * high;
+    float aside = -dot(mid, vec2(-way.y, way.x)) * inversesqrt(flat_);
+    if (abs(aside) > spread + 0.2 * high) return 0.0;
+    float up = (fp.eye.y + d.y * near_ - bolt.x) / high;
+    if (up < 0.0 || up > 1.0) return 0.0;
+    uint s = uint(bolt.z);
+    float wide = max(0.8, near_ * pixel * 1.2), off = abs(aside - crook(up, s, spread) * (1.0 - up * up));
+    float lit = max(1.0 - off / wide, 0.0) + 0.03 * max(1.0 - off / (wide * 12.0), 0.0);          // and a glow along it
+    for (uint b = 1u; b <= 2u; b++) {
+        float from = 0.3 + 0.45 * unit(hash(uvec3(s, b, 9u))), down = from - up;
+        if (down <= 0.0 || down > 0.25) continue;
+        float side = crook(from, s, spread) * (1.0 - from * from) + down * high * (b == 1u ? 0.45 : -0.35) + crook(up, s + b * 17u, 0.3 * spread) - crook(from, s + b * 17u, 0.3 * spread);
+        lit = max(lit, 0.4 * (1.0 - down / 0.25) * max(1.0 - abs(aside - side) / wide, 0.0));
+    }
+    return lit * bolt.w * 24.0 / (1.0 + near_ / 6000.0);
+}
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(px, fp.dims.xy))) return;
@@ -41,12 +81,18 @@ void main() {
     if (land < 0.0) land = 1e6;
     vec4 sum = vec4(0.0);
     float far = 0.0, weight = 0.0;
+    float strikeAt = 0.0, struck = 0.0;
+    if (bolt.w > 0.0) {
+        vec4 n = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
+        struck = boltLit(normalize(n.xyz / n.w - fp.eye.xyz), fp.lens.x, strikeAt);
+        if (strikeAt > land) struck = 0.0;
+    }
     if (land >= 1e6) {          // the sky: no cloud lies behind it, so the card's own filtering will do. Without an upscaler four of them, half a ray apart, which is as soft as the nine below
         vec2 texel = 1.0 / size, at = (q + 0.5) * texel;
         if (soft != 0) sum = 0.25 * (textureLod(cloudSeen, at + 0.5 * texel, 0.0) + textureLod(cloudSeen, at - 0.5 * texel, 0.0)
                                    + textureLod(cloudSeen, at + vec2(0.5, -0.5) * texel, 0.0) + textureLod(cloudSeen, at - vec2(0.5, -0.5) * texel, 0.0));
         else sum = textureLod(cloudSeen, at, 0.0);
-        if (sum.a > 0.999) return;
+        if (sum.a > 0.999 && struck <= 0.0) return;
         vec4 off = textureGather(cloudFar, (vec2(i) + 1.0) * texel, 0), is = vec4(lessThan(off, vec4(5e4)));
         float n = dot(is, vec4(1.0));
         far = n > 0.0 ? dot(off, is) / n : 6e4;
@@ -72,7 +118,7 @@ void main() {
         }
         sum /= all_;
         far /= max(weight, 1e-4);
-        if (sum.a > 0.999) return;
+        if (sum.a > 0.999 && struck <= 0.0) return;
     }
     vec4 ndc = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
     vec3 d = normalize(ndc.xyz / ndc.w - fp.eye.xyz);
@@ -85,10 +131,21 @@ void main() {
     vec4 a = airTo(d, uv, hazed(min(far, land)));
     vec3 lit = sum.rgb;
     if (flash.w > 0.0) {          // laid here, after the frames are collected, so it is there at once and gone at once
-        vec3 from = fp.eye.xyz + d * far - flash.xyz;
-        float near_ = 1.0 / (1.0 + dot(from, from) / (350.0 * 350.0));
-        float lumps = smoothstep(0.25, 0.75, 0.65 * flashNoise(from / 150.0) + 0.35 * flashNoise(from / 55.0));          // billows lit from inside, not one even dome
-        lit += vec3(0.7, 0.8, 1.0) * (flash.w * (0.8 * near_ * near_ + 0.03 * near_) * (0.1 + 1.5 * lumps * lumps)) * (1.0 - sum.a) * (1.0 - sum.a);
+        // By where the ray passes the stroke, not by each pixel's own cloud distance: that jumps from pixel to pixel and drew rings. How deep the cloud lies counts only a little
+        float along = max(dot(flash.xyz - fp.eye.xyz, d), 0.0), deep = clamp(far - along, -2400.0, 2400.0);
+        vec3 by = fp.eye.xyz + d * along - flash.xyz;
+        float near_ = 1.0 / (1.0 + (dot(by, by) + 0.02 * deep * deep) / (420.0 * 420.0));
+        // The cloud's own billows show in the glow: how much this place stands out from the cloud around it (noise of its own drew a mottle over the whole storm)
+        vec2 texel = 1.0 / size, at = (q + 0.5) * texel;
+        float around = 0.0;
+        for (int k = 0; k < 4; k++) around += 0.25 * dot(textureLod(cloudSeen, at + vec2(k < 2 ? -18.0 : 18.0, (k & 1) == 0 ? -18.0 : 18.0) * texel, 0.0).rgb, vec3(0.2126, 0.7152, 0.0722));
+        float shape = clamp((dot(sum.rgb, vec3(0.2126, 0.7152, 0.0722)) + 1e-6) / (around + 1e-6), 0.5, 1.6), soft_ = 0.7 + 0.6 * flashNoise(by / 260.0);
+        lit += vec3(0.7, 0.8, 1.0) * (flash.w * 0.5 * (near_ * near_ + 0.01 * near_) * shape * shape * soft_) * (1.0 - sum.a) * (1.0 - sum.a);
     }
-    imageStore(colour, px, vec4(imageLoad(colour, px).rgb * sum.a + a.rgb * (1.0 - sum.a) + lit * a.a, 1.0));
+    vec3 out_ = imageLoad(colour, px).rgb * sum.a + a.rgb * (1.0 - sum.a) + lit * a.a;
+    if (struck > 0.0) {          // over what lies before it of cloud and rain, and some of it gets through all the same
+        float before = sum.a < 1.0 ? smoothstep(0.5 * far, 1.5 * far, strikeAt) : 0.0;
+        out_ += vec3(0.75, 0.82, 1.0) * struck * mix(1.0, sum.a, 0.8 * before) * a.a;
+    }
+    imageStore(colour, px, vec4(out_, 1.0));
 }
