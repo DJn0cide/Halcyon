@@ -2,13 +2,18 @@
 // traced copy and the motion vectors all include this. w: world position mod 1024 (everything here repeats there: whole numbers only before K).
 // drift: xy how far the wind has carried its gusts, z the plants' own beat (radians), w turbulence; push: xy how far plants lean on average, blocks,
 // z how far they swing, w how far leaves rustle. plant: 1 for what grows from its foot, 0 for leaves and vines, which bend less.
-vec3 swayOffset(vec3 w, vec4 drift, vec4 push, float plant) {
+// The gusts at a place (w: world x, z mod 1024): the wind there is times this, 1 in smooth air. drift as below. Also the falling rain's (precip.comp) and SwayWind.gust's.
+float swayGust(vec2 w, vec4 drift) {
     const float K = 6.28318530718 / 1024.0;
-    vec2 g = (w.xz - drift.xy) * K;                      // gusts stand still in the moving air: 120, 30 and 12 blocks across
+    vec2 g = (w - drift.xy) * K;                         // gusts stand still in the moving air: 120, 30 and 12 blocks across
     float gust = 0.75 * sin(dot(g, vec2(7.0, -5.0)) + 1.2 * sin(dot(g, vec2(3.0, 9.0))))
                + 0.45 * sin(dot(g, vec2(-21.0, 26.0)) + 1.1 * sin(dot(g, vec2(17.0, 8.0))))
                + 0.25 * sin(dot(g, vec2(71.0, 47.0)));
-    gust = max(1.0 + drift.w * gust, 0.05);
+    return max(1.0 + drift.w * gust, 0.05);
+}
+vec3 swayOffset(vec3 w, vec4 drift, vec4 push, float plant) {
+    const float K = 6.28318530718 / 1024.0;
+    float gust = swayGust(w.xz, drift);
     float p = dot(w, vec3(60.0, 34.0, 47.0)) * K, a = drift.z, swing = push.z * (0.4 + 0.6 * gust);
     vec3 off = vec3(sin(a * 5.0 + p) + 0.4 * sin(a * 11.0 + p * 2.0),
                     0.3 * sin(a * 6.0 + p * 2.0 + 1.0),

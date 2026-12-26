@@ -6,7 +6,7 @@ Steps, each ending with the user playing it: 1 falling layers, 2 rain mist + mat
 - While something falls, `precip.comp` is the display pass instead of `tonemap.comp`: upscaled picture, layers, exposure, tone curve. A dry day costs nothing. `RainBelowCloudsM` keeps the game's rain picture off.
 - How hard: `WeatherSource.RAIN` at the camera, eased over 2 s; nothing below 0.05. Rain or snow per column by the biome.
 - A layer is a distance from the eye (High 2, 4, 8, 16 blocks; Low 2 and 8). Upright planes fixed in the world, across x and across z, the two nearest blended, so walking moves them and none pops. One streak or flake in a cell of a plane.
-- Wind shears the planes (rain 9, flakes 1.25 blocks a second), about a height that follows the eye slowly, so a jump does not shift the rain.
+- Wind shears the planes, about a height that follows the eye slowly, so a jump does not shift the rain. It is the plants' wind: their gusts at the camera (`SwayWind.gust` = `swayGust` of `sway.glsl`, taken on over about a second) and their flutter. Rain leans as if it fell 6 blocks a second (at most 45 degrees), flakes 1.25 (at most 63). The same gusts thicken and thin the fall in moving sheets.
 - Hidden under roofs (a table of 64 x 64 open heights) and behind land; through glass and water the limit is what lies behind.
 - Light: the near fog grid where it exists (sun shadow, sky, lamps: while something falls its rays look for lamps), else the sky's brightness and the column's lamp light. A drop shows what is around the place behind it, plus that light. A rain streak also bends the picture: across it, what is behind is read a few pixels aside (no refraction rays; one more read where a streak lies).
 

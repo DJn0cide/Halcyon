@@ -20,6 +20,7 @@ layout(set = 0, binding = 9, std140) uniform SkyParams { vec4 sunDir; vec4 geo; 
 #include "skycommon.glsl"
 #include "skylookup.glsl"
 #include "tonemap.glsl"
+#include "sway.glsl"
 // RainPass.java. The columns around the eye, 64 x 64: bits 0-15 the height above which the sky is open (+32768), 16-17 what falls (1 rain, 2 snow), 18-21 the lamps' light there.
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Precip {
     mat4 invViewProj;
@@ -28,7 +29,8 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Pr
     ivec4 square;     // xy that corner's block, zw the column table's corner from it
     vec4 fall;        // x how hard, 0 to 1, y sunlight left under the clouds, z the height the wind's lean is counted from, w layers
     vec4 lean;        // blocks the wind carries for each block fallen: xy rain, zw snow
-    ivec4 falls;      // x: bit 0 rain somewhere in the table, bit 1 snow
+    ivec4 falls;      // x: bit 0 rain somewhere in the table, bit 1 snow; yz the square's corner mod 1024
+    vec4 gust;        // the gusts of the plants (sway.glsl): xy how far the wind has carried them, z turbulence
     uint columns[];
 };
 layout(push_constant) uniform Push { Precip P; uint curve; } pc;
@@ -70,6 +72,8 @@ void main() {
         float R = float(2 << (i * step_)), S = R * 0.5, cw = R * 0.0625;
         if (R * 0.5 >= limit) break;
         float alphaHere = 0.0, snowHere = 0.0, lampsHere = 0.0, far_ = 0.0, bendHere = 0.0;
+        // sheets: the gusts that bend the plants thicken and thin what falls, and carry that along
+        float sheet = clamp(swayGust(vec2(P.falls.yz) + P.from.xz + flat_ * R, vec4(P.gust.xy, 0.0, P.gust.z)), 0.3, 1.8);
         for (int fall = 0; fall < 2; fall++) {
             if ((P.falls.x >> fall & 1) == 0) continue;
             bool snow = fall == 1;
@@ -93,7 +97,7 @@ void main() {
                     float v = y / ch + time * speed / ch + byteOf(own, 0) + byteOf(own, 1) / 255.0;
                     float row = floor(v);
                     uint one = mixBits(uvec4(own, uint(int(row) & 255), 0x9e3779b9u, 7u));
-                    if (byteOf(one, 0) > P.fall.x * (snow ? 0.32 : 0.6) + 0.04) continue;
+                    if (byteOf(one, 0) > P.fall.x * (snow ? 0.32 : 0.6) * sheet + 0.04) continue;
                     float dv = fract(v), cover, lens = 0.0;
                     if (snow) {
                         float sway = sin(time * 6.2831853 * 360.0 / WRAP + byteOf(one, 1) * 6.2831853 + byteOf(one, 2) * 3.0);

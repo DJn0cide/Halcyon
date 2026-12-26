@@ -70,4 +70,33 @@ class SwayWindTest {
         assertTrue(SwayWind.turbulence(1, 1, 0) < SwayWind.turbulence(1, 1, 1));
         assertEquals(1, SwayWind.turbulence(1, 1, 1), 1e-9);
     }
+
+    /** The gusts of sway.glsl, for what has to sway with the plants: none in smooth air, carried along by the wind, the same every 1,024 blocks. */
+    @Test
+    void gustsAreThoseOfThePlants() {
+        assertEquals(1, SwayWind.gust(100, 200, 0, 0, 0), 1e-9);
+        double here = SwayWind.gust(100, 200, 0, 0, 1);
+        assertEquals(here, SwayWind.gust(103, 196, 3, -4, 1), 1e-9);
+        assertEquals(here, SwayWind.gust(100 + 1024, 200, 0, 0, 1), 1e-6);
+        double least = 9, most = 0;
+        for (int x = 0; x < 1024; x += 3) for (int z = 0; z < 1024; z += 7) {
+            double g = SwayWind.gust(x, z, 0, 0, 1);
+            least = Math.min(least, g);
+            most = Math.max(most, g);
+        }
+        assertEquals(0.05, least, 1e-9);
+        assertTrue(most > 1.8 && most < 2.5, "" + most);
+    }
+
+    /** Rain leans by the wind over its fall speed, and no farther than a limit, in the wind's direction. */
+    @Test
+    void rainLeansWithTheWind() {
+        float[] out = new float[2];
+        RainPass.lean(out, 3, 0, 6, 1);
+        assertEquals(0.5f, out[0], 1e-6f);
+        assertEquals(0f, out[1], 1e-6f);
+        RainPass.lean(out, 60, 60, 6, 1);
+        assertEquals(1f, (float) Math.hypot(out[0], out[1]), 1e-5f);
+        assertEquals(out[0], out[1], 1e-6f);
+    }
 }

@@ -19,6 +19,15 @@ final class SwayWind {
         return Math.min(1, 0.35 + 0.25 * instability + 0.15 * rain + 0.4 * storm);
     }
 
+    /** The gusts of sway.glsl (swayGust) at a place, x and z mod 1024: what the wind there is times this. 1 in smooth air. */
+    static double gust(double x, double z, double driftX, double driftZ, double turbulence) {
+        double k = TURN / WRAP, gx = (x - driftX) * k, gz = (z - driftZ) * k;
+        double g = 0.75 * Math.sin(7 * gx - 5 * gz + 1.2 * Math.sin(3 * gx + 9 * gz))
+                + 0.45 * Math.sin(-21 * gx + 26 * gz + 1.1 * Math.sin(17 * gx + 8 * gz))
+                + 0.25 * Math.sin(71 * gx + 47 * gz);
+        return Math.max(1 + turbulence * g, 0.05);
+    }
+
     /** Blocks a plant leans on average in a wind of so many blocks a second: a hand's breadth in a fresh breeze, a third of a block in a storm. */
     static double lean(double speed) { return 0.32 * (1 - Math.exp(-Math.pow(speed / 9, 1.5))); }
     static double swing(double speed) { return 0.008 + 0.055 * (1 - Math.exp(-speed / 5)); }

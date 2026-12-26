@@ -1723,19 +1723,20 @@ Radiance cache (M5 5.8): GPU hash table of light on block faces; buffer, per-fra
 Near rain and snow (table of open columns around the camera) and the wet ground's table and amount.
 <!-- auto -->
 - L28 class `RainPass` — The falling rain and snow (precip.comp, docs/plans/V2/rain.md): how hard from the weather at the camera (th...
-- L52 `RainPass()`
-- L55 `draws()` — The rays draw the world, so the rain too, if there is any: the game need not.
-- L58 `falls()` — Is something falling around the camera?
-- L61 `column(level, x, z, pos)`
-- L71 `look(level, eyeX, eyeZ)` — All of the table anew when the eye has gone far from its middle, else a few rows a frame.
-- L81 `rows(level, into, fromX, fromZ, row, count)`
-- L87 `soak(frame, slot, x, y, z, under)` — For primary.comp, at byte 400 of the frame block: how wet the ground is, and from which height up the sky i...
-- L126 `rows(level, heights, heightX, heightZ, SOA...)`
-- L134 `buffers(bytes)`
-- L145 `record(cb, slot, outer, g, colourView, param...)` — After the clouds and the near air: what the falling layers need of this frame, for #display, and a flash of...
-- L206 `fail(t)`
-- L216 `display(cb, slot, outer, g, source, exposure,...)` — The display pass while something falls (precip.comp): the upscaled picture, the layers over it, exposure an...
-- L239 `close()`
+- L45 `lean(out, windX, windZ, fall, most)` — How far a drop is carried for each block it falls: the wind over its fall speed, as a vector no longer than...
+- L60 `RainPass()`
+- L63 `draws()` — The rays draw the world, so the rain too, if there is any: the game need not.
+- L66 `falls()` — Is something falling around the camera?
+- L69 `column(level, x, z, pos)`
+- L79 `look(level, eyeX, eyeZ)` — All of the table anew when the eye has gone far from its middle, else a few rows a frame.
+- L89 `rows(level, into, fromX, fromZ, row, count)`
+- L95 `soak(frame, slot, x, y, z, under)` — For primary.comp, at byte 400 of the frame block: how wet the ground is, and from which height up the sky i...
+- L134 `rows(level, heights, heightX, heightZ, SOA...)`
+- L142 `buffers(bytes)`
+- L153 `record(cb, slot, outer, g, colourView, param...)` — After the clouds and the near air: what the falling layers need of this frame, for #display, and a flash of...
+- L223 `fail(t)`
+- L233 `display(cb, slot, outer, g, source, exposure,...)` — The display pass while something falls (precip.comp): the upscaled picture, the layers over it, exposure an...
+- L256 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RayReconstruction.java`
@@ -2030,15 +2031,16 @@ The world's wind to how plants sway: lean, gusts, turbulence, rustle.
 <!-- auto -->
 - L7 class `SwayWind` — The wind in the plants (sway.glsl): how far they lean, swing and rustle, and where the gusts are.
 - L18 `turbulence(instability, rain, storm)` — How unsteady the air is, 0 to 1: restless warm air, showers and above all thunderstorms.
-- L23 `lean(speed)` — Blocks a plant leans on average in a wind of so many blocks a second: a hand's breadth in a fresh breeze, a...
-- L24 `swing(speed)`
-- L25 `rustle(speed)`
-- L27 `pace(speed)` — Radians a second: stiffer wind, quicker swing.
-- L30 `step(dt, toX, toZ, toTurbulence)` — dt seconds later, in a wind of x, z blocks a second.
-- L40 `at(seconds, windX, windZ, turbulent)` — For pictures that must repeat: this wind has blown for so many seconds.
-- L48 `advance(dt)`
-- L54 `wrap(v, by)`
-- L56 `write(out)`
+- L23 `gust(x, z, driftX, driftZ, turbulence)` — The gusts of sway.glsl (swayGust) at a place, x and z mod 1024: what the wind there is times this.
+- L32 `lean(speed)` — Blocks a plant leans on average in a wind of so many blocks a second: a hand's breadth in a fresh breeze, a...
+- L33 `swing(speed)`
+- L34 `rustle(speed)`
+- L36 `pace(speed)` — Radians a second: stiffer wind, quicker swing.
+- L39 `step(dt, toX, toZ, toTurbulence)` — dt seconds later, in a wind of x, z blocks a second.
+- L49 `at(seconds, windX, windZ, turbulent)` — For pictures that must repeat: this wind has blown for so many seconds.
+- L57 `advance(dt)`
+- L63 `wrap(v, by)`
+- L65 `write(out)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/Tlas.java`
@@ -5394,10 +5396,11 @@ The display pass while rain or snow falls: the falling layers, exposure and the 
 - L20 include skycommon.glsl
 - L21 include skylookup.glsl
 - L22 include tonemap.glsl
-- L34 push constants
-- L38 `mixBits(v)`
-- L46 `column(p)` — The column under a place given from the camera; 0 outside the table.
-- L51 `main()`
+- L23 include sway.glsl
+- L36 push constants
+- L40 `mixBits(v)`
+- L48 `column(p)` — The column under a place given from the camera; 0 outside the table.
+- L53 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/primary.comp`
@@ -6843,7 +6846,8 @@ Upstream VulkanMod.
 ### `src/main/resources/assets/vulkanmod/shaders/include/sway.glsl`
 Upstream VulkanMod.
 <!-- auto -->
-- L5 `swayOffset(w, drift, push, plant)` — Foliage in the wind (docs/plans/M4/foliage.md, rt/SwayWind.java).
+- L6 `swayGust(w, drift)` — Foliage in the wind (docs/plans/M4/foliage.md, rt/SwayWind.java).
+- L14 `swayOffset(w, drift, push, plant)`
 <!-- /auto -->
 
 ## `src/test/java/net/vulkanmod/halcyon/bench/`
@@ -7277,6 +7281,8 @@ Plants' sway follows the wind.
 - L47 `noJumps()` — The wind turns and freshens at once (a front, /time set): between two frames a plant moves no more than it ...
 - L65 `near(d, by)`
 - L68 `turbulence()`
+- L76 `gustsAreThoseOfThePlants()` — The gusts of sway.glsl, for what has to sway with the plants: none in smooth air, carried along by the wind...
+- L93 `rainLeansWithTheWind()` — Rain leans by the wind over its fall speed, and no farther than a limit, in the wind's direction.
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/VeilPreview.java`

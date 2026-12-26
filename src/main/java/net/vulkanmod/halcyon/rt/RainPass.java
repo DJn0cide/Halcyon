@@ -27,7 +27,7 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
  */
 public final class RainPass {
     private static final int ACROSS = 64;
-    private static final int HEADER = 160;                    // bytes before the columns (precip.comp)
+    private static final int HEADER = 176;                    // bytes before the columns (precip.comp)
     private static final double TIME_WRAP = 3600, WRAP = 2048;          // WRAP: precip.comp's
 
     private static ImageStage flash, plain, grid;
@@ -38,7 +38,15 @@ public final class RainPass {
     private static int originX = Integer.MIN_VALUE, originZ, row;
     private static ClientLevel of;
     private static float rain, windX, windZ, leanFrom;
+    private static double gustNow = 1;
     private static long lastNanos, drawnAt, ready;
+
+    /** How far a drop is carried for each block it falls: the wind over its fall speed, as a vector no longer than most. */
+    static void lean(float[] out, double windX, double windZ, double fall, double most) {
+        double x = windX / fall, z = windZ / fall, long_ = Math.hypot(x, z), k = long_ > most ? most / long_ : 1;
+        out[0] = (float) (x * k);
+        out[1] = (float) (z * k);
+    }
 
     /** The table of open sky (soak.glsl): SOAK x SOAK columns around the eye, built anew a few rows a frame when the eye has gone far. */
     private static final int SOAK = 256;
@@ -181,10 +189,19 @@ public final class RainPass {
                 h.putFloat(80, (float) (x - squareX)).putFloat(84, (float) y).putFloat(88, (float) (z - squareZ)).putFloat(92, (float) (now * 1e-9 % WRAP));
                 h.putInt(96, squareX).putInt(100, squareZ).putInt(104, originX - squareX).putInt(108, originZ - squareZ);
                 h.putFloat(112, hard).putFloat(116, 1 - 0.85f * hard).putFloat(120, leanFrom).putFloat(124, SkyQuality.precipitation.layers);
-                // a drop falls 9 blocks a second, a flake 1.25: so far the wind carries it each block
-                h.putFloat(128, Math.clamp(windX / 9, -0.4f, 0.4f)).putFloat(132, Math.clamp(windZ / 9, -0.4f, 0.4f));
-                h.putFloat(136, Math.clamp(windX / 1.25f, -1.5f, 1.5f)).putFloat(140, Math.clamp(windZ / 1.25f, -1.5f, 1.5f));
-                h.putInt(144, any).putInt(148, 0).putInt(152, 0).putInt(156, 0);
+                // the wind the plants feel: their gusts at the camera, and a flutter to either side as their beat goes
+                float[] sway = SwayClock.now, lean = new float[2];
+                double gust = SwayWind.gust(SwayClock.wrap(x), SwayClock.wrap(z), sway[0], sway[1], sway[3]);
+                // taken on gently: a lean that jumps would whip the drops far above and below the eye aside
+                gustNow = dt >= 1 ? gust : gustNow + (gust - gustNow) * Math.min(1, dt * 1.5);
+                double flutter = 0.2 * sway[3] * Math.sin(3 * sway[2]);
+                double wx = windX * gustNow - windZ * flutter, wz = windZ * gustNow + windX * flutter;
+                lean(lean, wx, wz, 6, 1);          // a drop falls 9 blocks a second; leaning as if 6, the wind reads at a glance
+                h.putFloat(128, lean[0]).putFloat(132, lean[1]);
+                lean(lean, wx, wz, 1.25, 2);
+                h.putFloat(136, lean[0]).putFloat(140, lean[1]);
+                h.putInt(144, any).putInt(148, Math.floorMod(squareX, 1024)).putInt(152, Math.floorMod(squareZ, 1024)).putInt(156, 0);
+                h.putFloat(160, sway[0]).putFloat(164, sway[1]).putFloat(168, sway[3]).putFloat(172, 0);
                 ready = address;
                 lastHard = hard;
             }
