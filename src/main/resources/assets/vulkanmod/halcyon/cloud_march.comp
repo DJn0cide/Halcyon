@@ -24,7 +24,7 @@ layout(set = 0, binding = 16, std140) uniform SkyParams { vec4 sunDir; vec4 geo;
 #include "skylookup.glsl"
 #include "farparams.glsl"
 #include "airgrid.glsl"
-layout(push_constant) uniform MarchPush { FarParams fp; int frame; int spaced; float finer; int bySun; float own; int smooth_; };      // spaced: 1 all pixels, 2 one in four, below 0 the same noise every frame (nothing collects the frames); finer: times the steps; bySun: what the volume of light is of, own: how much of its
+layout(push_constant) uniform MarchPush { FarParams fp; int frame; int spaced; float finer; int bySun; float own; int smooth_; float per; };      // per: pixels of the screen's picture for one of the clouds'; spaced: 1 all pixels, 2 one in four, below 0 the same noise every frame (nothing collects the frames); finer: times the steps; bySun: what the volume of light is of, own: how much of its
 // light goes by it: near the change from sun to moon none does (CloudPass.own); smooth_: over two heights of it
 #include "cloudshade.glsl"
 #include "cloud.glsl"
@@ -39,20 +39,21 @@ void main() {
     if (any(greaterThanEqual(id, size))) return;
     const ivec2 TURN[4] = ivec2[4](ivec2(0, 0), ivec2(1, 1), ivec2(1, 0), ivec2(0, 1));
     int every = abs(spaced);
-    ivec2 at2 = every == 1 ? id : id * 2 + TURN[frame & 3], px = min(at2 * 2, fp.dims.xy - 1);
-    vec2 uv = (vec2(at2) * 2.0 + 1.0) / vec2(fp.dims.xy), ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    ivec2 at2 = every == 1 ? id : id * 2 + TURN[frame & 3], px = min(ivec2(vec2(at2) * per), fp.dims.xy - 1);
+    vec2 uv = (vec2(at2) + 0.5) * per / vec2(fp.dims.xy), ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     vec4 far = fp.invViewProj * vec4(ndc, 0.5, 1.0);
     vec3 d = normalize(far.xyz / far.w - fp.eye.xyz);
     // to the farthest land of the pixels this ray stands for
     float land = 0.0;
-    int w = every == 1 ? 1 : 3;
-    ivec2 from = every == 1 ? px : (id * 4);
+    float span = per * float(every);                // pixels of the screen's picture along a side
+    int w = int(ceil(span - 0.01)) - 1;
+    ivec2 from = every == 1 ? px : ivec2(vec2(id) * span);
     for (int i = 0; i < 4; i++) { float z = texelFetch(gHitT, min(from + ivec2(i & 1, i >> 1) * w, fp.dims.xy - 1), 0).r; land = max(land, z < 0.0 ? REACH : z); }
 
     // Close by it is leaves mostly, and the clouds behind their holes are laid from the rays around: so this one goes on if any pixel near sees past them
     if (land < 400.0) {
         vec2 s = 1.0 / vec2(textureSize(gHitT, 0));
-        int r = every == 1 ? 2 : 4;
+        int r = max(2, int(ceil(span - 0.01)));
         for (int y = -r; y < 2 * r && land < 400.0; y += 2) for (int x = -r; x < 2 * r; x += 2) {
             vec4 z = textureGather(gHitT, (vec2(from + ivec2(x, y)) + 1.0) * s);
             z = mix(z, vec4(REACH), lessThan(z, vec4(0.0)));
@@ -62,7 +63,7 @@ void main() {
     if (fp.fogWaves.z > 1.5) gFrom = 256.0;             // NEAR_END: the near grid has those before (near_air.comp)
 
     gEyeY = fp.eye.w;
-    gWide = 2.0 * fp.lens.x;
+    gWide = per * fp.lens.x;
     vec2 dist;
     vec4 c = cloudsAlong(d, land, noiseOf(at2, spaced < 0 ? 0 : every == 1 ? frame : frame >> 2), finer, dist);
     imageStore(outLight, id, c);

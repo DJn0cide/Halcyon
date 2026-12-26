@@ -60,7 +60,9 @@ class HalcyonSettingsTest {
         SkyQuality.clouds = SkyQuality.Clouds.OFF;
         SkyQuality.haze = SkyQuality.Haze.ULTRA;
         SkyQuality.fog = SkyQuality.Fog.LOW;
+        SkyQuality.cloudRes = SkyQuality.CloudRes.HALF;
         String json = HalcyonSettings.current().toString();
+        SkyQuality.cloudRes = SkyQuality.CloudRes.THREE_QUARTERS;
         SkyQuality.clouds = SkyQuality.Clouds.HIGH;
         SkyQuality.haze = SkyQuality.Haze.HIGH;
         SkyQuality.fog = SkyQuality.Fog.HIGH;
@@ -72,6 +74,8 @@ class HalcyonSettingsTest {
         assertEquals(SkyQuality.Clouds.OFF, SkyQuality.clouds);
         assertEquals(SkyQuality.Haze.ULTRA, SkyQuality.haze);
         assertEquals(SkyQuality.Fog.LOW, SkyQuality.fog);
+        assertEquals(SkyQuality.CloudRes.HALF, SkyQuality.cloudRes);
+        SkyQuality.cloudRes = SkyQuality.CloudRes.THREE_QUARTERS;
         SkyQuality.fog = SkyQuality.Fog.HIGH;
         SkyQuality.clouds = SkyQuality.Clouds.HIGH;
         SkyQuality.haze = SkyQuality.Haze.HIGH;

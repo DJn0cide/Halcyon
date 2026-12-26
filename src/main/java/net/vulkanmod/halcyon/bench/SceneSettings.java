@@ -72,6 +72,7 @@ final class SceneSettings {
         FarQuality.detail = farDetail;
         FarQuality.caves = farCaves;
         SkyQuality.clouds = SkyQuality.Clouds.parse(System.getProperty("halcyon.cloudQuality"));
+        SkyQuality.cloudRes = SkyQuality.CloudRes.parse(System.getProperty("halcyon.cloudResolution"));
         SkyQuality.haze = SkyQuality.Haze.parse(System.getProperty("halcyon.hazeQuality"));
         SkyQuality.fog = SkyQuality.Fog.parse(System.getProperty("halcyon.fog"));
         SkyQuality.wetGround = Boolean.parseBoolean(System.getProperty("halcyon.wetGround", "true"));
@@ -123,6 +124,7 @@ final class SceneSettings {
                 case "farCaves" -> FarQuality.caves = Boolean.parseBoolean(value);
                 case "weather" -> net.vulkanmod.halcyon.rt.PrimaryPass.fixWeather(value);
                 case "cloudQuality" -> SkyQuality.clouds = SkyQuality.Clouds.parse(value);
+                case "cloudResolution" -> SkyQuality.cloudRes = SkyQuality.CloudRes.parse(value);
                 case "hazeQuality" -> SkyQuality.haze = SkyQuality.Haze.parse(value);
                 case "fog" -> SkyQuality.fog = SkyQuality.Fog.parse(value);
                 case "wetGround" -> SkyQuality.wetGround = Boolean.parseBoolean(value);

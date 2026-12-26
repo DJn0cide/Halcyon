@@ -207,9 +207,11 @@ float rainOf(vec3 at, out float column) {
     vec2 p = at.xz + fp.cloudLean.xy * max(fp.cloudSpan.x - at.y, 0.0), l = cloudLevel(p);          // what falls stays behind its cloud
     vec4 a = cloudRead(cloudMapA, p, l);
     column = a.w;
-    if (a.x < 0.3) return 0.0;
+    if (a.x < 0.15) return 0.0;
     float under = smoothstep(a.y + 40.0, a.y - 60.0, at.y);
-    return under <= 0.0 ? 0.0 : mistOf(cloudRead(cloudMapB, p, l).z) * smoothstep(0.3, 0.6, a.x) * under;
+    if (under <= 0.0) return 0.0;
+    float rain = cloudRead(cloudMapB, p, l).z;
+    return mix(mistOf(rain), curtainOf(rain), smoothstep(200.0, 1200.0, length(at.xz))) * smoothstep(0.15, 0.45, a.x) * under;          // near: the near grid's mist
 }
 // The sky's light from all sides on rain at a height: fogAround of fog.glsl, so that the near grid and the march light the same rain alike.
 vec3 rainAround(float y, vec3 full, float sine) {
@@ -274,7 +276,7 @@ void softUpTo(float t, vec3 d, float flat_, inout vec3 sum, inout float light, i
         float pass = exp(-tau), w = light * (1.0 - pass);
         light *= pass;
         float open_ = cloudShade(at) * shadowed(at.xz, at.y);
-        vec3 around = rainAround(at.y, full, toLight.y), sends = rain * (around + drops * open_) * rainShade();
+        vec3 around = rainAround(at.y, full, toLight.y), sends = rain * (around + drops * open_) * rainShade() * curtainShade(s);
 #ifdef FOG_IN_MARCH
         if (fog > 0.0) {
             vec3 lit = around;

@@ -143,8 +143,8 @@ final class CloudPass {
         noiseStage = new ImageStage("cloud_noise.comp", "cloud noise", 0, 1, false, 0, 1);
         mapStage = new ImageStage("cloud_map.comp", "cloud map", 4, 3, false, 16, 1).linear(1, 2, 3).repeating(0);
         lightStage = new ImageStage("cloud_light.comp", "cloud light", 8, 1, false, 48, 1).linear(2).repeating(0, 1, 3, 4, 5, 6, 7);
-        marchStage = new ImageStage("cloud_march.comp", "cloud march", 14, 2, true, 32, 1).linear(2, 5, 6, 7, 9).repeating(0, 1, 3, 4, 10, 11, 12, 13);
-        buildStage = new ImageStage("cloud_build.comp", "cloud build", 4, 2, false, 24, 1);
+        marchStage = new ImageStage("cloud_march.comp", "cloud march", 14, 2, true, 36, 1).linear(2, 5, 6, 7, 9).repeating(0, 1, 3, 4, 10, 11, 12, 13);
+        buildStage = new ImageStage("cloud_build.comp", "cloud build", 4, 2, false, 28, 1);
         layStage = new ImageStage("cloud_lay.comp", "cloud lay", 6, 2, true, 64, 1).linear(0, 3, 4, 5);
         flat = FarPass.table(CloudNoise.SIZE, CloudNoise.SIZE, 1, VK_FORMAT_R16G16_SFLOAT);
         table = FarPass.table(CloudShapes.STRENGTHS, CloudShapes.HEIGHTS * CloudShapes.TILES, CloudShapes.TILES, VK_FORMAT_R16G16B16A16_SFLOAT);
@@ -343,7 +343,8 @@ final class CloudPass {
     static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView) {
         if (!on || failed || ShadePass.cameraInWater()) { fresh = true; return; }
         try (MemoryStack stack = outer.push()) {
-            int w = (g.width + 1) / 2, h = (g.height + 1) / 2;
+            SkyQuality.CloudRes res = SkyQuality.cloudRes;
+            int w = res.of(g.width), h = res.of(g.height);
             if (rays == null || width != w || height != h) {
                 if (rays != null) { Vulkan.waitIdle(); for (long[] t : new long[][]{seen[0], seen[1], far[0], far[1], rays, raysFar}) destroy(t); }
                 for (int i = 0; i < 2; i++) {
@@ -364,20 +365,20 @@ final class CloudPass {
             AccelFrame.stamp(cb, slot, AccelFrame.CLOUD + 2);
             barrier(cb, stack);
             long params = FarPass.paramsAddress(slot);
-            ByteBuffer push = stack.calloc(32).putLong(0, params).putInt(8, frame).putInt(12, (few ? 2 : 1) * (UpscalePass.collects() ? 1 : -1)).putFloat(16, finer * q.steps).putInt(20, bySun ? 1 : 0).putFloat(24, own).putInt(28, q.smooth ? 1 : 0);
+            ByteBuffer push = stack.calloc(36).putLong(0, params).putInt(8, frame).putInt(12, (few ? 2 : 1) * (UpscalePass.collects() ? 1 : -1)).putFloat(16, finer * q.steps).putInt(20, bySun ? 1 : 0).putFloat(24, own).putInt(28, q.smooth ? 1 : 0).putFloat(32, res.per());
             marchStage.record(cb, slot, 0, stack, new long[]{mapA[2], mapB[2], table[2], noise[2], light[shown][2], SkyPass.transView(), SkyPass.skyViewView(), FarPass.airView(), g.view[GBuffer.HIT_T], FarPass.hazeSunView(),
                             mapC[2], veil.fibres(), veil.cells(), FogMap.view()},
                     few ? new long[]{rays[2], raysFar[2]} : new long[]{seen[now][2], far[now][2]}, SkyPass.ubo(slot), 64, few ? (w + 1) / 2 : w, few ? (h + 1) / 2 : h, push);
             barrier(cb, stack);
             if (few) {
-                push = stack.calloc(24).putLong(0, params).putInt(8, frame).putInt(12, fresh ? 1 : 0).putFloat(16, blownX).putFloat(20, blownZ);
+                push = stack.calloc(28).putLong(0, params).putInt(8, frame).putInt(12, fresh ? 1 : 0).putFloat(16, blownX).putFloat(20, blownZ).putFloat(24, res.per());
                 buildStage.record(cb, slot, 0, stack, new long[]{rays[2], raysFar[2], seen[1 - now][2], far[1 - now][2]}, new long[]{seen[now][2], far[now][2]}, 0, 0, w, h, push);
                 barrier(cb, stack);
             }
             fresh = false;
             AccelFrame.stamp(cb, slot, AccelFrame.CLOUD + 3);
             layStage.record(cb, slot, 0, stack, new long[]{seen[now][2], far[now][2], g.view[GBuffer.HIT_T], FarPass.airView(), SkyPass.skyViewView(), SkyPass.transView()}, new long[]{colourView, g.view[GBuffer.MOTION]}, SkyPass.ubo(slot), 64,
-                    g.width, g.height, stack.calloc(64).putLong(0, params).putFloat(8, blownX).putFloat(12, blownZ).putInt(16, UpscalePass.collects() ? 0 : 1)
+                    g.width, g.height, stack.calloc(64).putLong(0, params).putFloat(8, blownX).putFloat(12, blownZ).putInt(16, UpscalePass.collects() ? 0 : 1).putFloat(20, res.per())
                             .putFloat(32, Lightning.x).putFloat(36, Lightning.y).putFloat(40, Lightning.z).putFloat(44, Lightning.light)
                             .putFloat(48, Lightning.boltFoot).putFloat(52, Lightning.boltTop).putFloat(56, Lightning.seed).putFloat(60, Lightning.bolt));
             barrier(cb, stack);

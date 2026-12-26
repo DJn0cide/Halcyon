@@ -233,6 +233,11 @@ public final class HalcyonPages {
                 () -> switch (SkyQuality.clouds) { case OFF -> "Off"; case LOW -> "Low"; case MEDIUM -> "Medium"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
         clouds.setTranslator(Component::literal);
         clouds.setTooltip(tooltip("The clouds of the weather, their shadows and their light. Medium and Low take fewer, longer steps through them: softer detail, and with Low faint stripes on tall clouds at sunset. Ultra works out four times as many rays, for finer edges while you move, and costs about 0.3 ms more than High. Low saves about 0.4 ms at sunset, 0.15 by day.", CLOUDS_COST_MS, "High against off, storm at sunset, FSR Quality; by day about 0.5"));
+        CyclingOption<String> sharp = new CyclingOption<>(Component.literal("Cloud resolution"), new String[]{"Half", "Three quarters", "Full"},
+                v -> { SkyQuality.cloudRes = SkyQuality.CloudRes.parse(v.replace(' ', '_')); HalcyonSettings.save(); },
+                () -> switch (SkyQuality.cloudRes) { case HALF -> "Half"; case THREE_QUARTERS -> "Three quarters"; case FULL -> "Full"; });
+        sharp.setTranslator(Component::literal);
+        sharp.setTooltip(tooltip("How sharp the clouds, the rain's curtains and the far fog are drawn: the size of their picture next to the screen's (next to the upscaler's input, with an upscaler). Half is soft and the cheapest. Three quarters costs up to 0.5 ms more than Half under a sky full of clouds, Full up to 1.1 ms; under a light sky a fraction of that.", 1.1, "Full against Half, under a sky full of clouds at 1440p"));
         CyclingOption<String> haze = new CyclingOption<>(Component.literal("Haze"), new String[]{"Low", "Medium", "High", "Ultra"},
                 v -> { SkyQuality.haze = SkyQuality.Haze.parse(v); HalcyonSettings.save(); },
                 () -> switch (SkyQuality.haze) { case LOW -> "Low"; case MEDIUM -> "Medium"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
@@ -250,10 +255,10 @@ public final class HalcyonPages {
         falling.setTooltip(tooltip("The rain and snow falling around you. Low draws half as many layers of drops (thinner rain) and no mist splashing off the ground. Dry weather costs nothing.", 0.2, "estimated in heavy rain"));
         SwitchOption wet = new SwitchOption(Component.literal("Wet ground"), v -> { SkyQuality.wetGround = v; HalcyonSettings.save(); }, () -> SkyQuality.wetGround);
         wet.setTooltip(tooltip("Rain leaves the ground under open sky wet: darker and smoother, with puddles that mirror and drops that ring in them. It dries within minutes after the rain. Dry weather costs nothing.", 0.02, "measured in heavy rain"));
-        for (Option<?> o : new Option<?>[]{clouds, haze, fog}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
+        for (Option<?> o : new Option<?>[]{clouds, sharp, haze, fog}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
         grey(falling, unavailable());
         grey(wet, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{clouds, haze, fog, falling, wet})};
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{clouds, sharp, haze, fog, falling, wet})};
     }
 
     private static OptionBlock[] performance() {

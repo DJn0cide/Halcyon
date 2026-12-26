@@ -3,6 +3,9 @@
 const float RAIN_NEAR = 0.002, RAIN_FAR = 0.0008;          // 1 / block in heavy rain (0.7), close by and far off
 // How much mist an intensity of rain or snow (0 to 1) makes: hardly any from a drizzle, twice a heavy rain's from a downpour. RainPass.mistOf too.
 float mistOf(float rain) { float s = max(rain - 0.05, 0.0) / 0.65; return s * s; }
+// The same seen as a curtain from far off. Rain hangs under a low foot, so a few kilometres off its curtain is a short strip: to be seen it must be dense. A light rain
+// (0.2) takes two thirds of a storm-free downpour's, far more than its mist close by; a storm's own mist is above all of this.
+float curtainOf(float rain) { return max(mistOf(rain), 2.0 * smoothstep(0.03, 0.3, rain)); }
 float dropHg(float c, float g) { float k = max(1.0 + g * g - 2.0 * g * c, 1e-4); return (1.0 - g * g) / (12.566371 * k * sqrt(k)); }
 // Drops send light on strongly forward, some back, the rest anywhere; flakes nearly evenly.
 float rainPhase(float c) { return 0.5 * dropHg(c, 0.8) + 0.3 * dropHg(c, -0.2) + 0.2 / 12.566371; }
@@ -50,6 +53,8 @@ float rainDensity(float amount, float t) {
 }
 // Rain sends back less of the light than cloud: its curtains stand darker than the clouds they hang from. Snow stays nearly as white.
 float rainShade() { return mix(0.55, 0.9, fp.rainAir.y); }
+// A curtain seen from far stands under its own cloud, and only as a darker shape does it show against the hazy horizon: lit as the air around, it was lost in it.
+float curtainShade(float t) { return mix(1.0, 0.55, smoothstep(200.0, 1200.0, t) * (1.0 - fp.rainAir.y)); }          // snow stays bright
 // A stroke of lightning is a lamp in the air (from: the place from the camera).
 vec3 strikeLight(vec3 from) {
     if (fp.strike.w <= 0.0) return vec3(0.0);

@@ -26,6 +26,30 @@ public final class SkyQuality {
         }
     }
 
+    /**
+     * How large the clouds' picture is, per side, of the picture they are laid over (the rain's curtains and far fog are in it too). One ray for four of its pixels a
+     * frame, on Ultra one each: so at half size a ray stands for 4 x 4 pixels of the screen, at full size for 2 x 2.
+     */
+    public enum CloudRes {
+        HALF(1, 2), THREE_QUARTERS(3, 4), FULL(1, 1);
+
+        private final int times, of;
+
+        CloudRes(int times, int of) { this.times = times; this.of = of; }
+
+        /** The clouds' picture's pixels along a side of the other picture's {@code side}. */
+        int of(int side) { return (side * times + of - 1) / of; }
+
+        /** Pixels of the other picture for one of the clouds'. */
+        float per() { return (float) of / times; }
+
+        /** The name in any case; anything else gives the default. */
+        public static CloudRes parse(String s) {
+            for (CloudRes r : values()) if (r.name().equalsIgnoreCase(s)) return r;
+            return THREE_QUARTERS;
+        }
+    }
+
     public enum Haze {
         LOW(96, 54, 1), MEDIUM(128, 72, 2), HIGH(160, 90, 3), ULTRA(240, 135, 5);
 
@@ -81,6 +105,7 @@ public final class SkyQuality {
 
     public static volatile Precipitation precipitation = Precipitation.parse(System.getProperty("halcyon.precipitation"));
     public static volatile Clouds clouds = Clouds.parse(System.getProperty("halcyon.cloudQuality"));
+    public static volatile CloudRes cloudRes = CloudRes.parse(System.getProperty("halcyon.cloudResolution"));
     public static volatile Haze haze = Haze.parse(System.getProperty("halcyon.hazeQuality"));
     public static volatile Fog fog = Fog.parse(System.getProperty("halcyon.fog"));
 

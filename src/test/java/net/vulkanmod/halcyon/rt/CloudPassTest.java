@@ -5,6 +5,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CloudPassTest {
+    /** The clouds' picture at each resolution: of 2560 and of an odd width, rounded up so that no row of the screen is left without. */
+    @Test void pictureSizes() {
+        assertEquals(1280, SkyQuality.CloudRes.HALF.of(2560));
+        assertEquals(1920, SkyQuality.CloudRes.THREE_QUARTERS.of(2560));
+        assertEquals(2560, SkyQuality.CloudRes.FULL.of(2560));
+        assertEquals(854, SkyQuality.CloudRes.HALF.of(1707));
+        assertEquals(1281, SkyQuality.CloudRes.THREE_QUARTERS.of(1707));
+        assertEquals(2f, SkyQuality.CloudRes.HALF.per());
+        assertEquals(4f / 3, SkyQuality.CloudRes.THREE_QUARTERS.per());
+        assertEquals(SkyQuality.CloudRes.THREE_QUARTERS, SkyQuality.CloudRes.parse("three_quarters"));
+        assertEquals(SkyQuality.CloudRes.THREE_QUARTERS, SkyQuality.CloudRes.parse(null));
+    }
     /** A place keeps its pixel wherever the camera is. */
     @Test void placesKeepTheirPixel() {
         double place = 771_949.3, w = CloudPass.WIDTH[0];

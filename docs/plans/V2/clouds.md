@@ -11,7 +11,7 @@ Only with Farfield, in a world with air. Nothing runs when no weather in reach h
 | `cloud_map.comp` | three maps of 512 x 512 around the eye (32, 128, 512 blocks a pixel): how strong the cloud is, base, thickness, shape. 32 rows a frame |
 | `cloud_light.comp` | 256 x 256 x 32 slanted columns a map: how much cloud lies between a place and the sun or moon. 16 rows a frame into the volume not being read |
 | `sky_picture.comp` | the whole sky for water, mirrors and the light on the land: `whole-sky.md` |
-| `cloud_march.comp`, `cloudmarch.glsl` | after far land: one ray in four of the half-size picture. Long steps, one back, then fine ones; ends at the land |
+| `cloud_march.comp`, `cloudmarch.glsl` | after far land: one ray in four of the clouds' picture (its size: the Cloud resolution setting). Long steps, one back, then fine ones; ends at the land |
 | `cloud_build.comp` | the other three from the last picture, by the cloud's distance and the wind, held within what the rays around see |
 | `cloud_lay.comp` | over the picture before the upscaler, with the air before the cloud from the haze's grid. Against the sky by the card's own filtering |
 | `cloud.glsl`, `cloudshade.glsl` | what cloud there is at a place; what light arrives at a place |
@@ -35,7 +35,7 @@ the cover: `0.5 + 0.24 * (noise - cut)`, so the share of the sky is exactly the 
 - Deep in a cloud (under `DEEP` of the light left) a sample is not lit anew: what the one before sent.
 
 ## Without an upscaler
-Nothing collects frames then (`UpscalePass.collects`): the rays' noise and the fog's stays the same every frame, and `cloud_lay.comp` blends over more rays, or thin edges show as dots.
+Nothing collects frames then (`UpscalePass.collects`): the rays' noise and the fog's stays the same every frame, and at half resolution `cloud_lay.comp` blends over more rays, or thin edges show as dots. At three quarters and full it does not: that blur was most of why clouds looked low-resolution.
 
 ## Close by and behind leaves
 - **Behind leaves:** a rebuilt cloud pixel without a distance of its own counted as standing before everything, so white clouds bled over leaves. `cloud_build.comp` now takes the distance of the clouds around, `cloud_lay.comp` lays none before the land without one.
@@ -51,8 +51,9 @@ Nothing collects frames then (`UpscalePass.collects`): the rays' noise and the f
 - Light on towers is read at two heights of the volume along the ray of light and blended, or their sides show bands.
 
 ## Settings (page Sky)
-`SkyQuality`; saved, `-Dhalcyon.cloudQuality`, `-Dhalcyon.hazeQuality`, bench keys of the same names. High is what everything here was made and measured with; costs: `debug/clouds/profile.md`.
-- Clouds: Off; Low half the steps, without the second height; Medium 0.7 of the steps; Ultra a ray for every pixel of the half-size picture.
+`SkyQuality`; saved, `-Dhalcyon.cloudQuality`, `-Dhalcyon.cloudResolution`, `-Dhalcyon.hazeQuality`, bench keys of the same names. High is what everything here was made and measured with; costs: `debug/clouds/profile.md`.
+- Clouds: Off; Low half the steps, without the second height; Medium 0.7 of the steps; Ultra a ray for every pixel of the clouds' picture.
+- Cloud resolution: the clouds' picture per side of the screen's (of the upscaler's input): Half, Three quarters (default), Full. Under a sky full of clouds at 1440p the march takes 1.0 / 1.5 / 2.1 ms (`debug/cloud-sharp`). Rain curtains and far fog are on the same rays, so it sharpens them too. The march, build and lay shaders take `per`, screen pixels per cloud pixel.
 - Haze: directions x looks for the sun on each piece of the way: Low 96 x 54, 1; Medium 128 x 72, 2; High 160 x 90, 3; Ultra 240 x 135, 5. The 64 distances stay, all lookups count on them.
 
 ## Rain and snow
