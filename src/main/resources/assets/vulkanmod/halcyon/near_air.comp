@@ -73,12 +73,14 @@ void main() {
     float cosL = dot(d, dir), mie = miePhase(cosL, MIE_G), ray = rayleighPhase(cosL), phase = fogPhase(cosL);
     bool haze = fp.lens.z > 0.0 && !space(), foggy = fp.fogAt.z > 0.0, caves = fp.caveFog.z > 0.0;
     int held = int(fp.fogWaves.w);
-    bool rainy = fp.rainAir.x > 0.0 || fp.strike.w > 0.0;
+    bool rains = fp.rainAir.x > 0.0;
+#ifdef CLOUDS
+    rains = rains || fp.veilOn.w > 0.0;          // here, or somewhere in reach of the cloud map
+#endif
+    bool rainy = rains || fp.strike.w > 0.0;
     float drops = mix(rainPhase(cosL), snowPhase(cosL), fp.rainAir.y);
     vec3 L = vec3(0.0), thr = vec3(1.0);
     float before = 0.0, hazeBefore = 0.0;
-    vec2 sheets = vec2(1.0);          // of the rain: as the ray meets them some way off, and farther off
-    if (fp.rainAir.x > 0.0) sheets = vec2(rainCurtain(vec3(d.x * 22.0, fp.eye.w + d.y * 22.0, d.z * 22.0)), rainCurtain(vec3(d.x * 70.0, fp.eye.w + d.y * 70.0, d.z * 70.0)));
     // the haze changes little over so few blocks: its numbers once, for a place some way off
     vec3 w = fp.weatherOn.y > 0.0 ? weatherAt(d.xz * 64.0, 0).xyz : vec3(1.0, MIE_H, 63.0);
 #ifdef CLOUDS
@@ -138,9 +140,20 @@ void main() {
             float tau = caveFog(vec3(v.x, y, v.z)) * way * (1.0 - smoothstep(0.05, 0.4, seen));          // where no daylight comes
             if (tau > 1e-5) { src += tau * (r.rgb + heldAt(v, held)); ext += tau; }
         }
-        if (fp.rainAir.x > 0.0) {
+        if (rains) {
             float here = max(smoothstep(0.0, 0.05, seen), fp.rainFall.w * (1.0 - smoothstep(16.0, 48.0, mid)));          // out of doors, and in the rooms around one; not in caves
-            float tau = here > 0.0 ? rainDensity(vec3(v.x, y, v.z), mid) * mix(sheets.x, sheets.y, smoothstep(24.0, 96.0, mid)) * here * way : 0.0;
+            float tau = 0.0;
+            if (here > 0.0) {
+                float amount = fp.rainAir.x;          // close by as at the camera (the falling drops' too), farther off as the clouds have it
+#ifdef CLOUDS
+                if (fp.cloudLife.w > 0.0) {
+                    amount *= 1.0 - smoothstep(fp.cloudSpan.x - 40.0, fp.cloudSpan.x + 60.0, y);
+                    float column, away = smoothstep(64.0, 192.0, mid);
+                    if (away > 0.0 && fp.veilOn.w > 0.0) amount = mix(amount, rainOf(vec3(v.x, y, v.z), column), away);
+                }
+#endif
+                if (amount > 0.0) tau = rainDensity(amount, mid) * rainShafts(vec3(v.x, y, v.z), max(way, mid / 80.0)) * here * way;
+            }
             if (tau > 1e-5) {
                 vec3 light = r.rgb
 #ifdef CLOUDS

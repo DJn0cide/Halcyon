@@ -59,6 +59,14 @@ public final class RainPass {
     /** The rain as its mist counts it: a thunderstorm's is up to three times as much, so a heavy one's mist some nine times as thick. cloud_map.comp writes the same for the curtains. */
     static float misty(float rain, float storm) { return Math.min(rain * (1 + 2 * storm), Math.max(rain, 2.1f)); }
 
+    /** The ground's wetness dt seconds on: soaked through in a minute of heavy rain (longer in a light one), dry again in five. */
+    static float soaking(float wet, float wanted, float rain, float dt) {
+        return wanted > wet ? Math.min(wanted, wet + dt * Math.clamp(rain * 1.5f, 0.2f, 1) / 60) : Math.max(wanted, wet - dt / 300);
+    }
+
+    /** How thick the splash mist is: with the square of how hard it rains, so a drizzle barely steams, and more under a thunderstorm. */
+    static float splashStrength(float hard, float storm) { return hard * hard * (1 + 0.6f * storm); }
+
     /** The share of what falls that is snow, by the temperature in degrees: all below -1, none above 2. */
     static float snowShare(float degrees) {
         float s = Math.clamp((2 - degrees) / 3, 0, 1);
@@ -153,8 +161,8 @@ public final class RainPass {
             wanted = HazeAir.soaked(level, x, z, air);
             askedAt = now;
         }
-        if (level != soakOf || dt >= 2) wet = wanted;          // a world just entered, or back from elsewhere
-        wet += (wanted - wet) * (float) Math.min(1, dt * 0.3);
+        if (level != soakOf || dt >= 2 || HazeAir.fixed() != null) wet = wanted;          // a world just entered, back from elsewhere, or a test's weather
+        wet = soaking(wet, wanted, rain, (float) dt);
         boolean anew = level != soakOf;
         soakOf = level;
         if (wet < 0.02f) { buildRow = -1; if (anew) heightX = Integer.MIN_VALUE; return; }
@@ -256,7 +264,8 @@ public final class RainPass {
                 h.putFloat(136, lean[0]).putFloat(140, lean[1]);
                 h.putInt(144, any).putInt(148, Math.floorMod(squareX, 1024)).putInt(152, Math.floorMod(squareZ, 1024)).putInt(156, 0);
                 h.putFloat(160, sway[0]).putFloat(164, sway[1]).putFloat(168, sway[3]).putFloat(172, 0);
-                h.putFloat(176, lowest).putFloat(180, highest).putFloat(184, (float) Math.hypot(windX, windZ)).putFloat(188, (splashing = SkyQuality.precipitation.splash && any != 0) ? 1 : 0);
+                splashing = SkyQuality.precipitation.splash && any != 0;
+                h.putFloat(176, lowest).putFloat(180, highest).putFloat(184, (float) Math.hypot(windX, windZ)).putFloat(188, splashing ? splashStrength(hard, storm) : 0);
                 ready = address;
                 lastHard = hard;
             }

@@ -1,4 +1,4 @@
-// Rain and snow as stuff in the air (docs/plans/V2/rain.md): how much close by, and where drops and flakes send light. For near_air.comp and the curtains of cloudmarch.glsl.
+// Rain and snow as stuff in the air (docs/plans/V2/rain.md): how much close by, and where drops and flakes send light. For near_air.comp and the far rain of cloudmarch.glsl.
 // Include after farparams.glsl and the push constants that hold fp.
 const float RAIN_NEAR = 0.002, RAIN_FAR = 0.0008;          // 1 / block in heavy rain (0.7), close by and far off
 // How much mist an intensity of rain or snow (0 to 1) makes: hardly any from a drizzle, twice a heavy rain's from a downpour. RainPass.mistOf too.
@@ -13,22 +13,40 @@ vec3 bow(float back) {
     vec3 first = (vec3(a) - vec3(42.2, 41.4, 40.6)) / 0.6, second = (vec3(a) - vec3(50.4, 51.5, 53.0)) / 0.9;
     return exp(-first * first) + 0.35 * exp(-second * second);
 }
-// The sheets of a downpour: tall swathes that travel with the wind, with pulses running down them. p: from the eye, y in the world. 1 on the mean, near 0 between two sheets.
-// Looked up at one place for a whole stretch of a ray (near_air.comp): summed along the way they would even out to nothing.
-float rainCurtain(vec3 p) {
-    const float K = 6.28318530718 / 1024.0;          // everything repeats every 1,024 blocks: whole numbers below
-    vec2 q = (p.xz + fp.rainFall.xz + fp.rainAir.zw * (p.y - fp.eye.w)) * K;
-    float h = (p.y + fp.rainFall.y) * K;
-    float n = 0.65 * sin(q.x * 61.0 + q.y * 23.0 + 1.9 * sin(q.y * 47.0 + h * 17.0)) + 0.35 * sin(q.y * 97.0 - q.x * 41.0 + 1.3 * sin(q.x * 79.0 - h * 29.0));
-    n = n * 0.75 + 0.45 * sin(h * 53.0 + 2.0 * sin(q.x * 37.0 - q.y * 19.0)) * (0.5 + 0.5 * n);          // the pulses, mostly inside the sheets
-    float strong = (0.6 + 0.4 * min(fp.rainAir.x, 1.0)) * (1.0 - 0.8 * fp.rainAir.y);          // flakes fall in no sheets
-    return clamp(1.0 + 0.9 * n * strong, 0.2, 1.9);
+// The downpour's shafts: random lumps stretched upright, falling and leaning with the wind, about 1 on the mean. Read where the rain is (every cell of the near grid,
+// every step of the march), never for a whole ray at once: read on balls round the eye they drew rings. p: x, z from the eye, y in the world; wide: how far apart
+// the places lie where it is read (lumps finer than that fade out). Everything repeats every 1,024 blocks.
+float rainCell(uvec3 c) {
+    uint h = c.x * 0x8da6b343u ^ c.y * 0xd8163841u ^ c.z * 0xcb1ab31fu;
+    h = (h ^ h >> 13u) * 0x85ebca6bu;
+    return float(h >> 24u) / 255.0;
 }
-// How much one block takes at a place (from the eye, y in the world) t blocks off, without the sheets.
-float rainDensity(vec3 v, float t) {
-    float dens = fp.rainAir.x * mix(RAIN_NEAR, RAIN_FAR, smoothstep(32.0, 256.0, t));
-    if (fp.cloudLife.w > 0.0) dens *= 1.0 - smoothstep(fp.cloudSpan.x - 40.0, fp.cloudSpan.x + 60.0, v.y);
-    return dens * mix(1.0, 1.4, fp.rainAir.y);          // snow hides more than rain
+float rainLumps(vec3 u, uvec3 mask) {
+    vec3 i = floor(u), f = u - i;
+    f = f * f * (3.0 - 2.0 * f);
+    uvec3 c = uvec3(ivec3(i));
+    float a = mix(mix(rainCell(c & mask), rainCell(c + uvec3(1u, 0u, 0u) & mask), f.x), mix(rainCell(c + uvec3(0u, 0u, 1u) & mask), rainCell(c + uvec3(1u, 0u, 1u) & mask), f.x), f.z);
+    float b = mix(mix(rainCell(c + uvec3(0u, 1u, 0u) & mask), rainCell(c + uvec3(1u, 1u, 0u) & mask), f.x), mix(rainCell(c + uvec3(0u, 1u, 1u) & mask), rainCell(c + 1u & mask), f.x), f.z);
+    return mix(a, b, f.y);
+}
+float rainShafts(vec3 p, float wide) {
+    vec3 q = vec3(p.x + fp.rainFall.x, p.y + fp.rainFall.y, p.z + fp.rainFall.z);
+    q.xz += fp.rainAir.zw * (p.y - fp.eye.w);
+    float n = 0.0;
+    // hundreds of blocks: showers and gaps within one rain. Tens: shafts. A few: the pulses running down them
+    float huge = 1.0 - smoothstep(96.0, 320.0, wide), mid = 1.0 - smoothstep(12.0, 40.0, wide), fine = 1.0 - smoothstep(2.0, 6.0, wide);
+    // (means of 0.5 each, so the whole stays about 1)
+    if (huge > 0.0) n += huge * (smoothstep(0.3, 0.7, rainLumps(vec3(q.x / 128.0, 0.0, q.z / 128.0), uvec3(7u, 0u, 7u))) - 0.5);          // hardened: curtains with gaps
+    if (mid > 0.0) n += 0.8 * mid * (smoothstep(0.25, 0.75, rainLumps(q / vec3(32.0, 128.0, 32.0), uvec3(31u, 7u, 31u))) - 0.5);
+    if (fine > 0.0) n += 0.9 * fine * (rainLumps(q / vec3(8.0, 32.0, 8.0), uvec3(127u, 31u, 127u)) - 0.5);
+    float strong = (0.6 + 0.4 * min(fp.rainAir.x, 1.0)) * (1.0 - 0.7 * fp.rainAir.y);          // snow falls more evenly
+    return clamp(1.0 + 1.2 * strong * n, 0.1, 2.4);
+}
+// How much one block takes t blocks off where so much mist falls (mistOf), without the shafts. Thinner far off, where one looks through far more of it; a
+// thunderstorm's nine-fold counts in full close by and by its root far off, or nothing at all showed past a few hundred blocks.
+float rainDensity(float amount, float t) {
+    float far = smoothstep(24.0, 160.0, t);
+    return mix(amount * RAIN_NEAR, min(amount, sqrt(amount)) * RAIN_FAR, far) * mix(1.0, 1.4, fp.rainAir.y);          // snow hides more than rain
 }
 // A stroke of lightning is a lamp in the air (from: the place from the camera).
 vec3 strikeLight(vec3 from) {

@@ -202,50 +202,57 @@ vec3 cloudSends(vec3 at, CloudPlace p, float spot) {
     return shine * (0.4 + 0.6 * hollow) + around;
 }
 
-// Rain under wet clouds seen from afar (docs/plans/V2/rain.md): shafts of rain or snow (rainair.glsl) from their feet down. Steps that grow with distance, at places along the ray that do not hang on the land before it:
-// it neither flickers nor swims. Light sent and what passes; at_ how far off it is, begins_ where it begins (-1: none). Right after cloudSetup.
-const float SHAFT_FROM = 64.0, SHAFT_TO = 16000.0;
-vec4 curtains(vec3 d, float flat_, float land, out float at_, out float begins_) {
+// The rain of a place (x, z from the eye, y in the world) as the cloud map has it: how much mist it makes (mistOf), none above its cloud's foot. column: the cloud over it.
+float rainOf(vec3 at, out float column) {
+    vec2 p = at.xz + fp.cloudLean.xy * max(fp.cloudSpan.x - at.y, 0.0), l = cloudLevel(p);          // what falls stays behind its cloud
+    vec4 a = cloudRead(cloudMapA, p, l);
+    column = a.w;
+    if (a.x < 0.3) return 0.0;
+    float under = smoothstep(a.y + 40.0, a.y - 60.0, at.y);
+    return under <= 0.0 ? 0.0 : mistOf(cloudRead(cloudMapB, p, l).z) * smoothstep(0.3, 0.6, a.x) * under;
+}
+// The sky's light from all sides on rain at a height: fogAround of fog.glsl, so that the near grid and the march light the same rain alike.
+vec3 rainAround(float y, vec3 full, float sine) {
+    vec3 up = texelFetch(air, ivec3(0, 0, AIR_SIDES), 0).rgb;
+    if (fp.cloudLife.w > 0.0) up = mix(up, texelFetch(air, ivec3(8, 0, AIR_SIDES), 0).rgb, 1.0 - smoothstep(0.0, 1.0, (y - fp.cloudGrey.z) * fp.cloudGrey.w));
+    return 0.5 * up + 0.1 * (up + full * max(sine, 0.0));
+}
+// Rain seen from afar (docs/plans/V2/rain.md): marched through from where the near grid ends to the land, in steps that grow with distance. At every step the rain of that
+// column, its shafts, the sun or the moon as far as clouds and mountains let it through, and the sky around. Light sent and what passes; at_ how far off it is, begins_
+// where it begins (-1: none). Right after cloudSetup. jitter: where in the steps, 0 to 1.
+const float RAIN_FROM = 64.0, RAIN_TO = 16000.0;
+vec4 rainAlong(vec3 d, float flat_, float land, float jitter, out float at_, out float begins_) {
     at_ = REACH;
     begins_ = -1.0;
     float roof = fp.cloudSpan.x + 300.0;          // the highest feet there is rain under
-    if (gEyeY >= roof) return vec4(0, 0, 0, 1);
-    // where the near grid holds the rain (near_air.comp), this begins where that ends
-    bool close_ = fp.fogWaves.z > 0.5 && fp.rainAir.x > 0.0;
-    float begin_ = close_ ? 256.0 : SHAFT_FROM, far_ = min(meets(roof, d, flat_).x, SHAFT_TO);
+    if (gEyeY >= roof && d.y >= 0.0) return vec4(0, 0, 0, 1);
+    bool close_ = fp.fogWaves.z > 0.5;          // the near grid holds the first 256 blocks (near_air.comp)
+    float begin_ = close_ ? 256.0 : RAIN_FROM, far_ = RAIN_TO;
+    vec2 up = meets(roof, d, flat_);
+    if (gEyeY < roof) far_ = min(up.x > 0.0 ? up.x : RAIN_TO, RAIN_TO);
+    else if (up.x <= 0.0) return vec4(0, 0, 0, 1);          // from above: only what looks down into it
+    else begin_ = max(begin_, up.x);
+    far_ = min(far_, land);
     if (!(far_ > begin_)) return vec4(0, 0, 0, 1);
-    const int LOOKS = 16;
-    float grow = pow(far_ / begin_, 1.0 / float(LOOKS)), from = begin_, light = 1.0, mean = 0.0, weight = 0.0, snow = fp.rainAir.y;
-    float cosL = bySun != 0 ? gCos.x : gCos.y, drops = 3.1415927 * mix(rainPhase(cosL), snowPhase(cosL), snow);
-    vec3 sum = vec3(0.0), arc = bySun != 0 ? bow(-gCos.x) * 0.22 * (1.0 - snow) : vec3(0.0);
-    // Shafts and gaps, hundreds of blocks apart: read once a ray, at one distance, so they hang sharp however long the steps are. Carried by the wind and leaning with it, repeating every 1,024 blocks
-    vec3 far = d * (1500.0 / sqrt(max(flat_, 1e-8)));
-    vec2 q = (fp.rainFall.xz + far.xz + fp.rainAir.zw * far.y) * (6.28318530718 / 1024.0);
-    float shafts = 0.35 + 1.5 * smoothstep(-1.1, 1.0, sin(q.x * 3.0 + 2.2 * sin(q.y * 2.0)) + 0.55 * sin(q.y * 7.0 - q.x * 5.0 + 1.8 * sin(q.x * 2.0 + q.y * 3.0)));
-    for (int i = 0; i < LOOKS && from < land; i++, from *= grow) {
-        float t = from * (0.5 + 0.5 * grow), piece = from * (grow - 1.0), part = clamp((land - from) / piece, 0.0, 1.0);
+    const int LOOKS = 32;
+    float grow = pow(RAIN_TO / begin_, 1.0 / float(LOOKS)), from = begin_, light = 1.0, mean = 0.0, weight = 0.0, snow = fp.rainAir.y;
+    vec3 toLight = gTableSun ? sky.sunDir.xyz : sky.moonDir.xyz, full = gTableSun ? sunLight() : moonLight();
+    float cosL = dot(d, toLight), drops = PI * mix(rainPhase(cosL), snowPhase(cosL), snow);
+    vec3 sum = vec3(0.0), shine = toLight.y > -0.02 ? full * (drops + 0.22 * (1.0 - snow) * bow(-cosL)) : vec3(0.0);
+    for (int i = 0; i < LOOKS && from < far_; i++, from *= grow) {
+        float piece = from * (grow - 1.0), part = min((far_ - from) / piece, 1.0), t = from + piece * part * (0.25 + 0.5 * jitter);
         vec3 at = vec3(d.x * t, height(t, d, flat_), d.z * t);
-        vec2 p = at.xz + fp.cloudLean.xy * max(fp.cloudSpan.x - at.y, 0.0), l = cloudLevel(p);          // what falls stays behind its cloud
-        vec4 a = cloudRead(cloudMapA, p, l);
-        if (a.x < 0.3) continue;
-        float under = smoothstep(a.y + 40.0, a.y - 60.0, at.y), wet = under > 0.0 ? cloudRead(cloudMapB, p, l).z : 0.0;
-        if (wet <= 0.0) continue;
-        float dens = 1.6 * RAIN_FAR * mix(1.0, 1.4, snow) * mistOf(wet) * smoothstep(0.3, 0.6, a.x) * under * shafts * (close_ ? 1.0 : smoothstep(SHAFT_FROM, 4.0 * SHAFT_FROM, t));
-        float pass = exp(-dens * piece * part), w = light * (1.0 - pass);
-        if (w <= 0.001) { light *= pass; continue; }
-        // slate grey of the sky around, the darker the more cloud lies over it; and what the sun or the moon still sends through: forward, and as the bow
-        vec3 sends = (0.5 * gUp + 0.5 * gSides + gGround) * (0.16 + 0.34 / (1.0 + 0.08 * a.w));          // under its cloud: darker than the sky behind
-        vec3 l_ = bySun != 0 ? sky.sunDir.xyz : sky.moonDir.xyz;
-        if (l_.y > -0.02) {
-            float open = exp(-(gOwn > 0.0 ? mix(0.5 * a.w, cloudAbove(at), gOwn) : 0.5 * a.w)) * shadowed(at.xz, at.y) * gSunHere;
-            sends += lightAt(l_, bySun != 0 ? gFullS : gFullM, at) * open * (drops + arc);
-        }
-        sum += w * sends;
+        float column, amount = rainOf(at, column);
+        if (amount <= 0.0) continue;
+        float pass = exp(-rainDensity(amount, t) * rainShafts(at, piece) * piece * part * (close_ ? 1.0 : smoothstep(RAIN_FROM, 4.0 * RAIN_FROM, t))), w = light * (1.0 - pass);
+        light *= pass;
+        if (w <= 0.001) continue;
+        vec3 sends = rainAround(at.y, full, toLight.y) + shine * (cloudShade(at) * shadowed(at.xz, at.y));
+        sum += w * (sends + strikeLight(fp.eye.xyz + vec3(at.x, at.y - fp.eye.w, at.z)));
         mean += w * t;
         weight += w;
-        light *= pass;
         if (begins_ < 0.0) begins_ = from;
-        if (light < 0.02) break;
+        if (light < 0.02) { light = 0.0; break; }
     }
     if (weight > 0.0) at_ = mean / weight;
     return vec4(sum, light);
@@ -325,7 +332,7 @@ vec4 cloudsAlong(vec3 d, float land, float jitter, float finer, out vec2 dist) {
     }
     if (rains) {          // it falls before the clouds it comes from
         float at_, from_;
-        vec4 r = curtains(d, flat_, land, at_, from_);
+        vec4 r = rainAlong(d, flat_, land, jitter, at_, from_);
         if (r.a < 1.0) {
             sum = r.rgb + r.a * sum;
             mean = mean * r.a + (1.0 - r.a) * vec2(at_, 1.0);

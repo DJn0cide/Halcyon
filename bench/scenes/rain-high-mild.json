@@ -1,0 +1,42 @@
+{
+  "name": "rain-high-mild",
+  "position": [
+    3872,
+    160,
+    -1720,
+    0,
+    0
+  ],
+  "time": 6000,
+  "hideGui": true,
+  "warmupSeconds": 15,
+  "recordSeconds": 3,
+  "debugView": "shaded",
+  "shotFrames": 30,
+  "settings": {
+    "weather": "temp:18;damp:0.72;low:0.8;rising:0.5;inst:0.4;storm:0.2;rain:0.45;wind:8"
+  },
+  "rig": [
+    "weather clear",
+    "gamemode spectator @p",
+    "tp @p 3872 160 -1720 0 0"
+  ],
+  "views": [
+    {
+      "name": "ahead",
+      "yaw": 0,
+      "pitch": 12
+    },
+    {
+      "name": "down",
+      "yaw": 0,
+      "pitch": 35
+    },
+    {
+      "name": "up",
+      "yaw": 0,
+      "pitch": -85
+    }
+  ],
+  "cleanup": []
+}

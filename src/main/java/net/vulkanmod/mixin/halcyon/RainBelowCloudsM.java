@@ -1,12 +1,16 @@
 package net.vulkanmod.mixin.halcyon;
 
 import net.minecraft.client.Camera;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.vulkanmod.halcyon.rt.PrimaryPass;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -25,6 +29,12 @@ public class RainBelowCloudsM {
     @Inject(method = "renderSnowAndRain", at = @At("HEAD"), cancellable = true, require = 0)
     private void halcyon$ours(CallbackInfo ci) {
         if (net.vulkanmod.halcyon.rt.RainPass.draws()) ci.cancel();
+    }
+
+    /** The game's blue squares where rain hits: the rays' rain has its own splashes. Smoke off lava and the sound stay. */
+    @Redirect(method = "tickRain", require = 0, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;addParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)V"))
+    private void halcyon$drops(ClientLevel level, ParticleOptions kind, double x, double y, double z, double vx, double vy, double vz) {
+        if (kind != ParticleTypes.RAIN || !net.vulkanmod.halcyon.rt.RainPass.draws()) level.addParticle(kind, x, y, z, vx, vy, vz);
     }
 
     /** Splashes and the sound of rain. */

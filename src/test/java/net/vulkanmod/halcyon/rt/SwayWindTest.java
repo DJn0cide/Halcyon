@@ -117,6 +117,17 @@ class SwayWindTest {
     }
 
     @Test
+    void theGroundSoaksInAMinuteAndSplashesGrowWithTheRain() {
+        float wet = 0;
+        for (int i = 0; i < 30; i++) wet = RainPass.soaking(wet, 1, 0.7f, 1);
+        assertEquals(0.5f, wet, 1e-4, "half soaked after half a minute of heavy rain");
+        for (int i = 0; i < 30; i++) wet = RainPass.soaking(wet, 0, 0, 1);
+        assertEquals(0.4f, wet, 1e-4, "a tenth dried in half a minute");
+        assertTrue(RainPass.splashStrength(0.25f, 0) < 0.1f * RainPass.splashStrength(1, 0));
+        assertTrue(RainPass.splashStrength(1, 1) > RainPass.splashStrength(1, 0));
+    }
+
+    @Test
     void snowByTheColdAndNoRainMistInCaves() {
         assertEquals(0, RainPass.snowShare(8), 1e-6);
         assertEquals(1, RainPass.snowShare(-4), 1e-6);

@@ -32,7 +32,7 @@ final class HazeAir {
     private static float[] fixed = parse(fixedText);
     static void fix(String text) { fixedText = text; fixed = parse(text); }
     static String fixed() { return fixedText; }
-    /** How wet the ground is at a place, 0 to 1: from what fell there in the last five minutes (docs/plans/V2/rain.md). out: room for a point's values. */
+    /** How wet the ground is to become at a place, 0 to 1: from what fell there in the last five minutes (docs/plans/V2/rain.md). out: room for a point's values. */
     static float soaked(Level level, double x, double z, float[] out) {
         float[] same = fixed;
         WeatherSource s = same != null || level == null ? null : source();
@@ -42,7 +42,7 @@ final class HazeAir {
         float sum = 0;
         for (int k = 0; k <= 10; k++) {
             ask.fill(now - 30 * k, x, z, 1, 1, out);
-            if (out[WeatherSource.TEMPERATURE] > 0.5f) sum += Math.clamp(out[WeatherSource.RAIN] * 2.5f, 0, 1) * (1 - k / 11f) * 0.5f;          // snow leaves no puddles
+            if (out[WeatherSource.TEMPERATURE] > 0.5f) sum += Math.clamp(out[WeatherSource.RAIN] * 2.5f, 0, 1) * (1 - k / 11f) / 6;          // snow leaves no puddles; the weights sum to 6
         }
         return Math.min(1, sum);
     }
