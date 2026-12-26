@@ -122,7 +122,7 @@ void main() {
                         float len = min(0.18 + 0.3 * byteOf(one, 2), ch * 0.8), along = dv * ch / len;
                         float soft = max(1.0 - 0.5 * abs(side) / wide, 0.0);
                         float shape = soft * smoothstep(0.0, 0.4, along) * (1.0 - smoothstep(0.6, 1.0, along)) * min(1.0, 0.006 / foot);
-                        cover = shape * (0.6 + 0.4 * byteOf(one, 3));
+                        cover = shape * (0.28 + 0.2 * byteOf(one, 3));          // faint: a streak is hinted, not painted
                         // the drop as a lens: across it the picture behind is shifted the other way, most halfway to its edges
                         lens = -clamp(0.5 * side / wide, -1.0, 1.0) * shape * (8.0 * wide / t + 0.008) / pixel;
                     }
@@ -175,7 +175,7 @@ void main() {
         vec3 behind = 0.5 * (textureLod(src, uv + vec2(0.0, 0.015), 0.0).rgb + textureLod(src, uv - vec2(0.0, 0.015), 0.0).rgb);
         // less colour: a blue sky and an orange lamp added up to purple streaks. A flake is a little brighter than what it hides
         light = mix(vec3(lum(light)), light, 0.5);
-        vec3 drop_ = mix(behind * 0.55 + light * 0.95, max(light * 1.5, behind * 1.22), snowy);          // white stands out from the mist too
+        vec3 drop_ = mix(behind * 0.65 + light * 0.6, max(light * 1.5, behind * 1.22), snowy);          // white stands out from the mist too
         c = mix(c, drop_, min(gain, 0.9));
     }
     c *= texelFetch(exposure, ivec2(0), 0).r;
