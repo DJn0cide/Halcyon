@@ -37,9 +37,43 @@ public final class RainPass {
     private static final float[] air = new float[WeatherSource.VALUES];
     private static int originX = Integer.MIN_VALUE, originZ, row;
     private static ClientLevel of;
-    private static float rain, windX, windZ, leanFrom;
-    private static double gustNow = 1;
+    private static float rain, windX, windZ, leanFrom, frost;
+    /** Of FarParams: rainAir, rainFall, strike (farparams.glsl). */
+    static final int AIR_BYTES = 48;
     private static long lastNanos, drawnAt, ready;
+
+    /** How much mist an intensity of rain or snow (0 to 1) makes: hardly any from a drizzle, twice a heavy rain's from a downpour. mistOf of rainair.glsl too. */
+    static float mistOf(float rain) {
+        float s = Math.max(rain - 0.05f, 0) / 0.65f;
+        return s * s;
+    }
+
+    /** The share of what falls that is snow, by the temperature in degrees: all below -1, none above 2. */
+    static float snowShare(float degrees) {
+        float s = Math.clamp((2 - degrees) / 3, 0, 1);
+        return s * s * (3 - 2 * s);
+    }
+
+    /** 1 with the eye at or near the open land, 0 from 24 blocks below it: rooms have the rain's mist, caves have not. */
+    static float shallow(double below) {
+        float s = (float) Math.clamp((below - 8) / 16, 0, 1);
+        return 1 - s * s * (3 - 2 * s);
+    }
+
+    /** Rain in the air for FarParams, as of the last frame recorded. */
+    static void air(ByteBuffer b, double x, double y, double z) {
+        float hard = SkyQuality.fog.near && lastHard > 0 ? mistOf(rain) : 0;          // with fog off there is none close by
+        float[] lean = new float[2];
+        lean(lean, windX, windZ, 6, 1);          // without the gusts: the swathes must not jump
+        int ix = (int) Math.floor(x) - originX, iz = (int) Math.floor(z) - originZ;
+        boolean known = originX != Integer.MIN_VALUE && ix >= 0 && iz >= 0 && ix < ACROSS && iz < ACROSS;
+        double open = known ? (columns[iz * ACROSS + ix] & 65535) - 32768 : y;
+        b.putFloat(hard).putFloat(frost).putFloat(lean[0]).putFloat(lean[1]);
+        // the mist's sheets travel with the wind, as the gusts in the plants do
+        b.putFloat(SwayClock.wrap(x - SwayClock.now[0])).putFloat((float) (System.nanoTime() * 1e-9 * 9 % 1024)).putFloat(SwayClock.wrap(z - SwayClock.now[1]))
+                .putFloat(shallow(open - y));
+        b.putFloat(Lightning.x).putFloat(Lightning.y).putFloat(Lightning.z).putFloat(Lightning.light);
+    }
 
     /** How far a drop is carried for each block it falls: the wind over its fall speed, as a vector no longer than most. */
     static void lean(float[] out, double windX, double windZ, double fall, double most) {
@@ -171,6 +205,7 @@ public final class RainPass {
         // the height the wind's lean is counted from follows the eye slowly: a jump must not shift the rain aside
         leanFrom = Math.abs((float) y - leanFrom) > 32 ? (float) y : leanFrom + ((float) y - leanFrom) * (float) Math.min(1, dt * 0.2);
         float hard = Math.clamp((rain - 0.05f) / 0.6f, 0, 1);
+        frost = snowShare(air[WeatherSource.TEMPERATURE]);
         if (hard <= 0 && !lit) return;
         try (MemoryStack stack = outer.push()) {
             int eyeX = (int) Math.floor(x), eyeZ = (int) Math.floor(z);
@@ -189,16 +224,11 @@ public final class RainPass {
                 h.putFloat(80, (float) (x - squareX)).putFloat(84, (float) y).putFloat(88, (float) (z - squareZ)).putFloat(92, (float) (now * 1e-9 % WRAP));
                 h.putInt(96, squareX).putInt(100, squareZ).putInt(104, originX - squareX).putInt(108, originZ - squareZ);
                 h.putFloat(112, hard).putFloat(116, 1 - 0.85f * hard).putFloat(120, leanFrom).putFloat(124, SkyQuality.precipitation.layers);
-                // the wind the plants feel: their gusts at the camera, and a flutter to either side as their beat goes
+                // the steady wind: the gusts are each place's own (precip.comp)
                 float[] sway = SwayClock.now, lean = new float[2];
-                double gust = SwayWind.gust(SwayClock.wrap(x), SwayClock.wrap(z), sway[0], sway[1], sway[3]);
-                // taken on gently: a lean that jumps would whip the drops far above and below the eye aside
-                gustNow = dt >= 1 ? gust : gustNow + (gust - gustNow) * Math.min(1, dt * 1.5);
-                double flutter = 0.2 * sway[3] * Math.sin(3 * sway[2]);
-                double wx = windX * gustNow - windZ * flutter, wz = windZ * gustNow + windX * flutter;
-                lean(lean, wx, wz, 6, 1);          // a drop falls 9 blocks a second; leaning as if 6, the wind reads at a glance
+                lean(lean, windX, windZ, 6, 1);          // a drop falls some 9 blocks a second; leaning as if 6, the wind reads at a glance
                 h.putFloat(128, lean[0]).putFloat(132, lean[1]);
-                lean(lean, wx, wz, 1.25, 2);
+                lean(lean, windX, windZ, 1.25, 2);
                 h.putFloat(136, lean[0]).putFloat(140, lean[1]);
                 h.putInt(144, any).putInt(148, Math.floorMod(squareX, 1024)).putInt(152, Math.floorMod(squareZ, 1024)).putInt(156, 0);
                 h.putFloat(160, sway[0]).putFloat(164, sway[1]).putFloat(168, sway[3]).putFloat(172, 0);
@@ -245,7 +275,7 @@ public final class RainPass {
             MemoryUtil.memPutFloat(buffers[slot][2] + 76, radians);
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "rain and snow");
             stage.record(cb, slot, 0, stack, new long[]{source, exposure, g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.IDS], SkyPass.skyViewView(), SkyPass.transView(),
-                    rays != 0 ? rays : exposure}, new long[]{picture}, SkyPass.ubo(slot), 64, width, height, stack.calloc(16).putLong(0, data).putInt(8, curve));
+                    rays != 0 ? rays : exposure}, new long[]{picture}, SkyPass.ubo(slot), 64, width, height, stack.calloc(16).putLong(0, data).putInt(8, curve).putInt(12, NearAir.hasClouds() ? 1 : 0));
             return true;
         } catch (Throwable t) {
             fail(t);

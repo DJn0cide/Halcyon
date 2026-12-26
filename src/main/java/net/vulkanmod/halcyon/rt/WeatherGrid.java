@@ -140,7 +140,7 @@ final class WeatherGrid {
                 if (g == 0 && Math.max(clouds[c + CloudModel.FOREST], Math.max(haze[h + HazeModel.FOG], clouds[c + CloudModel.STEAM])) > 0.01f) fog = Math.max(fog, haze[h + 2] + FogModel.HIGHEST);
                 middle = Math.max(middle, clouds[c + CloudModel.MID_COVER]);
                 ice = Math.max(ice, clouds[c + CloudModel.HIGH_COVER]);
-                rain = Math.max(rain, clouds[c + CloudModel.WET]);
+                rain = Math.max(rain, clouds[c + CloudModel.WET] > 0.05f ? clouds[c + CloudModel.WET] : 0);          // less makes no rain under it
                 if (clouds[c + CloudModel.COVER] <= 0.001f || g == 2 && off(i % ACROSS) + off(i / ACROSS) > 16) continue;       // the widest square: what can be seen above the horizon
                 low = Math.min(low, clouds[c + CloudModel.BASE]);
                 high = Math.max(high, clouds[c + CloudModel.BASE] + clouds[c + CloudModel.THICK]);

@@ -38,4 +38,7 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 fogWaves;    // xy the eye in the waves on its top, z 1 when the near grid is drawn (NearAir.java), 2 when it has the clouds in it, w how many held lamps
     vec4 caveFog;     // damp air deep in caves (CaveFog.java): x the height it begins at, y 1 / the way from there down to the lava, z how much it takes a block at the lava (0: none)
     vec4 held[16];    // glowing things in hands (HeldLights.java): place from the eye and light level, colour
+    vec4 rainAir;     // rain in the air (rainair.glsl, RainPass.air): x how much mist close by (RainPass.mistOf; 0: none), y the share of it that is snow, zw how far a drop goes sideways a block down
+    vec4 rainFall;    // xz the camera less the way the wind has carried the sheets, mod 1024, y how far the swathes have fallen, w 1 when the eye is near the open land, 0 deep below it
+    vec4 strike;      // lightning lit now: xyz from the camera, w how bright (0: none)
 };

@@ -25,7 +25,7 @@ CloudPlace cloudPlace(vec3 at) {
     float joins = 0.0;
     float bell = fp.veilOn.x * (1.0 - smoothstep(0.0, 150.0, abs(at.y - 1050.0)));
     if (a.y + a.z > 1040.0 && bell > 0.0) joins = 130.0 * bell * smoothstep(-1.2, 1.8, cloudRead(cloudMapC, at.xz, l).x);         // heights: veil.glsl
-    return CloudPlace(a.x, a.y, a.z, b.x, b.y, b.z, a.w, b.w, joins);
+    return CloudPlace(a.x, a.y, a.z, b.x, b.y, smoothstep(0.0, 0.35, b.z), a.w, b.w, joins);          // the map holds the rain itself: a cloud is as wet as it gets from 0.35
 }
 // The table of shapes: density, fray, billow. All 0 to 1.
 vec3 cloudShape(float s, float h, float inst, float lid) {

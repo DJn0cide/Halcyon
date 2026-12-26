@@ -36,6 +36,7 @@ layout(push_constant) uniform NearPush { FarParams fp; int bySun; float own; int
 #include "neargrid.glsl"
 #include "weathermap.glsl"
 #include "hazeair.glsl"
+#include "rainair.glsl"
 #ifdef CLOUDS
 #define FOG_AROUND
 #include "airgrid.glsl"
@@ -72,8 +73,12 @@ void main() {
     float cosL = dot(d, dir), mie = miePhase(cosL, MIE_G), ray = rayleighPhase(cosL), phase = fogPhase(cosL);
     bool haze = fp.lens.z > 0.0 && !space(), foggy = fp.fogAt.z > 0.0, caves = fp.caveFog.z > 0.0;
     int held = int(fp.fogWaves.w);
+    bool rainy = fp.rainAir.x > 0.0 || fp.strike.w > 0.0;
+    float drops = mix(rainPhase(cosL), snowPhase(cosL), fp.rainAir.y);
     vec3 L = vec3(0.0), thr = vec3(1.0);
     float before = 0.0, hazeBefore = 0.0;
+    vec2 sheets = vec2(1.0);          // of the rain: as the ray meets them some way off, and farther off
+    if (fp.rainAir.x > 0.0) sheets = vec2(rainCurtain(vec3(d.x * 22.0, fp.eye.w + d.y * 22.0, d.z * 22.0)), rainCurtain(vec3(d.x * 70.0, fp.eye.w + d.y * 70.0, d.z * 70.0)));
     // the haze changes little over so few blocks: its numbers once, for a place some way off
     vec3 w = fp.weatherOn.y > 0.0 ? weatherAt(d.xz * 64.0, 0).xyz : vec3(1.0, MIE_H, 63.0);
 #ifdef CLOUDS
@@ -90,7 +95,7 @@ void main() {
         vec4 r = textureLod(rays, at, 0.0);
         float seen = textureLod(open, at, 0.0).x;
 #ifndef CLOUDS
-        if (foggy || caves)
+        if (foggy || caves || rainy)
 #endif
         {      // the light from all sides is one random ray at a time: a little wider, so no blots show around lamps
             vec2 e = 0.8 / vec2(NEAR_RAYS.xy);
@@ -103,6 +108,7 @@ void main() {
         gSunHere = mix(r.a, 1.0, smoothstep(192.0, 256.0, mid));          // trees and houses alone; beyond the grid nobody knows
         r.a *= cloudShade(vec3(v.x, y, v.z)) * shadowed(v.xz, y);
 #endif
+        vec3 flash = strikeLight(fp.eye.xyz + v);
         if (haze) {
             float now = hazed(t) * fp.lens.z, len = (now - hazeBefore) * sky.geo.z, h = sky.geo.x - BOTTOM + 0.5 * (now + hazeBefore) * d.y * sky.geo.z, rad = BOTTOM + max(h, 0.001);
             hazeBefore = now;
@@ -124,13 +130,26 @@ void main() {
                     + fogAround(y, full, dir.y) * min(1.3 * seen, 1.0)            // the rays bring lamps alone here
 #endif
                     + fogSun(full, phase, direct, dir.y) * mix(r.a, 1.0, 0.25 * (1.0 - direct) * min(2.0 * seen, 1.0));
-                src += tau * (light + heldAt(v, held));
+                src += tau * (light + heldAt(v, held) + flash);
                 ext += tau;
             }
         }
         if (caves) {
             float tau = caveFog(vec3(v.x, y, v.z)) * way * (1.0 - smoothstep(0.05, 0.4, seen));          // where no daylight comes
             if (tau > 1e-5) { src += tau * (r.rgb + heldAt(v, held)); ext += tau; }
+        }
+        if (fp.rainAir.x > 0.0) {
+            float here = max(smoothstep(0.0, 0.05, seen), fp.rainFall.w * (1.0 - smoothstep(16.0, 48.0, mid)));          // out of doors, and in the rooms around one; not in caves
+            float tau = here > 0.0 ? rainDensity(vec3(v.x, y, v.z), mid) * mix(sheets.x, sheets.y, smoothstep(24.0, 96.0, mid)) * here * way : 0.0;
+            if (tau > 1e-5) {
+                vec3 light = r.rgb
+#ifdef CLOUDS
+                    + fogAround(y, full, dir.y) * min(1.3 * seen, 1.0)
+#endif
+                    + full * (3.1415927 * drops + 0.22 * (1.0 - fp.rainAir.y) * bow(-cosL)) * r.a;          // r.a: the sun reaches them
+                src += tau * (light + heldAt(v, held) + flash);
+                ext += tau;
+            }
         }
 #ifdef CLOUDS
         float in_ = smoothstep(0.0, 0.08, seen), high_ = height(mid, d, flat_);          // none in caves

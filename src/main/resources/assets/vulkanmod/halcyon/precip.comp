@@ -33,7 +33,7 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Pr
     vec4 gust;        // the gusts of the plants (sway.glsl): xy how far the wind has carried them, z turbulence
     uint columns[];
 };
-layout(push_constant) uniform Push { Precip P; uint curve; } pc;
+layout(push_constant) uniform Push { Precip P; uint curve, lampsOnly; } pc;
 const uint KIND_WATER = 2u, KIND_GLASS = 3u;          // rtcommon.glsl
 const float WRAP = 2048.0;          // RainPass.WRAP: every speed below passes a whole number of 256 rows in it
 
@@ -72,13 +72,13 @@ void main() {
         float R = float(2 << (i * step_)), S = R * 0.5, cw = R * 0.0625;
         if (R * 0.5 >= limit) break;
         float alphaHere = 0.0, snowHere = 0.0, lampsHere = 0.0, far_ = 0.0, bendHere = 0.0;
-        // sheets: the gusts that bend the plants thicken and thin what falls, and carry that along
+        // the gusts that bend the plants, where this layer is looked at: they thicken and thin what falls, push it aside more or less, and carry that along
         float sheet = clamp(swayGust(vec2(P.falls.yz) + P.from.xz + flat_ * R, vec4(P.gust.xy, 0.0, P.gust.z)), 0.3, 1.8);
         for (int fall = 0; fall < 2; fall++) {
             if ((P.falls.x >> fall & 1) == 0) continue;
             bool snow = fall == 1;
-            vec2 lean = snow ? P.lean.zw : P.lean.xy, o = P.from.xz + lean * height, way = d.xz + lean * d.y;
-            float ch = snow ? cw : R * 0.5, speed = snow ? 1.25 : 9.0;
+            vec2 lean = (snow ? P.lean.zw : P.lean.xy) * sheet, o = P.from.xz + lean * height, way = d.xz + lean * d.y;
+            float ch = snow ? cw : R * 0.5, gusty = P.gust.z * (0.4 + 0.6 * min(length(lean), 1.0));
             for (int a = 0; a < 2; a++) {
                 if (share[a] < 0.02 || abs(way[a]) < 1e-4) continue;
                 float target = (o[a] + sign(way[a]) * R) / S, k0 = floor(target), f = smoothstep(0.2, 0.8, target - k0);          // mostly one plane: two halves are each too faint to see
@@ -88,13 +88,24 @@ void main() {
                     if (weight < 0.02 || t < 0.4 || t >= limit || t > 28.0) continue;
                     float u = o[1 - a] + way[1 - a] * t, y = P.from.y + d.y * t;
                     // the cell of the plane, the same wherever one stands
-                    int plane = int(k) + P.square[a] / int(S), cell = int(floor(u / cw)) + P.square[1 - a] * int(1.0 / cw + 0.5);
+                    int plane = int(k) + P.square[a] / int(S);
+                    // Restless air: what falls is pushed to and fro, each height, place and plane its own way. All waves repeat over the square and over the clock
+                    float T = time * 6.2831853 / WRAP, phase = float(plane & 63) * 2.4 + float(a) * 1.7 + float(i), U = u * 6.2831853 / 64.0, bob = 0.0;
+                    // across, a wave may shift no more than it is long, or a drop would show twice
+                    if (snow) {
+                        float loose = 0.6 + 0.4 * P.gust.z;          // flakes flutter in the calmest air
+                        bob = 0.15 * sin(U * 23.0 + T * 500.0 + phase);
+                        u += loose * (0.32 * sin(y * 1.9 + U * 11.0 + T * 700.0 + phase) + 0.12 * sin(y * 4.3 + U * 27.0 - T * 1300.0 + phase * 2.1));
+                    } else u += gusty * (0.45 * sin(y * 0.9 + U * 7.0 + T * 340.0 + phase) + 0.13 * sin(y * 2.7 + U * 17.0 - T * 710.0 + phase * 1.7));
+                    int cell = int(floor(u / cw)) + P.square[1 - a] * int(1.0 / cw + 0.5);
                     uint own = mixBits(uvec4(uint(plane & 4095), uint(cell & 4095), uint(a * 2 + fall), uint(i)));
                     float du = fract(u / cw), foot = t * pixel, squash = abs(flat_[a]);          // squash: a plane seen aslant is narrower on the screen
                     // a rain streak keeps within a part of its cell that its column decides: most pixels are done here
                     float place = 0.25 + 0.5 * byteOf(own, 2), wide = max(0.006, foot);
                     if (!snow && abs(du - place) * cw * squash > 2.0 * wide + 0.12 * cw * squash) continue;
-                    float v = y / ch + time * speed / ch + byteOf(own, 0) + byteOf(own, 1) / 255.0;
+                    // no two columns fall alike; each speed passes a whole number of 256 rows before the clock wraps
+                    float speed = snow ? 0.75 + 0.125 * floor(8.99 * byteOf(own, 3)) : 6.0 + floor(5.99 * byteOf(own, 3));
+                    float v = (y + bob) / ch + time * speed / ch + byteOf(own, 0) + byteOf(own, 1) / 255.0;
                     float row = floor(v);
                     uint one = mixBits(uvec4(own, uint(int(row) & 255), 0x9e3779b9u, 7u));
                     if (byteOf(one, 0) > P.fall.x * (snow ? 0.32 : 0.6) * sheet + 0.04) continue;
@@ -145,14 +156,15 @@ void main() {
         float snowy = snowGain / gain;
         // the light a drop sends on: from all sides, and from the sun or moon behind it
         float sunSeen = 1.0;
+        // the sky's brightness around, without its colour (purple streaks by a lamp). Three plain calls: summed in a loop, the driver made an invalid number of it at night
+        vec3 side = normalize(vec3(d.x, 0.25, d.z));
+        float around = max((lum(skyLight(vec3(0.0, 1.0, 0.0))) + lum(skyLight(side)) + lum(skyLight(vec3(-side.x, side.y, -side.z)))) / 3.0, 0.0);
 #ifdef GRID
         vec4 cell = textureLod(rays, vec3(uv, nearSlice(reach / gain)), 0.0);
         vec3 light = cell.rgb;
+        if (pc.lampsOnly != 0u) light += vec3(0.7 * around);          // near clouds the grid's rays bring lamps alone (shade.comp): the grey sky on top
         sunSeen = cell.a;
 #else
-        vec3 side = normalize(vec3(d.x, 0.25, d.z));
-        // three plain calls: summed in a loop, the driver made an invalid number of it at night. The sky's brightness without its colour (purple streaks by a lamp)
-        float around = max((lum(skyLight(vec3(0.0, 1.0, 0.0))) + lum(skyLight(side)) + lum(skyLight(vec3(-side.x, side.y, -side.z)))) / 3.0, 0.0);
         float lamp = lamps / gain;
         vec3 light = vec3(around) + vec3(1.0, 0.62, 0.32) * (lamp * lamp) * (lamp * lamp) * 0.35;
 #endif
@@ -161,9 +173,9 @@ void main() {
         if (sky.moonDir.y > -0.05) light += moonLight() * open * 0.02;
         // a drop is a small lens: it shows what is around the place behind it, a little brighter, and the light of the air; a flake is white in that light
         vec3 behind = 0.5 * (textureLod(src, uv + vec2(0.0, 0.015), 0.0).rgb + textureLod(src, uv - vec2(0.0, 0.015), 0.0).rgb);
-        // less colour: a blue sky and an orange lamp added up to purple streaks. A flake is at most a little darker than what it hides
+        // less colour: a blue sky and an orange lamp added up to purple streaks. A flake is a little brighter than what it hides
         light = mix(vec3(lum(light)), light, 0.5);
-        vec3 drop_ = mix(behind * 0.55 + light * 0.95, max(light * 1.4, behind * 0.88), snowy);
+        vec3 drop_ = mix(behind * 0.55 + light * 0.95, max(light * 1.5, behind * 1.22), snowy);          // white stands out from the mist too
         c = mix(c, drop_, min(gain, 0.9));
     }
     c *= texelFetch(exposure, ivec2(0), 0).r;

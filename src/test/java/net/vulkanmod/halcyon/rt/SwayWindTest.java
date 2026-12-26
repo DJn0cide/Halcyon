@@ -99,4 +99,25 @@ class SwayWindTest {
         assertEquals(1f, (float) Math.hypot(out[0], out[1]), 1e-5f);
         assertEquals(out[0], out[1], 1e-6f);
     }
+
+    /** A drizzle hardly mists, a downpour mists twice as much as a heavy rain. */
+    @Test
+    void mistGrowsWithTheRain() {
+        assertEquals(0, RainPass.mistOf(0.05f), 1e-6);
+        assertTrue(RainPass.mistOf(0.2f) < 0.1f);
+        assertEquals(1, RainPass.mistOf(0.7f), 1e-6);
+        assertTrue(RainPass.mistOf(1) > 2);
+    }
+
+    /** Rain turns to snow around the freezing point; its mist stays in rooms near the land and not down in caves. */
+    @Test
+    void snowByTheColdAndNoRainMistInCaves() {
+        assertEquals(0, RainPass.snowShare(8), 1e-6);
+        assertEquals(1, RainPass.snowShare(-4), 1e-6);
+        assertEquals(0.5f, RainPass.snowShare(0.5f), 1e-6);
+        assertEquals(1, RainPass.shallow(-30), 1e-6);
+        assertEquals(1, RainPass.shallow(6), 1e-6);
+        assertEquals(0, RainPass.shallow(40), 1e-6);
+    }
 }
+

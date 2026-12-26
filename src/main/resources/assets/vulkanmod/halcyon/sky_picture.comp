@@ -46,6 +46,7 @@ layout(push_constant) uniform PicturePush { FarParams fp; int round_; int every;
 #include "cloud.glsl"
 #include "hazeshadow.glsl"
 #include "veil.glsl"
+#include "rainair.glsl"
 #include "cloudmarch.glsl"
 #include "skypicture.glsl"
 void main() {

@@ -88,7 +88,7 @@ void main() {
     s = clamp(s, 0.0, 1.0);
     a.z *= 1.0 - 0.4 * thin * (1.0 - smoothstep(0.3, 0.7, a.w));
     if (s > 0.2) for (int h = 0; h < 12; h++) sum += shape(s, (float(h) + 0.5) / 12.0, a.w, b.x).r;
-    imageStore(outA, ivec3(id, k), vec4(s, a.y, a.z, sum / 12.0 * a.z * 0.1 * (1.0 + b.y)));
+    imageStore(outA, ivec3(id, k), vec4(s, a.y, a.z, sum / 12.0 * a.z * 0.1 * (1.0 + smoothstep(0.0, 0.35, b.y))));
     imageStore(outB, ivec3(id, k), vec4(a.w, b.x, b.y, steep));
     vec4 c = vec4(-10.0, 0.0, -10.0, 0.0);
     if (fp.veilOn.x + fp.veilOn.y > 0.0) {          // both stand in patches carried by their wind; 1.13 and 1.23: the spread of patches and pattern together, so their share of the sky is the cover

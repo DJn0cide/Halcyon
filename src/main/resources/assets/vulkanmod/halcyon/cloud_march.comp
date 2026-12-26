@@ -29,6 +29,7 @@ layout(push_constant) uniform MarchPush { FarParams fp; int frame; int spaced; f
 #include "cloud.glsl"
 #include "hazeshadow.glsl"
 #include "veil.glsl"
+#include "rainair.glsl"
 #include "cloudmarch.glsl"
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy), size = imageSize(outLight);

@@ -33,7 +33,8 @@ final class FarPass {
     static int mode = 1;
 
     static final int FOG_AT = 672 + HazeAir.PARAM_BYTES + CloudPass.PARAM_BYTES;
-    static final int PARAM_BYTES = FOG_AT + FogMap.PARAM_BYTES + HeldLights.BYTES, AIR_LAYERS = 66, SUN = 128;      // the grid: airgrid.glsl
+    private static final int RAIN_AT = FOG_AT + FogMap.PARAM_BYTES + HeldLights.BYTES;
+    static final int PARAM_BYTES = RAIN_AT + RainPass.AIR_BYTES, AIR_LAYERS = 66, SUN = 128;      // the grid: airgrid.glsl
     private static ImageStage land, air, shadows;
     private static HazeSun hazeSun;
     private static HazeAir hazeAir;
@@ -183,6 +184,8 @@ final class FarPass {
                 b.position(FOG_AT + 32);
                 CaveFog.prepare(x, y, z, b);
             }
+            b.position(RAIN_AT);
+            RainPass.air(b, x, y, z);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), paramAlloc[slot], 0, PARAM_BYTES);
 
             var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)

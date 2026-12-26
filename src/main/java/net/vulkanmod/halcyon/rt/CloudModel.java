@@ -52,7 +52,7 @@ final class CloudModel {
         out[to + THICK] = (float) Math.max(90, thick);
         out[to + INSTABLE] = (float) shape;
         out[to + LID] = (float) lid;
-        out[to + WET] = (float) wet;
+        out[to + WET] = (float) rain;          // the rain itself, for the mist under the cloud; the shaders make the cloud's wetness of it
         out[to + STORMY] = (float) storm;
         out[to + STEAM] = FogModel.steam(v, from);
         out[to + CARRIED_X] = v[from + CARRY_X];

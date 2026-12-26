@@ -1131,35 +1131,35 @@ The far land pass (after the denoiser, before the upscaler) and its parameters; 
 - L26 class `FarPass` — Draws far land behind the loaded chunks (docs/plans/M7/far-land.md): after the denoiser, before the upscale...
 - L29 `latitude(z)`
 - L30 `planetRadius()`
-- L54 `FarPass()`
-- L56 `ranLastRecord()`
-- L57 `newRecord()`
-- L59 `inShading()` — The shading may look at far land: compiled in (FARLAND in shade.comp) from the start, so nothing has to be ...
-- L61 `paramsAddress(slot)` — Where the shading finds the parameters, 0 before #prepare had anything.
-- L62 `airView()`
-- L63 `hazeSunView()`
-- L64 `sunView()`
-- L65 `addGpuMs(ms)`
-- L66 `gpuMsPerFrame()`
-- L67 `gpuMsMax()`
-- L68 `addTableMs(ms)`
-- L69 `tableMsPerFrame()`
-- L70 `resetStats()`
-- L71 `settled()`
-- L73 `init()`
-- L91 `regrid()` — Another haze quality: the grid anew.
-- L103 `table(w, h, format)`
-- L105 `table(w, h, layers, format)` — {image, allocation, view}; with more than one layer a 3D image.
-- L126 `prepare(cb, slot, outer, g, invViewProj, prev...)` — Before the shading: new tiles, the parameters, the tables of the air and of the sun behind far land.
-- L219 `airBefore()` — Far land is ready, and the haze before it is not only that of a cave deep below ground.
-- L221 `ready()` — Far land's numbers are written, so the air close by can be worked out, whatever is in it.
-- L222 `weatherView(i)`
-- L224 `nearAir(slot, near, clouds, eyeInScene)` — What the air close by needs that is only known once the lamps are: fogWaves.zw and held (farparams.glsl).
-- L231 `cloudLight()`
-- L233 `shadows(cb, slot, stack, every, turn)`
-- L239 `besideShading(cb, slot, outer)` — A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right.
-- L247 `record(cb, slot, outer, g, colourView, signals)` — Far land behind the loaded chunks, after the denoiser.
-- L270 `close()`
+- L55 `FarPass()`
+- L57 `ranLastRecord()`
+- L58 `newRecord()`
+- L60 `inShading()` — The shading may look at far land: compiled in (FARLAND in shade.comp) from the start, so nothing has to be ...
+- L62 `paramsAddress(slot)` — Where the shading finds the parameters, 0 before #prepare had anything.
+- L63 `airView()`
+- L64 `hazeSunView()`
+- L65 `sunView()`
+- L66 `addGpuMs(ms)`
+- L67 `gpuMsPerFrame()`
+- L68 `gpuMsMax()`
+- L69 `addTableMs(ms)`
+- L70 `tableMsPerFrame()`
+- L71 `resetStats()`
+- L72 `settled()`
+- L74 `init()`
+- L92 `regrid()` — Another haze quality: the grid anew.
+- L104 `table(w, h, format)`
+- L106 `table(w, h, layers, format)` — {image, allocation, view}; with more than one layer a 3D image.
+- L127 `prepare(cb, slot, outer, g, invViewProj, prev...)` — Before the shading: new tiles, the parameters, the tables of the air and of the sun behind far land.
+- L222 `airBefore()` — Far land is ready, and the haze before it is not only that of a cave deep below ground.
+- L224 `ready()` — Far land's numbers are written, so the air close by can be worked out, whatever is in it.
+- L225 `weatherView(i)`
+- L227 `nearAir(slot, near, clouds, eyeInScene)` — What the air close by needs that is only known once the lamps are: fogWaves.zw and held (farparams.glsl).
+- L234 `cloudLight()`
+- L236 `shadows(cb, slot, stack, every, turn)`
+- L242 `besideShading(cb, slot, outer)` — A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right.
+- L250 `record(cb, slot, outer, g, colourView, signals)` — Far land behind the loaded chunks, after the denoiser.
+- L273 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarQuality.java`
@@ -1723,20 +1723,25 @@ Radiance cache (M5 5.8): GPU hash table of light on block faces; buffer, per-fra
 Near rain and snow (table of open columns around the camera) and the wet ground's table and amount.
 <!-- auto -->
 - L28 class `RainPass` — The falling rain and snow (precip.comp, docs/plans/V2/rain.md): how hard from the weather at the camera (th...
-- L45 `lean(out, windX, windZ, fall, most)` — How far a drop is carried for each block it falls: the wind over its fall speed, as a vector no longer than...
-- L60 `RainPass()`
-- L63 `draws()` — The rays draw the world, so the rain too, if there is any: the game need not.
-- L66 `falls()` — Is something falling around the camera?
-- L69 `column(level, x, z, pos)`
-- L79 `look(level, eyeX, eyeZ)` — All of the table anew when the eye has gone far from its middle, else a few rows a frame.
-- L89 `rows(level, into, fromX, fromZ, row, count)`
-- L95 `soak(frame, slot, x, y, z, under)` — For primary.comp, at byte 400 of the frame block: how wet the ground is, and from which height up the sky i...
-- L134 `rows(level, heights, heightX, heightZ, SOA...)`
-- L142 `buffers(bytes)`
-- L153 `record(cb, slot, outer, g, colourView, param...)` — After the clouds and the near air: what the falling layers need of this frame, for #display, and a flash of...
-- L223 `fail(t)`
-- L233 `display(cb, slot, outer, g, source, exposure,...)` — The display pass while something falls (precip.comp): the upscaled picture, the layers over it, exposure an...
-- L256 `close()`
+- L46 `mistOf(rain)` — How much mist an intensity of rain or snow (0 to 1) makes: hardly any from a drizzle, twice a heavy rain's ...
+- L52 `snowShare(degrees)` — The share of what falls that is snow, by the temperature in degrees: all below -1, none above 2.
+- L58 `shallow(below)` — 1 with the eye at or near the open land, 0 from 24 blocks below it: rooms have the rain's mist, caves have ...
+- L64 `air(b, x, y, z)` — Rain in the air for FarParams, as of the last frame recorded.
+- L67 `lean(lean, windX, windZ, 6, 1)`
+- L79 `lean(out, windX, windZ, fall, most)` — How far a drop is carried for each block it falls: the wind over its fall speed, as a vector no longer than...
+- L94 `RainPass()`
+- L97 `draws()` — The rays draw the world, so the rain too, if there is any: the game need not.
+- L100 `falls()` — Is something falling around the camera?
+- L103 `column(level, x, z, pos)`
+- L113 `look(level, eyeX, eyeZ)` — All of the table anew when the eye has gone far from its middle, else a few rows a frame.
+- L123 `rows(level, into, fromX, fromZ, row, count)`
+- L129 `soak(frame, slot, x, y, z, under)` — For primary.comp, at byte 400 of the frame block: how wet the ground is, and from which height up the sky i...
+- L168 `rows(level, heights, heightX, heightZ, SOA...)`
+- L176 `buffers(bytes)`
+- L187 `record(cb, slot, outer, g, colourView, param...)` — After the clouds and the near air: what the falling layers need of this frame, for #display, and a flash of...
+- L253 `fail(t)`
+- L263 `display(cb, slot, outer, g, source, exposure,...)` — The display pass while something falls (precip.comp): the upscaled picture, the layers over it, exposure an...
+- L286 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RayReconstruction.java`
@@ -4959,8 +4964,9 @@ Clouds along the camera's rays, with their light.
 - L29 include cloud.glsl
 - L30 include hazeshadow.glsl
 - L31 include veil.glsl
-- L32 include cloudmarch.glsl
-- L33 `main()`
+- L32 include rainair.glsl
+- L33 include cloudmarch.glsl
+- L34 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud_noise.comp`
@@ -5001,10 +5007,9 @@ The clouds along a ray, low ones marched, the middle and high layer laid in wher
 - L100 `middleLayer(d, flat_, a, b, full, jitter, t)` — A piece of that way.
 - L129 `cloudSetup(d)` — The light on all clouds of a ray, once.
 - L153 `cloudSends(at, p, spot)` — What a place in a low cloud sends on of the light that falls on it.
-- L206 `bow(back)` — The bow: drops send the sun back at 42 degrees from straight behind it, red outside; faint again at 51, the...
-- L214 `curtains(d, flat_, land, at_, begins_)`
-- L255 `layIn(v, at, sum, light, mean, begins)`
-- L264 `cloudsAlong(d, land, jitter, finer, dist)` — The clouds along a ray from the height gEyeY over the camera's place, up to the land.
+- L208 `curtains(d, flat_, land, at_, begins_)`
+- L254 `layIn(v, at, sum, light, mean, begins)`
+- L263 `cloudsAlong(d, land, jitter, finer, dist)` — The clouds along a ray from the height gEyeY over the camera's place, up to the land.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloudshade.glsl`
@@ -5356,16 +5361,17 @@ Adds up fog and haze with their light from the eye to 256 blocks.
 - L36 include neargrid.glsl
 - L37 include weathermap.glsl
 - L38 include hazeair.glsl
-- L41 include airgrid.glsl
-- L42 include cloudshade.glsl
-- L43 include cloud.glsl
-- L44 include hazeshadow.glsl
-- L45 include veil.glsl
-- L46 include cloudmarch.glsl
-- L47 include skypicture.glsl
-- L49 include fog.glsl
-- L52 `heldAt(v, held)` — Of glowing things in hands, at a place from the eye.
-- L62 `main()`
+- L39 include rainair.glsl
+- L42 include airgrid.glsl
+- L43 include cloudshade.glsl
+- L44 include cloud.glsl
+- L45 include hazeshadow.glsl
+- L46 include veil.glsl
+- L47 include cloudmarch.glsl
+- L48 include skypicture.glsl
+- L50 include fog.glsl
+- L53 `heldAt(v, held)` — Of glowing things in hands, at a place from the eye.
+- L63 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/neargrid.glsl`
@@ -5451,6 +5457,15 @@ Radiance cache on the GPU: table layout, keys and sizes of cells, `rcRead` (read
 - L41 `rcFind(w, n, level)` — The cell of that size at the place w, if there is one with light to show
 - L51 `rcRead(p, n, level, light)`
 - L92 `rcFar(p, n, u)` — Light of far lamps on a surface seen: its own cell is asked for, one a random step of up to half a cell awa...
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/rainair.glsl`
+Rain and snow in the air, for the fog grid and the far curtains: how much mist by intensity, the sheets of a downpour, the scattering of drops and flakes, the bow, a stroke of lightning.
+<!-- auto -->
+- L11 `bow(back)` — The bow: drops send the sun back at 42 degrees from straight behind it, red outside; faint again at 51, the...
+- L18 `rainCurtain(p)` — The sheets of a downpour: tall swathes that travel with the wind, with pulses running down them.
+- L28 `rainDensity(v, t)` — How much one block takes at a place (from the eye, y in the world) t blocks off, without the sheets.
+- L34 `strikeLight(from)` — A stroke of lightning is a lamp in the air (from: the place from the camera).
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/relief.glsl`
@@ -5619,9 +5634,10 @@ The clouds of the whole sky for water, mirrors and the light on the land, one pi
 - L46 include cloud.glsl
 - L47 include hazeshadow.glsl
 - L48 include veil.glsl
-- L49 include cloudmarch.glsl
-- L50 include skypicture.glsl
-- L51 `main()`
+- L49 include rainair.glsl
+- L50 include cloudmarch.glsl
+- L51 include skypicture.glsl
+- L52 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_transmittance.comp`
@@ -7283,6 +7299,8 @@ Plants' sway follows the wind.
 - L68 `turbulence()`
 - L76 `gustsAreThoseOfThePlants()` — The gusts of sway.glsl, for what has to sway with the plants: none in smooth air, carried along by the wind...
 - L93 `rainLeansWithTheWind()` — Rain leans by the wind over its fall speed, and no farther than a limit, in the wind's direction.
+- L105 `mistGrowsWithTheRain()` — A drizzle hardly mists, a downpour mists twice as much as a heavy rain.
+- L114 `snowByTheColdAndNoRainMistInCaves()` — Rain turns to snow around the freezing point; its mist stays in rooms near the land and not down in caves.
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/VeilPreview.java`
