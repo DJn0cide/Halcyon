@@ -3,9 +3,12 @@ package net.vulkanmod.halcyon.rt;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.vulkanmod.Initializer;
 import net.vulkanmod.halcyon.api.WeatherSource;
 import net.vulkanmod.vulkan.Renderer;
@@ -18,6 +21,8 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import java.nio.ByteBuffer;
 
 import static org.lwjgl.vulkan.VK10.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+import static org.lwjgl.vulkan.VK10.VK_FORMAT_R16G16B16A16_SFLOAT;
+import static org.lwjgl.vulkan.VK10.vkDestroyImageView;
 import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
 /**
@@ -27,17 +32,20 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
  */
 public final class RainPass {
     private static final int ACROSS = 64;
-    private static final int HEADER = 176;                    // bytes before the columns (precip.comp)
+    private static final int HEADER = 192;                    // bytes before the columns (precip.comp)
     private static final double TIME_WRAP = 3600, WRAP = 2048;          // WRAP: precip.comp's
 
-    private static ImageStage flash, plain, grid;
+    private static ImageStage flash, plain, grid, mistPlain, mistGrid;
+    private static long[] mist;          // the splash mist at half the picture's size: {image, allocation, view}
+    private static int mistWide, mistHigh;
+    private static boolean splashing;
     private static boolean failed;
     private static long[][] buffers;
     private static final int[] columns = new int[ACROSS * ACROSS];
     private static final float[] air = new float[WeatherSource.VALUES];
     private static int originX = Integer.MIN_VALUE, originZ, row;
     private static ClientLevel of;
-    private static float rain, windX, windZ, leanFrom, frost;
+    private static float rain, storm, windX, windZ, leanFrom, frost;
     /** Of FarParams: rainAir, rainFall, strike (farparams.glsl). */
     static final int AIR_BYTES = 48;
     private static long lastNanos, drawnAt, ready;
@@ -47,6 +55,9 @@ public final class RainPass {
         float s = Math.max(rain - 0.05f, 0) / 0.65f;
         return s * s;
     }
+
+    /** The rain as its mist counts it: a thunderstorm's is up to three times as much, so a heavy one's mist some nine times as thick. cloud_map.comp writes the same for the curtains. */
+    static float misty(float rain, float storm) { return Math.min(rain * (1 + 2 * storm), Math.max(rain, 2.1f)); }
 
     /** The share of what falls that is snow, by the temperature in degrees: all below -1, none above 2. */
     static float snowShare(float degrees) {
@@ -62,7 +73,7 @@ public final class RainPass {
 
     /** Rain in the air for FarParams, as of the last frame recorded. */
     static void air(ByteBuffer b, double x, double y, double z) {
-        float hard = SkyQuality.fog.near && lastHard > 0 ? mistOf(rain) : 0;          // with fog off there is none close by
+        float hard = SkyQuality.fog.near && lastHard > 0 ? mistOf(misty(rain, storm)) : 0;          // with fog off there is none close by
         float[] lean = new float[2];
         lean(lean, windX, windZ, 6, 1);          // without the gusts: the swathes must not jump
         int ix = (int) Math.floor(x) - originX, iz = (int) Math.floor(z) - originZ;
@@ -105,8 +116,13 @@ public final class RainPass {
         pos.set(x, top, z);
         Biome.Precipitation p = level.getBiome(pos).value().getPrecipitationAt(pos);
         int kind = p == Biome.Precipitation.NONE ? 0 : p == Biome.Precipitation.SNOW || HazeAir.fixedFrost() ? 2 : 1;
-        pos.setY(top + 1);
-        return Math.clamp(top + 32768, 0, 65535) | kind << 16 | level.getBrightness(LightLayer.BLOCK, pos) << 18;
+        int lamps = level.getBrightness(LightLayer.BLOCK, pos.setY(top + 1));
+        // where the rain hits within the highest block: a slab, a path, water lie below the heightmap (sixteenths, for the splash mist)
+        BlockState block = level.getBlockState(pos.setY(top - 1));
+        VoxelShape shape = block.getShape(level, pos);
+        double high = Math.max(shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y), block.getFluidState().getOwnHeight());
+        int under = (int) Math.clamp(Math.round((1 - high) * 16), 0, 15);
+        return Math.clamp(top + 32768, 0, 65535) | kind << 16 | lamps << 18 | under << 22;
     }
 
     /** All of the table anew when the eye has gone far from its middle, else a few rows a frame. */
@@ -198,8 +214,9 @@ public final class RainPass {
         lastNanos = now;
         if (!HazeAir.here(level, x, z, air)) return;
         float k = (float) Math.min(1, dt * 0.5);
-        if (dt >= 1) { rain = air[WeatherSource.RAIN]; windX = air[WeatherSource.WIND_X]; windZ = air[WeatherSource.WIND_Z]; leanFrom = (float) y; }
+        if (dt >= 1) { rain = air[WeatherSource.RAIN]; storm = air[WeatherSource.STORM]; windX = air[WeatherSource.WIND_X]; windZ = air[WeatherSource.WIND_Z]; leanFrom = (float) y; }
         rain += (air[WeatherSource.RAIN] - rain) * k;
+        storm += (air[WeatherSource.STORM] - storm) * k;
         windX += (air[WeatherSource.WIND_X] - windX) * k;
         windZ += (air[WeatherSource.WIND_Z] - windZ) * k;
         // the height the wind's lean is counted from follows the eye slowly: a jump must not shift the rain aside
@@ -216,7 +233,14 @@ public final class RainPass {
             long address = AccelUtil.bufferAddress(Vulkan.getVkDevice(), b[0]);
             if (hard > 0) {
                 int any = 0;
-                for (int c : columns) any |= c >> 16 & 3;          // 1 rain, 2 snow
+                float lowest = Float.MAX_VALUE, highest = -Float.MAX_VALUE;
+                for (int c : columns) {
+                    if ((c >> 16 & 3) == 0) continue;
+                    any |= c >> 16 & 3;          // 1 rain, 2 snow
+                    float hit = (c & 65535) - 32768 - (c >> 22 & 15) / 16f;
+                    lowest = Math.min(lowest, hit);
+                    highest = Math.max(highest, hit);
+                }
                 ByteBuffer h = MemoryUtil.memByteBuffer(b[2], HEADER);
                 invViewProj.get(0, h);
                 int squareX = Math.floorDiv(eyeX, 64) * 64, squareZ = Math.floorDiv(eyeZ, 64) * 64;
@@ -232,6 +256,7 @@ public final class RainPass {
                 h.putFloat(136, lean[0]).putFloat(140, lean[1]);
                 h.putInt(144, any).putInt(148, Math.floorMod(squareX, 1024)).putInt(152, Math.floorMod(squareZ, 1024)).putInt(156, 0);
                 h.putFloat(160, sway[0]).putFloat(164, sway[1]).putFloat(168, sway[3]).putFloat(172, 0);
+                h.putFloat(176, lowest).putFloat(180, highest).putFloat(184, (float) Math.hypot(windX, windZ)).putFloat(188, (splashing = SkyQuality.precipitation.splash && any != 0) ? 1 : 0);
                 ready = address;
                 lastHard = hard;
             }
@@ -268,14 +293,34 @@ public final class RainPass {
             long rays = NearAir.raysView();
             ImageStage stage = rays != 0 ? grid : plain;
             if (stage == null) {
-                stage = rays != 0 ? new ImageStage("precip.comp", "rain and snow in fog light", 8, 1, true, 16, 1, "GRID") : new ImageStage("precip.comp", "rain and snow", 8, 1, true, 16, 1);
-                stage.linear(0, 5, 6, 7);
+                stage = rays != 0 ? new ImageStage("precip.comp", "rain and snow in fog light", 9, 1, true, 16, 1, "GRID") : new ImageStage("precip.comp", "rain and snow", 9, 1, true, 16, 1);
+                stage.linear(0, 5, 6, 7, 8);
                 if (rays != 0) grid = stage; else plain = stage;
             }
             MemoryUtil.memPutFloat(buffers[slot][2] + 76, radians);
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "rain and snow");
-            stage.record(cb, slot, 0, stack, new long[]{source, exposure, g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.IDS], SkyPass.skyViewView(), SkyPass.transView(),
-                    rays != 0 ? rays : exposure}, new long[]{picture}, SkyPass.ubo(slot), 64, width, height, stack.calloc(16).putLong(0, data).putInt(8, curve).putInt(12, NearAir.hasClouds() ? 1 : 0));
+            ByteBuffer push = stack.calloc(16).putLong(0, data).putInt(8, curve).putInt(12, NearAir.hasClouds() ? 1 : 0);
+            int wide = (width + 1) / 2, high = (height + 1) / 2;
+            if (mist == null || wide != mistWide || high != mistHigh) {
+                closeMist();
+                mist = FarPass.table(wide, high, VK_FORMAT_R16G16B16A16_SFLOAT);
+                mistWide = wide;
+                mistHigh = high;
+                CloudPass.toGeneral(cb, stack, mist);
+            }
+            long[] in = {source, exposure, g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.IDS], SkyPass.skyViewView(), SkyPass.transView(), rays != 0 ? rays : exposure, exposure};
+            if (splashing) {          // the mist first, a quarter of the pixels
+                ImageStage march = rays != 0 ? mistGrid : mistPlain;
+                if (march == null) {
+                    march = rays != 0 ? new ImageStage("precip.comp", "splash mist in fog light", 9, 1, true, 16, 1, "SPLASH", "GRID") : new ImageStage("precip.comp", "splash mist", 9, 1, true, 16, 1, "SPLASH");
+                    march.linear(0, 5, 6, 7);
+                    if (rays != 0) mistGrid = march; else mistPlain = march;
+                }
+                march.record(cb, slot, 0, stack, in, new long[]{mist[2]}, SkyPass.ubo(slot), 64, wide, high, push);
+                CloudPass.barrier(cb, stack);
+            }
+            in[8] = mist[2];
+            stage.record(cb, slot, 0, stack, in, new long[]{picture}, SkyPass.ubo(slot), 64, width, height, push);
             return true;
         } catch (Throwable t) {
             fail(t);
@@ -283,14 +328,23 @@ public final class RainPass {
         }
     }
 
+    private static void closeMist() {
+        if (mist == null) return;
+        Vulkan.waitIdle();
+        vkDestroyImageView(Vulkan.getVkDevice(), mist[2], null);
+        Vma.vmaDestroyImage(Vulkan.getAllocator(), mist[0], mist[1]);
+        mist = null;
+    }
+
     static void close() {
+        closeMist();
         if (soakBuffers != null) {
             for (long[] b : soakBuffers) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), b[0], b[1]);
             soakBuffers = null;
         }
         soakOf = null;
-        for (ImageStage made : new ImageStage[]{flash, plain, grid}) if (made != null) made.close();
-        flash = plain = grid = null;
+        for (ImageStage made : new ImageStage[]{flash, plain, grid, mistPlain, mistGrid}) if (made != null) made.close();
+        flash = plain = grid = mistPlain = mistGrid = null;
         if (buffers != null) for (long[] b : buffers) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), b[0], b[1]);
         buffers = null;
         ready = 0;

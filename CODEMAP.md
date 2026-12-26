@@ -1722,26 +1722,28 @@ Radiance cache (M5 5.8): GPU hash table of light on block faces; buffer, per-fra
 ### `src/main/java/net/vulkanmod/halcyon/rt/RainPass.java`
 Near rain and snow (table of open columns around the camera) and the wet ground's table and amount.
 <!-- auto -->
-- L28 class `RainPass` — The falling rain and snow (precip.comp, docs/plans/V2/rain.md): how hard from the weather at the camera (th...
-- L46 `mistOf(rain)` — How much mist an intensity of rain or snow (0 to 1) makes: hardly any from a drizzle, twice a heavy rain's ...
-- L52 `snowShare(degrees)` — The share of what falls that is snow, by the temperature in degrees: all below -1, none above 2.
-- L58 `shallow(below)` — 1 with the eye at or near the open land, 0 from 24 blocks below it: rooms have the rain's mist, caves have ...
-- L64 `air(b, x, y, z)` — Rain in the air for FarParams, as of the last frame recorded.
-- L67 `lean(lean, windX, windZ, 6, 1)`
-- L79 `lean(out, windX, windZ, fall, most)` — How far a drop is carried for each block it falls: the wind over its fall speed, as a vector no longer than...
-- L94 `RainPass()`
-- L97 `draws()` — The rays draw the world, so the rain too, if there is any: the game need not.
-- L100 `falls()` — Is something falling around the camera?
-- L103 `column(level, x, z, pos)`
-- L113 `look(level, eyeX, eyeZ)` — All of the table anew when the eye has gone far from its middle, else a few rows a frame.
-- L123 `rows(level, into, fromX, fromZ, row, count)`
-- L129 `soak(frame, slot, x, y, z, under)` — For primary.comp, at byte 400 of the frame block: how wet the ground is, and from which height up the sky i...
-- L168 `rows(level, heights, heightX, heightZ, SOA...)`
-- L176 `buffers(bytes)`
-- L187 `record(cb, slot, outer, g, colourView, param...)` — After the clouds and the near air: what the falling layers need of this frame, for #display, and a flash of...
-- L253 `fail(t)`
-- L263 `display(cb, slot, outer, g, source, exposure,...)` — The display pass while something falls (precip.comp): the upscaled picture, the layers over it, exposure an...
-- L286 `close()`
+- L33 class `RainPass` — The falling rain and snow (precip.comp, docs/plans/V2/rain.md): how hard from the weather at the camera (th...
+- L54 `mistOf(rain)` — How much mist an intensity of rain or snow (0 to 1) makes: hardly any from a drizzle, twice a heavy rain's ...
+- L60 `misty(rain, storm)` — The rain as its mist counts it: a thunderstorm's is up to three times as much, so a heavy one's mist some n...
+- L63 `snowShare(degrees)` — The share of what falls that is snow, by the temperature in degrees: all below -1, none above 2.
+- L69 `shallow(below)` — 1 with the eye at or near the open land, 0 from 24 blocks below it: rooms have the rain's mist, caves have ...
+- L75 `air(b, x, y, z)` — Rain in the air for FarParams, as of the last frame recorded.
+- L78 `lean(lean, windX, windZ, 6, 1)`
+- L90 `lean(out, windX, windZ, fall, most)` — How far a drop is carried for each block it falls: the wind over its fall speed, as a vector no longer than...
+- L105 `RainPass()`
+- L108 `draws()` — The rays draw the world, so the rain too, if there is any: the game need not.
+- L111 `falls()` — Is something falling around the camera?
+- L114 `column(level, x, z, pos)`
+- L129 `look(level, eyeX, eyeZ)` — All of the table anew when the eye has gone far from its middle, else a few rows a frame.
+- L139 `rows(level, into, fromX, fromZ, row, count)`
+- L145 `soak(frame, slot, x, y, z, under)` — For primary.comp, at byte 400 of the frame block: how wet the ground is, and from which height up the sky i...
+- L184 `rows(level, heights, heightX, heightZ, SOA...)`
+- L192 `buffers(bytes)`
+- L203 `record(cb, slot, outer, g, colourView, param...)` — After the clouds and the near air: what the falling layers need of this frame, for #display, and a flash of...
+- L278 `fail(t)`
+- L288 `display(cb, slot, outer, g, source, exposure,...)` — The display pass while something falls (precip.comp): the upscaled picture, the layers over it, exposure an...
+- L331 `closeMist()`
+- L339 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RayReconstruction.java`
@@ -1924,9 +1926,9 @@ The player's quality of clouds and haze: steps, rays, grid of the haze (page Sky
 - L56 `Fog(steps, near, every)`
 - L58 `parse(s)`
 - L65 enum `Precipitation` — The rain and snow falling around the camera (precip.comp).
-- L71 `Precipitation(layers)`
-- L73 `parse(s)`
-- L84 `SkyQuality()`
+- L74 `Precipitation(layers, splash)`
+- L76 `parse(s)`
+- L87 `SkyQuality()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SlRuntime.java`
@@ -5397,16 +5399,26 @@ The display pass while rain or snow falls: the falling layers, exposure and the 
 - L13 binding 6: sampler2D `transLut`
 - L15 binding 7: sampler3D `rays`
 - L16 include neargrid.glsl
-- L18 binding 8: image2D `dst`
-- L19 binding 9: uniform `SkyParams`
-- L20 include skycommon.glsl
-- L21 include skylookup.glsl
-- L22 include tonemap.glsl
-- L23 include sway.glsl
-- L36 push constants
-- L40 `mixBits(v)`
-- L48 `column(p)` — The column under a place given from the camera; 0 outside the table.
-- L53 `main()`
+- L18 binding 8: sampler2D `mistHalf`
+- L20 binding 9: image2D `dst`
+- L22 binding 9: image2D `dst`
+- L24 binding 10: uniform `SkyParams`
+- L25 include skycommon.glsl
+- L26 include skylookup.glsl
+- L27 include tonemap.glsl
+- L28 include sway.glsl
+- L43 push constants
+- L47 `mixBits(v)`
+- L55 `airLight(d, uv, t, lamp)` — The light a place in the air sends on, t along the ray at uv: from all sides, and from the sun or moon behi...
+- L76 `column(p)` — The column under a place given from the camera; 0 outside the table.
+- L81 `rayAt(uv)`
+- L87 `seesTo(uv, land)` — How far one sees: through glass and water to what is behind them (below water the heights hide all).
+- L95 `lattice(c)`
+- L101 `lumps(p, mask)` — Random lumps one unit wide, smooth between, 0 to 1; they repeat after mask + 1 units.
+- L109 `puffs(w)` — Two layers of them, about 2 and 1 blocks wide.
+- L116 `splashAlong(d, far_)`
+- L170 `main()`
+- L181 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/primary.comp`
@@ -7300,7 +7312,8 @@ Plants' sway follows the wind.
 - L76 `gustsAreThoseOfThePlants()` — The gusts of sway.glsl, for what has to sway with the plants: none in smooth air, carried along by the wind...
 - L93 `rainLeansWithTheWind()` — Rain leans by the wind over its fall speed, and no farther than a limit, in the wind's direction.
 - L105 `mistGrowsWithTheRain()` — A drizzle hardly mists, a downpour mists twice as much as a heavy rain.
-- L114 `snowByTheColdAndNoRainMistInCaves()` — Rain turns to snow around the freezing point; its mist stays in rooms near the land and not down in caves.
+- L114 `thunderstormsHaveMuchThickerMist()` — Rain turns to snow around the freezing point; its mist stays in rooms near the land and not down in caves.
+- L120 `snowByTheColdAndNoRainMistInCaves()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/VeilPreview.java`

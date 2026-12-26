@@ -63,12 +63,15 @@ public final class SkyQuality {
 
     /** The rain and snow falling around the camera (precip.comp). */
     public enum Precipitation {
-        LOW(2), HIGH(4);
+        LOW(2, false), HIGH(4, true);
 
         /** Layers of falling drops at rising distances. */
         final int layers;
 
-        Precipitation(int layers) { this.layers = layers; }
+        /** Mist splashing off what the rain hits, and drifting snow in a strong wind. */
+        public final boolean splash;
+
+        Precipitation(int layers, boolean splash) { this.layers = layers; this.splash = splash; }
 
         public static Precipitation parse(String s) {
             for (Precipitation p : values()) if (p.name().equalsIgnoreCase(s)) return p;

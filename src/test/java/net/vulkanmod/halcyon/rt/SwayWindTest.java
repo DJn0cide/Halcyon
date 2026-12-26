@@ -111,6 +111,12 @@ class SwayWindTest {
 
     /** Rain turns to snow around the freezing point; its mist stays in rooms near the land and not down in caves. */
     @Test
+    void thunderstormsHaveMuchThickerMist() {
+        float rain = RainPass.mistOf(RainPass.misty(0.7f, 0)), thunder = RainPass.mistOf(RainPass.misty(0.7f, 1));
+        assertTrue(thunder > 7 * rain && thunder < 12 * rain, "heavy rain " + rain + ", thunderstorm " + thunder);
+    }
+
+    @Test
     void snowByTheColdAndNoRainMistInCaves() {
         assertEquals(0, RainPass.snowShare(8), 1e-6);
         assertEquals(1, RainPass.snowShare(-4), 1e-6);

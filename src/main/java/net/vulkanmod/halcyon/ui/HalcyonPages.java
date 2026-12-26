@@ -247,7 +247,7 @@ public final class HalcyonPages {
                 v -> { SkyQuality.precipitation = SkyQuality.Precipitation.parse(v); HalcyonSettings.save(); },
                 () -> SkyQuality.precipitation == SkyQuality.Precipitation.LOW ? "Low" : "High");
         falling.setTranslator(Component::literal);
-        falling.setTooltip(tooltip("The rain and snow falling around you. Low draws half as many layers of drops: thinner rain. Dry weather costs nothing.", 0.1, "estimated in heavy rain"));
+        falling.setTooltip(tooltip("The rain and snow falling around you. Low draws half as many layers of drops (thinner rain) and no mist splashing off the ground. Dry weather costs nothing.", 0.2, "estimated in heavy rain"));
         SwitchOption wet = new SwitchOption(Component.literal("Wet ground"), v -> { SkyQuality.wetGround = v; HalcyonSettings.save(); }, () -> SkyQuality.wetGround);
         wet.setTooltip(tooltip("Rain leaves the ground under open sky wet: darker and smoother, with puddles that mirror and drops that ring in them. It dries within minutes after the rain. Dry weather costs nothing.", 0.02, "measured in heavy rain"));
         for (Option<?> o : new Option<?>[]{clouds, haze, fog}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
