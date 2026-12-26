@@ -243,11 +243,17 @@ public final class HalcyonPages {
                 () -> switch (SkyQuality.fog) { case OFF -> "Off"; case LOW -> "Low"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
         fog.setTranslator(Component::literal);
         fog.setTooltip(tooltip("Fog in valleys and over water when the weather makes it, the shadows of trees and houses in it and in the haze, and the glow of lamps. Low has the fog without shadows and glow; Ultra follows moving light sooner. In and near clouds the air close by is always worked out as with High.", FOG_COST_MS, "High against off, foggy forest, FSR Quality"));
+        CyclingOption<String> falling = new CyclingOption<>(Component.literal("Rain and snow"), new String[]{"Low", "High"},
+                v -> { SkyQuality.precipitation = SkyQuality.Precipitation.parse(v); HalcyonSettings.save(); },
+                () -> SkyQuality.precipitation == SkyQuality.Precipitation.LOW ? "Low" : "High");
+        falling.setTranslator(Component::literal);
+        falling.setTooltip(tooltip("The rain and snow falling around you. Low draws half as many layers of drops: thinner rain. Dry weather costs nothing.", 0.1, "estimated in heavy rain"));
         SwitchOption wet = new SwitchOption(Component.literal("Wet ground"), v -> { SkyQuality.wetGround = v; HalcyonSettings.save(); }, () -> SkyQuality.wetGround);
         wet.setTooltip(tooltip("Rain leaves the ground under open sky wet: darker and smoother, with puddles that mirror and drops that ring in them. It dries within minutes after the rain. Dry weather costs nothing.", 0.02, "measured in heavy rain"));
         for (Option<?> o : new Option<?>[]{clouds, haze, fog}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
+        grey(falling, unavailable());
         grey(wet, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{clouds, haze, fog, wet})};
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{clouds, haze, fog, falling, wet})};
     }
 
     private static OptionBlock[] performance() {

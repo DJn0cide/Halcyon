@@ -232,7 +232,10 @@ public final class UpscalePass {
         }
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
         java.nio.ByteBuffer curve = stack.malloc(4).putInt(0, CURVE);
-        tonemap.record(cb, slot, stack, colorView[passthrough ? 0 : 1], colorView[2], exposure.view(), dw, dh, curve);
+        long source = colorView[passthrough ? 0 : 1];
+        // while something falls, the pass that draws it over the picture takes the tone map's place
+        if (!RainPass.display(cb, slot, stack, g, source, exposure.view(), colorView[2], dw, dh, (float) (2.0 / (Math.abs(proj.m11()) * dh)), CURVE))
+            tonemap.record(cb, slot, stack, source, colorView[2], exposure.view(), dw, dh, curve);
         ran = true;
     }
 

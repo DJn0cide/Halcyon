@@ -16,7 +16,7 @@ import java.util.Set;
 
 /**
  * Lightning (docs/plans/V2/rain.md): the game's own bolts, and farther off the strikes of storms, which are only seen and heard. Those are a function of place and time, the same for
- * everyone. Their light is laid over the picture after everything that collects frames (cloud_lay.comp, rain.comp), so it comes and goes in one frame. Render thread.
+ * everyone. Their light is laid over the picture after everything that collects frames (cloud_lay.comp, flash.comp), so it comes and goes in one frame. Render thread.
  */
 final class Lightning {
     private static final int CELL = 4096, SLOT = 4, REACH = 1;                     // blocks a cell, seconds a slot, cells to every side that are asked

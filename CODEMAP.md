@@ -1537,13 +1537,14 @@ Air of the first 256 blocks: images and passes for its rays, near_air.comp and a
 - L44 `prepare(cb, outer, set)` — Before the shading's set is bound: the images of the rays go into it.
 - L72 `dispatch(cb, pipelineLayout, pipeline, outer)` — After #prepare, with the set bound and its numbers pushed; the second one the caller has to push again.
 - L83 `casts()`
-- L86 `hasClouds()` — The clouds close by are in the grid this frame: it is laid after the march, which begins behind it.
-- L87 `layStage()`
-- L88 `lay(cb, slot, stack, g, colourView, steps)`
-- L95 `place(slot, eyeInScene)` — Once, before both #distantFog and the clouds.
-- L98 `distantFog(cb, slot, outer, g, colourView)` — From above the clouds, with some close by: the fog on the land goes under them, the grid with the clouds ov...
-- L108 `record(cb, slot, outer, g, colourView, distant)` — Over the picture that has far land in it; before or after the clouds, whichever is nearer.
-- L139 `close()`
+- L86 `raysView()` — What light reaches the cells of the near grid this frame, 0 without one.
+- L89 `hasClouds()` — The clouds close by are in the grid this frame: it is laid after the march, which begins behind it.
+- L90 `layStage()`
+- L91 `lay(cb, slot, stack, g, colourView, steps)`
+- L98 `place(slot, eyeInScene)` — Once, before both #distantFog and the clouds.
+- L101 `distantFog(cb, slot, outer, g, colourView)` — From above the clouds, with some close by: the fog on the land goes under them, the grid with the clouds ov...
+- L111 `record(cb, slot, outer, g, colourView, distant)` — Over the picture that has far land in it; before or after the clouds, whichever is nearer.
+- L142 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/NearMask.java`
@@ -1721,18 +1722,20 @@ Radiance cache (M5 5.8): GPU hash table of light on block faces; buffer, per-fra
 ### `src/main/java/net/vulkanmod/halcyon/rt/RainPass.java`
 Near rain and snow (table of open columns around the camera) and the wet ground's table and amount.
 <!-- auto -->
-- L27 class `RainPass` — Rain and snow near the camera (rain.comp, docs/plans/V2/rain.md): how hard from the weather at the camera (...
-- L50 `RainPass()`
-- L53 `draws()` — The rays draw the world, so the rain too, if there is any: the game need not.
-- L55 `column(level, x, z, pos)`
-- L65 `look(level, eyeX, eyeZ)` — All of the table anew when the eye has gone far from its middle, else a few rows a frame.
-- L75 `rows(level, into, fromX, fromZ, row, count)`
-- L81 `soak(frame, slot, x, y, z, under)` — For primary.comp, at byte 400 of the frame block: how wet the ground is, and from which height up the sky i...
-- L120 `rows(level, heights, heightX, heightZ, SOA...)`
-- L128 `buffers(bytes)`
-- L136 `record(cb, slot, outer, g, colourView, param...)` — After the clouds and the near air, over the picture.
-- L181 `init()`
-- L186 `close()`
+- L28 class `RainPass` — The falling rain and snow (precip.comp, docs/plans/V2/rain.md): how hard from the weather at the camera (th...
+- L52 `RainPass()`
+- L55 `draws()` — The rays draw the world, so the rain too, if there is any: the game need not.
+- L58 `falls()` — Is something falling around the camera?
+- L61 `column(level, x, z, pos)`
+- L71 `look(level, eyeX, eyeZ)` — All of the table anew when the eye has gone far from its middle, else a few rows a frame.
+- L81 `rows(level, into, fromX, fromZ, row, count)`
+- L87 `soak(frame, slot, x, y, z, under)` — For primary.comp, at byte 400 of the frame block: how wet the ground is, and from which height up the sky i...
+- L126 `rows(level, heights, heightX, heightZ, SOA...)`
+- L134 `buffers(bytes)`
+- L145 `record(cb, slot, outer, g, colourView, param...)` — After the clouds and the near air: what the falling layers need of this frame, for #display, and a flash of...
+- L206 `fail(t)`
+- L216 `display(cb, slot, outer, g, source, exposure,...)` — The display pass while something falls (precip.comp): the upscaled picture, the layers over it, exposure an...
+- L239 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RayReconstruction.java`
@@ -1914,7 +1917,10 @@ The player's quality of clouds and haze: steps, rays, grid of the haze (page Sky
 - L48 `HIGH(14, true, false)`
 - L56 `Fog(steps, near, every)`
 - L58 `parse(s)`
-- L68 `SkyQuality()`
+- L65 enum `Precipitation` — The rain and snow falling around the camera (precip.comp).
+- L71 `Precipitation(layers)`
+- L73 `parse(s)`
+- L84 `SkyQuality()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SlRuntime.java`
@@ -2109,17 +2115,17 @@ Upscaling state (kind, quality), the render/display images, the built-in bilinea
 - L174 `vkDeviceWaitIdle(dev)`
 - L185 `recordInit(cb, stack)` — Moves the images to GENERAL, once per (re)creation; PrimaryPass calls it before the shading pass.
 - L200 `record(cb, slot, stack, g, frame)` — The upscale and the tonemap, after the shading pass.
-- L239 `shutdown()`
-- L252 class `Native` — No upscaling (render size = display size): the tone curve reads the scene colour itself.
-- L253 `name()`
-- L254 `jitterPhases(renderWidth, displayWidth)`
-- L255 `record(cb, slot, stack, in)`
-- L256 `close()`
-- L260 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
-- L263 `name()`
-- L264 `jitterPhases(renderWidth, displayWidth)`
-- L266 `record(cb, slot, stack, in)`
-- L270 `close()`
+- L242 `shutdown()`
+- L255 class `Native` — No upscaling (render size = display size): the tone curve reads the scene colour itself.
+- L256 `name()`
+- L257 `jitterPhases(renderWidth, displayWidth)`
+- L258 `record(cb, slot, stack, in)`
+- L259 `close()`
+- L263 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
+- L266 `name()`
+- L267 `jitterPhases(renderWidth, displayWidth)`
+- L269 `record(cb, slot, stack, in)`
+- L273 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/UpscaleQuality.java`
@@ -2239,10 +2245,10 @@ The pages of the Halcyon settings screen (Debug only at the end of M2), measured
 - L161 `world()`
 - L197 `farLand()`
 - L230 `sky()`
-- L253 `performance()`
-- L297 `debug()`
-- L315 `grey(option, reason)`
-- L320 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L259 `performance()`
+- L303 `debug()`
+- L321 `grey(option, reason)`
+- L326 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -2261,18 +2267,18 @@ Preset tables (Low..Ultra) and match() giving Custom on any difference; the sele
 Loads and saves the player's Halcyon settings in config/halcyon.json; dev properties win, bench runs ignore the file.
 <!-- auto -->
 - L28 class `HalcyonSettings` — Keeps the player's Halcyon settings between sessions in config/halcyon.json (docs/plans/M2/settings.md).
-- L35 `HalcyonSettings()`
-- L37 `bench()`
-- L38 `file()`
-- L39 `overridden(key)`
-- L68 `load()` — At client start.
-- L81 `chooseUpscaler()` — The upscaler of a player who never chose one: AMD's best that really runs here (its files are the player's ...
-- L93 `save()` — After a setting changed.
-- L106 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L116 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L125 `current()`
-- L155 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L202 `isString(o, key)`
+- L36 `HalcyonSettings()`
+- L38 `bench()`
+- L39 `file()`
+- L40 `overridden(key)`
+- L70 `load()` — At client start.
+- L83 `chooseUpscaler()` — The upscaler of a player who never chose one: AMD's best that really runs here (its files are the player's ...
+- L95 `save()` — After a setting changed.
+- L108 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L118 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L127 `current()`
+- L158 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L206 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -5238,6 +5244,22 @@ The traced picture's depth at screen size, in the format of the game's depth buf
 - L23 `main()`
 <!-- /auto -->
 
+### `src/main/resources/assets/vulkanmod/halcyon/flash.comp`
+A flash of lightning on the open land, and its bolt, over the picture before the upscaler.
+<!-- auto -->
+- L5 binding 0: sampler2D `gHitT`
+- L6 binding 1: sampler2D `gAlbedo`
+- L7 binding 2: sampler2D `gNormal`
+- L8 binding 3: image2D `colour`
+- L9 include farparams.glsl
+- L12 push constants
+- L18 `hash(v)`
+- L29 `flashLand(px, d, land)` — What a flash lights: the open land around it.
+- L49 `crook(up, seed, size)` — How far aside a line with this seed runs at a height (0 its foot, 1 the cloud): kinks at four sizes.
+- L59 `drawBolt(px, d, land, pixel)` — The bolt: a crooked line from the cloud down to its foot with two branches, drawn where nothing lies before...
+- L83 `main()`
+<!-- /auto -->
+
 ### `src/main/resources/assets/vulkanmod/halcyon/fog.glsl`
 Fog at a place, between two heights, what sunlight passes; fogOnLand, fogAround.
 <!-- auto -->
@@ -5355,6 +5377,29 @@ Light packed in 32 bits, noise in 30, lobe colours in 32: shared by the shading 
 - L16 `packColour(c)` — A lobe's colour (0 to 2): square root, 11 + 11 + 10 bits.
 <!-- /auto -->
 
+### `src/main/resources/assets/vulkanmod/halcyon/precip.comp`
+The display pass while rain or snow falls: the falling layers, exposure and the tone curve.
+<!-- auto -->
+- L7 binding 0: sampler2D `src`
+- L8 binding 1: sampler2D `exposure`
+- L9 binding 2: sampler2D `gHitT`
+- L10 binding 3: sampler2D `gBehind`
+- L11 binding 4: usampler2D `gIds`
+- L12 binding 5: sampler2D `skyViewLut`
+- L13 binding 6: sampler2D `transLut`
+- L15 binding 7: sampler3D `rays`
+- L16 include neargrid.glsl
+- L18 binding 8: image2D `dst`
+- L19 binding 9: uniform `SkyParams`
+- L20 include skycommon.glsl
+- L21 include skylookup.glsl
+- L22 include tonemap.glsl
+- L34 push constants
+- L38 `mixBits(v)`
+- L46 `column(p)` — The column under a place given from the camera; 0 outside the table.
+- L51 `main()`
+<!-- /auto -->
+
 ### `src/main/resources/assets/vulkanmod/halcyon/primary.comp`
 Primary pass compute shader: ray query per pixel, alpha test, vertex fetch through the shading table and area addresses, G-buffer writes, depth comparison counters, debug views (2.6).
 <!-- auto -->
@@ -5403,29 +5448,6 @@ Radiance cache on the GPU: table layout, keys and sizes of cells, `rcRead` (read
 - L41 `rcFind(w, n, level)` — The cell of that size at the place w, if there is one with light to show
 - L51 `rcRead(p, n, level, light)`
 - L92 `rcFar(p, n, u)` — Light of far lamps on a surface seen: its own cell is asked for, one a random step of up to half a cell awa...
-<!-- /auto -->
-
-### `src/main/resources/assets/vulkanmod/halcyon/rain.comp`
-Drops and flakes within 13 blocks over the finished picture, and the lightning's light on open land and its bolt.
-<!-- auto -->
-- L6 binding 0: sampler2D `gHitT`
-- L7 binding 1: sampler2D `skySoft`
-- L8 binding 2: sampler2D `skyViewLut`
-- L9 binding 3: sampler2D `transLut`
-- L10 binding 4: sampler2D `gAlbedo`
-- L11 binding 5: sampler2D `gNormal`
-- L12 binding 6: image2D `colour`
-- L13 binding 7: uniform `SkyParams`
-- L14 include skycommon.glsl
-- L15 include skylookup.glsl
-- L16 include farparams.glsl
-- L19 push constants
-- L28 `hash(v)`
-- L44 `flashLand(px, d, land)` — What a flash lights: the open land around it.
-- L64 `crook(up, seed, size)` — How far aside a line with this seed runs at a height (0 its foot, 1 the cloud): kinks at four sizes.
-- L74 `drawBolt(px, d, land, pixel)` — The bolt: a crooked line from the cloud down to its foot with two branches, drawn where nothing lies before...
-- L99 `skyFrom(way)` — The sky in a direction, with what the clouds do to it.
-- L104 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/relief.glsl`
@@ -7301,11 +7323,12 @@ Settings round trip and broken-file handling.
 - L45 `lampReachIsKeptByName()`
 - L57 `skyIsKeptByName()`
 - L81 `wetGroundIsKept()`
-- L92 `parallaxIsKeptByName()`
-- L93 `assertEquals(2, TraceQuality.parallax)`
-- L106 `packSettingsComeBack()`
-- L125 `radianceCacheComesBack()`
-- L137 `brokenOrWrongValuesKeepTheCurrentOnes()`
+- L92 `rainQualityIsKeptByName()`
+- L104 `parallaxIsKeptByName()`
+- L105 `assertEquals(2, TraceQuality.parallax)`
+- L118 `packSettingsComeBack()`
+- L137 `radianceCacheComesBack()`
+- L149 `brokenOrWrongValuesKeepTheCurrentOnes()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/ui/SettingsModelTest.java`

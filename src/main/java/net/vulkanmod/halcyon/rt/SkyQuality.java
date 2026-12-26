@@ -61,6 +61,22 @@ public final class SkyQuality {
         }
     }
 
+    /** The rain and snow falling around the camera (precip.comp). */
+    public enum Precipitation {
+        LOW(2), HIGH(4);
+
+        /** Layers of falling drops at rising distances. */
+        final int layers;
+
+        Precipitation(int layers) { this.layers = layers; }
+
+        public static Precipitation parse(String s) {
+            for (Precipitation p : values()) if (p.name().equalsIgnoreCase(s)) return p;
+            return HIGH;
+        }
+    }
+
+    public static volatile Precipitation precipitation = Precipitation.parse(System.getProperty("halcyon.precipitation"));
     public static volatile Clouds clouds = Clouds.parse(System.getProperty("halcyon.cloudQuality"));
     public static volatile Haze haze = Haze.parse(System.getProperty("halcyon.hazeQuality"));
     public static volatile Fog fog = Fog.parse(System.getProperty("halcyon.fog"));

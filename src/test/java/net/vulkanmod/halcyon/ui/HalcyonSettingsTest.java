@@ -89,6 +89,18 @@ class HalcyonSettingsTest {
     }
 
     @Test
+    void rainQualityIsKeptByName() {
+        assertEquals(SkyQuality.Precipitation.HIGH, SkyQuality.precipitation);
+        SkyQuality.precipitation = SkyQuality.Precipitation.LOW;
+        String json = HalcyonSettings.current().toString();
+        SkyQuality.precipitation = SkyQuality.Precipitation.HIGH;
+        HalcyonSettings.apply(HalcyonSettings.read(json));
+        assertEquals(SkyQuality.Precipitation.LOW, SkyQuality.precipitation);
+        HalcyonSettings.apply(HalcyonSettings.read("{\"precipitationQuality\": \"torrential\"}"));
+        assertEquals(SkyQuality.Precipitation.HIGH, SkyQuality.precipitation);
+    }
+
+    @Test
     void parallaxIsKeptByName() {
         assertEquals(2, TraceQuality.parallax);   // the default: with silhouettes
         TraceQuality.parallax = 1;

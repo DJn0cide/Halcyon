@@ -1478,7 +1478,7 @@ void main() {
 }
 #elif defined(AIR_RAYS)
 // The light in the air close by (docs/plans/V2/fog.md): for each cell of the near grid whether the sun or the moon reaches it, and the light from all sides, kept between frames.
-// Cells under the open sky know the latter without a ray; under a roof, a tree or in a cave one random ray at a time finds out. pc.accumulated: bit 0 nothing is kept, bit 1 all cells every frame.
+// Cells under the open sky know the latter without a ray; under a roof, a tree or in a cave one random ray at a time finds out. pc.accumulated: bit 0 nothing is kept, bit 1 all cells every frame, bit 2 something falls.
 bool airClear(vec3 o, vec3 d, float tmax, bool covered) {        // covered: the cell may lie inside rock, whose faces are then seen from behind
     rayQueryEXT rq;
     rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT | (covered ? 0u : RAY_CULL), MASK_SOLID | MASK_FAR | MASK_ENTITY, o, 0.001, d, tmax);
@@ -1528,7 +1528,7 @@ void main() {
     vec3 around = fogAround(v.y, full, disc.y);
     vec3 f = fp.fogAt.z > 0.0 ? fogOf(v.xz) : vec3(0.0, 0.0, 1.0);
     float damp = max(fogAtHeight(f, v.y), covered ? caveFog(v) : 0.0);
-    bool inCloud = fp.fogWaves.z > 1.5, thick = inCloud || damp > 5e-4;           // in or near clouds: lamps for them
+    bool inCloud = fp.fogWaves.z > 1.5, thick = inCloud || damp > 5e-4 || (pc.accumulated & 4u) != 0u;          // in or near clouds, or with rain falling: lamps for them
     if (covered) {
         vec3 S = wayOf(even2.yz);
         Hit h;

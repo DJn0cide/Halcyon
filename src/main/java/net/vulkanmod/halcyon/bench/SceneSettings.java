@@ -75,6 +75,7 @@ final class SceneSettings {
         SkyQuality.haze = SkyQuality.Haze.parse(System.getProperty("halcyon.hazeQuality"));
         SkyQuality.fog = SkyQuality.Fog.parse(System.getProperty("halcyon.fog"));
         SkyQuality.wetGround = Boolean.parseBoolean(System.getProperty("halcyon.wetGround", "true"));
+        SkyQuality.precipitation = SkyQuality.Precipitation.parse(System.getProperty("halcyon.precipitation"));
         boolean packs = TraceQuality.pbrPacks;
         TraceQuality.pbrPacks = pbr;
         TraceQuality.relief = relief;
@@ -125,6 +126,7 @@ final class SceneSettings {
                 case "hazeQuality" -> SkyQuality.haze = SkyQuality.Haze.parse(value);
                 case "fog" -> SkyQuality.fog = SkyQuality.Fog.parse(value);
                 case "wetGround" -> SkyQuality.wetGround = Boolean.parseBoolean(value);
+                case "precipitation" -> SkyQuality.precipitation = SkyQuality.Precipitation.parse(value);
                 case "clouds" -> net.vulkanmod.halcyon.rt.PrimaryPass.clouds(Integer.parseInt(value));
                 case "still" -> still = Boolean.parseBoolean(value);
                 case "moving" -> moving = Boolean.parseBoolean(value);

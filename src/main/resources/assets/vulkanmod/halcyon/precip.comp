@@ -1,0 +1,168 @@
+#version 460
+// The display pass while something falls (docs/plans/V2/rain.md): the upscaled picture, the falling rain and snow, then exposure and the tone curve. It stands in for
+// tonemap.comp only then, so a dry day costs nothing. A layer is a distance R from the eye: upright planes fixed in the world, across x and across z, the two nearest
+// to R blended, so walking moves them by their distance and none pops. All is sheared by the wind, so that what falls falls straight down in them.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D src;
+layout(set = 0, binding = 1) uniform sampler2D exposure;
+layout(set = 0, binding = 2) uniform sampler2D gHitT;
+layout(set = 0, binding = 3) uniform sampler2D gBehind;
+layout(set = 0, binding = 4) uniform usampler2D gIds;
+layout(set = 0, binding = 5) uniform sampler2D skyViewLut;
+layout(set = 0, binding = 6) uniform sampler2D transLut;
+#ifdef GRID
+layout(set = 0, binding = 7) uniform sampler3D rays;          // the near fog grid: what light reaches a place in the air (shade.comp, AIR_RAYS)
+#include "neargrid.glsl"
+#endif
+layout(set = 0, binding = 8, rgba8) uniform writeonly image2D dst;
+layout(set = 0, binding = 9, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#include "skycommon.glsl"
+#include "skylookup.glsl"
+#include "tonemap.glsl"
+// RainPass.java. The columns around the eye, 64 x 64: bits 0-15 the height above which the sky is open (+32768), 16-17 what falls (1 rain, 2 snow), 18-21 the lamps' light there.
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Precip {
+    mat4 invViewProj;
+    vec4 eye;         // xyz the eye from the camera (view bobbing), w radians a pixel of the picture
+    vec4 from;        // xz the eye from the corner of its square of 64 blocks, y its height in the world, w seconds, wraps at 2048
+    ivec4 square;     // xy that corner's block, zw the column table's corner from it
+    vec4 fall;        // x how hard, 0 to 1, y sunlight left under the clouds, z the height the wind's lean is counted from, w layers
+    vec4 lean;        // blocks the wind carries for each block fallen: xy rain, zw snow
+    ivec4 falls;      // x: bit 0 rain somewhere in the table, bit 1 snow
+    uint columns[];
+};
+layout(push_constant) uniform Push { Precip P; uint curve; } pc;
+const uint KIND_WATER = 2u, KIND_GLASS = 3u;          // rtcommon.glsl
+const float WRAP = 2048.0;          // RainPass.WRAP: every speed below passes a whole number of 256 rows in it
+
+uint mixBits(uvec4 v) {
+    v = v * 1664525u + 1013904223u; v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+    v ^= v >> 16u; v.x += v.y * v.w; v.y += v.z * v.x;
+    return v.x ^ v.y;
+}
+float byteOf(uint h, int b) { return float(h >> (b * 8) & 255u) / 255.0; }
+
+// The column under a place given from the camera; 0 outside the table.
+uint column(vec3 p) {
+    ivec2 i = ivec2(floor(pc.P.from.xz + p.xz - pc.P.eye.xz)) - pc.P.square.zw;
+    return any(lessThan(i, ivec2(0))) || any(greaterThanEqual(i, ivec2(64))) ? 0u : pc.P.columns[i.y * 64 + i.x];
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = imageSize(dst);
+    if (any(greaterThanEqual(px, size))) return;
+    Precip P = pc.P;
+    vec2 uv = (vec2(px) + 0.5) / vec2(size);
+    vec4 q = P.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
+    vec3 d = normalize(q.xyz / q.w - P.eye.xyz);
+
+    // how far one sees: through glass and water to what is behind them (below water the heights hide all)
+    ivec2 r = ivec2(uv * vec2(textureSize(gHitT, 0)));
+    float land = texelFetch(gHitT, r, 0).r, limit = land < 0.0 ? 1e9 : land;
+    uint kind = texelFetch(gIds, r, 0).r & 255u;
+    if (land >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS)) { float b = texelFetch(gBehind, r, 0).r; limit = b < 0.0 ? 1e9 : b; }
+
+    float flatLen = max(length(d.xz), 1e-4), through = 1.0, gain = 0.0, snowGain = 0.0, lamps = 0.0, reach = 0.0, bend = 0.0;          // bend: how far aside, in pixels, the drops show what is behind them
+    vec2 flat_ = d.xz / flatLen, share = smoothstep(0.2, 0.8, flat_ * flat_);          // of the planes across x and across z; they sum to 1
+    int layers = int(P.fall.w), step_ = 4 / layers;
+    float time = P.from.w, height = P.from.y - P.fall.z, pixel = P.eye.w;
+    for (int i = 0; i < layers && through > 0.3; i++) {
+        float R = float(2 << (i * step_)), S = R * 0.5, cw = R * 0.0625;
+        if (R * 0.5 >= limit) break;
+        float alphaHere = 0.0, snowHere = 0.0, lampsHere = 0.0, far_ = 0.0, bendHere = 0.0;
+        for (int fall = 0; fall < 2; fall++) {
+            if ((P.falls.x >> fall & 1) == 0) continue;
+            bool snow = fall == 1;
+            vec2 lean = snow ? P.lean.zw : P.lean.xy, o = P.from.xz + lean * height, way = d.xz + lean * d.y;
+            float ch = snow ? cw : R * 0.5, speed = snow ? 1.25 : 9.0;
+            for (int a = 0; a < 2; a++) {
+                if (share[a] < 0.02 || abs(way[a]) < 1e-4) continue;
+                float target = (o[a] + sign(way[a]) * R) / S, k0 = floor(target), f = smoothstep(0.2, 0.8, target - k0);          // mostly one plane: two halves are each too faint to see
+                for (int j = 0; j < 2; j++) {
+                    float weight = (j == 0 ? 1.0 - f : f) * share[a], k = k0 + float(j);
+                    float t = (k * S - o[a]) / way[a];
+                    if (weight < 0.02 || t < 0.4 || t >= limit || t > 28.0) continue;
+                    float u = o[1 - a] + way[1 - a] * t, y = P.from.y + d.y * t;
+                    // the cell of the plane, the same wherever one stands
+                    int plane = int(k) + P.square[a] / int(S), cell = int(floor(u / cw)) + P.square[1 - a] * int(1.0 / cw + 0.5);
+                    uint own = mixBits(uvec4(uint(plane & 4095), uint(cell & 4095), uint(a * 2 + fall), uint(i)));
+                    float du = fract(u / cw), foot = t * pixel, squash = abs(flat_[a]);          // squash: a plane seen aslant is narrower on the screen
+                    // a rain streak keeps within a part of its cell that its column decides: most pixels are done here
+                    float place = 0.25 + 0.5 * byteOf(own, 2), wide = max(0.006, foot);
+                    if (!snow && abs(du - place) * cw * squash > 2.0 * wide + 0.12 * cw * squash) continue;
+                    float v = y / ch + time * speed / ch + byteOf(own, 0) + byteOf(own, 1) / 255.0;
+                    float row = floor(v);
+                    uint one = mixBits(uvec4(own, uint(int(row) & 255), 0x9e3779b9u, 7u));
+                    if (byteOf(one, 0) > P.fall.x * (snow ? 0.32 : 0.6) + 0.04) continue;
+                    float dv = fract(v), cover, lens = 0.0;
+                    if (snow) {
+                        float sway = sin(time * 6.2831853 * 360.0 / WRAP + byteOf(one, 1) * 6.2831853 + byteOf(one, 2) * 3.0);
+                        // round in the world: the shear of the planes is taken out again
+                        float aside = (du - 0.3 - 0.4 * byteOf(one, 2) - 0.2 * sway) * cw, up = (dv - 0.25 - 0.5 * byteOf(one, 3)) * ch;
+                        float across = (aside - lean[1 - a] * up) * squash, along = up * flatLen;
+                        float radius = 0.008 + 0.014 * byteOf(one, 1);
+                        cover = smoothstep(1.3, 0.3, length(vec2(across, along)) / max(radius, foot)) * min(1.0, radius * radius / (foot * foot + 1e-8)) * 0.8;
+                    } else {
+                        float side = (du - place - 0.24 * (byteOf(one, 1) - 0.5)) * cw * squash;
+                        float len = min(0.18 + 0.3 * byteOf(one, 2), ch * 0.8), along = dv * ch / len;
+                        float soft = max(1.0 - 0.5 * abs(side) / wide, 0.0);
+                        float shape = soft * smoothstep(0.0, 0.4, along) * (1.0 - smoothstep(0.6, 1.0, along)) * min(1.0, 0.006 / foot);
+                        cover = shape * (0.6 + 0.4 * byteOf(one, 3));
+                        // the drop as a lens: across it the picture behind is shifted the other way, most halfway to its edges
+                        lens = -clamp(0.5 * side / wide, -1.0, 1.0) * shape * (8.0 * wide / t + 0.008) / pixel;
+                    }
+                    float fade = weight * smoothstep(0.5, 1.5, t) * (1.0 - smoothstep(18.0, 28.0, t)) * smoothstep(limit, limit - 0.15, t);
+                    cover *= fade;
+                    lens *= fade;
+                    if (cover < 0.003 && abs(lens) < 0.3) continue;
+                    vec3 p = P.eye.xyz + d * t;
+                    uint col = column(p);
+                    if ((col >> 16 & 3u) != (snow ? 2u : 1u) || y < float(col & 65535u) - 32768.0) continue;          // not what falls there, or under a roof
+                    float left = 1.0 - alphaHere;
+                    bendHere += left * lens;
+                    alphaHere += left * cover;
+                    snowHere += snow ? left * cover : 0.0;
+                    lampsHere += left * cover * float(col >> 18 & 15u) / 15.0;
+                    far_ += left * cover * t;
+                }
+            }
+        }
+        gain += through * alphaHere;
+        snowGain += through * snowHere;
+        lamps += through * lampsHere;
+        reach += through * far_;
+        bend += through * bendHere;
+        through *= 1.0 - alphaHere;
+    }
+
+    // the picture, read aside where a drop lies over it
+    vec3 c = bend == 0.0 ? texelFetch(src, px, 0).rgb : textureLod(src, uv + vec2(bend / float(size.x), 0.0), 0.0).rgb;
+    if (gain > 0.0) {
+        float snowy = snowGain / gain;
+        // the light a drop sends on: from all sides, and from the sun or moon behind it
+        float sunSeen = 1.0;
+#ifdef GRID
+        vec4 cell = textureLod(rays, vec3(uv, nearSlice(reach / gain)), 0.0);
+        vec3 light = cell.rgb;
+        sunSeen = cell.a;
+#else
+        vec3 side = normalize(vec3(d.x, 0.25, d.z));
+        // three plain calls: summed in a loop, the driver made an invalid number of it at night. The sky's brightness without its colour (purple streaks by a lamp)
+        float around = max((lum(skyLight(vec3(0.0, 1.0, 0.0))) + lum(skyLight(side)) + lum(skyLight(vec3(-side.x, side.y, -side.z)))) / 3.0, 0.0);
+        float lamp = lamps / gain;
+        vec3 light = vec3(around) + vec3(1.0, 0.62, 0.32) * (lamp * lamp) * (lamp * lamp) * 0.35;
+#endif
+        float forward = pow(max(dot(d, sky.sunDir.xyz), 0.0), 8.0), open = P.fall.y * sunSeen;
+        if (sky.sunDir.y > -0.05) light += sunLight() * open * (0.02 + 0.25 * forward);          // only while they are up: far below the land the table has no value
+        if (sky.moonDir.y > -0.05) light += moonLight() * open * 0.02;
+        // a drop is a small lens: it shows what is around the place behind it, a little brighter, and the light of the air; a flake is white in that light
+        vec3 behind = 0.5 * (textureLod(src, uv + vec2(0.0, 0.015), 0.0).rgb + textureLod(src, uv - vec2(0.0, 0.015), 0.0).rgb);
+        // less colour: a blue sky and an orange lamp added up to purple streaks. A flake is at most a little darker than what it hides
+        light = mix(vec3(lum(light)), light, 0.5);
+        vec3 drop_ = mix(behind * 0.55 + light * 0.95, max(light * 1.4, behind * 0.88), snowy);
+        c = mix(c, drop_, min(gain, 0.9));
+    }
+    c *= texelFetch(exposure, ivec2(0), 0).r;
+    c = pc.curve == 1u ? aces(c) : pbrNeutral(c);
+    imageStore(dst, px, vec4(linearToSrgb(clamp(c, 0.0, 1.0)), 1.0));
+}

@@ -74,13 +74,16 @@ final class NearAir {
         fresh |= hadClouds != hasClouds();             // with clouds the rays bring other light
         hadClouds = hasClouds();
         try (MemoryStack stack = outer.push()) {
-            vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 4, stack.ints((fresh ? 1 : 0) | (SkyQuality.fog.every ? 2 : 0)));
+            vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 4, stack.ints((fresh ? 1 : 0) | (SkyQuality.fog.every ? 2 : 0) | (RainPass.falls() ? 4 : 0)));
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
             vkCmdDispatch(cb, WIDE / GROUP, (HIGH + GROUP - 1) / GROUP, DEEP / GROUP);
             fresh = false;
         }
     }
     static boolean casts() { return cast; }
+
+    /** What light reaches the cells of the near grid this frame, 0 without one. */
+    static long raysView() { return cast && !failed ? rays[now][2] : 0; }
 
     /** The clouds close by are in the grid this frame: it is laid after the march, which begins behind it. */
     static boolean hasClouds() { return cast && !failed && CloudPass.closeBy() && FarPass.airBefore(); }

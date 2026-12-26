@@ -21,22 +21,24 @@ import static org.lwjgl.vulkan.VK10.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
 /**
- * Rain and snow near the camera (rain.comp, docs/plans/V2/rain.md): how hard from the weather at the camera (the same the sky is made of), where from a table of the columns around (height of
- * the roof, what the biome lets fall, the lamps). Instead of the game's picture of rain while the rays draw the world.
+ * The falling rain and snow (precip.comp, docs/plans/V2/rain.md): how hard from the weather at the camera (the same the sky is made of), where from a table of the columns around (height of
+ * the roof, what the biome lets fall, the lamps). Drawn by the display pass itself while something falls, instead of the game's picture of rain. Also lightning on the land (flash.comp)
+ * and how wet the ground is (soak.glsl).
  */
 public final class RainPass {
     private static final int ACROSS = 64;
-    private static final double TIME_WRAP = 3600;
+    private static final int HEADER = 160;                    // bytes before the columns (precip.comp)
+    private static final double TIME_WRAP = 3600, WRAP = 2048;          // WRAP: precip.comp's
 
-    private static ImageStage stage;
+    private static ImageStage flash, plain, grid;
     private static boolean failed;
     private static long[][] buffers;
     private static final int[] columns = new int[ACROSS * ACROSS];
     private static final float[] air = new float[WeatherSource.VALUES];
     private static int originX = Integer.MIN_VALUE, originZ, row;
     private static ClientLevel of;
-    private static float rain, windX, windZ;
-    private static long lastNanos, drawnAt;
+    private static float rain, windX, windZ, leanFrom;
+    private static long lastNanos, drawnAt, ready;
 
     /** The table of open sky (soak.glsl): SOAK x SOAK columns around the eye, built anew a few rows a frame when the eye has gone far. */
     private static final int SOAK = 256;
@@ -50,7 +52,11 @@ public final class RainPass {
     private RainPass() {}
 
     /** The rays draw the world, so the rain too, if there is any: the game need not. */
-    public static boolean draws() { return stage != null && !failed && System.nanoTime() - drawnAt < 500_000_000L; }
+    public static boolean draws() { return !failed && System.nanoTime() - drawnAt < 500_000_000L; }
+
+    /** Is something falling around the camera? The fog's rays then look for lamps, so that the drops by one shine (NearAir). */
+    static boolean falls() { return lastHard > 0 && draws(); }
+    private static float lastHard;
 
     private static int column(ClientLevel level, int x, int z, BlockPos.MutableBlockPos pos) {
         int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
@@ -132,55 +138,102 @@ public final class RainPass {
         return made;
     }
 
-    /** After the clouds and the near air, over the picture. eye: the camera plus view bobbing, in the world; under: in water or in a world without sky. */
-    static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView, long params, double x, double y, double z, boolean under) {
+    /**
+     * After the clouds and the near air: what the falling layers need of this frame, for {@link #display}, and a flash of lightning over the picture.
+     * eye: view bobbing; x, y, z: the camera with it, in the world; under: in water or in a world without sky.
+     */
+    static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView, long params, org.joml.Matrix4f invViewProj, org.joml.Vector3f eye,
+            double x, double y, double z, boolean under) {
+        ready = 0;
         ClientLevel level = Minecraft.getInstance().level;
         if (failed || level == null) return;
         long now = System.nanoTime();
         drawnAt = now;
-        boolean flash = Lightning.light > 0 || Lightning.bolt > 0;
+        boolean lit = Lightning.light > 0 || Lightning.bolt > 0;
+        lastHard = 0;
         if (under || y > CloudPass.rainTop()) return;
         double dt = lastNanos == 0 ? 1 : Math.min(1, (now - lastNanos) * 1e-9);
         lastNanos = now;
         if (!HazeAir.here(level, x, z, air)) return;
         float k = (float) Math.min(1, dt * 0.5);
-        if (dt >= 1) { rain = air[WeatherSource.RAIN]; windX = air[WeatherSource.WIND_X]; windZ = air[WeatherSource.WIND_Z]; }
+        if (dt >= 1) { rain = air[WeatherSource.RAIN]; windX = air[WeatherSource.WIND_X]; windZ = air[WeatherSource.WIND_Z]; leanFrom = (float) y; }
         rain += (air[WeatherSource.RAIN] - rain) * k;
         windX += (air[WeatherSource.WIND_X] - windX) * k;
         windZ += (air[WeatherSource.WIND_Z] - windZ) * k;
+        // the height the wind's lean is counted from follows the eye slowly: a jump must not shift the rain aside
+        leanFrom = Math.abs((float) y - leanFrom) > 32 ? (float) y : leanFrom + ((float) y - leanFrom) * (float) Math.min(1, dt * 0.2);
         float hard = Math.clamp((rain - 0.05f) / 0.6f, 0, 1);
-        if (hard <= 0 && !flash) return;
+        if (hard <= 0 && !lit) return;
         try (MemoryStack stack = outer.push()) {
-            if (stage == null) init();
             int eyeX = (int) Math.floor(x), eyeZ = (int) Math.floor(z);
             look(level, eyeX, eyeZ);
+            if (buffers == null) buffers = buffers(HEADER + ACROSS * ACROSS * 4L);
             long[] b = buffers[slot];
-            MemoryUtil.memIntBuffer(b[2], ACROSS * ACROSS).put(columns);
-            ByteBuffer push = stack.calloc(96).putLong(0, params).putLong(8, AccelUtil.bufferAddress(Vulkan.getVkDevice(), b[0]));
-            double seconds = now * 1e-9 % TIME_WRAP;
-            push.putFloat(16, (float) (x - eyeX)).putFloat(20, (float) y).putFloat(24, (float) (z - eyeZ)).putFloat(28, (float) seconds);
-            push.putInt(32, eyeX).putInt(36, eyeZ).putInt(40, originX).putInt(44, originZ);
-            // a drop falls 13 blocks a second: so far the wind carries it each block
-            push.putFloat(48, hard).putFloat(52, Math.clamp(windX / 13, -0.4f, 0.4f)).putFloat(56, Math.clamp(windZ / 13, -0.4f, 0.4f));
-            boolean flakes = false;          // flakes sway, so the shader has to look farther aside for them
-            for (int c : columns) flakes |= (c >> 16 & 3) == 2;
-            push.putFloat(60, flakes ? 1 : 0);
-            push.putFloat(64, Lightning.x).putFloat(68, Lightning.y).putFloat(72, Lightning.z).putFloat(76, Lightning.light);
-            push.putFloat(80, Lightning.boltFoot).putFloat(84, Lightning.boltTop).putFloat(88, Lightning.seed).putFloat(92, Lightning.bolt);
-            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "rain");
+            MemoryUtil.memIntBuffer(b[2] + HEADER, ACROSS * ACROSS).put(columns);
+            long address = AccelUtil.bufferAddress(Vulkan.getVkDevice(), b[0]);
+            if (hard > 0) {
+                int any = 0;
+                for (int c : columns) any |= c >> 16 & 3;          // 1 rain, 2 snow
+                ByteBuffer h = MemoryUtil.memByteBuffer(b[2], HEADER);
+                invViewProj.get(0, h);
+                int squareX = Math.floorDiv(eyeX, 64) * 64, squareZ = Math.floorDiv(eyeZ, 64) * 64;
+                h.putFloat(64, eye.x).putFloat(68, eye.y).putFloat(72, eye.z);          // the radians a pixel at 76: display's
+                h.putFloat(80, (float) (x - squareX)).putFloat(84, (float) y).putFloat(88, (float) (z - squareZ)).putFloat(92, (float) (now * 1e-9 % WRAP));
+                h.putInt(96, squareX).putInt(100, squareZ).putInt(104, originX - squareX).putInt(108, originZ - squareZ);
+                h.putFloat(112, hard).putFloat(116, 1 - 0.85f * hard).putFloat(120, leanFrom).putFloat(124, SkyQuality.precipitation.layers);
+                // a drop falls 9 blocks a second, a flake 1.25: so far the wind carries it each block
+                h.putFloat(128, Math.clamp(windX / 9, -0.4f, 0.4f)).putFloat(132, Math.clamp(windZ / 9, -0.4f, 0.4f));
+                h.putFloat(136, Math.clamp(windX / 1.25f, -1.5f, 1.5f)).putFloat(140, Math.clamp(windZ / 1.25f, -1.5f, 1.5f));
+                h.putInt(144, any).putInt(148, 0).putInt(152, 0).putInt(156, 0);
+                ready = address;
+                lastHard = hard;
+            }
+            if (!lit) return;
+            if (flash == null) flash = new ImageStage("flash.comp", "lightning", 3, 1, false, 64, 1);
+            ByteBuffer push = stack.calloc(64).putLong(0, params).putLong(8, address + HEADER);
+            push.putFloat(16, (float) (x - originX)).putFloat(20, (float) y).putFloat(24, (float) (z - originZ));
+            push.putFloat(32, Lightning.x).putFloat(36, Lightning.y).putFloat(40, Lightning.z).putFloat(44, Lightning.light);
+            push.putFloat(48, Lightning.boltFoot).putFloat(52, Lightning.boltTop).putFloat(56, Lightning.seed).putFloat(60, Lightning.bolt);
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "lightning");
             CloudPass.barrier(cb, stack);
-            stage.record(cb, slot, 0, stack, new long[]{g.view[GBuffer.HIT_T], CloudPass.soft(), SkyPass.skyViewView(), SkyPass.transView(), g.view[GBuffer.ALBEDO], g.view[GBuffer.NORMAL]}, new long[]{colourView}, SkyPass.ubo(slot), 64,
-                    g.width, g.height, push);
+            flash.record(cb, slot, 0, stack, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.ALBEDO], g.view[GBuffer.NORMAL]}, new long[]{colourView}, 0, 0, g.width, g.height, push);
             CloudPass.barrier(cb, stack);
         } catch (Throwable t) {
-            failed = true;
-            Initializer.LOGGER.error("Halcyon: the rays draw no rain from now on", t);
+            fail(t);
         }
     }
 
-    private static void init() {
-        stage = new ImageStage("rain.comp", "rain", 6, 1, true, 96, 1).linear(1, 2, 3);
-        buffers = buffers(ACROSS * ACROSS * 4L);
+    private static void fail(Throwable t) {
+        failed = true;
+        ready = 0;
+        Initializer.LOGGER.error("Halcyon: the rays draw no rain from now on", t);
+    }
+
+    /**
+     * The display pass while something falls (precip.comp): the upscaled picture, the layers over it, exposure and tone curve. False when nothing falls:
+     * then the plain tone map is the pass. radians: how wide a pixel of the picture is.
+     */
+    static boolean display(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long source, long exposure, long picture, int width, int height, float radians, int curve) {
+        long data = ready;
+        ready = 0;
+        if (data == 0 || failed) return false;
+        try (MemoryStack stack = outer.push()) {
+            long rays = NearAir.raysView();
+            ImageStage stage = rays != 0 ? grid : plain;
+            if (stage == null) {
+                stage = rays != 0 ? new ImageStage("precip.comp", "rain and snow in fog light", 8, 1, true, 16, 1, "GRID") : new ImageStage("precip.comp", "rain and snow", 8, 1, true, 16, 1);
+                stage.linear(0, 5, 6, 7);
+                if (rays != 0) grid = stage; else plain = stage;
+            }
+            MemoryUtil.memPutFloat(buffers[slot][2] + 76, radians);
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "rain and snow");
+            stage.record(cb, slot, 0, stack, new long[]{source, exposure, g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.IDS], SkyPass.skyViewView(), SkyPass.transView(),
+                    rays != 0 ? rays : exposure}, new long[]{picture}, SkyPass.ubo(slot), 64, width, height, stack.calloc(16).putLong(0, data).putInt(8, curve));
+            return true;
+        } catch (Throwable t) {
+            fail(t);
+            return false;
+        }
     }
 
     static void close() {
@@ -189,11 +242,11 @@ public final class RainPass {
             soakBuffers = null;
         }
         soakOf = null;
-        if (stage == null) return;
-        stage.close();
-        for (long[] b : buffers) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), b[0], b[1]);
-        stage = null;
+        for (ImageStage made : new ImageStage[]{flash, plain, grid}) if (made != null) made.close();
+        flash = plain = grid = null;
+        if (buffers != null) for (long[] b : buffers) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), b[0], b[1]);
         buffers = null;
+        ready = 0;
         of = null;
         originX = Integer.MIN_VALUE;
     }
