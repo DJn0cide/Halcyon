@@ -74,9 +74,9 @@ public class BuildTask extends ChunkTask {
     }
 
     private CompileResult compile(float camX, float camY, float camZ, BuilderResources builderResources) {
-        CompileResult compileResult = new CompileResult(this.section, true);
+        CompileResult compileResult = new CompileResult(this.section, this.at, true);
 
-        BlockPos startBlockPos = new BlockPos(section.xOffset(), section.yOffset(), section.zOffset()).immutable();
+        BlockPos startBlockPos = this.at;
         VisGraph visGraph = new VisGraph();
 
         if (this.region == null) {
@@ -91,7 +91,7 @@ public class BuildTask extends ChunkTask {
         this.region.loadBlockStates();
         this.region.initTintCache(builderResources.tintCache);
 
-        builderResources.update(this.region, this.section);
+        builderResources.update(this.region, startBlockPos);
 
         BlockRenderer blockRenderer = builderResources.blockRenderer;
 
@@ -102,7 +102,7 @@ public class BuildTask extends ChunkTask {
         for (int y = 0; y < 16; ++y) {
             for (int z = 0; z < 16; ++z) {
                 for (int x = 0; x < 16; ++x) {
-                    blockPos.set(section.xOffset() + x, section.yOffset() + y, section.zOffset() + z);
+                    blockPos.set(startBlockPos.getX() + x, startBlockPos.getY() + y, startBlockPos.getZ() + z);
 
                     BlockState blockState = this.region.getBlockState(blockPos);
                     boolean solid = this.region.solid(blockState, blockPos);
@@ -131,7 +131,7 @@ public class BuildTask extends ChunkTask {
         }
 
         if (WaterVolumeCheck.ENABLED) {
-            WaterVolumeCheck.check(bufferBuilders, this.region, section.xOffset(), section.yOffset(), section.zOffset());
+            WaterVolumeCheck.check(bufferBuilders, this.region, startBlockPos.getX(), startBlockPos.getY(), startBlockPos.getZ());
         }
 
         TerrainBuilder trasnlucentTerrainBuilder = bufferBuilders.builder(TerrainRenderType.TRANSLUCENT);

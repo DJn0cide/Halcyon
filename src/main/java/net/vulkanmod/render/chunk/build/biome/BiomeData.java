@@ -7,6 +7,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.PalettedContainer;
 import net.vulkanmod.render.chunk.build.RenderRegion;
 
 import java.util.Arrays;
@@ -39,7 +40,8 @@ public class BiomeData {
     public static Biome[] biomes(Level level, LevelChunkSection section) {
         Biome first = section == null ? level.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS).value() : section.getNoiseBiome(0, 0, 0).value();
         Biome[] out = null;
-        if (section != null) for (int i = 1; i < BIOMES_PER_SECTION; i++) {       // i as getRelativeIdx counts
+        boolean alone = section != null && section.getBiomes() instanceof PalettedContainer<?> c && c.data.palette().getSize() == 1;      // most are
+        if (section != null && !alone) for (int i = 1; i < BIOMES_PER_SECTION; i++) {       // i as getRelativeIdx counts
             Biome b = section.getNoiseBiome(i >> 4, i >> 2 & 3, i & 3).value();
             if (out == null && b != first) Arrays.fill(out = new Biome[BIOMES_PER_SECTION], 0, i, first);
             if (out != null) out[i] = b;

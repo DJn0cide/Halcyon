@@ -385,6 +385,7 @@ public final class PrimaryPass {
             int gy = depthWanted() ? 8 : GROUP_Y;
             vkCmdDispatch(cb, (w + 7) / 8, (h + gy - 1) / gy, 1);
             AccelFrame.stamp(cb, slot, 11);
+            net.vulkanmod.halcyon.prof.GpuTimers.mark("first rays");
             dispatched = true;
             depthCaptured = false;
             ents.recordHistory(cb, stack);   // keep this frame's entity vertices for the next frame's motion vectors
@@ -404,6 +405,7 @@ public final class PrimaryPass {
                 ShadePass.far = up && FarPass.inShading();
                 ShadePass.record(cb, slot, scene, gbuffer, debugView, invViewProj, cam, uboBuf[slot], UBO_BYTES, matBuf[slot], areaBuf[slot],
                         AREA_TABLE * 8L, atlasImage, stack);
+                net.vulkanmod.halcyon.prof.GpuTimers.mark("shade");
             }
             Denoiser.Frame frame = new Denoiser.Frame(w, h, view, proj, viewProj, invViewProj, prevViewProj, (float) cam[3], (float) cam[4], (float) cam[5],
                     jitterX, jitterY, prevJitterX, prevJitterY, upscaleReset || !hasPrev[0], ShadePass.cameraInWater());
@@ -431,6 +433,7 @@ public final class PrimaryPass {
                 AccelFrame.stamp(cb, slot, 9);
                 net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "upscaler and exposure");
                 UpscalePass.record(cb, slot, stack, gbuffer, frame);
+                net.vulkanmod.halcyon.prof.GpuTimers.mark("upscaler and exposure");
                 AccelFrame.stamp(cb, slot, 10);
                 upscaleReset = false;
             }

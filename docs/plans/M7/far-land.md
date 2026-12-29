@@ -20,6 +20,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | `far_sun.comp` | table around the camera: from which height on the sun clears far land; read by `shade.comp` |
 | `far_air.comp` | grid of the haze and of the sky's light on a block's six sides (`../V2/air.md`) |
 | `farwalk.glsl` | the walk through the columns, and where it may look (`farSee`) |
+| `far_beam.comp` | before the pass: how far the rays of 8 x 8 pixels can go before any of them can meet land; `far.comp` begins there (below) |
 | `far.comp` | the pass itself; also gives water and glass that show mostly far land that land's motion |
 
 ## Light
@@ -49,6 +50,9 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 
 - After T3 a speed round (`debug/far-fast/profile.md`): the far pass costs 7 to 19 % less (`far-coast` 0.75 to 0.62 ms, `far-dusk` 1.00 to 0.81, `far-flight` 1.14 to 1.01), same picture. A ray above all land
   jumps straight down to it (`tops`: each tile's own highest block), a ray inside the loaded chunks skips them at once (`lens.y`: so many chunks to every side are in the scene), side and slope share one sun ray.
+- **Beams (2026-12-29, `debug/blank-chunks/profile.md`):** one ray for 8 x 8 pixels, with the room they spread into as margin to the sides and downwards, crosses the empty air through the same
+  tables of highest blocks (the four squares around it, so nothing beside it is missed) and stops before the first land any of the 64 can meet. Exactly the same picture. Saves 0.27 to 0.5 ms
+  for 0.04 to 0.13. Not in caves, nor for the sun's rays. A square of a level with a finer one on it is empty there: `highest` has to ask the finer one, or the beam goes through hills.
 - T3: `far-light.md`. 132 MB of video memory reserved (T2: 124). Processor: 0.05 to 0.08 ms a frame standing, 0.19 in flight.
 - Loading, 6 threads: first 512 blocks 0.2 to 1.1 s, everything roughly 2.5 to 7.3 s (goal 5), everything in full 8 to 19 s. T2: all land 7 to 11 s, with structures 9 to 15 s, first view after the start of the game 15 to 16 s (goal 15).
 

@@ -41,6 +41,8 @@ public class RenderSection {
     private boolean dirty = true;
     private boolean playerChanged;
     private boolean completelyEmpty = true;
+    /** Something was uploaded for it since it came here, so its draw parameters are not all empty. */
+    private boolean hasMesh;
     private boolean containsBlockEntities = false;
 
     public long visibility;
@@ -386,9 +388,13 @@ public class RenderSection {
         this.resetDrawParameters();
     }
 
+    public boolean hasMesh() { return this.hasMesh; }
+    public void meshUploaded() { this.hasMesh = true; }
+
     private void resetDrawParameters() {
-        if (this.chunkArea == null)
+        if (this.chunkArea == null || !this.hasMesh)
             return;
+        this.hasMesh = false;
 
         long basePtr = this.chunkArea.getDrawBuffers().getDrawParamsPtr();
         for (TerrainRenderType renderType : TerrainRenderType.VALUES) {

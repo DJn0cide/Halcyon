@@ -162,13 +162,19 @@ public class TaskDispatcher {
 
     private void doSectionUpdate(CompileResult compileResult) {
         RenderSection section = compileResult.renderSection;
+        if (!compileResult.stillThere()) {      // moved while this was on its way: it would show another place's blocks
+            compileResult.renderedLayers.values().forEach(UploadBuffer::release);
+            return;
+        }
         ChunkArea renderArea = section.getChunkArea();
         DrawBuffers drawBuffers = renderArea.getDrawBuffers();
 
         // Check if area has been dismissed before uploading
         ChunkAreaManager chunkAreaManager = WorldRenderer.getInstance().getChunkAreaManager();
-        if (chunkAreaManager.getChunkArea(renderArea.index) != renderArea)
+        if (chunkAreaManager.getChunkArea(renderArea.index) != renderArea) {
+            compileResult.renderedLayers.values().forEach(UploadBuffer::release);
             return;
+        }
 
         if(compileResult.fullUpdate) {
             var renderLayers = compileResult.renderedLayers;
@@ -177,7 +183,7 @@ public class TaskDispatcher {
 
                 if(uploadBuffer != null) {
                     drawBuffers.upload(section, uploadBuffer, renderType);
-                } else {
+                } else if (section.hasMesh()) {
                     section.resetDrawParameters(renderType);
                 }
             }

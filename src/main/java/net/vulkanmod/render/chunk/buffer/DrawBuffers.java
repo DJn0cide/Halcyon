@@ -54,6 +54,7 @@ public class DrawBuffers {
     }
 
     public void upload(RenderSection section, UploadBuffer buffer, TerrainRenderType renderType) {
+        section.meshUploaded();
         var vertexBuffers = buffer.getVertexBuffers();
 
         if (buffer.indexOnly) {

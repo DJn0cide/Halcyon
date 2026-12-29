@@ -11,6 +11,7 @@ uint farMorton(uvec2 c) {
     return c.x | c.y << 1;
 }
 
+float farFrom = 0.0;       // nearer than that there is no far land above ground for farSee's ray (far_beam.comp)
 float farMost = 1e9;       // blocks farSee looks at most. In water the ray is below the sea's top everywhere, so farWalk can skip nothing: 2,048 steps a ray to see what no light comes back from
 bool farInWater = false;   // the ray is in water: water columns do not stop it
 bool farCave = false;     // the ray is in the caves deep under the land: tiles of their own, rock all the way up, with open space in place of the highest blocks (CaveSpace.java)
@@ -69,20 +70,27 @@ bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
         entered = e.x < e.y ? (up.x == 1 ? 2u : 3u) : (up.y == 1 ? 4u : 5u);
     }
     float y0 = o.y + t * (d.y + k * t);
+    vec4 lv = fp.level[L];             // of the level it is in: read once, not at every step
+    ivec4 lies = fp.origin[L];
     for (int i = 0; i < 2048; i++) {
         if (((c.x | c.y) & ~(S - 1)) != 0) {      // out of this square: go on in the next coarser one
             if (++L >= levels) return false;
-            c = (c + fp.origin[L - 1].xy >> 1) - fp.origin[L].xy;
+            c = c + lies.xy >> 1;
+            lies = fp.origin[L];
+            lv = fp.level[L];
+            c -= lies.xy;
             m = max(m - 1, 0);
             continue;
         }
-        vec4 lv = fp.level[L];
-        ivec2 q = c - fp.origin[L].zw;
+        ivec2 q = c - lies.zw;
         bool finer = L > 0 && ((q.x | q.y) & ~(S / 2 - 1)) == 0;
         if (finer && m < 6) {
-            ivec2 lo = 2 * (c + fp.origin[L].xy) - fp.origin[L - 1].xy;
+            ivec2 lo = 2 * (c + lies.xy);
             L--;
-            c = clamp(ivec2(floor((o.xz + d.xz * t + fp.level[L].xy) * fp.level[L].w)), lo, lo + 1);
+            lies = fp.origin[L];
+            lv = fp.level[L];
+            lo -= lies.xy;
+            c = clamp(ivec2(floor((o.xz + d.xz * t + lv.xy) * lv.w)), lo, lo + 1);
             if (entered == 2u) c.x = lo.x; else if (entered == 3u) c.x = lo.x + 1; else if (entered == 4u) c.y = lo.y; else if (entered == 5u) c.y = lo.y + 1;
             continue;
         }
@@ -156,7 +164,8 @@ bool farGo(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
         if (h.t > t + 1e-3) return true;
         farCave = false;
     }
-    return farWalk(o, d, t, tmax, h);
+    t = max(t, farFrom);
+    return t < tmax && farWalk(o, d, t, tmax, h);
 }
 
 bool farChunkShown(ivec2 c) {
@@ -189,7 +198,7 @@ bool farSee(vec3 o, vec3 d, out FarHit h, out float from) {
         if (!open && !shown) { open = true; from = t; }
         if (outside) return farGo(o, d, from, min(over, fp.bend.w), h);
         if (open && shown) {
-            if (farWalk(o, d, from, t, h)) return true;      // a gap between loaded chunks
+            if (farFrom < t && farWalk(o, d, max(from, farFrom), t, h)) return true;      // a gap between loaded chunks
             open = false;
         }
         t = min(next.x, next.y);

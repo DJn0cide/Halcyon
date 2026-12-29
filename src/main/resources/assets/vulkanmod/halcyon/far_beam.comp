@@ -1,0 +1,94 @@
+#version 460
+// How far the rays of 8 x 8 pixels can go before any of them can meet far land (docs/plans/M7/far-land.md): far.comp begins there. One ray for all, with the
+// room they spread into around it: never too far, so the picture stays what it is. 1e9: there is no land for any of them.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, r32f) uniform writeonly image2D beams;
+#include "farparams.glsl"
+layout(push_constant) uniform BeamPush { FarParams fp; };
+#include "farwalk.glsl"
+
+// Highest block (from the floor) of the square of 1 << m columns that column c of a level lies in. A finer square on it has land of its own.
+uint highest(int L, ivec2 c, int m) {
+    int levels = fp.dims.z, wide = fp.dims.w, S = wide * 64;
+    while (m < 6 && L > 0) {
+        ivec2 q = c - fp.origin[L].zw;
+        if (((q.x | q.y) & ~(S / 2 - 1)) != 0) break;
+        c = 2 * (c + fp.origin[L].xy) - fp.origin[L - 1].xy;
+        L--;
+        m++;
+    }
+    if (m == 6) return fp.tables.v[((levels + L) * wide + (c.y >> 6)) * wide + (c.x >> 6)];
+    if (m == 7) return fp.tables.v[2 * levels * wide * wide + (L * wide / 2 + (c.y >> 7)) * wide / 2 + (c.x >> 7)];
+    uint tile = fp.tables.v[(L * wide + (c.y >> 6)) * wide + (c.x >> 6)], e = FAR_BASE[m] + (farMorton(uvec2(c & 63)) >> 2 * m), pair = fp.heights.v[tile * 2730u + (e >> 1)];
+    return (e & 1u) != 0u ? pair >> 16 : pair & 0xFFFFu;
+}
+
+// s: no ray's direction lies further from d than that. Heights: the lowest any of them can be at.
+float beam(vec3 o, vec3 d, float s, float t) {
+    float flat_ = max(length(d.xz) - s, 0.0), k = fp.bend.x * flat_ * flat_, b = d.y - s;
+    int L = 0, m = 4, levels = fp.dims.z, S = fp.dims.w * 64;
+    o.y -= 0.05;
+    for (int i = 0; i < 96; i++) {
+        float y = o.y + t * (b + k * t), slope = b + 2.0 * k * t, above = y - fp.bend.y;
+        if (above > 0.0) {             // over all land: on to where the first of them comes down to it
+            float q = slope * slope - 4.0 * k * above;
+            if (slope >= 0.0 || q <= 0.0) return 1e9;
+            t += 2.0 * above / (sqrt(q) - slope) + 1e-3;
+            y = o.y + t * (b + k * t);
+            slope = b + 2.0 * k * t;
+        }
+        if (t >= fp.bend.w) return 1e9;
+        float r = s * t + 0.05 + t * 1e-6;
+        vec4 lv = fp.level[L];
+        while (m < 7 && lv.z * float(1 << m) < 4.0 * r) m++;
+        vec2 p;
+        ivec2 c;
+        for (;;) {                     // the four squares around it: they reach half a square further than where it is
+            float g = float(1 << m);
+            p = o.xz + d.xz * t + lv.xy;
+            c = ivec2(floor(p * lv.w / g - 0.5));
+            if (all(greaterThanEqual(c, ivec2(0))) && all(lessThan(c + 1, ivec2(S >> m)))) break;
+            if (++L >= levels) return t;
+            lv = fp.level[L];
+            m = max(m - 1, 0);
+        }
+        float wide = lv.z * float(1 << m);
+        uint top = max(max(highest(L, c << m, m), highest(L, c + ivec2(1, 0) << m, m)), max(highest(L, c + ivec2(0, 1) << m, m), highest(L, c + 1 << m, m)));
+        float H = float(top) + fp.bend.z;
+        bool finer = m > 0 && wide >= 8.0 * r;
+        if (y <= H) {
+            if (!finer) return t;
+            m--;
+            continue;
+        }
+        vec2 lo = vec2(c) * wide, e = min((lo + 2.0 * wide - p - r) / max(d.xz + s, vec2(1e-7)), (p - lo - r) / max(s - d.xz, vec2(1e-7)));
+        float side = min(e.x, e.y), down = slope < 0.0 ? (H - y) / slope : 1e9;
+        if (side <= 0.0) return t;
+        if (down < side) {
+            t += down;
+            if (!finer) return t;
+            m--;
+        } else {
+            t += side;
+            m = min(m + 1, 7);
+        }
+    }
+    return t;
+}
+
+vec3 way(vec2 px) {
+    vec2 uv = (px + fp.jitter.xy) / vec2(fp.dims.xy);
+    vec4 far = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
+    return normalize(far.xyz / far.w - fp.eye.xyz);
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id * 8, fp.dims.xy)) || any(greaterThanEqual(id, imageSize(beams)))) return;
+    vec2 at = vec2(id) * 8.0;
+    vec3 d = way(at + 4.0);
+    float s = 1.02 * max(max(distance(d, way(at)), distance(d, way(at + 8.0))), max(distance(d, way(at + vec2(8.0, 0.0))), distance(d, way(at + vec2(0.0, 8.0)))));
+    float t = max(fp.lens.y, 0.0) * 16.0 / (max(abs(d.x), abs(d.z)) + s);      // so far all chunks are in the scene
+    imageStore(beams, id, vec4(beam(vec3(0.0, fp.eye.w, 0.0), d, s, t)));
+}

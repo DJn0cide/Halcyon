@@ -18,6 +18,7 @@ Half-transparent panel, top right; **Page Up / Page Down** switch pages (rebinda
   picture is copied over the finished frame, so a normal HUD element would be hidden under it.
 - Raster spans come from `GpuTimers` (timestamps between parts; inside one render pass they overlap, so per-part values are
   approximate). Ray tracing spans come from `AccelFrame`'s timestamp pool (query 11 closes the primary rays).
+- **Every compute pass on its own** in bench reports (`gpuMs`): `ImageStage` and `PrimaryPass` set a mark after each dispatch (`GpuTimers.mark`, up to 64 a frame), only while the bench or the profiler runs.
 - **Budgets** are in `ProfilerOverlay` (green <= 80 %, yellow <= 100 %, red over). Only the frame values (8.3 working, 16.6 hard)
   are the project's; the per-part values are a split of 8.3 made with the overlay and can be changed freely.
 - Sun, bounce and block light rays share one dispatch ("Shading and bounces"); timestamps cannot separate them.

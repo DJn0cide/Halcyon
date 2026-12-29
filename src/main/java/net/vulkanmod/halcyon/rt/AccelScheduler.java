@@ -71,7 +71,10 @@ public final class AccelScheduler implements AccelSource {
         long dirtyAtNanos;
         int customIndex;
         AccelInstance made;      // as last given to the scene, for this origin
+        int placed = -1;         // where in the list of those that are drawn
         long madeX, madeY, madeZ;
+        /** Sections whose mesh was filed elsewhere since this was built, and what was known of them then. */
+        final IdentityHashMap<RenderSection, Info> handedOn = new IdentityHashMap<>();
 
         Blas(long key, boolean water, boolean own) {
             this.key = key;
@@ -95,6 +98,8 @@ public final class AccelScheduler implements AccelSource {
     private final IdentityHashMap<RenderSection, Info> infos = new IdentityHashMap<>();
     private final HashMap<Long, Blas> blases = new HashMap<>();
     private final LinkedHashSet<Blas> dirty = new LinkedHashSet<>();
+    /** Structures without a member, traced until the ones that take their place are built. Never in the build queue: there they waited behind everything nearer. */
+    private final LinkedHashSet<Blas> emptied = new LinkedHashSet<>();
     private final ArrayDeque<Version> retiring = new ArrayDeque<>();
     private final FoliageSway sway = new FoliageSway();
     private static final long FOLIAGE_KEY = 1L << 60;
@@ -187,7 +192,7 @@ public final class AccelScheduler implements AccelSource {
 
     /** True when nothing is waiting: no dirty keys and no compaction work in flight. */
     public boolean idle() {
-        if (!dirty.isEmpty()) return false;
+        if (!dirty.isEmpty() || !emptied.isEmpty()) return false;
         for (int s = 0; s < frames; s++) if (!pendingQueries[s].isEmpty() || !pendingCopies[s].isEmpty()) return false;
         return true;
     }
@@ -223,9 +228,8 @@ public final class AccelScheduler implements AccelSource {
 
     @Override
     public void collect(List<AccelInstance> out, long rx, long ry, long rz) {
-        for (Blas b : blases.values()) {
+        for (Blas b : placed) {
             Version v = b.current;
-            if (v == null) continue;
             long moving = b.foliage ? sway.addressFor(v.geom) : 0, address = moving != 0 ? moving : v.address;
             AccelInstance in = b.made;
             if (in == null || in.blas() != address || in.geoms() != v.geom || in.customIndex() != b.customIndex || b.madeX != rx || b.madeY != ry || b.madeZ != rz) {
@@ -235,6 +239,24 @@ public final class AccelScheduler implements AccelSource {
             }
             out.add(in);
         }
+    }
+
+    /** Those with a version, each where it was: the scene writes only what is new at its place. */
+    private final ArrayList<Blas> placed = new ArrayList<>();
+
+    private void show(Blas b, Version v) {
+        b.current = v;
+        if (b.placed >= 0) return;
+        b.placed = placed.size();
+        placed.add(b);
+    }
+
+    private void hide(Blas b) {
+        b.current = null;
+        if (b.placed < 0) return;
+        Blas last = placed.removeLast();
+        if (last != b) placed.set(last.placed = b.placed, last);
+        b.placed = -1;
     }
 
     @Override
@@ -257,6 +279,7 @@ public final class AccelScheduler implements AccelSource {
     /** Called after a section's mesh was uploaded, replaced or freed. */
     public void meshChanged(RenderSection section) {
         if (!initialized) return;
+        if (!section.hasMesh() && !infos.containsKey(section)) return;       // it had nothing and has nothing: most of what moves when the camera crosses into another chunk
         PrimaryPass.resetAccumulation();   // the reference must not average the old blocks in
         int[] tris = new int[3];   // solid, water, foliage
         Info info = infos.computeIfAbsent(section, k -> new Info());
@@ -273,18 +296,15 @@ public final class AccelScheduler implements AccelSource {
         }
         long ns = keyFor(section, tris[0], false, false), nw = keyFor(section, tris[1], true, false);
         long oldSolid = info.solidKey, oldWater = info.waterKey, oldFoliage = info.foliageKey;
-        info.solidKey = refile(section, info.solidKey, ns, false);
-        info.waterKey = refile(section, info.waterKey, nw, true);
-        info.foliageKey = refile(section, info.foliageKey, keyFor(section, tris[2], false, true), false);
+        info.solidKey = refile(section, info, info.solidKey, ns, false);
+        info.waterKey = refile(section, info, info.waterKey, nw, true);
+        info.foliageKey = refile(section, info, info.foliageKey, keyFor(section, tris[2], false, true), false);
         if (info.solidKey == NONE && info.waterKey == NONE && info.foliageKey == NONE) {
             infos.remove(section);
-            // its chunk left or it is air now: a structure nothing is left in goes at once. In the queue it would wait behind nearer
-            // builds, and be traced without its vertices (grey) until then.
+            // its chunk left or it is air now: a structure nothing is left in goes at once, or it would be traced without its vertices (grey)
             for (long k : new long[]{oldSolid, oldWater, oldFoliage}) {
                 Blas b = blases.get(k);
-                if (b == null || !b.members.isEmpty()) continue;
-                dirty.remove(b);
-                removeBlas(b);
+                if (b != null && b.members.isEmpty()) removeBlas(b);
             }
         }
     }
@@ -294,21 +314,28 @@ public final class AccelScheduler implements AccelSource {
         for (Blas b : blases.values()) {
             retire(b.current);
             b.current = null;   // a compaction still under way must not retire it a second time
+            b.placed = -1;
         }
+        placed.clear();
         blases.clear();
         foliageBlases.clear();
         dirty.clear();
+        emptied.clear();
         infos.clear();
         tlasDirty = true;
     }
 
-    private long refile(RenderSection s, long oldKey, long newKey, boolean water) {
+    private long refile(RenderSection s, Info info, long oldKey, long newKey, boolean water) {
         if (oldKey != newKey) {
             if (oldKey != NONE) {
                 Blas b = blases.get(oldKey);
                 if (b != null) {
                     b.members.remove(s);
-                    markDirty(b);
+                    b.handedOn.put(s, info);
+                    if (b.members.isEmpty()) {
+                        dirty.remove(b);
+                        emptied.add(b);
+                    } else markDirty(b);
                 }
             }
             if (newKey != NONE) {
@@ -316,6 +343,8 @@ public final class AccelScheduler implements AccelSource {
                 b.foliage = (newKey & FOLIAGE_KEY) != 0;
                 if (b.foliage) foliageBlases.add(b);
                 if (!b.members.contains(s)) b.members.add(s);
+                b.handedOn.remove(s);
+                emptied.remove(b);
                 recenter(b);
                 markDirty(b);
             }
@@ -324,6 +353,21 @@ public final class AccelScheduler implements AccelSource {
             if (b != null) markDirty(b);
         }
         return newKey;
+    }
+
+    /** Drops the emptied structures whose meshes stand in their new ones by now, and those with a mesh that is gone. */
+    private void dropEmptied() {
+        if (emptied.isEmpty()) return;
+        List<Blas> gone = null;
+        for (Blas b : emptied) {
+            boolean wait = false;
+            for (var e : b.handedOn.entrySet()) {
+                if (infos.get(e.getKey()) != e.getValue()) { wait = false; break; }
+                wait |= waiting(e.getKey());
+            }
+            if (!wait) (gone == null ? gone = new ArrayList<>() : gone).add(b);
+        }
+        if (gone != null) gone.forEach(this::removeBlas);
     }
 
     private void markDirty(Blas b) {
@@ -392,6 +436,7 @@ public final class AccelScheduler implements AccelSource {
                 if (s.isCompiled() && !s.isCompletelyEmpty()) meshChanged(s);
         }
         updateSplit(camX, camY, camZ);
+        dropEmptied();
         finishCopies(slot);
         List<Copy> copies = readQueries(slot);
         retireDue();
@@ -498,8 +543,7 @@ public final class AccelScheduler implements AccelSource {
     private List<Pending> recordBuilds(VkCommandBuffer cb, int slot, double camX, double camY, double camZ, long t0) {
         List<Pending> pending = new ArrayList<>();
         if (dirty.isEmpty()) return pending;
-        List<Blas> order = new ArrayList<>(dirty);
-        order.sort(Comparator.comparingDouble(b -> sq(b.cx - camX) + sq(b.cy - camY) + sq(b.cz - camZ)));
+        int chosen = nearest(camX, camY, camZ);
 
         IndexBuffer indexBuffer = Renderer.getDrawer().getQuadsIndexBuffer().getIndexBuffer();
         long indexAddress = bufferAddress(dev, indexBuffer.getId());
@@ -513,23 +557,18 @@ public final class AccelScheduler implements AccelSource {
         long scratchUsed = 0, trisThisFrame = 0;
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            for (Blas b : order) {
-                if (batch.size() >= MAX_BUILDS) break;
+            for (int o = 0; o < chosen; o++) {
+                Blas b = order[o];
                 if ((System.nanoTime() - t0) * 1e-6 > CPU_BUDGET_MS && !batch.isEmpty()) {
                     stats.throttledByCpu++;
                     break;
-                }
-                if (b.members.isEmpty()) {
-                    dirty.remove(b);
-                    removeBlas(b);
-                    continue;
                 }
                 List<Rec> recs = gather(b, indexBuffer);
                 if (recs.isEmpty()) {
                     dirty.remove(b);
                     if (b.current != null) {
                         retire(b.current);
-                        b.current = null;
+                        hide(b);
                         tlasDirty = true;
                     }
                     continue;
@@ -649,7 +688,8 @@ public final class AccelScheduler implements AccelSource {
             Blas b = batch.get(i);
             Version v = versions.get(i);
             retire(b.current);
-            b.current = v;
+            show(b, v);
+            b.handedOn.clear();
             if (b.customIndex == 0) b.customIndex = ++nextCustom & 0xFFFFF;
             pending.add(new Pending(b, v));
         }
@@ -658,6 +698,23 @@ public final class AccelScheduler implements AccelSource {
         stats.maxBuildsFrame = Math.max(stats.maxBuildsFrame, batch.size());
         stats.maxScratchUsed = Math.max(stats.maxScratchUsed, scratchUsed);
         return pending;
+    }
+
+    private final Blas[] order = new Blas[MAX_BUILDS];
+    private final double[] orderAt = new double[MAX_BUILDS];
+
+    /** The nearest of the waiting structures into {@link #order}, as many as a frame may build: how many. In a flight thousands wait, so they are not all sorted. */
+    private int nearest(double camX, double camY, double camZ) {
+        int n = 0;
+        for (Blas b : dirty) {
+            double d = sq(b.cx - camX) + sq(b.cy - camY) + sq(b.cz - camZ);
+            if (n == MAX_BUILDS && d >= orderAt[n - 1]) continue;
+            int i = n < MAX_BUILDS ? n++ : n - 1;
+            for (; i > 0 && orderAt[i - 1] > d; i--) { orderAt[i] = orderAt[i - 1]; order[i] = order[i - 1]; }
+            orderAt[i] = d;
+            order[i] = b;
+        }
+        return n;
     }
 
     private static int buildFlags() {
@@ -670,9 +727,11 @@ public final class AccelScheduler implements AccelSource {
     private void removeBlas(Blas b) {
         blases.remove(b.key);
         foliageBlases.remove(b);
+        dirty.remove(b);
+        emptied.remove(b);
         if (b.current != null) {
             retire(b.current);
-            b.current = null;
+            hide(b);
             tlasDirty = true;
         }
     }
@@ -735,9 +794,11 @@ public final class AccelScheduler implements AccelSource {
             for (Copy c : pendingCopies[s]) destroy(c.to);
         }
         while (!retiring.isEmpty()) destroy(retiring.poll());
+        placed.clear();
         blases.clear();
         foliageBlases.clear();
         dirty.clear();
+        emptied.clear();
         infos.clear();
         for (int s = 0; s < frames; s++) {
             Vma.vmaDestroyBuffer(allocator, scratchBuf[s], scratchAlloc[s]);

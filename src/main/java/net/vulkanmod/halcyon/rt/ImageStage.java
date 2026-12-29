@@ -18,6 +18,7 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class ImageStage {
     private final int sampled, stored, runs;
+    private final String what;
     private final boolean uniform;
     private final long layout, pipelineLayout, module, pipeline, pool, sampler;
     private final long[] sets;
@@ -31,6 +32,7 @@ final class ImageStage {
         this.stored = stored;
         this.uniform = uniform;
         this.runs = runs;
+        this.what = what;
         VkDevice dev = Vulkan.getVkDevice();
         int n = Math.max(1, Renderer.getFramesNum()) * runs, bindings = sampled + stored + (uniform ? 1 : 0);
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -111,6 +113,7 @@ final class ImageStage {
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             if (push != null) vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, push);
             vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
+            net.vulkanmod.halcyon.prof.GpuTimers.mark(what);
         }
     }
 

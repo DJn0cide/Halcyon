@@ -1,5 +1,5 @@
 #version 460
-// The clouds of the whole sky for water, mirrors and the light on the land (docs/plans/V2/whole-sky.md): one pixel in 16 a frame, each mixed with what it was. SOFT: the small copy.
+// The clouds of the whole sky for water, mirrors and the light on the land (docs/plans/V2/whole-sky.md): one pixel in 32 a frame, each mixed with what it was. SOFT: the small copy.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
 #include "farparams.glsl"
@@ -51,14 +51,15 @@ layout(push_constant) uniform PicturePush { FarParams fp; int round_; int every;
 #include "skypicture.glsl"
 void main() {
     const int TURN[16] = int[16](0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12);
-    int k = TURN[round_ & 15];
-    ivec2 px = every == 1 ? ivec2(gl_GlobalInvocationID.xy) : ivec2(gl_GlobalInvocationID.xy) * 4 + ivec2(k & 3, k >> 2), size = imageSize(picture);
+    ivec2 size = imageSize(picture), px = ivec2(gl_GlobalInvocationID.xy);
+    int k = TURN[round_ >> 1 & 15];
+    if (every != 1) px = px * 4 + ivec2(k & 3, (k >> 2) + (round_ & 1) * size.y / 2);        // the upper half, then the lower one
     if (any(greaterThanEqual(px, size))) return;
     vec3 d = skyPicWay((vec2(px) + 0.5) / vec2(size));
     gEyeY = fp.skyAt.x;
     gWide = 2.8 / float(size.x);
     vec2 dist;
-    vec4 c = cloudsAlong(d, REACH, noiseOf(px, round_ >> 4), finer, dist);
+    vec4 c = cloudsAlong(d, REACH, noiseOf(px, round_ >> 5), finer, dist);
     if (c.a < 0.9999) {        // the air before them: what it takes, and what it sends itself
         float t = min(dist.x, REACH), r0 = BOTTOM + max(gEyeY - 63.0, 1.0) * sky.geo.z, h = max(height(t, d, dot(d.xz, d.xz)) - 63.0, 1.0) * sky.geo.z;
         vec3 all_ = throughAir(r0, d.y), to = min(all_ / max(throughAir(BOTTOM + h, d.y + 2.0 * fp.bend.x * t), vec3(1e-4)), vec3(1.0));

@@ -21,12 +21,12 @@ Design and plan: `docs/superpowers/` of Geoforge, `2026-12-25-weather-and-atmosp
 - Fixed weather in scenes: `mid`, `top` (their humidity), `high`, `highz` (the high wind).
 
 ## The picture of the whole sky
-`sky_picture.comp`, `skypicture.glsl`: the upper half of the sky with its clouds as the land under the camera sees it, 1024 x 1024 (the octahedron unfolded), one pixel in 16 a frame, each mixed half with what it was. A soft copy of 64 x 64, its brightest spots held back.
+`sky_picture.comp`, `skypicture.glsl`: the upper half of the sky with its clouds as the land under the camera sees it, 1024 x 1024 (the octahedron unfolded), one pixel in 32 a frame (its upper half, then its lower one), each mixed half with what it was. A soft copy of 64 x 64, its brightest spots held back.
 - **Sharp:** water and mirrors near (`skyFrom`) and far (`farlight.glsl`). It also dims the sun, the moon and the stars there (`gSkyClear`).
 - **Soft:** bounces, the radiance cache, the six sides of far land's light (`far_air.comp`, texels 8 to 13 of `AIR_SIDES`). So a grey sky is grey because its clouds are, and a gap in it lets blue light in.
 - Seen from the ground under the camera, never from the camera: water below you mirrors the clouds' underside while you fly above them. Places on the clouds' other side get the open sky (`skyUnder`).
 - The even grey of W2 (`cloudGrey`) is left for the frame before the first picture, for the haze's light from all sides, and when the ground itself lies above the clouds.
-- Clouds: Low makes it at half the rate.
+- That took 0.73 ms a frame at one pixel in 16 and 0.59 now; Clouds: Low always had this pace.
 
 ## Light and motion
 - `sunWide` (`shade.comp`): behind thin cloud the shadow rays go to a patch of up to 6 degrees, so shadows soften before they vanish. A clear sky keeps its 0.27.

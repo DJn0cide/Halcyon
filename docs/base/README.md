@@ -129,6 +129,9 @@ Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any mess
 | `vulkan/framebuffer/SwapChain.java` | colour image usage + TRANSFER_DST, depth + TRANSFER_SRC and _DST (picture blit, depth copy both ways); `getDepthAttachment()` (2.6) |
 | `render/chunk/buffer/AreaBuffer.java` | stable area number (`AreaAddresses`), set on every (re)allocation and cleared in `freeBuffer`; the primary pass follows reallocated buffers (2.6) |
 | `render/chunk/buffer/DrawBuffers.java` | `forEachRange` also reports the area number (2.6) |
+| `render/chunk/build/task/*`, `build/thread/BuilderResources.java` | a task keeps the place its section had when it was made (`at`); results for a section that has moved are thrown away (2026-12-29) |
+| `render/chunk/RenderSection.java`, `buffer/DrawBuffers.java` | `hasMesh`: a section that never had anything uploaded needs no clearing (half of all sections in flight) |
+| `render/chunk/build/biome/BiomeData.java` | a section with one biome only is not asked 64 times |
 
 ## Moving foliage (4.7, `docs/plans/M4/foliage.md`)
 Upstream files touched: `QuadFacing` (new `FOLIAGE` range after `UNDEFINED`), `DrawParametersBuffer.FACINGS` 8, `DrawBuffers` (draws the

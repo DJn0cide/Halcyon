@@ -71,6 +71,7 @@ public final class LightList {
     private static long frames;
     private static final int[] found = new int[4096], IDS = new int[4096];
     private static final byte[] KINDS = new byte[4096];
+    private static final int[] TINTS = new int[4096];                 // colour + 1 of each kind of block in the section, 0: not asked yet
 
     private LightList() {}
 
@@ -289,14 +290,27 @@ public final class LightList {
             data.storage().unpack(IDS);
             int size = palette.getSize();
             byte[] what = size > KINDS.length ? null : KINDS;             // null: the game's own list of all blocks, asked block by block
-            if (what != null) for (int i = 0; i < size; i++) what[i] = kind(palette.valueFor(i));
+            if (what != null) for (int i = 0; i < size; i++) { what[i] = kind(palette.valueFor(i)); TINTS[i] = 0; }
             for (int i = 0; i < 4096; i++) {                              // y, z, x
                 int k = what != null ? what[IDS[i]] : kind(palette.valueFor(IDS[i]));
                 if (k <= 1) continue;
-                int hidden = buried(level, c, section, size, idx, i & 15, i >> 8, i >> 4 & 15);
-                if (hidden == 1) continue;
-                open |= hidden == 2;
-                found[n++] = LightTree.pack(i & 15, i >> 8, i >> 4 & 15, k - 1, colour(palette.valueFor(IDS[i])));
+                int x = i & 15, y = i >> 8, z = i >> 4 & 15;
+                // inside the section the six around it are six numbers: most of a lake of lava is told by them
+                if (what != null && x > 0 && x < 15 && y > 0 && y < 15 && z > 0 && z < 15) {
+                    if (what[IDS[i + 256]] != 0 && what[IDS[i - 256]] != 0 && what[IDS[i + 1]] != 0 && what[IDS[i - 1]] != 0 && what[IDS[i + 16]] != 0 && what[IDS[i - 16]] != 0) continue;
+                } else {
+                    int hidden = buried(level, c, section, size, idx, x, y, z);
+                    if (hidden == 1) continue;
+                    open |= hidden == 2;
+                }
+                int tint;
+                if (what == null) tint = colour(palette.valueFor(IDS[i]));
+                else {
+                    int id = IDS[i];
+                    if (TINTS[id] == 0) TINTS[id] = colour(palette.valueFor(id)) + 1;
+                    tint = TINTS[id] - 1;
+                }
+                found[n++] = LightTree.pack(x, y, z, k - 1, tint);
             }
         }
         if (open) c.open.add(sy);

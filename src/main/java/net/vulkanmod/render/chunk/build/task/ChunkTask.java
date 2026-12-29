@@ -1,5 +1,6 @@
 package net.vulkanmod.render.chunk.build.task;
 
+import net.minecraft.core.BlockPos;
 import net.vulkanmod.render.chunk.RenderSection;
 import net.vulkanmod.render.chunk.build.RenderRegion;
 import net.vulkanmod.render.chunk.build.thread.BuilderResources;
@@ -17,10 +18,13 @@ public abstract class ChunkTask {
 
     protected AtomicBoolean cancelled = new AtomicBoolean(false);
     protected final RenderSection section;
+    /** Where the section stood when the task was made. A builder thread must not ask the section: the game may move it meanwhile. */
+    protected final BlockPos at;
     public boolean highPriority = false;
 
     ChunkTask(RenderSection renderSection) {
         this.section = renderSection;
+        this.at = new BlockPos(renderSection.xOffset(), renderSection.yOffset(), renderSection.zOffset());
     }
 
     public abstract String name();

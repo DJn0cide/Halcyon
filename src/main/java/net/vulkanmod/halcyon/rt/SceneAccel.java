@@ -83,6 +83,11 @@ public final class SceneAccel implements AutoCloseable {
         // shading table: per instance the index of its first geometry entry, then 16-byte entries (vertex address, stride)
         long shBuf, shAlloc, shPtr, shBytes;
         int shStartsCap, shEntryCap, staticEntries, tailEntries;
+        // what stands in both buffers for each chunk instance, and where its entries begin: only the others are written
+        AccelInstance[] held = new AccelInstance[0];
+        int[] heldAt = new int[0];
+
+        void forget() { java.util.Arrays.fill(held, null); }
     }
 
     private Slot[] ring;
@@ -195,17 +200,19 @@ public final class SceneAccel implements AutoCloseable {
                 counts.put(s.name(), all.size() - before);
             }
             staticSize = all.size();
-            int geoms = tailGeoms;
-            for (AccelInstance in : all) geoms += in.geoms() == null ? 0 : in.geoms().length;
+            places.lay(all);
             ensure(sl, all.size() + tail.size());
-            ensureTable(sl, geoms);
-            sl.staticEntries = 0;
-            writeInstances(sl, all, 0, true);
+            ensureTable(sl, places.top() + tailGeoms);
+            writeStatic(sl, all);
             sl.staticCount = staticCount = all.size();
             sl.version = staticVersion;
         }
         sl.tailEntries = 0;
-        writeInstances(sl, tail, staticCount, false);
+        for (int i = 0; i < tail.size(); i++) {
+            AccelInstance in = tail.get(i);
+            writeInstance(sl, in, staticCount + i, sl.staticEntries + sl.tailEntries);
+            sl.tailEntries += in.geoms() == null ? 0 : in.geoms().length;
+        }
         sl.tailCount = tail.size();
         int total = staticCount + tail.size();
         Vma.vmaFlushAllocation(Vulkan.getAllocator(), sl.instAlloc, 0, VK_WHOLE_SIZE);
@@ -243,6 +250,7 @@ public final class SceneAccel implements AutoCloseable {
         if (sl.shBuf != 0 && sl.shStartsCap == sl.capacity && sl.shEntryCap >= need) return;
         long allocator = Vulkan.getAllocator();
         if (sl.shBuf != 0) Vma.vmaDestroyBuffer(allocator, sl.shBuf, sl.shAlloc);
+        sl.forget();
         int cap = 1024;
         while (cap < need * 5L / 4) cap <<= 1;
         sl.shStartsCap = sl.capacity;
@@ -261,28 +269,44 @@ public final class SceneAccel implements AutoCloseable {
 
     private int tailSize, staticSize;      // of the last time: the lists begin at that size
 
-    private static void writeInstances(Slot sl, List<AccelInstance> list, int first, boolean isStatic) {
-        long entryBase = tableEntryBase(sl);
-        for (int i = 0; i < list.size(); i++) {
-            AccelInstance in = list.get(i);
+    private final EntryPlaces places = new EntryPlaces();
+
+    /** The chunk part: an instance never changes, so one that this slot holds at the same place stays as it is. */
+    private void writeStatic(Slot sl, List<AccelInstance> all) {
+        int n = all.size();
+        if (sl.held.length < n) {
+            sl.held = java.util.Arrays.copyOf(sl.held, n * 5 / 4 + 256);
+            sl.heldAt = java.util.Arrays.copyOf(sl.heldAt, sl.held.length);
+        }
+        for (int i = 0; i < n; i++) {
+            AccelInstance in = all.get(i);
+            int entry = places.at(i);
+            if (sl.held[i] == in && sl.heldAt[i] == entry) continue;
+            writeInstance(sl, in, i, entry);
+            sl.held[i] = in;
+            sl.heldAt[i] = entry;
+        }
+        for (int i = n; i < sl.held.length && sl.held[i] != null; i++) sl.held[i] = null;       // the entity part comes to stand there
+        sl.staticEntries = places.top();
+    }
+
+    private static void writeInstance(Slot sl, AccelInstance in, int at, int entry) {
+            long entryBase = tableEntryBase(sl);
             long[] geoms = in.geoms();
             float[] m = in.transform();
             int n = geoms == null ? 0 : geoms.length;
-            int entry = isStatic ? sl.staticEntries : sl.staticEntries + sl.tailEntries;
-            MemoryUtil.memPutInt(sl.shPtr + (first + i) * 4L, n == 0 ? -1 : entry);
+            MemoryUtil.memPutInt(sl.shPtr + at * 4L, n == 0 ? -1 : entry);
             for (int g = 0; g < n; g++) {
                 long q = sl.shPtr + entryBase + (entry + g) * 16L;
                 MemoryUtil.memPutLong(q, geoms[g]);
                 MemoryUtil.memPutInt(q + 8, in.stride());
                 MemoryUtil.memPutInt(q + 12, in.mask());
             }
-            if (isStatic) sl.staticEntries += n; else sl.tailEntries += n;
-            long p = sl.instPtr + (first + i) * 64L;
+            long p = sl.instPtr + at * 64L;
             for (int k = 0; k < 12; k++) MemoryUtil.memPutFloat(p + k * 4L, m[k]);
             MemoryUtil.memPutInt(p + 48, (in.customIndex() & 0xFFFFFF) | (in.mask() & 0xFF) << 24);
             MemoryUtil.memPutInt(p + 52, (in.mask() & ~3) != 0 ? VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR << 24 : 0);   // chunks (mask 1, 2) can be culled like the raster does; entities, hand and far tiles stay two sided
             MemoryUtil.memPutLong(p + 56, in.blas());
-        }
     }
 
     private void ensure(Slot sl, int count) {
@@ -292,6 +316,7 @@ public final class SceneAccel implements AutoCloseable {
         if (sl.as != 0) free(sl);
         sl.version = -1;
         sl.built = false;
+        sl.forget();
         int cap = 4096;
         while (cap < count * 5L / 4) cap <<= 1;
         sl.capacity = cap;

@@ -19,7 +19,7 @@ import static org.lwjgl.vulkan.VK10.*;
  * Does nothing unless enabled by the bench runner. docs/profiler.
  */
 public final class GpuTimers {
-    private static final int FRAMES = 8, MARKS = 32;
+    private static final int FRAMES = 8, MARKS = 64;
 
     private static boolean enabled, recording;
     private static long pool;

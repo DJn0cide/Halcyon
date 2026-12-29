@@ -63,7 +63,7 @@ final class CloudPass {
     private static float own, base;
     private static long madeAt;
     /** The picture: which part comes next; there is one; all of it anew; the height it is seen from. */
-    private static int round, rest;
+    private static int round;
     private static boolean pictured, repaint, closeBy;
     private static double lastSeconds = Double.NaN, lastX, lastZ, driftX, driftZ, leanX, leanZ, midX, midZ, highX, highZ;
     private static double mapsMs, marchMs, layMs;
@@ -318,14 +318,14 @@ final class CloudPass {
 
     /** After the haze's tables, before the shading: a part of the picture of the whole sky, and its soft copy. */
     static void pictureOf(VkCommandBuffer cb, int slot, MemoryStack outer) {
-        if (!on || failed || SkyQuality.clouds == SkyQuality.Clouds.LOW && !repaint && (++rest & 1) == 0) return;
+        if (!on || failed) return;
         try (MemoryStack stack = outer.push()) {
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "clouds: the whole sky");
             barrier(cb, stack);
             int n = repaint ? PICTURE : PICTURE / 4;
             ByteBuffer push = stack.calloc(32).putLong(0, FarPass.paramsAddress(slot)).putInt(8, round++).putInt(12, repaint ? 1 : 4).putFloat(16, 0.5f * SkyQuality.clouds.steps).putInt(20, bySun ? 1 : 0).putFloat(24, own);
             pictureStage.record(cb, slot, 0, stack, new long[]{mapA[2], mapB[2], table[2], noise[2], light[shown][2], SkyPass.transView(), SkyPass.skyViewView(), FarPass.airView(), FarPass.hazeSunView(),
-                    mapC[2], veil.fibres(), veil.cells()}, new long[]{picture[2]}, SkyPass.ubo(slot), 64, n, n, push);
+                    mapC[2], veil.fibres(), veil.cells()}, new long[]{picture[2]}, SkyPass.ubo(slot), 64, n, repaint ? n : n / 2, push);
             barrier(cb, stack);
             softStage.record(cb, slot, 0, stack, new long[]{picture[2]}, new long[]{soft[2]}, 0, 0, SOFT, SOFT, null);
             pictured = true;
