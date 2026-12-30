@@ -2001,7 +2001,7 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L245 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
 - L272 `freeAccum()`
 - L282 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L496 `shutdown()`
+- L497 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderAhead.java`
@@ -2038,18 +2038,18 @@ Loads a Halcyon compute shader and expands its #include lines (the runtime compi
 How much of the wind reaches the open water of the loaded chunks and how far it came over water, in cells of 4 blocks; measured on the waves' worker, read by smallwaves.glsl.
 <!-- auto -->
 - L15 class `Shelter` — How much of the wind reaches the open water of the loaded chunks (docs/plans/V2/water.md, "Waves"), in cell...
-- L30 record `Map`
-- L39 `Shelter()`
-- L42 `look(c, top, at)` — What a chunk has: 4 x 4 cells.
-- L65 `update(worker, x, z, dt, windX, windZ, sea)` — Once a frame.
-- L112 `measure(level, high, wx, wz, sea, wind, way)` — level, high: as above, row by row.
-- L145 `log2(v)`
-- L148 `put(b, x, y, z)` — shelterAt in waves.glsl.
-- L154 `cells()` — shelter in waves.glsl.
-- L160 `here()` — At the middle of the map, for the overlay; below 0: no open water.
-- L162 `at(i, j)`
-- L163 `chunkAt(cx, cz)`
-- L164 `key(cx, cz)`
+- L32 record `Map`
+- L41 `Shelter()`
+- L44 `look(c, top, at)` — What a chunk has: 4 x 4 cells.
+- L67 `update(worker, x, z, dt, windX, windZ, sea)` — Once a frame.
+- L114 `measure(level, high, wx, wz, sea, wind, way)` — level, high: as above, row by row.
+- L151 `log2(v)`
+- L154 `put(b, x, y, z)` — shelterAt in waves.glsl.
+- L160 `cells()` — shelter in waves.glsl.
+- L166 `here()` — At the middle of the map, for the overlay; below 0: no open water.
+- L168 `at(i, j)`
+- L169 `chunkAt(cx, cz)`
+- L170 `key(cx, cz)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SignalTargets.java`
@@ -5986,7 +5986,7 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L1647 `main()`
 - L1725 `main()` — What the first pane of glass before a pixel mirrors: one ray, lit by what the radiance cache knows, so it n...
 - L1804 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L1869 `main()`
+- L1872 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -6197,9 +6197,9 @@ Water as a body: contents to rates a block, mirror, bending, the light water sen
 - L30 `waterMirror(sine)` — How much flat water mirrors from above; sine: of the ray's height over it.
 - L37 `waterMirrored(d, n, rough)`
 - L43 `waterGlitter(d, n, l, rough, fine)` — The sun (l: to it) in those waves: what comes back of its light, given as sunLight() (that is what falls on...
-- L52 `waterSum(rate, see, depth, down, len)` — All of exp(-rate * depth) * exp(-see * s) along a way of len blocks that begins depth blocks down and gets ...
-- L66 `waterFacet(n, l, w)` — The side of a wave (n) that is turned to the sun (l) takes in more of its light than flat water does, the o...
-- L74 `waterGlow(w, d, dir, full, up, depth, len)` — What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down.
+- L53 `waterSum(rate, see, depth, down, len)` — All of exp(-rate * depth) * exp(-see * s) along a way of len blocks that begins depth blocks down and gets ...
+- L69 `waterThrough(d, n, l, w, wide)` — How much more or less of the sun's light (l: to it) a wave (n) sends to the eye along d than flat water.
+- L79 `waterGlow(w, d, dir, full, up, depth, len)` — What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/water_glow.comp`
@@ -7808,8 +7808,9 @@ Open water has all the wind, a roof with a hole none, lee of a hill, ponds, what
 - L29 `aRoofKeepsItOffAndAHoleInItLetsNoneIn()`
 - L30 `land(130)`
 - L38 `theLeeOfAHillIsCalm()`
-- L50 `aPondIsTooSmallForLongWaves()`
-- L58 `whatIsNotLoadedIsOpen()`
+- L50 `aShipHardlyCalmsTheSea()`
+- L60 `aPondIsTooSmallForLongWaves()`
+- L68 `whatIsNotLoadedIsOpen()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/SwayWindTest.java`

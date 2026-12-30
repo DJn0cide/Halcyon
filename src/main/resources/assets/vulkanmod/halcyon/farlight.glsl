@@ -221,7 +221,7 @@ vec3 farSea(vec3 d, float t, vec3 n, float rough, float fine, float bed, uint gr
     float lit = s.dir.y > 0.0 && t < fp.bend.w * SHADOWS && max(s.full.r, s.full.g) > 1e-7 ? farLit(over + vec3(0.0, 1.0, 0.0), s.dir) : 1.0;
     lit *= cloudShade(x) * fogOnLand(x);
     Water w = waterOf(waterWhat(x.xz));
-    vec3 up = farAround(0u, x.y), sum = waterGlow(w, in_, s.dir, s.full * lit * waterFacet(n, s.dir, w) * smoothstep(-0.02, 0.05, s.dir.y), up, 0.0, bed < 0.0 ? 1e4 : bed / max(-in_.y, 0.05));
+    vec3 up = farAround(0u, x.y), sum = waterGlow(w, in_, s.dir, s.full * lit * waterThrough(d, n, s.dir, w, t * fp.lens.x) * smoothstep(-0.02, 0.05, s.dir.y), up, 0.0, bed < 0.0 ? 1e4 : bed / max(-in_.y, 0.05));
     if (bed >= 0.0 && ground != 0u) sum += farColour(ground) * exp(-w.see * (bed / max(-in_.y, 0.05)))
         * (up * exp(-w.lit * (bed * WATER_SKY)) + s.full * (lit * max(s.dir.y, 0.0)) * exp(-w.lit * (bed * waterSlant(s.dir.y))));
     vec3 seen = skyOver(r, x.y, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb, skyPicture).rgb;

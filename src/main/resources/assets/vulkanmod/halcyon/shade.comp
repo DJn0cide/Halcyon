@@ -1807,6 +1807,9 @@ void main() {
     float t = imageLoad(gHitT, px).r;
     uint ids = imageLoad(gIds, px).r, kind = ids & 255u;
     if (t < 0.0 || kind == KIND_GLASS) return;
+#ifdef ONLY_WATER
+    if (kind != KIND_WATER) return;        // without the radiance cache solid surfaces trace their own (SUN_SPLIT would take the leaves' light out of bounces)
+#endif
     vec3 sl = sunLight(), ml = moonLight(), T = vec3(0.0);
     bool useSun = lum(sl) >= lum(ml);
     if (kind == KIND_WATER) {      // for the light water itself sends out and the sun's glow on it (water_glow.comp, splitWalk): no denoiser follows there, so by the middle of the disc, sharp as on far water

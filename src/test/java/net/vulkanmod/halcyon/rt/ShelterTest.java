@@ -47,6 +47,16 @@ class ShelterTest {
     }
 
     @Test
+    void aShipHardlyCalmsTheSea() {
+        land(70);
+        water(0, 0, N - 1, N - 1, 63);
+        for (int z = 55; z <= 70; z++) for (int x = 60; x <= 63; x++) { level[z * N + x] = 0; high[z * N + x] = 100; }
+        measure(1, 0);
+        assertTrue(wind[at(64, 62)] > 0.65, "beside it " + wind[at(64, 62)]);
+        assertTrue(way[at(64, 62)] > 5, "way " + way[at(64, 62)]);
+    }
+
+    @Test
     void aPondIsTooSmallForLongWaves() {
         land(64);
         water(60, 60, 62, 62, 63);

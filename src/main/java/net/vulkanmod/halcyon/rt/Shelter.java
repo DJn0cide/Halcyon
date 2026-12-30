@@ -18,6 +18,8 @@ final class Shelter {
     /** Cells looked at along each of eight directions; something so many times farther than it is high is not felt. */
     private static final int[] WAY = {1, 2, 3, 5, 8, 12, 18, 27, 40, 60};
     private static final double LEE = 8;
+    /** The wind behind something that stands in the water, not on its shore. */
+    private static final double AROUND = 0.7;
     /** log2 of the way over water where nobody has looked: a lake, the sea. */
     static final double LAKE = 8, SEA = 11.5;
     private static final double EVERY = 0.5, EASE = 1.5;
@@ -123,18 +125,22 @@ final class Shelter {
             if (l == NONE || l == UNKNOWN) { wind[p] = l == NONE ? 0 : 1; way[p] = (float) LAKE; continue; }
             double open = l == sea ? SEA : LAKE, all = 0, far = 0;
             int above = high[p] + BASE - l;           // in the cell itself
-            double own = above > 0 ? Math.min(1, STEP / 2.0 / (LEE * above)) : 1;
+            double own = above > 0 ? Math.clamp(STEP / 2.0 / (LEE * above), 0.5, 1) : 1;
             for (int d = 0; d < 8; d++) {
-                double gets = own, over = -1;
+                double gets = 1, over = -1;
                 for (int s = 0; s < WAY.length; s++) {
                     int x = i + dx[d * WAY.length + s], z = j + dz[d * WAY.length + s], blocks = WAY[s] * STEP;
                     if (x < 0 || z < 0 || x >= SIZE || z >= SIZE || level[z * SIZE + x] == UNKNOWN) { if (over < 0) over = Math.max(open, log2(blocks)); break; }
                     int o = z * SIZE + x, h = high[o] + BASE - l;
                     if (h > 0) gets = Math.min(gets, blocks / (LEE * h));
                     if (over < 0 && level[o] != l) over = log2(blocks - STEP / 2.0);
+                    else if (over >= 0 && level[o] == l) {      // the same water goes on behind it: a ship, a pier, an island. Wind and waves close up again
+                        gets = Math.max(gets, AROUND);
+                        over = Math.max(over, log2(blocks) - 1.5);
+                    }
                 }
                 if (over < 0) over = Math.max(open, 8);
-                all += share[d] * gets;
+                all += share[d] * Math.min(gets, own);
                 far += share[d] * over;
             }
             wind[p] = (float) (all / sum);

@@ -323,7 +323,7 @@ final class ShadePass {
 
             boolean cache = TraceQuality.radianceCache && !reference && !FURNACE;
             boolean split = (denoise || up) && !cameraInWater();   // two shaders that share the screen
-            boolean sunPass = split && cache;                      // and the sun's rays before them (SUN_PASS in shade.comp)
+            boolean sunPass = split;                               // and the sun's rays before them (SUN_PASS in shade.comp); without the cache only water's
             if (sunPass) {
                 if (sun == null || sun.width != g.width || sun.height != g.height) {
                     if (sun != null) sun.close();
@@ -421,7 +421,7 @@ final class ShadePass {
             if (far) kind = "FARLAND " + kind;
             String[] land = far ? new String[]{"FARLAND"} : new String[0];
             String relief = g.relief ? " RELIEF" : "";   // parallax: builds of their own
-            String opaque = ((split ? kind + " OPAQUE" + (sunPass ? " SUN_SPLIT" : "") : kind) + relief).trim();
+            String opaque = ((split ? kind + " OPAQUE" + (sunPass && cache ? " SUN_SPLIT" : "") : kind) + relief).trim();
             long first = opaque.isEmpty() ? pipeline : build(opaque.split(" "));
             if (far) FarPass.besideShading(cb, slot, stack);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
@@ -432,8 +432,9 @@ final class ShadePass {
             pc.putLong(56, far ? FarPass.paramsAddress(slot) : 0);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
             if (sunPass) {   // the cache's bookkeeping that follows waits for it anyway
-                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g.relief ? build(land, "OPAQUE", "SUN_PASS", "RELIEF") : build(land, "OPAQUE", "SUN_PASS"));
+                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, !cache ? build(land, "OPAQUE", "SUN_PASS", "ONLY_WATER") : g.relief ? build(land, "OPAQUE", "SUN_PASS", "RELIEF") : build(land, "OPAQUE", "SUN_PASS"));
                 vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
+                if (!cache) vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             }
             if (restPass) {   // an empty list; the barrier that makes it visible is the last one of RadianceCache.begin
                 mem.srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT).dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT);
@@ -471,8 +472,8 @@ final class ShadePass {
                 if (split) ahead((kind + relief).trim().split(" "));
                 else {
                     ahead((kind + " OPAQUE" + (cache ? " SUN_SPLIT" : "") + relief).trim().split(" "));
-                    ahead((kind + " CLEAR" + (cache ? " SUN_WATER" : "")).split(" "));
-                    if (cache) { if (g.relief) ahead(land, "OPAQUE", "SUN_PASS", "RELIEF"); else ahead(land, "OPAQUE", "SUN_PASS"); }
+                    ahead((kind + " CLEAR SUN_WATER").split(" "));
+                    if (!cache) ahead(land, "OPAQUE", "SUN_PASS", "ONLY_WATER"); else if (g.relief) ahead(land, "OPAQUE", "SUN_PASS", "RELIEF"); else ahead(land, "OPAQUE", "SUN_PASS");
                 }
             }
             if (far) { NearAir.ahead(); RainPass.ahead(); }

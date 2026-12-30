@@ -44,7 +44,8 @@ float waterGlitter(vec3 d, vec3 n, vec3 l, float rough, float fine) {
     vec3 h = normalize(l - d);
     float c = dot(h, n), v = max(-dot(d, n), 0.0), s = rough + fine + 0.00005;
     if (c <= 0.05 || l.y <= -0.02) return 0.0;
-    float c2 = c * c, spread = exp(-(1.0 - c2) / (c2 * s)) / s;
+    float c2 = c * c, tan2 = (1.0 - c2) / c2, wide = 6.0 * s + 0.0005;
+    float spread = 0.8 * exp(-tan2 / s) / s + 0.2 * exp(-tan2 / wide) / wide;       // steep ripples are more frequent than a bell curve has them: a soft glow far around the bright path
     return waterMirror(dot(h, l)) * spread / (4.0 * c2 * c2 * sqrt(v * v + 0.5 * s)) * smoothstep(-0.02, 0.05, l.y);
 }
 
@@ -61,12 +62,16 @@ float waterPhase(float c) { const float g = 0.7; return 0.35 * (1.0 - g * g) / (
 // A ray that comes down into flat water, on its way there.
 vec3 waterBent(vec3 d) { return normalize(vec3(d.x, 1.333 * sign(d.y) * sqrt(1.0 - (1.0 - d.y * d.y) / 1.777), d.z)); }
 
-// The side of a wave (n) that is turned to the sun (l) takes in more of its light than flat water does, the other side less; over many waves it is as much. That is how one sees ripples from
-// high up, where water hardly mirrors. In clear water the light comes from deep down, from under many waves at once, and the pattern is lost.
-float waterFacet(vec3 n, vec3 l, Water w) {
-    float near = w.see.g / (w.see.g + 0.1), sine = max(l.y, 0.25);
-    vec2 tilt = -n.xz / max(n.y, 0.2);
-    return 1.0 + near * clamp(-dot(tilt, l.xz) / sine, -0.9, 1.5);
+// How much more or less of the sun's light (l: to it) a wave (n) sends to the eye along d than flat water. Water is no ground with a dark side: light goes through it. With the sun behind the eye
+// the sides turned to it take in a little more, that is how one sees ripples from high up; with the sun ahead the sides turned to the eye are lit from behind, and all water glows toward it.
+// In clear water the light comes from deep down, from under many waves at once, and the pattern is lost. So it is with ripples a hand wide in any water: light spreads farther in it than
+// they are long, and with all of them in it water close by looked like scratched cloth. wide: a pixel's width there; the wider, the longer the waves n still has.
+float waterThrough(vec3 d, vec3 n, vec3 l, Water w, float wide) {
+    float low = length(l.xz), near = w.see.g / (w.see.g + 0.1) * mix(0.2, 1.0, smoothstep(0.1, 0.4, wide));
+    vec2 way = l.xz / max(low, 1e-3);
+    float ahead = dot(d.xz, way), side = dot(-n.xz, way) / max(n.y, 0.2);       // side above 0: it rises toward the sun
+    float lit = mix(-0.8, 1.4, smoothstep(0.0, 0.7, ahead)) * side * low / max(l.y, 0.3);
+    return 1.0 + near * clamp(lit, -0.3, 1.5) + 1.5 * low * low * pow(max(ahead, 0.0), 4.0);
 }
 
 // What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down. dir: to the sun or the moon, above the water; full: its light there, as sunLight();
