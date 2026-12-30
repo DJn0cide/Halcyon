@@ -10,10 +10,11 @@ Halcyon settings, category **Far land**. Greyed out without ray tracing or witho
 | Far caverns | On, Off | On | `farCaves`, `-PhalcyonFarCaves=false` |
 | Far textures | Off, 2x, 4x render distance | 2x | `farTextures` (`far-textures.md`) |
 | Far texture resolution | Full, 1/2, 1/4 | 1/2 | `farTextureHalved` |
+| Real far land | Off, When idle, Always: when Farfield makes the real chunks up to 128 chunks around the player (its `docs/ahead.md`) | Always | `farAhead` (0 to 2), `-Dhalcyon.farAhead=` |
 | Far land threads | Automatic, 1 to 8 (one processor thread stays free) | Automatic: 3 of 8, at most 6 | `farThreads`, `-PhalcyonFarThreads=<n>` |
 
 Automatic detail goes by what the driver reports: the largest heap on the card under 7 GB gives Low (RTX 2060 and the like), else High. `-PhalcyonFar=false` still leaves far land out altogether, as if Farfield were
-missing. Test scenes: `@farDistance=`, `@farDetail=`, `@farCaves=`.
+missing. Test scenes: `@farDistance=`, `@farDetail=`, `@farCaves=`, `@farAhead=`.
 
 ## How it works
 - `FarQuality` holds the choices and turns them into a layout: tiles per square (8, 16, 32) and number of squares. The shaders took both from their parameters already (`dims.zw`); a square's side must stay a power of two.
@@ -40,4 +41,4 @@ missing. Test scenes: `@farDistance=`, `@farDetail=`, `@farCaves=`.
 - `far_sun.comp`: "nothing in the way" must lie below all land, not below the eye. At eye - 400 the loaded chunks were black from about 500 blocks up (user, 2026-12-24).
 
 ## Not done
-Loading on an FX-9370 (2 cores pinned). No setting for real chunks kept on disk (T4): about 1 KB a chunk, not asked for.
+Loading on an FX-9370 (2 cores pinned). No setting for real chunks kept on disk (T4): 150 to 200 bytes a chunk, not asked for.

@@ -1,6 +1,7 @@
 package net.vulkanmod.halcyon.ui;
 
 import net.vulkanmod.halcyon.rt.ExposurePass;
+import net.vulkanmod.halcyon.rt.FarQuality;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.SkyQuality;
 import net.vulkanmod.halcyon.rt.TraceQuality;
@@ -39,6 +40,20 @@ class HalcyonSettingsTest {
         HalcyonSettings.apply(HalcyonSettings.read("{\"offViewMobs\": 3}"));   // a wrong type changes nothing
         assertEquals(OffViewMobs.Range.HALF, OffViewMobs.range);
         OffViewMobs.range = OffViewMobs.Range.FULL;
+    }
+
+    @Test
+    void realFarLandIsKept() {
+        assertEquals(2, FarQuality.ahead);
+        FarQuality.ahead = 1;
+        var kept = HalcyonSettings.current();
+        FarQuality.ahead = 2;
+        HalcyonSettings.apply(kept);
+        assertEquals(1, FarQuality.ahead);
+        HalcyonSettings.apply(HalcyonSettings.read("{\"farAhead\": 9}"));
+        assertEquals(2, FarQuality.ahead);
+        HalcyonSettings.apply(HalcyonSettings.read("{\"farAhead\": \"sometimes\"}"));
+        assertEquals(2, FarQuality.ahead);
     }
 
     @Test

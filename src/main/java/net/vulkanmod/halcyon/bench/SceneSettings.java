@@ -125,6 +125,7 @@ final class SceneSettings {
                 case "view" -> net.vulkanmod.halcyon.rt.PrimaryPass.debugView = net.vulkanmod.halcyon.rt.PrimaryPass.parseView(value);
                 case "far" -> net.vulkanmod.halcyon.rt.PrimaryPass.farMode(Integer.parseInt(value));
                 case "farDistance" -> FarQuality.chunks = FarQuality.distance(Integer.parseInt(value));
+                case "farAhead" -> FarQuality.ahead = FarQuality.ahead(Integer.parseInt(value));
                 case "farDetail" -> FarQuality.detail = FarQuality.Detail.parse(value);
                 case "farCaves" -> FarQuality.caves = Boolean.parseBoolean(value);
                 case "farTextures" -> FarQuality.textures = FarQuality.textures(Integer.parseInt(value));

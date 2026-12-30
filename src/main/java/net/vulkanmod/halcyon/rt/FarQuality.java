@@ -50,6 +50,9 @@ public final class FarQuality {
     /** Threads that make far land; 0: as many as suit the processor. */
     public static int threads = threads(Integer.getInteger("halcyon.farThreads", 0));
 
+    /** When Farfield makes the real chunks around the player: 0 never, 1 while they stand still, 2 whenever there is time to spare (FarWorld.AHEAD_*). */
+    public static int ahead = ahead(Integer.getInteger("halcyon.farAhead", 2));
+
     private FarQuality() {}
 
     /** The nearest offered distance that is not farther; the nearest one for anything between it and off. */
@@ -65,6 +68,7 @@ public final class FarQuality {
     /** For farparams.glsl's lens.w: blocks from the eye to where the textures end, as the fraction the resolution. */
     static float textureLens(int renderDistance) { return textures == 0 ? 0 : textures * renderDistance * 16 + textureHalved * 0.25f; }
 
+    public static int ahead(int when) { return Math.max(0, Math.min(2, when)); }
     public static int threads(int n) { return Math.max(0, Math.min(MOST_THREADS, n)); }
 
     /** What is drawn: AUTO decided. Cards of 6 GB and less get LOW. */

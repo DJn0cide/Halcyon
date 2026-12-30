@@ -234,8 +234,13 @@ public final class HalcyonPages {
         threads.setTranslator(Component::literal);
         threads.setTooltip(Component.literal("How many processor threads make far land. They have the lowest priority, the game goes first. More load it sooner; fewer keep a slow processor free and cool. "
                 + "Automatic takes three of every eight threads the processor has, at most 6.\nCost: processor time while land loads, none once it is there"));
-        for (Option<?> o : new Option<?>[]{distance, detail, textures, sharpness, caves, threads}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{distance, detail, textures, sharpness, caves, threads})};
+        CyclingOption<String> ahead = new CyclingOption<>(Component.literal("Real far land"), new String[]{"Off", "When idle", "Always"},
+                v -> { FarQuality.ahead = switch (v) { case "Off" -> 0; case "When idle" -> 1; default -> 2; }; HalcyonSettings.save(); },
+                () -> FarQuality.ahead == 0 ? "Off" : FarQuality.ahead == 1 ? "When idle" : "Always");
+        ahead.setTooltip(Component.literal("Farfield makes the real chunks up to 128 chunks around you and shows them as far land, instead of its quick guess. No chunk is saved. When idle: only after you have stood still "
+                + "for 15 seconds, on up to 4 processor threads. Always: also while you move, on one thread, whenever the game has time to spare.\nCost: processor time, and 10 to 15 MB of disk for each area that is made whole"));
+        for (Option<?> o : new Option<?>[]{distance, detail, textures, sharpness, caves, ahead, threads}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{distance, detail, textures, sharpness, caves, ahead, threads})};
     }
 
     private static OptionBlock[] sky() {

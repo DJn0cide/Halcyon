@@ -54,6 +54,10 @@ public interface FarWorld {
     /** How many threads make tiles, from now on; 0: as many as suit the processor. One that is at a tile finishes it first. */
     void threads(int count);
 
+    /** Real chunks around the player, made apart from the world and kept as far land only: never, while the player stands still, whenever the game has time to spare. */
+    int AHEAD_OFF = 0, AHEAD_IDLE = 1, AHEAD_ALWAYS = 2;
+    default void ahead(int when) {}
+
     /** The caves of {@link FarTile#CAVES} are there. */
     default boolean caves() { return true; }
 

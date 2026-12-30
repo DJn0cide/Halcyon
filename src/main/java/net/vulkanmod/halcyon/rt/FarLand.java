@@ -102,7 +102,7 @@ final class FarLand {
     private int nextSize;
     private final NearMask mask = new NearMask();
     private FarWorld world;
-    private int threads;                       // what it was told
+    private int threads, realAhead;            // what it was told
     /** Counts what was thrown away: tiles of an earlier round are of another world or have old colours. */
     private volatile int round;
     /** The camera's block when the view was laid out: where it should be, and what is drawn. Null: nothing drawn yet. */
@@ -139,9 +139,10 @@ final class FarLand {
         while (!old.isEmpty() && old.peek().frame + frames + 1 < frame) free(old.poll().buffer);
         var level = Minecraft.getInstance().level;
         FarWorld now = here(level);
-        if (now != world) { forget(); world = now; threads = -1; colours.roofed = level != null && SkyPass.around(level) == SkyPass.Around.NOTHING; if (now != null) colours.plant = now::plant; }
+        if (now != world) { forget(); world = now; threads = realAhead = -1; colours.roofed = level != null && SkyPass.around(level) == SkyPass.Around.NOTHING; if (now != null) colours.plant = now::plant; }
         if (world == null) return false;
         if (threads != FarQuality.threads) world.threads(threads = FarQuality.threads);
+        if (realAhead != FarQuality.ahead) world.ahead(realAhead = FarQuality.ahead);
         if (tableBuf == null) create();
         boolean was = below;
         deep = deep(level, x, y, z);
