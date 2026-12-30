@@ -4,6 +4,7 @@ import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.FarQuality;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.SkyQuality;
+import net.vulkanmod.halcyon.rt.WaterQuality;
 import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
@@ -94,6 +95,17 @@ class HalcyonSettingsTest {
         SkyQuality.fog = SkyQuality.Fog.HIGH;
         SkyQuality.clouds = SkyQuality.Clouds.HIGH;
         SkyQuality.haze = SkyQuality.Haze.HIGH;
+    }
+
+    @Test
+    void wavesAreKept() {
+        assertEquals(WaterQuality.Waves.HIGH, WaterQuality.waves);
+        WaterQuality.waves = WaterQuality.Waves.FLAT;
+        String json = HalcyonSettings.current().toString();
+        WaterQuality.waves = WaterQuality.Waves.HIGH;
+        HalcyonSettings.apply(HalcyonSettings.read(json));
+        assertEquals(WaterQuality.Waves.FLAT, WaterQuality.waves);
+        WaterQuality.waves = WaterQuality.Waves.HIGH;
     }
 
     @Test

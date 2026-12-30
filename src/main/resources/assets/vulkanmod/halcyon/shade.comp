@@ -1046,6 +1046,9 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
             if (milkOf(h.row) > 0.0) milky = true; else { o = h.p + d * 0.002; continue; }
         }
         vec3 cn = gClearN;
+#ifdef FARLAND
+        if (it == 0u && inM && h.mask == MASK_WATER && imageLoad(gIds, ivec2(gl_GlobalInvocationID.xy)).r >> 30u == 2u) cn = octDecode(imageLoad(gNormal, ivec2(gl_GlobalInvocationID.xy)).rg);      // the surface from below (sea.comp)
+#endif
         float cosi = abs(dot(cn, d));
         float eta = h.front ? 1.0 / iorOf(h.row) : iorOf(h.row);
         bool back = false;
@@ -1138,7 +1141,22 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     Hit f;
     vec3 fn = vec3(0.0);   // the first surface's normal, bent by its relief
     bool surface = false;
-    for (uint it = 0u; it < 8u; it++) {   // to the first surface that bends light; panes without a medium only tint
+#ifdef FARLAND
+    // A wave (sea.comp): the first hit lies on it, while the scene's sea is flat. Its two rays begin beyond that level, or they would meet the water a second time
+    uint moved = imageLoad(gIds, ivec2(gl_GlobalInvocationID.xy)).r >> 30u;      // 1: it stands higher or lower than the level, 2: only its normal is that of small waves
+    bool wave = !inM && moved != 0u;
+    float level = moved == 1u ? o.y + fp.sea.x : o.y + d.y * tFirst, steep = wave ? imageLoad(gShadeNormal, ivec2(gl_GlobalInvocationID.xy)).r : 0.0, rough = steep * steep;
+    if (wave) {
+        ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+        f.p = o + d * tFirst; f.n = vec3(0.0, 1.0, 0.0); f.t = dist = tFirst; f.row = imageLoad(gIds, px).r >> 8 & 0xFFFFu; f.mask = MASK_WATER; f.front = true; f.albedo = vec3(1.0); f.alpha = 1.0; f.pack = 0u;
+        gClearN = octDecode(imageLoad(gNormal, px).rg);
+        surface = true;
+    }
+#else
+    const bool wave = false;
+    const float level = 0.0, rough = 0.0;
+#endif
+    for (uint it = 0u; it < 8u && !wave; it++) {   // to the first surface that bends light; panes without a medium only tint
         gDielectric = true; gConeDist = dist;
         bool found = traceHit(o, d, MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER, F.atlas.w, f);
         gDielectric = false; gConeDist = -1.0;
@@ -1155,7 +1173,10 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     if (surface) {
         eta = f.front ? 1.0 / iorOf(f.row) : iorOf(f.row);
         fn = gClearN;
-        share = fresnelDielectric(abs(dot(fn, d)), eta);
+#ifdef FARLAND
+        if (inM && moved == 2u && f.mask == MASK_WATER) fn = octDecode(imageLoad(gNormal, ivec2(gl_GlobalInvocationID.xy)).rg);      // the surface from below
+#endif
+        share = wave ? waterMirrorRough(max(-dot(fn, d), 0.0), rough) : fresnelDielectric(abs(dot(fn, d)), eta);
         if (f.front && !isWaterRow(f.row)) share = 2.0 * share / (1.0 + share);
     }
     for (uint side = 0u; side < 2u; side++) {
@@ -1166,7 +1187,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         vec3 at = o;
         float ior = camIor;
         if (surface) {
-            if (side == 1u) { w.d = onSide(f.front ? offClear(d, fn, f.row, f.pack) : reflect(d, fn), f.n); at = f.p + f.n * 0.002; }
+            if (side == 1u) { w.d = wave ? waterMirrored(d, fn, rough) : onSide(f.front ? offClear(d, fn, f.row, f.pack) : reflect(d, fn), f.n); at = f.p + f.n * 0.002; }
             else {
                 w.d = onSide(refract(d, fn, eta), -f.n); at = f.p - f.n * 0.002; w.inM = f.front; ior = f.front ? iorOf(f.row) : 1.0;
                 if (w.inM) { w.sig = isWaterRow(f.row) ? waterAt(f.p).see : sigmaOf(f.row); w.top = isWaterRow(f.row) ? waterTop(f.p, f.n) : NO_WATER; if (!isWaterRow(f.row)) w.thr *= mix(vec3(1.0), f.albedo, f.alpha); }
@@ -1179,6 +1200,12 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
                 }
             }
             w.deep = f.front ? 1u : 0u;
+            if (wave && side == 1u) at.y = max(at.y, level + 0.004);
+            else if (wave && at.y > level - 0.004) {
+                float more = min((at.y - level + 0.004) / max(-w.d.y, 0.05), 200.0);
+                at += w.d * more; at.y = min(at.y, level - 0.004);
+                w.thr *= exp(-w.sig * more); w.water += more; w.seen += more; w.dist += more / WATER_IOR;
+            }
         }
         if (surface) w.wet = isWaterRow(f.row);
         for (uint it = 0u; it < 16u && !w.milky; it++) {
@@ -1232,7 +1259,8 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     uint pick = rnd() < ps ? 1u : 0u;
     vec3 sum = vec3(0.0);
     End w = e[pick];
-    if (w.lit) {
+    bool rest = wave && pick == 1u && rnd() >= clamp(share * 8.0, 0.25, 1.0);      // waves throw their mirrors' rays all over a forest: where they show 3 % of it, light it every fourth frame (a jungle coast: 1.4 ms)
+    if (w.lit && !rest) {
         Surf cur = surfOf(w.row, w.albedo, w.pack);
         if (w.milky) { cur.rough = 1.0; cur.metal = 0.0; }
         gMedium = w.inM; gSigma = w.wet ? waterAt(w.p).lit : w.sig; gTop = w.top; gNoCull = gNoCull || w.inM;
@@ -1247,7 +1275,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         gBump = gFace = vec3(0.0);
         gMaxB = pc.bounces;
     }
-    gSigX = vec3(0.0); gSigB = vec3(NO_SURFACE); gSigVis = worth.x + worth.y > 0.0 ? 1.0 + float(pick) : 0.0;
+    gSigX = vec3(0.0); gSigB = vec3(NO_SURFACE); gSigVis = worth.x + worth.y > 0.0 && !rest ? 1.0 + float(pick) : 0.0;
 #ifdef FARLAND
     for (uint i = 0u; i < 2u; i++) if (e[i].gone) {
         vec3 at = e[i].albedo, way = e[i].n;
@@ -1259,7 +1287,14 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             e[i].dist = min(e[i].dist + t * camIor / (e[i].inM ? WATER_IOR : 1.0), FAR_AWAY - 8.0);      // below FAR_AWAY: far.comp gives it its motion
         } else {
             if (e[i].inM && e[i].wet) { e[i].light = vec3(0.0); e[i].water = 4000.0; }      // water without an end is dark: no sky behind it
-            else { vec3 s = skyFrom(at, way, false); e[i].light = s + gSkyClear * celestial(way, s, straight(way, d)); }
+            else {
+                vec3 s = skyFrom(at, way, false);
+                if (wave && i == 1u) {      // the sun is spread over the waves, a disc would be single white dots
+                    vec3 sl = sunLight(), ml = moonLight();
+                    s += gSkyClear * (sl * waterGlitter(d, fn, sky.sunDir.xyz, rough) + ml * waterGlitter(d, fn, sky.moonDir.xyz, rough)) / max(share, 0.02);
+                } else s += gSkyClear * celestial(way, s, straight(way, d));
+                e[i].light = s;
+            }
             e[i].dist = FAR_AWAY;
         }
     }

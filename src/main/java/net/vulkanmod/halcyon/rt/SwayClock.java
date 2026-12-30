@@ -97,6 +97,10 @@ public final class SwayClock {
     /** The wind the plants feel: blocks a second, and how unsteady it is. */
     public static String wind() { return String.format(java.util.Locale.ROOT, "%.1f blocks/s, turbulence %.2f", Math.hypot(windX, windZ), turbulence); }
 
+    /** The wind the plants feel, blocks a second along x and z. */
+    static double windX() { return windX; }
+    static double windZ() { return windZ; }
+
     /** v mod 1024, in [0, 1024). */
     static float wrap(double v) { return (float) (v - Math.floor(v / WRAP) * WRAP); }
 

@@ -337,8 +337,10 @@ public final class PrimaryPass {
             RainPass.soak(bb, slot, cam[0], cam[1], cam[2], ShadePass.cameraInWater() || SkyPass.airless());
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO_BYTES);
             int rows = Math.min(Materials.rowCount(), Materials.MAX_ROWS);
+            waterRow = 0;
             for (int r = 0; r < rows; r++) {
                 Material m = Materials.material(r);
+                if (waterRow == 0 && m.medium() == Material.Medium.WATER) waterRow = r;
                 int x = (m.roughness() & 255) | (m.metal() & 255) << 8 | (m.emission() & 255) << 16 | (m.medium().ordinal() & 255) << 24;
                 MemoryUtil.memPutInt(matPtr[slot] + r * 8L, x);
                 MemoryUtil.memPutInt(matPtr[slot] + r * 8L + 4, (m.flags() & 255) | (m.absorption() & 0xFFFFFF) << 8);
@@ -402,6 +404,7 @@ public final class PrimaryPass {
             NearAir.newRecord();
             if (ShadePass.wants(debugView) && SkyPass.record(cb, slot, stack)) {
                 if (up) FarPass.prepare(cb, slot, stack, gbuffer, invViewProj, prevViewProj, cam, hasPrev[0], eye, jitterX, jitterY);
+                if (up) WavePass.record(cb, slot, stack, gbuffer);
                 ShadePass.far = up && FarPass.inShading();
                 ShadePass.record(cb, slot, scene, gbuffer, debugView, invViewProj, cam, uboBuf[slot], UBO_BYTES, matBuf[slot], areaBuf[slot],
                         AREA_TABLE * 8L, atlasImage, stack);
@@ -475,6 +478,11 @@ public final class PrimaryPass {
     /** Far land is loaded in full, or there is none (the bench waits for it). */
     public static boolean farSettled() { return FarPass.settled(); }
     /** Bench scenes: FarPass.mode. */
+    /** The sea here, for the overlay. */
+    public static String waves() { return WavePass.text(); }
+    private static int waterRow;
+    /** The first material row that is water. */
+    static int waterRow() { return waterRow; }
     public static void farMode(int mode) { FarPass.mode = mode; }
     /** Bench scenes: the same air everywhere, as "damp:0.95;wind:3" (HazeAir.parse); empty: as the world says. */
     public static void clouds(int mode) { CloudPass.mode = mode; }

@@ -16,12 +16,34 @@ nobody knows from the biome's name (`WaterHere.of`). A bench scene's `weather:` 
 | `farlight.glsl` | the same for far land's water and for the bed beyond the loaded chunks |
 | `farWaterWay` | a ray in water at the edge of the loaded chunks counts water only as far as the first far column has some |
 
+## Step 2: waves to see
+Who knows the sea says how it moves: `api/WaterSource` (entry point `halcyon:water`; Geoforge's `Waves`, `Sea`), in other worlds `OwnWaves`, seeded by the client. The scene's structures keep the sea flat: no chunk is built anew for a wave.
+
+| Part | Job |
+|---|---|
+| `SeaState` | strength of the 64 trains on places 2,048 blocks apart, eased over 4 s; how high waves may get, near by the depth of the loaded chunks and what stands in the water (`widen`, `calm`: flat a cell of 8 blocks around it, then up to 0.625 blocks higher a block), far by the world |
+| `WavePass` | the pass, its buffer (`waves.glsl`) and images; `sea` in `farparams.glsl` tells every shader where the flat level and the highest crest are |
+| `wave_map.comp` | four maps around the eye, 0.25 to 16 blocks a point: height, slopes, how much the surface folds over (for foam) |
+| `SmallWaves`, `wave_small.comp` | 0.15 to 12 blocks, only normals: three repeating tiles, each read twice (turned, larger); steepness by the wind here (Cox and Munk 1954), broken up by gusts and streaks |
+| `sea.comp` | after the first rays: walks the ray to the waves, moves what met the flat sea onto them, writes its normal and how rough the rest is. Highest two bits of `IDS`: 1 a wave, 2 flat water with small waves (lakes, rivers, seen from below). For far land its own image, `seaHit` |
+| `water.glsl` | `waterMirrorRough`, `waterMirrored`, `waterGlitter`: mirror and sun of a surface rougher than a pixel shows |
+
+Setting, page Water: **Waves** Flat (only shading), Low, **High**, Ultra (`WaterQuality`). Dev: `-Dhalcyon.waveTime=<s>` (stands still), `-Dhalcyon.noWaves=true`, `-Dhalcyon.waveLog=true`; overlay line "Waves".
+
 ## Gotchas
+- **Waves' troughs lie under far land's flat sea**: its test for sun took them for buried, dark slabs near the horizon. `farSea` asks from the flat level up.
+- **Dull grey patches instead of glitter:** too much of the slopes' variance was left to the part "finer than a pixel" (a quarter); the sun is spread over it. Close by nearly all of it must be in the normals (`SmallWaves.REST`).
+- **Pale, hard-edged cut-outs:** facets that face away from the eye were all set to one grazing angle. They lean toward it smoothly now (`least` in `sea.comp`).
+- **A ray over the crests may miss** (out of steps, or beyond 4,000 blocks): a pale dash of smooth sea. It takes the flat level with the waves' shading then. And a sea without height is met at step 0: only from below is that a miss.
+- **A dark band where the loaded chunks end:** the fog grid's rays leave them under the sea's level and seem to end in a cave. `water_glow.comp` lets go of the grid toward the edge.
+- A repeating tile read a second time, turned and larger, jumps when its first copy crosses a border: each has its own offset (`smallAgain`), worked out in doubles.
+- The dark patch under a build at sea is its mirror image, the brighter strip above it the side under water: both right.
+- A mirror ray under the horizon hits the flat far sea: dark slits along crests. `waterMirrored` never goes lower than level.
 - **The bed was as bright as in shallow water** (user, 2026-12-30, hundreds of blocks down). A slanted ray to the sun or the sky leaves the loaded chunks through the side when the sea is deep and meets no surface: no water,
   it seemed. And the radiance cache's rays skip faces seen from behind (`gBounceRay`), so they never met one at all. Now one ray goes straight up. A cost test had shown "no cost" for that part: it did nothing. No cost is a reason to look.
 - **A bright ring around the eye, and a trail when moving back** (user, 2026-12-30). A ray in water gives up where next to nothing is left (`lightReach`, `DIM`), but the denoiser knows of a surface there, and its colour was left at 1:
-- **The first dive stood still for 3.6 s** (user, 2026-12-30): with the eye in water `shade.comp` is another build, made on the render thread when first needed. `ShaderAhead` now builds what may be needed later (the other side of a water's surface, near air, rain, lightning, clouds) on a thread of its own; what is needed at once the render thread builds itself, it never waits for its turn behind the large ones (that cost 9.9 s on entering a world). Ten seconds after the first frame the log says `the game stood still N ms for a shader: ...` when one was still built late. New lazily built passes: use `ShaderAhead.Stage`.
   it wore the light of the pixels beside it. What is not reached now has no colour, and what is seen fades out before that distance (`waterFade`).
+- **The first dive stood still for 3.6 s** (user, 2026-12-30): with the eye in water `shade.comp` is another build, made on the render thread when first needed. `ShaderAhead` now builds what may be needed later (the other side of a water's surface, near air, rain, lightning, clouds) on a thread of its own; what is needed at once the render thread builds itself, it never waits for its turn behind the large ones (that cost 9.9 s on entering a world). Ten seconds after the first frame the log says `the game stood still N ms for a shader: ...` when one was still built late. New lazily built passes: use `ShaderAhead.Stage`.
 - Without far land (Farfield) there is no `farparams`: `WATER_PLAIN`, one kind of water, no glow.
 - **Loaded water stands a ninth of a block lower than far land's.** At the edge a ray over it hits the far column's side, and so did the mirror's ray: a bright line one pixel high. `farLight` takes such a side for the top, `farBeyond` lifts the mirror's ray.
 - The edge also showed because far land used a shorter formula for how much water mirrors (`waterMirror` is the full one, for both) and counted light thrown back by the ground.

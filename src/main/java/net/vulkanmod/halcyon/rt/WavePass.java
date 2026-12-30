@@ -1,0 +1,219 @@
+package net.vulkanmod.halcyon.rt;
+
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.vulkanmod.Initializer;
+import net.vulkanmod.halcyon.api.WaterSource;
+import net.vulkanmod.vulkan.Renderer;
+import net.vulkanmod.vulkan.Vulkan;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.util.vma.Vma;
+import org.lwjgl.vulkan.VkCommandBuffer;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import static org.lwjgl.vulkan.VK10.*;
+import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+
+/**
+ * The waves of the sea (docs/plans/V2/water.md, "Waves"): a map of its height around the eye, made anew each frame out of 64 wave trains (wave_map.comp), and right after the first rays the pass that
+ * moves what they met on the flat sea onto the waves (sea.comp). The scene's structures keep the sea flat: no chunk is built anew for a wave.
+ */
+final class WavePass {
+    static final int PARAM_BYTES = 16;       // sea in farparams.glsl
+    private static final int SMALL = 24, SMALL_POINTS = 256;
+    private static final int SQUARES = 4, HEAD = 16 + 16 * SQUARES + 16 + 32 + 16 * (3 + 3 + 1 + 1 + 3 * SMALL) + 16 * SeaState.TRAINS, BYTES = HEAD + 4 * (SeaState.PLACES * SeaState.PLACES * SeaState.TRAINS + SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR);
+    private static final float[] STEP = {0.25f, 1, 4, 16};
+    /** Steeper than this waves hardly are: how far a ray may go without a look. */
+    private static final float SLOPE = 0.6f;
+    /** Dev: 0 no waves; else the waves stand still at a moment, for pictures that must repeat. */
+    private static final boolean OFF = Boolean.getBoolean("halcyon.noWaves");
+    private static final double STILL = Double.parseDouble(System.getProperty("halcyon.waveTime", "-1"));
+
+    /** Dev: what the sea is like, every five seconds. */
+    private static final boolean LOG = Boolean.getBoolean("halcyon.waveLog");
+    private static long logged;
+
+    private static List<WaterSource> sources;
+    private static OwnWaves own;
+    private static ClientLevel of;
+    private static WaterSource from;
+    private static SeaState state;
+    private static ExecutorService worker;
+    private static final double[] kx = new double[SeaState.TRAINS], kz = new double[SeaState.TRAINS], omega = new double[SeaState.TRAINS], phase = new double[SeaState.TRAINS];
+    private static long last;
+    private static final SmallWaves small = new SmallWaves();
+    private static double now;
+
+    private static long[] buffer, alloc, ptr;
+    private static ImageStage sum, shape, tiles, walk;
+    private static long[] raw, map, smallMap, hits;
+    private static int wide, high;
+    private static WaterQuality.Waves quality;       // the maps are laid out for
+    private static boolean fresh, failed, on;
+
+    private WavePass() {}
+
+    /** There are waves in this frame's picture. */
+    static boolean on() { return on; }
+    static long mapView() { return map == null ? 0 : map[2]; }
+    static long hitsView() { return hits == null ? 0 : hits[2]; }
+    static long address(int slot) { return AccelUtil.bufferAddress(Vulkan.getVkDevice(), buffer[slot]); }
+
+    /** For the overlay: the middle of the highest third of the waves here, and how high they may get. */
+    static String text() { return on ? String.format(java.util.Locale.ROOT, "%.1f blocks high, %.1f allowed; %s", state.height(), state.limit(), small.text()) : "none"; }
+
+    private static WaterSource source(ClientLevel level) {
+        if (sources == null) {
+            sources = new ArrayList<>();
+            for (var c : FabricLoader.getInstance().getEntrypointContainers("halcyon:water", WaterSource.class)) {
+                try { sources.add(c.getEntrypoint()); }
+                catch (Throwable t) { Initializer.LOGGER.error("Halcyon: the sea of {} cannot be used", c.getProvider().getMetadata().getId(), t); }
+            }
+        }
+        for (WaterSource s : sources) if (s.ready()) return s;
+        if (own == null || of != level) own = new OwnWaves(level.dimension().location().hashCode() * 31L + level.getSharedSpawnPos().asLong());
+        return own;
+    }
+
+    /** With far land's numbers: where the sea is, for all shaders (sea in farparams.glsl), and the waves' own buffer. x, y, z: the eye. */
+    static void prepare(int slot, double x, double y, double z, ByteBuffer b) {
+        on = false;
+        int at = b.position();
+        for (int i = 0; i < 4; i++) b.putFloat(0);
+        ClientLevel level = Minecraft.getInstance().level;
+        if (OFF || failed || level == null || !level.dimensionType().hasSkyLight() || level.dimensionType().ultraWarm()) return;
+        try {
+            WaterSource s = source(level);
+            if (level != of || s != from) {
+                of = level;
+                from = s;
+                state = new SeaState();
+                s.trains(kx, kz, omega, phase);
+            }
+            if (worker == null) worker = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "Halcyon waves"); t.setDaemon(true); t.setPriority(Thread.MIN_PRIORITY); return t; });
+            long n = System.nanoTime();
+            double dt = Math.min((n - last) * 1e-9, 0.25);
+            now = STILL >= 0 ? STILL : s.seconds();
+            last = n;
+            state.update(level, s, worker, x, z, dt, HazeAir.fixedWind());
+            small.update(dt, now);
+            if (buffer == null) init();
+            layOut();
+            write(slot, x, y, z, s.level());
+            b.putFloat(at, (float) (s.level() - y)).putFloat(at + 4, highest() / 2).putFloat(at + 8, PrimaryPass.waterRow()).putFloat(at + 12, 1);
+            on = true;
+            if (LOG && n - logged > 5_000_000_000L) { logged = n; Initializer.LOGGER.info("Halcyon: waves {}", text()); }
+        } catch (Throwable t) {
+            failed = true;
+            Initializer.LOGGER.error("Halcyon: the sea stays flat from now on", t);
+        }
+    }
+
+    private static void write(int slot, double x, double y, double z, double level) {
+        ByteBuffer b = MemoryUtil.memByteBuffer(ptr[slot], BYTES).order(ByteOrder.nativeOrder());
+        b.putFloat((float) (level - y)).putFloat(highest() / 2 + 0.01f).putFloat(PrimaryPass.waterRow()).putFloat(SLOPE);
+        for (float s : STEP) {
+            float step = s * quality.spacing;
+            double cx = (Math.floor(x / step) - quality.points / 2.0) * step, cz = (Math.floor(z / step) - quality.points / 2.0) * step;      // whole points: they stay where they are in the world
+            b.putFloat((float) (x - cx)).putFloat((float) (z - cz)).putFloat(step).putFloat(1 / (step * quality.points));
+        }
+        b.putFloat((float) (x / WaterSource.PLACE - state.placeX)).putFloat((float) (z / WaterSource.PLACE - state.placeZ)).putFloat((float) (1 / WaterSource.PLACE)).putFloat(quality.points);
+        b.putFloat((float) (x / SeaState.NEAR_STEP - state.nearX - 0.5)).putFloat((float) (z / SeaState.NEAR_STEP - state.nearZ - 0.5)).putFloat(1f / SeaState.NEAR_STEP).putFloat(quality.steps);
+        boolean far = !Double.isNaN(state.farX);
+        b.putFloat(far ? (float) ((x - state.farX) / SeaState.FAR_STEP) : 0).putFloat(far ? (float) ((z - state.farZ) / SeaState.FAR_STEP) : 0).putFloat(1f / SeaState.FAR_STEP).putFloat(0);
+        boolean flat = quality == WaterQuality.Waves.FLAT;
+        small.put(b, x, z, flat ? 0 : state.slopes(kx, kz));
+        for (int i = 0; i < SeaState.TRAINS; i++) {
+            double p = kx[i] * x + kz[i] * z - omega[i] * now + phase[i];
+            b.putFloat((float) kx[i]).putFloat((float) kz[i]).putFloat((float) (p - 2 * Math.PI * Math.floor(p / (2 * Math.PI)))).putFloat((float) (2 * Math.PI / Math.hypot(kx[i], kz[i])));
+        }
+        var f = b.asFloatBuffer();
+        f.put(state.strong).put(flat ? new float[state.limits.length] : state.limits);
+        Vma.vmaFlushAllocation(Vulkan.getAllocator(), alloc[slot], 0, BYTES);
+    }
+
+    private static void init() {
+        int frames = Math.max(1, Renderer.getFramesNum());
+        buffer = new long[frames]; alloc = new long[frames]; ptr = new long[frames];
+        for (int i = 0; i < frames; i++) {
+            long[] b = AccelUtil.createBuffer(Vulkan.getAllocator(), BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
+            buffer[i] = b[0]; alloc[i] = b[1]; ptr[i] = b[2];
+        }
+        sum = new ImageStage("wave_map.comp", "wave trains", 0, 1, false, 8, 1, "SUM");
+        shape = new ImageStage("wave_map.comp", "wave shape", 1, 1, false, 8, 1).linear(0);
+        tiles = new ImageStage("wave_small.comp", "small waves", 0, 1, false, 8, 1);
+        walk = new ImageStage("sea.comp", "sea walk", 2, 7, false, 16, 1).linear(0).repeating(1);
+        smallMap = FarPass.table(SMALL_POINTS, SMALL_POINTS, 3, VK_FORMAT_R16G16B16A16_SFLOAT);
+    }
+
+    private static float highest() { return quality == WaterQuality.Waves.FLAT ? 0 : state.highest; }
+
+    /** The maps, for the player's choice. */
+    private static void layOut() {
+        WaterQuality.Waves q = WaterQuality.waves;
+        if (q == quality && map != null) return;
+        if (map != null) { Vulkan.waitIdle(); drop(raw); drop(map); }
+        quality = q;
+        raw = FarPass.table(q.points, q.points, SQUARES, VK_FORMAT_R16G16B16A16_SFLOAT);
+        map = FarPass.table(q.points, q.points, SQUARES, VK_FORMAT_R16G16B16A16_SFLOAT);
+        fresh = true;
+    }
+
+    /** After the first rays, before the shading. */
+    static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g) {
+        if (!on || failed || !FarPass.ready()) { on = false; return; }
+        try (MemoryStack stack = outer.push()) {
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "waves");
+            if (hits == null || wide != g.width || high != g.height) {
+                if (hits != null) { Vulkan.waitIdle(); drop(hits); }
+                hits = FarPass.table(wide = g.width, high = g.height, VK_FORMAT_R32G32B32A32_UINT);
+                CloudPass.toGeneral(cb, stack, hits);
+            }
+            if (fresh) CloudPass.toGeneral(cb, stack, raw, map, smallMap);
+            fresh = false;
+            long own = address(slot);
+            CloudPass.barrier(cb, stack);
+            sum.record(cb, slot, 0, stack, new long[0], new long[]{raw[2]}, 0, 0, quality.points, quality.points * SQUARES, stack.malloc(8).putLong(0, own));
+            tiles.record(cb, slot, 0, stack, new long[0], new long[]{smallMap[2]}, 0, 0, SMALL_POINTS, SMALL_POINTS * 3, stack.malloc(8).putLong(0, own));
+            CloudPass.barrier(cb, stack);
+            shape.record(cb, slot, 0, stack, new long[]{raw[2]}, new long[]{map[2]}, 0, 0, quality.points, quality.points * SQUARES, stack.malloc(8).putLong(0, own));
+            CloudPass.barrier(cb, stack);
+            walk.record(cb, slot, 0, stack, new long[]{map[2], smallMap[2]}, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.NORMAL], g.view[GBuffer.IDS], g.view[GBuffer.MOTION], g.view[GBuffer.SHADE_NORMAL], hits[2]},
+                    0, 0, g.width, g.height, stack.malloc(16).putLong(0, FarPass.paramsAddress(slot)).putLong(8, own));
+            CloudPass.barrier(cb, stack);
+        } catch (Throwable t) {
+            failed = true;
+            on = false;
+            Initializer.LOGGER.error("Halcyon: the sea stays flat from now on", t);
+        }
+    }
+
+    private static void drop(long[] t) {
+        if (t == null) return;
+        vkDestroyImageView(Vulkan.getVkDevice(), t[2], null);
+        Vma.vmaDestroyImage(Vulkan.getAllocator(), t[0], t[1]);
+    }
+
+    static void close() {
+        if (worker != null) worker.shutdownNow();
+        worker = null;
+        for (ImageStage s : new ImageStage[]{sum, shape, tiles, walk}) if (s != null) s.close();
+        sum = shape = tiles = walk = null;
+        for (long[] t : new long[][]{raw, map, smallMap, hits}) drop(t);
+        raw = map = smallMap = hits = null;
+        if (buffer != null) for (int i = 0; i < buffer.length; i++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), buffer[i], alloc[i]);
+        buffer = null;
+        of = null;
+        from = null;
+        state = null;
+        on = false;
+    }
+}

@@ -1,0 +1,240 @@
+package net.vulkanmod.halcyon.rt;
+
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.vulkanmod.halcyon.api.WaterSource;
+
+import java.util.concurrent.ExecutorService;
+
+/**
+ * What the sea around the camera is like (docs/plans/V2/water.md, "Waves"): how high each wave train is on places 2,048 blocks apart, and how high waves may get at all, from the planet and,
+ * close by, from the loaded chunks: what stands in the water or on it calms the sea around it. No Vulkan here: {@link WavePass} brings it to the card.
+ */
+final class SeaState {
+    static final int TRAINS = WaterSource.TRAINS, PLACES = 6, NEAR = 64, FAR = 128, NEAR_STEP = 8, FAR_STEP = 64;
+    /** Blocks of height the limit may rise a block of way: calm water at a pier is a full sea 24 blocks farther. */
+    private static final double RISE = 0.625;
+    /** Blocks of height a second: nothing jumps when a chunk arrives or somebody builds. */
+    private static final double EASE = 1.5;
+    private static final int SCANS = 2, DEEP = 113;
+
+    /** Strengths [place z][place x][train]; limits near [z][x], then far. */
+    final float[] strong = new float[PLACES * PLACES * TRAINS], limits = new float[NEAR * NEAR + FAR * FAR];
+    /** World places and points where the grids begin. */
+    int placeX, placeZ, nearX, nearZ;
+    double farX = Double.NaN, farZ;
+    float highest;
+
+    private record Slot(long slot, int x, int z, float[] strong) {}
+    private volatile Slot first, second;
+    private volatile float[] farReady;
+    private volatile double farReadyX, farReadyZ;
+    private boolean farAsked, placed;
+    private volatile boolean asked;
+    private double shiftAsked = Double.NaN;
+
+    /** Of the loaded chunks, by place modulo NEAR: the limit there, NaN: not known; which chunk it was of. */
+    private final float[] own = new float[NEAR * NEAR];
+    private final long[] ownOf = new long[NEAR * NEAR / 4];
+    private final float[] goal = new float[NEAR * NEAR];
+    private int cursor;
+
+    SeaState() {
+        java.util.Arrays.fill(own, Float.NaN);
+        java.util.Arrays.fill(ownOf, Long.MIN_VALUE);
+    }
+
+    /** Once a frame. wind: x, z, roughness that hold everywhere, or null: those of the world. */
+    void update(ClientLevel level, WaterSource source, ExecutorService worker, double x, double z, double dt, double[] wind) {
+        strengths(source, worker, x, z, dt, wind);
+        limits(level, source, worker, x, z, dt);
+    }
+
+    private void strengths(WaterSource source, ExecutorService worker, double x, double z, double dt, double[] wind) {
+        int px = (int) Math.floor(x / WaterSource.PLACE) - 2, pz = (int) Math.floor(z / WaterSource.PLACE) - 2;
+        boolean moved = !placed || px != placeX || pz != placeZ, near = placed && Math.abs(px - placeX) < PLACES && Math.abs(pz - placeZ) < PLACES;
+        float[] to = new float[strong.length];
+        if (wind != null) {
+            source.strengths(wind[0], wind[1], wind[2], to, 0);
+            for (int i = 1; i < PLACES * PLACES; i++) System.arraycopy(to, 0, to, i * TRAINS, TRAINS);
+        } else {
+            double t = source.seconds() / WaterSource.SLOT, shift = source.shift();
+            long slot = (long) Math.floor(t);
+            Slot a = first, b = second;
+            boolean good = a != null && b != null && a.x == px && a.z == pz && a.slot == slot && Math.abs(shift - shiftAsked) < 5;
+            if (!good && !asked) {
+                asked = true;
+                shiftAsked = shift;
+                worker.execute(() -> {
+                    try {
+                        Slot p = ask(source, slot, shift, px, pz);
+                        second = ask(source, slot + 1, shift, px, pz);
+                        first = p;
+                    } finally { asked = false; }
+                });
+            }
+            if (a == null || b == null || a.x != px || a.z != pz) {
+                if (!near) { placed = false; java.util.Arrays.fill(strong, 0); placeX = px; placeZ = pz; }
+                return;                       // the old ones go on where they are
+            }
+            float f = (float) Math.clamp(t - a.slot, 0, 1);
+            for (int i = 0; i < to.length; i++) to[i] = a.strong[i] + (b.strong[i] - a.strong[i]) * f;
+        }
+        if (moved && near) {                 // what was shown moves along
+            float[] old = strong.clone();
+            for (int j = 0; j < PLACES; j++) for (int i = 0; i < PLACES; i++) {
+                int oi = i + px - placeX, oj = j + pz - placeZ;
+                boolean had = oi >= 0 && oj >= 0 && oi < PLACES && oj < PLACES;
+                System.arraycopy(had ? old : to, had ? (oj * PLACES + oi) * TRAINS : (j * PLACES + i) * TRAINS, strong, (j * PLACES + i) * TRAINS, TRAINS);
+            }
+        }
+        float k = near ? (float) (1 - Math.exp(-dt / 4)) : 1;
+        for (int i = 0; i < to.length; i++) strong[i] += (to[i] - strong[i]) * k;
+        placeX = px;
+        placeZ = pz;
+        placed = true;
+    }
+
+    private static Slot ask(WaterSource source, long slot, double shift, int px, int pz) {
+        float[] s = new float[PLACES * PLACES * TRAINS];
+        for (int j = 0; j < PLACES; j++) for (int i = 0; i < PLACES; i++) source.strengths(slot, shift, px + i, pz + j, s, (j * PLACES + i) * TRAINS);
+        return new Slot(slot, px, pz, s);
+    }
+
+    private void limits(ClientLevel level, WaterSource source, ExecutorService worker, double x, double z, double dt) {
+        float[] r = farReady;
+        if (r != null) {
+            System.arraycopy(r, 0, limits, NEAR * NEAR, r.length);
+            farX = farReadyX;
+            farZ = farReadyZ;
+            farReady = null;
+            farAsked = false;
+        }
+        if (!farAsked && (Double.isNaN(farX) || Math.abs(x - farX - FAR * FAR_STEP / 2.0) > 512 || Math.abs(z - farZ - FAR * FAR_STEP / 2.0) > 512)) {
+            farAsked = true;
+            double cx = Math.floor(x / 512) * 512 - FAR * FAR_STEP / 2.0, cz = Math.floor(z / 512) * 512 - FAR * FAR_STEP / 2.0;
+            worker.execute(() -> {
+                float[] f = new float[FAR * FAR];
+                source.limits(cx, cz, FAR_STEP, FAR, f);
+                farReadyX = cx;
+                farReadyZ = cz;
+                farReady = f;
+            });
+        }
+        scan(level, source, x, z);
+        int nx = Math.floorDiv((int) Math.floor(x), NEAR_STEP) - NEAR / 2, nz = Math.floorDiv((int) Math.floor(z), NEAR_STEP) - NEAR / 2;
+        boolean jumped = Math.abs(nx - nearX) > NEAR / 2 || Math.abs(nz - nearZ) > NEAR / 2;
+        int dx = nx - nearX, dz = nz - nearZ;
+        for (int j = 0; j < NEAR; j++) for (int i = 0; i < NEAR; i++) {
+            float v = own[at(nx + i, nz + j)];
+            goal[j * NEAR + i] = ownOf[chunkAt(nx + i >> 1, nz + j >> 1)] != key(nx + i >> 1, nz + j >> 1) || Float.isNaN(v) ? far((nx + i + 0.5) * NEAR_STEP, (nz + j + 0.5) * NEAR_STEP) : v;
+        }
+        widen(goal);
+        calm(goal);
+        if (dx != 0 || dz != 0 || jumped) {
+            float[] old = java.util.Arrays.copyOf(limits, NEAR * NEAR);
+            for (int j = 0; j < NEAR; j++) for (int i = 0; i < NEAR; i++) {
+                int oi = i + dx, oj = j + dz;
+                limits[j * NEAR + i] = !jumped && oi >= 0 && oj >= 0 && oi < NEAR && oj < NEAR ? old[oj * NEAR + oi] : goal[j * NEAR + i];
+            }
+            nearX = nx;
+            nearZ = nz;
+        }
+        float most = (float) (EASE * dt);
+        for (int i = 0; i < NEAR * NEAR; i++) limits[i] += Math.clamp(goal[i] - limits[i], -most, most);
+        highest = 0;
+        for (float v : limits) highest = Math.max(highest, v);
+    }
+
+    /** What stands in the water may reach the edge of its cell: the cells beside it are calm, too. */
+    static void widen(float[] g) {
+        float[] was = java.util.Arrays.copyOf(g, NEAR * NEAR);
+        for (int j = 0; j < NEAR; j++) for (int i = 0; i < NEAR; i++) {
+            if (was[j * NEAR + i] > 0) continue;
+            for (int b = Math.max(0, j - 1); b <= Math.min(NEAR - 1, j + 1); b++) for (int a = Math.max(0, i - 1); a <= Math.min(NEAR - 1, i + 1); a++) g[b * NEAR + a] = 0;
+        }
+    }
+
+    /** A limit rises from what is calm no faster than RISE a block: twice over the grid, once from each corner. */
+    static void calm(float[] g) {
+        float side = (float) (RISE * NEAR_STEP), slant = side * 1.41421f;
+        for (int j = 0; j < NEAR; j++) for (int i = 0; i < NEAR; i++) {
+            float v = g[j * NEAR + i];
+            if (i > 0) v = Math.min(v, g[j * NEAR + i - 1] + side);
+            if (j > 0) {
+                v = Math.min(v, g[(j - 1) * NEAR + i] + side);
+                if (i > 0) v = Math.min(v, g[(j - 1) * NEAR + i - 1] + slant);
+                if (i < NEAR - 1) v = Math.min(v, g[(j - 1) * NEAR + i + 1] + slant);
+            }
+            g[j * NEAR + i] = v;
+        }
+        for (int j = NEAR - 1; j >= 0; j--) for (int i = NEAR - 1; i >= 0; i--) {
+            float v = g[j * NEAR + i];
+            if (i < NEAR - 1) v = Math.min(v, g[j * NEAR + i + 1] + side);
+            if (j < NEAR - 1) {
+                v = Math.min(v, g[(j + 1) * NEAR + i] + side);
+                if (i < NEAR - 1) v = Math.min(v, g[(j + 1) * NEAR + i + 1] + slant);
+                if (i > 0) v = Math.min(v, g[(j + 1) * NEAR + i - 1] + slant);
+            }
+            g[j * NEAR + i] = v;
+        }
+    }
+
+    /** Middle of the highest third of the waves around the camera, and the limit there. */
+    double height() { double e = 0; for (int i = 0; i < TRAINS; i++) { float a = strong[(2 * PLACES + 2) * TRAINS + i]; e += a * a; } return Math.min(4 * Math.sqrt(e / 2), limit()); }
+    float limit() { return limits[NEAR / 2 * NEAR + NEAR / 2]; }
+    /** Variance of the slopes of all trains there. */
+    double slopes(double[] kx, double[] kz) {
+        double v = 0;
+        for (int i = 0; i < TRAINS; i++) { double a = strong[(2 * PLACES + 2) * TRAINS + i]; v += a * a * (kx[i] * kx[i] + kz[i] * kz[i]) / 2; }
+        double high = height(), limit = limit();
+        return v * Math.min(1, limit * limit / Math.max(1e-6, high * high));
+    }
+
+    private float far(double x, double z) {
+        if (Double.isNaN(farX)) return 0;
+        double u = Math.clamp((x - farX) / FAR_STEP, 0, FAR - 1.001), v = Math.clamp((z - farZ) / FAR_STEP, 0, FAR - 1.001);
+        int i = (int) u, j = (int) v, o = NEAR * NEAR + j * FAR + i;
+        double fu = u - i, fv = v - j;
+        return (float) ((limits[o] * (1 - fu) + limits[o + 1] * fu) * (1 - fv) + (limits[o + FAR] * (1 - fu) + limits[o + FAR + 1] * fu) * fv);
+    }
+
+    private static int at(int i, int j) { return (j & NEAR - 1) * NEAR + (i & NEAR - 1); }
+    private static int chunkAt(int cx, int cz) { return (cz & NEAR / 2 - 1) * (NEAR / 2) + (cx & NEAR / 2 - 1); }
+    private static long key(int cx, int cz) { return (long) cx << 32 | cz & 0xFFFFFFFFL; }
+
+    /** Some loaded chunks a frame, each again every few seconds, those nobody has looked at first. */
+    private void scan(ClientLevel level, WaterSource source, double x, double z) {
+        int cx = (int) Math.floor(x) >> 4, cz = (int) Math.floor(z) >> 4, half = NEAR / 4 - 1, side = 2 * half + 1, left = SCANS, sea = (int) Math.floor(source.level());
+        for (int n = 0; n < 96 && left > 0; n++) {
+            cursor = (cursor + 1) % (side * side);
+            int x1 = cx - half + cursor % side, z1 = cz - half + cursor / side;
+            boolean known = ownOf[chunkAt(x1, z1)] == key(x1, z1);
+            if (known && n >= SCANS && left < SCANS) continue;
+            LevelChunk c = level.getChunkSource().getChunk(x1, z1, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false);
+            if (c == null || c.isEmpty()) continue;
+            look(c, source, sea);
+            left--;
+        }
+    }
+
+    private void look(LevelChunk c, WaterSource source, int sea) {
+        int x0 = c.getPos().x * 2, z0 = c.getPos().z * 2;
+        var top = c.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE);
+        var at = new BlockPos.MutableBlockPos();
+        for (int q = 0; q < 4; q++) {
+            int bx = (q & 1) * 8, bz = (q >> 1) * 8, depth = DEEP;
+            for (int i = 0; i < 64 && depth > 0; i++) if (top.getFirstAvailable(bx + (i & 7), bz + (i >> 3)) != sea + 1) depth = 0;       // it stands above the water, or there is none
+            for (int i = 0; i < 4 && depth > 0; i++) {
+                int px = c.getPos().getMinBlockX() + bx + 2 + (i & 1) * 4, pz = c.getPos().getMinBlockZ() + bz + 2 + (i >> 1) * 4, d = 0;
+                while (d < depth && c.getFluidState(at.set(px, sea - d, pz)).is(FluidTags.WATER)) d++;
+                depth = d;
+            }
+            own[at(x0 + (q & 1), z0 + (q >> 1))] = (float) source.limit(depth);
+        }
+        ownOf[chunkAt(c.getPos().x, c.getPos().z)] = key(c.getPos().x, c.getPos().z);
+    }
+}

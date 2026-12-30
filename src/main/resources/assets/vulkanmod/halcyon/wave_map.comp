@@ -1,0 +1,71 @@
+#version 460
+// The map of the sea (waves.glsl), anew each frame. SUM: height and sideways shift of the water's points, all trains added up. Without it: where those points have gone, that is the surface one sees,
+// held below what the depth allows. The four squares lie below each other in one dispatch.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+#include "waves.glsl"
+layout(push_constant) uniform WavePush { WaveParams wp; };
+
+#ifdef SUM
+layout(set = 0, binding = 0, rgba16f) uniform writeonly image3D raw;
+shared vec3 much[64];        // of each train in the middle of the group, and how it changes a block along x and z
+
+void main() {
+    int c = int(gl_GlobalInvocationID.y) / int(wp.strongAt.w);
+    ivec2 px = ivec2(gl_GlobalInvocationID.x, int(gl_GlobalInvocationID.y) % int(wp.strongAt.w));
+    vec4 sq = wp.square[c];
+    vec2 mid = vec2((px >> 3) * 8 + 4) * sq.z - sq.xy, p = (vec2(px) + 0.5) * sq.z - sq.xy;
+    uint i = gl_LocalInvocationIndex;
+    vec2 q = clamp(wp.strongAt.xy + mid * wp.strongAt.z, vec2(0.0), vec2(float(SEA_PLACES) - 1.001)), f = fract(q);
+    uint at = (uint(q.y) * SEA_PLACES + uint(q.x)) * 64u + i;
+    float a = wp.strong[at], b = wp.strong[at + 64u], d = wp.strong[at + 64u * SEA_PLACES], e = wp.strong[at + 64u * SEA_PLACES + 64u];
+    much[i] = vec3(mix(mix(a, b, f.x), mix(d, e, f.x), f.y), mix(b - a, e - d, f.y) * wp.strongAt.z, mix(d - a, e - b, f.x) * wp.strongAt.z) * smoothstep(3.0, 6.0, wp.train[i].w / sq.z);
+    barrier();
+    vec3 sum = vec3(0.0);
+    vec2 off = p - mid;
+    for (int t = 0; t < 64; t++) {
+        vec3 m = much[t];
+        if (m.x < 1e-3) continue;
+        vec4 w = wp.train[t];
+        float s = dot(m, vec3(1.0, off)), phase = dot(w.xy, p) + w.z;
+        sum += vec3(s * cos(phase), w.xy * (-s * sin(phase) * w.w * 0.15915494));       // k * length / 2 pi: the direction
+    }
+    imageStore(raw, ivec3(px, c), vec4(sum, 0.0));
+}
+#else
+layout(set = 0, binding = 0) uniform sampler3D raw;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image3D map;
+
+float grid(int first, int across, vec2 at) {
+    vec2 q = clamp(at, vec2(0.0), vec2(float(across) - 1.001)), f = fract(q);
+    int i = first + int(q.y) * across + int(q.x);
+    return mix(mix(wp.limits[i], wp.limits[i + 1], f.x), mix(wp.limits[i + across], wp.limits[i + across + 1], f.x), f.y);
+}
+float limitAt(vec2 p) {
+    vec2 n = wp.limitAt[0].xy + p * wp.limitAt[0].z, e = min(n, float(SEA_NEAR - 1) - n);
+    float in_ = clamp(min(e.x, e.y) / 4.0, 0.0, 1.0), far = in_ >= 1.0 ? 0.0 : grid(SEA_NEAR * SEA_NEAR, SEA_FAR, wp.limitAt[1].xy + p * wp.limitAt[1].z);
+    return in_ <= 0.0 ? far : mix(far, grid(0, SEA_NEAR, n), in_);
+}
+
+void main() {
+    int c = int(gl_GlobalInvocationID.y) / int(wp.strongAt.w);
+    ivec2 px = ivec2(gl_GlobalInvocationID.x, int(gl_GlobalInvocationID.y) % int(wp.strongAt.w));
+    vec4 sq = wp.square[c];
+    vec2 x = (vec2(px) + 0.5) / float(int(wp.strongAt.w));          // all in shares of the square
+    float limit = limitAt(x / sq.w - sq.xy), z = (float(c) + 0.5) / float(SEA_SQUARES);
+    if (limit < 0.01) { imageStore(map, ivec3(px, c), vec4(0.0, 0.0, 0.0, 1.0)); return; }
+    vec2 q = x - textureLod(raw, vec3(x, z), 0.0).yz * sq.w;
+    for (int i = 0; i < 2; i++) q = x - textureLod(raw, vec3(q, z), 0.0).yz * sq.w;
+    const float e = 1.0 / float(int(wp.strongAt.w));
+    vec3 here = textureLod(raw, vec3(q, z), 0.0).xyz;
+    // The points that have come to lie a little beside x: how far they began from q follows from how much the shift differs there
+    vec2 ex = textureLod(raw, vec3(q + vec2(e, 0.0), z), 0.0).yz - here.yz, ez = textureLod(raw, vec3(q + vec2(0.0, e), z), 0.0).yz - here.yz;
+    float xx = 1.0 + ex.x / sq.z, zz = 1.0 + ez.y / sq.z, xz = 0.5 * (ex.y + ez.x) / sq.z, fold = xx * zz - xz * xz, over = max(fold, 0.15);
+    vec2 toX = vec2(zz, -xz) / over * e, toZ = vec2(-xz, xx) / over * e;
+    float k = 2.0 / limit;
+    float h = tanh(here.x * k) / k;
+    vec2 slope = vec2(tanh(textureLod(raw, vec3(q + toX, z), 0.0).x * k) - tanh(textureLod(raw, vec3(q - toX, z), 0.0).x * k),
+                      tanh(textureLod(raw, vec3(q + toZ, z), 0.0).x * k) - tanh(textureLod(raw, vec3(q - toZ, z), 0.0).x * k)) / (2.0 * k * sq.z);
+    imageStore(map, ivec3(px, c), vec4(h, slope, fold));
+}
+#endif

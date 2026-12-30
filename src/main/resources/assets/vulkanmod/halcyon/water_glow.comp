@@ -14,8 +14,9 @@ layout(set = 0, binding = 7) uniform sampler3D open;
 layout(set = 0, binding = 8) uniform sampler2D weather0;
 layout(set = 0, binding = 9) uniform sampler2D weather1;
 layout(set = 0, binding = 10) uniform sampler3D cloudLight;
-layout(set = 0, binding = 11, rgba16f) uniform image2D colour;
-layout(set = 0, binding = 12, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+layout(set = 0, binding = 11) uniform sampler2D gRough;        // x how steep the waves are that the normal leaves out (sea.comp)
+layout(set = 0, binding = 12, rgba16f) uniform image2D colour;
+layout(set = 0, binding = 13, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 #define skyViewLut transLut
 #include "skycommon.glsl"
 #include "skylookup.glsl"
@@ -48,7 +49,7 @@ vec2 reaches(vec3 v) {
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(px, fp.dims.xy))) return;
-    uint kind = texelFetch(gIds, px, 0).r & 255u;
+    uint ids = texelFetch(gIds, px, 0).r, kind = ids & 255u;
     if (inside == 0 && kind != 2u) return;
     float z = texelFetch(gHitT, px, 0).r;
     vec2 uv = (vec2(px) + 0.5 + fp.jitter.xy) / vec2(fp.dims.xy);
@@ -59,7 +60,8 @@ void main() {
         from = d * z;
         vec3 n = octDecode(texelFetch(gNormal, px, 0).rg);
         if (dot(n, d) > 0.0) n = -n;
-        share = 1.0 - waterMirror(-dot(n, d));
+        float steep = ids >> 30u != 0u ? texelFetch(gRough, px, 0).r : 0.0;
+        share = 1.0 - waterMirrorRough(-dot(n, d), steep * steep);
         d = refract(d, n, 1.0 / 1.333);
         depth = n.y > 0.5 ? 0.0 : 0.5;                 // from the side: nobody knows how much lies above
         uint code = texelFetch(sigDirect, px, 0).r >> 24u;
@@ -76,6 +78,9 @@ void main() {
     float see = min(w.see.b, w.see.g), seen = 1.0 - exp(-see * len);
     vec2 got = vec2(0.0);
     for (int i = 0; i < 3; i++) got += reaches(from + d * min(-log(1.0 - seen * (float(i) + 0.5) / 3.0) / see, len)) / 3.0;
+    // The grid's rays that leave the loaded chunks under the sea's level seem to end in a cave: a dark band along the edge. Far out at sea nothing throws a shadow anyhow
+    if (inside == 0 && fp.sea.w > 0.0 && abs(from.y - fp.sea.x) < fp.sea.y + 0.2)
+        got = mix(got, vec2(1.0), smoothstep(0.5, 0.75, max(abs(from.x), abs(from.z)) / (16.0 * float(fp.near.z))));
     vec3 up = texelFetch(air, ivec3(0, 0, AIR_SIDES), 0).rgb;
     if (fp.cloudLife.w > 0.0) up = mix(up, texelFetch(air, ivec3(8, 0, AIR_SIDES), 0).rgb, skyUnder(fp.eye.w));
     vec3 sum = waterGlow(w, d, dir, full * got.x, up * got.y, depth, len) * share;

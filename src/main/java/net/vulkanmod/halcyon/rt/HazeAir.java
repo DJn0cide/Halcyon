@@ -153,6 +153,12 @@ final class HazeAir {
         return s != null ? s.seconds() : level.getGameTime() / 20.0;
     }
 
+    /** Bench scenes: the wind along x and z that holds everywhere, and from how many directions it blows (as Geoforge's Sea); null: the world's. */
+    static double[] fixedWind() {
+        float[] v = fixed;
+        return v == null || v.length == 0 ? null : new double[] {v[WeatherSource.WIND_X], v[WeatherSource.WIND_Z], Math.min(1, 0.2 + 0.6 * v[WeatherSource.STORM] + 0.2 * v[WeatherSource.INSTABILITY])};
+    }
+
     /** Bench scenes: "flash:1,sx:..,sz:.." holds one flash of that strength there; else null. */
     static float[] fixedFlash() {
         float[] v = fixed;

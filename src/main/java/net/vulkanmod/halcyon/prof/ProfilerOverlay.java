@@ -216,6 +216,7 @@ public final class ProfilerOverlay {
             Map<String, Object> sway = sch.swayReport();
             text(l, "Sway distance", Integer.toString(Math.round(SwayClock.radius())));
             text(l, "Wind in plants", SwayClock.wind());
+            text(l, "Waves", net.vulkanmod.halcyon.rt.PrimaryPass.waves());
             text(l, "Swaying structures", String.valueOf(sway.get("structures")));
             text(l, "Swaying triangles", String.valueOf(sway.get("triangles")));
         }

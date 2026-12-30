@@ -9,6 +9,7 @@ import net.vulkanmod.halcyon.prof.Prof;
 import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.FarQuality;
 import net.vulkanmod.halcyon.rt.SkyQuality;
+import net.vulkanmod.halcyon.rt.WaterQuality;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
@@ -28,7 +29,7 @@ import java.util.List;
 public final class HalcyonSettings {
     private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser", PBR = "pbrPacks", RELIEF = "relief", PARALLAX = "parallax",
             FAR_DISTANCE = "farDistance", FAR_DETAIL = "farDetail", FAR_CAVES = "farCaves", FAR_THREADS = "farThreads", FAR_AHEAD = "farAhead", FAR_TEXTURES = "farTextures", FAR_HALVED = "farTextureHalved", CLOUDS = "cloudQuality", CLOUD_RES = "cloudResolution", HAZE = "hazeQuality", FOG = "fogQuality", WET = "wetGround",
-            PRECIPITATION = "precipitationQuality";
+            PRECIPITATION = "precipitationQuality", WAVES = "waves";
     private static final List<String> PARALLAX_NAMES = List.of("off", "on", "silhouettes");
 
     private static boolean upscalerChosen = overridden(UPSCALER);
@@ -61,6 +62,7 @@ public final class HalcyonSettings {
             case HAZE -> System.getProperty("halcyon.hazeQuality") != null;
             case FOG -> System.getProperty("halcyon.fog") != null;
             case WET -> System.getProperty("halcyon.wetGround") != null;
+            case WAVES -> System.getProperty("halcyon.waves") != null;
             case PRECIPITATION -> System.getProperty("halcyon.precipitation") != null;
             case FAR_THREADS -> System.getProperty("halcyon.farThreads") != null;
             case FAR_AHEAD -> System.getProperty("halcyon.farAhead") != null;
@@ -158,6 +160,7 @@ public final class HalcyonSettings {
         o.addProperty(HAZE, SkyQuality.haze.name());
         o.addProperty(FOG, SkyQuality.fog.name());
         o.addProperty(WET, SkyQuality.wetGround);
+        o.addProperty(WAVES, WaterQuality.waves.name());
         o.addProperty(PRECIPITATION, SkyQuality.precipitation.name());
         return o;
     }
@@ -205,6 +208,7 @@ public final class HalcyonSettings {
         if (!overridden(CLOUD_RES) && isString(o, CLOUD_RES)) SkyQuality.cloudRes = SkyQuality.CloudRes.parse(o.get(CLOUD_RES).getAsString());
         if (!overridden(HAZE) && isString(o, HAZE)) SkyQuality.haze = SkyQuality.Haze.parse(o.get(HAZE).getAsString());
         if (!overridden(FOG) && isString(o, FOG)) SkyQuality.fog = SkyQuality.Fog.parse(o.get(FOG).getAsString());
+        if (!overridden(WAVES) && isString(o, WAVES)) WaterQuality.waves = WaterQuality.Waves.parse(o.get(WAVES).getAsString());
         if (!overridden(WET) && o.has(WET) && o.get(WET).isJsonPrimitive() && o.getAsJsonPrimitive(WET).isBoolean()) SkyQuality.wetGround = o.get(WET).getAsBoolean();
         if (!overridden(PRECIPITATION) && isString(o, PRECIPITATION)) SkyQuality.precipitation = SkyQuality.Precipitation.parse(o.get(PRECIPITATION).getAsString());
         if (overridden(MANUAL)) return;

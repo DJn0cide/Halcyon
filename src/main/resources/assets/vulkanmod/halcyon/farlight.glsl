@@ -214,6 +214,32 @@ const float FAR_HIDDEN = 0.12;    // what still comes in where it sees none
 float farOpen(uint shade) { return mix(1.0, FAR_HIDDEN, float(shade) / 14.0); }
 float farMirror(float down) { return 0.02 + 0.98 * pow(1.0 - max(down, 0.08), 5.0); }
 
+// The sea of far land with its waves (sea.comp), t blocks along d. n: of the wave; rough: the variance of the slopes not in it; bed: blocks of water over the ground (below 0: nobody knows, deep), ground: its colour.
+vec3 farSea(vec3 d, float t, vec3 n, float rough, float bed, uint ground) {
+    vec3 x = d * t, in_ = refract(d, n, 1.0 / 1.333), r = waterMirrored(d, n, rough);
+    x.y = fp.eye.w + t * (d.y + fp.bend.x * dot(d.xz, d.xz) * t);
+    FarLamp s = farSky();
+    vec3 over = fp.sea.w > 0.0 ? vec3(x.x, max(x.y, fp.eye.w + fp.sea.x), x.z) : x;       // the land's own sea is flat: a trough lies below it, as if buried
+    float lit = s.dir.y > 0.0 && t < fp.bend.w * SHADOWS && max(s.full.r, s.full.g) > 1e-7 ? farLit(over + vec3(0.0, 1.0, 0.0), s.dir) : 1.0;
+    lit *= cloudShade(x) * fogOnLand(x);
+    Water w = waterOf(waterWhat(x.xz));
+    vec3 up = farAround(0u, x.y), sum = waterGlow(w, in_, s.dir, s.full * lit * smoothstep(-0.02, 0.05, s.dir.y), up, 0.0, bed < 0.0 ? 1e4 : bed / max(-in_.y, 0.05));
+    if (bed >= 0.0 && ground != 0u) sum += farColour(ground) * exp(-w.see * (bed / max(-in_.y, 0.05)))
+        * (up * exp(-w.lit * (bed * WATER_SKY)) + s.full * (lit * max(s.dir.y, 0.0)) * exp(-w.lit * (bed * waterSlant(s.dir.y))));
+    vec3 seen = skyOver(r, x.y, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb, skyPicture).rgb;
+#ifndef FAR_SKY_MIRROR
+    FarHit m;
+    if (farWalk(over + vec3(0.0, 0.5, 0.0), r, 0.0, fp.bend.w, m) && (fp.colours.v[m.colour] >> 24 & FAR_WATER) == 0u) {
+        uint mk = fp.colours.v[m.colour] >> 24;
+        vec3 mc = farColourAt(m.colour, m.side, x + r * m.t), msun, mopen;
+        farFalls(FAR_NORMAL[m.side], m.side, mk, mc, x.y, s, msun, mopen);
+        float glow = float(mk >> 4) / 15.0;
+        seen = mix(seen, mc * (mopen + msun * cloudShade(x + r * m.t) + farLamps(farAt, farWide, x.y + r.y * m.t - fp.bend.z, m.side) + FAR_EMIT * glow * glow), airTo(r, vec2(0.5), m.t).a);
+    }
+#endif
+    return mix(sum, seen, waterMirrorRough(max(-dot(d, n), 0.0), rough)) + s.full * (lit * waterGlitter(d, n, s.dir, rough));
+}
+
 // o, d, h, from as in farSee; what h left in farUnder is needed, too.
 vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
     if (farCave) {      // no sky down here: lamps, lava and what glows

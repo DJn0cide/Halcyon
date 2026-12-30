@@ -14,6 +14,7 @@ import net.vulkanmod.halcyon.rt.AccelFrame;
 import net.vulkanmod.halcyon.rt.ExposurePass;
 import net.vulkanmod.halcyon.rt.FarQuality;
 import net.vulkanmod.halcyon.rt.SkyQuality;
+import net.vulkanmod.halcyon.rt.WaterQuality;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.SwayClock;
 import net.vulkanmod.halcyon.rt.TraceQuality;
@@ -71,6 +72,9 @@ public final class HalcyonPages {
     /** Clouds, High against off, and haze, Ultra against High (debug/clouds/profile.md). */
     static final double CLOUDS_COST_MS = 0.87, HAZE_COST_MS = 0.06, FOG_COST_MS = 0.28;
 
+    /** Waves, High against none (debug/water-body/profile.md). */
+    static final double WAVES_COST_MS = 0.6;
+
     private HalcyonPages() {}
 
     /** Why the ray tracing options cannot be used, or null when they can. */
@@ -85,6 +89,7 @@ public final class HalcyonPages {
         if (AccelFrame.ENABLED) pages.add(new OptionPage("World", world()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Far land", farLand()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Sky", sky()));
+        if (AccelFrame.ENABLED) pages.add(new OptionPage("Water", water()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Performance", performance()));
         if (AccelFrame.ENABLED) pages.add(new OptionPage("Debug", debug()));
         return pages;
@@ -275,6 +280,16 @@ public final class HalcyonPages {
         grey(falling, unavailable());
         grey(wet, unavailable());
         return new OptionBlock[]{new OptionBlock("", new Option<?>[]{clouds, sharp, haze, fog, falling, wet})};
+    }
+
+    private static OptionBlock[] water() {
+        CyclingOption<String> waves = new CyclingOption<>(Component.literal("Waves"), new String[]{"Flat", "Low", "High", "Ultra"},
+                v -> { WaterQuality.waves = WaterQuality.Waves.parse(v); HalcyonSettings.save(); },
+                () -> switch (WaterQuality.waves) { case FLAT -> "Flat"; case LOW -> "Low"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
+        waves.setTranslator(Component::literal);
+        waves.setTooltip(tooltip("The waves of the sea. They follow the wind and how deep the water is. Flat keeps the surface level and only shades it with ripples. Low draws them coarser; Ultra keeps them fine farther out. Without the sea in view they cost next to nothing.", WAVES_COST_MS, "measured in a storm at sea"));
+        grey(waves, unavailable() != null ? unavailable() : FarQuality.problem());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{waves})};
     }
 
     private static OptionBlock[] performance() {
