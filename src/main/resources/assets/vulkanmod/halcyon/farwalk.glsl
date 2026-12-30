@@ -19,8 +19,56 @@ uint farAt = 0u;      // the column that was hit: 4096 * tile + its Morton numbe
 float farWide = 1.0;
 uint farUnder = 0u;   // the run under the one that was hit, for water: as in runs
 
+uint farShade = 0u;   // how much of the sky is hidden from the run that was hit, 0 to 14
+const uint FAR_FACES = 196608u;
+#ifdef FAR_ATLAS
+const float FAR_BIAS = -1.0;     // rtcommon.glsl's LOD_BIAS
+#endif
+#if defined(FAR_CROSS) || defined(FAR_DRAWN)
+vec2 farPlantUv, farPlantN;   // the plant that was hit: the place in its picture, which way it faces
+vec2 farFaces(uint way, vec3 d) { vec2 n = way == 0u ? vec2(0.7071, -0.7071) : vec2(0.7071); return dot(n, d.xz) > 0.0 ? -n : n; }
+#endif
+#ifdef FAR_CROSS       // plants stand on the ground: two crossed pictures in a block (FarLayout.PLANT). Without it a ray goes through them and their block is tinted instead
+uint farSkip = ~0u;       // the column whose plant the ray went through
+float farPlantT = -1.0;   // it met one there
+uint farPlantWay;         // in which of the two pictures
+// Is the plant's picture there no hole? at: across it, down from its top, the ray's way.
+bool farPlant(uint colour, vec3 at) {
+    if (at.z >= floor(fp.lens.w) || at.x < 0.0 || at.x > 1.0) return false;
+    uint f = FAR_FACES + 8u * colour + 1u, size = fp.colours.v[f + 1u], place = fp.colours.v[f];
+    if (size == 0u) return false;
+    vec2 texels = vec2(size & 0xFFFFu, size >> 16), uv = fract(at.xy);
+    float lod = max(max(log2(at.z * fp.lens.x * texels.x) + FAR_BIAS, 0.0), fract(fp.lens.w) * 4.0);
+    if (textureLod(FAR_ATLAS, (vec2(place & 0xFFFFu, place >> 16) + clamp(uv * texels, vec2(0.01), texels - 0.01)) / vec2(textureSize(FAR_ATLAS, 0)), lod).a <= 0.1) return false;
+    farPlantUv = uv;
+    return true;
+}
+// The walk stopped at a block with a plant (side 6, deep: the height of its top): does the ray meet it, or go through? Not in the walk itself: what it needs would be kept
+// for every step (119 registers instead of 92, 0.5 ms).
+bool farCross(vec3 o, vec3 d, inout FarHit h) {
+    vec2 dh = mix(d.xz, vec2(1e-7), lessThan(abs(d.xz), vec2(1e-7))), p = o.xz + d.xz * h.t + fp.jitter.zw, cell = floor(p + sign(dh) * 1e-3);
+    p -= cell;
+    vec2 out_ = (step(0.0, dh) - p) / dh;
+    float q1 = min(out_.x, out_.y), k = fp.bend.x * dot(d.xz, d.xz), bottom = float(farUnder & 4095u) + fp.bend.z;
+    p += (fract(vec2(ivec2(cell) + fp.near.xy * 16 & 4095) * mat2(0.7549, 0.5698, 0.4301, 0.8192)) - 0.5) * 0.3;     // each a little beside the middle, as in the game, or a meadow shows a grid
+    vec2 s = vec2((p.y - p.x) / (dh.x - dh.y), (1.0 - p.x - p.y) / (dh.x + dh.y));   // the two diagonals
+    int near = s.x > s.y ? 1 : 0;
+    for (int i = 0; i < 2; i++) {
+        int one = i ^ near;
+        float q = s[one], t = h.t + q, y = o.y + t * (d.y + k * t);
+        if (!(q >= 0.0 && q <= q1) || y < bottom || y >= h.deep || !farPlant(h.colour, vec3(p.x + dh.x * q, h.deep - y, t))) continue;
+        farPlantT = h.t = t;
+        farPlantWay = uint(one);
+        h.side = 0u;
+        h.deep = 0.0;
+        return true;
+    }
+    return false;
+}
+#endif
+
 // Where a ray that is at height y0 when it comes into the column and y1 when it leaves meets it.
-bool farColumn(uint tile, uint code, float y0, float y1, uint entered, out float y, out uint side, out uint colour) {
+bool farColumn(bool plants, uint tile, uint code, float y0, float y1, uint entered, out float y, out uint side, out uint colour) {
     uint w = fp.columns.v[tile * 4096u + code], n = w >> 20;
     uint r = fp.runBase.v[2u * tile] + (w & 0xFFFFFu);
     bool found = false;
@@ -28,24 +76,30 @@ bool farColumn(uint tile, uint code, float y0, float y1, uint entered, out float
     for (uint i = 0u; i < n; i++) {
         uint b = i + 1u < n ? fp.runs.v[r + i + 1u] : 0u;
         float top = float(a & 4095u) + fp.bend.z, bottom = float(b & 4095u) + fp.bend.z;
-        uint col = a >> 12;
+        uint col = a >> 12 & 0xFFFFu, hidden = a >> 28;
         a = b;
+        if (hidden == 15u) {
+#ifdef FAR_CROSS
+            if (plants && y0 >= bottom && y1 < top && tile * 4096u + code != farSkip) { y = top; side = 6u; colour = col; farUnder = b; farShade = min(b >> 28, 14u); return true; }
+#endif
+            continue;
+        }
         if (farInWater && (fp.colours.v[col] >> 24 & 1u) != 0u) col = 0u;
         if (top <= y0) {
             if (y1 >= y0) break;
             if (col == 0u) continue;
-            if (top > y1) { y = top; side = 0u; colour = col; farUnder = b; return true; }
+            if (top > y1) { y = top; side = 0u; colour = col; farUnder = b; farShade = hidden; return true; }
             break;
         }
         if (col == 0u) continue;
-        if (bottom <= y0) { y = y0; side = entered; colour = col; farUnder = b; return true; }
-        if (bottom < y1) { y = bottom; side = 1u; colour = col; found = true; }
+        if (bottom <= y0) { y = y0; side = entered; colour = col; farUnder = b; farShade = hidden; return true; }
+        if (bottom < y1) { y = bottom; side = 1u; colour = col; farShade = hidden; found = true; }
     }
     return found;
 }
 
-// o: from the eye in x and z, world height in y. Looks between t and tmax.
-bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
+// o: from the eye in x and z, world height in y. Looks between t and tmax. plants: stop at those, too (farCross); near_: it goes on where it stopped.
+bool farWalkOf(bool plants, bool near_, vec3 o, vec3 d, float t, float tmax, out FarHit h) {
     float k = fp.bend.x * dot(d.xz, d.xz);
     vec2 dh = mix(d.xz, vec2(1e-7), lessThan(abs(d.xz), vec2(1e-7))), id = 1.0 / dh;
     ivec2 up = ivec2(greaterThan(dh, vec2(0.0)));
@@ -57,7 +111,7 @@ bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
         t += 2.0 * above / (sqrt(q) - slope);
         if (t >= tmax) return false;
     }
-    int L = 0, m = 4, levels = farCave ? fp.origin[0].z : fp.dims.z, wide = fp.dims.w, S = wide * 64;
+    int L = 0, m = near_ ? 0 : 4, levels = farCave ? fp.origin[0].z : fp.dims.z, wide = fp.dims.w, S = wide * 64;
     ivec2 c;
     for (;; L++) {
         if (L == levels) return false;
@@ -114,6 +168,7 @@ bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
             }
             uint e = FAR_BASE[m] + (code >> 2 * m), pair = fp.heights.v[tile * 2730u + (e >> 1)];
             top = (e & 1u) != 0u ? pair >> 16 : pair & 0xFFFFu;
+            top = (top & 4095u) + (plants && t < fp.lens.w ? top >> 12 : 0u);
         }
         float H = float(top) + fp.bend.z;
         if (farCave ? !free : min(y0, y1) - k * (te - t) * (te - t) * 0.25 < H) {
@@ -133,9 +188,12 @@ bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
                 continue;
             }
             float y;
-            if (farColumn(tile, code, y0, y1, entered, y, h.side, h.colour)) {
+            if (farColumn(plants && t < fp.lens.w, tile, code, y0, y1, entered, y, h.side, h.colour)) {
                 h.t = y == y0 || y0 == y1 ? t : t + (te - t) * (y - y0) / (y1 - y0);
                 h.deep = H - y;
+#ifdef FAR_CROSS
+                if (h.side == 6u) { h.t = t; h.deep = y; }
+#endif
                 farAt = tile * 4096u + code;
                 farWide = lv.z;
                 return true;
@@ -155,18 +213,12 @@ bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
     return false;
 }
 
-// Where the ray leaves the loaded chunks underground: on through the caves. One that is no cave there (a narrow tunnel, a cave's mouth) meets rock at once
-// and goes the common way. Nothing met: it is dark as far as anybody sees.
-bool farGo(vec3 o, vec3 d, float t, float tmax, out FarHit h) {
-    if (fp.origin[0].z > 0 && t > 0.0) {
-        farCave = true;
-        if (!farWalk(o, d, t, tmax, h)) { h.t = min(tmax, 4000.0); h.side = 0u; h.colour = 0u; h.deep = 0.0; return true; }
-        if (h.t > t + 1e-3) return true;
-        farCave = false;
-    }
-    t = max(t, farFrom);
-    return t < tmax && farWalk(o, d, t, tmax, h);
-}
+bool farWalk(vec3 o, vec3 d, float t, float tmax, out FarHit h) { return farWalkOf(false, false, o, d, t, tmax, h); }
+#ifdef FAR_CROSS
+const bool FAR_LOOKS = true;
+#else
+const bool FAR_LOOKS = false;
+#endif
 
 bool farChunkShown(ivec2 c) {
     uint i = uint(c.y & 127) << 7 | uint(c.x & 127);
@@ -174,6 +226,9 @@ bool farChunkShown(ivec2 c) {
 }
 
 // A ray through far land: only where no chunk stands in the scene (NearMask.java). o as in farWalk; from: where the stretch began in which it hit.
+// Where it leaves the loaded chunks underground it goes on through the caves. One that is no cave there (a narrow tunnel, a cave's mouth) meets rock at once
+// and goes the common way. Nothing met: it is dark as far as anybody sees.
+// The walk is called in one place only: four of them, one after the other in the code, cost every pixel the registers for it (shade.comp's water and glass: 230 instead of 183).
 bool farSee(vec3 o, vec3 d, out FarHit h, out float from) {
     float over = min(d.y > 0.0 ? max(fp.bend.y - o.y, 0.0) / d.y : 1e9, farMost);       // from here on it is above all land (its bend only takes it higher)
     vec2 dh = mix(d.xz, vec2(1e-7), lessThan(abs(d.xz), vec2(1e-7))), id = 16.0 / abs(dh);
@@ -182,7 +237,7 @@ bool farSee(vec3 o, vec3 d, out FarHit h, out float from) {
     vec2 f = at - vec2(c), next = mix(1.0 - f, f, lessThan(dh, vec2(0.0))) * id;
     float t = 0.0;
     from = 0.0;
-    if (fp.near.w == 2) { farCave = fp.origin[0].z > 0; return farWalk(o, d, 0.0, fp.bend.w, h); }
+    bool all_ = fp.near.w == 2, open = false;
     ivec2 left = int(fp.lens.y) - c * step_;
     if (min(left.x, left.y) >= 0) {      // so many chunks to every side of the camera are all in the scene: begin where the ray leaves them
         vec2 out_ = next + vec2(left) * id;
@@ -192,17 +247,45 @@ bool farSee(vec3 o, vec3 d, out FarHit h, out float from) {
         next += vec2(n) * id;
         c += n * step_;
     }
-    bool open = false;
-    for (int i = 0; i < 160 && t < over; i++) {
-        bool outside = max(abs(c.x), abs(c.y)) > fp.near.z, shown = !outside && farChunkShown(fp.near.xy + c);
-        if (!open && !shown) { open = true; from = t; }
-        if (outside) return farGo(o, d, from, min(over, fp.bend.w), h);
-        if (open && shown) {
-            if (farFrom < t && farWalk(o, d, max(from, farFrom), t, h)) return true;      // a gap between loaded chunks
-            open = false;
+    int i = 0;
+    for (int stretch = 0; stretch < 80; stretch++) {
+        float to = -1.0;               // where the next stretch without chunks ends
+        bool last = all_;
+        if (all_) to = fp.bend.w;
+        else {
+            for (; i < 160 && t < over && to < 0.0; i++) {
+                bool outside = max(abs(c.x), abs(c.y)) > fp.near.z, shown = !outside && farChunkShown(fp.near.xy + c);
+                if (!open && !shown) { open = true; from = t; }
+                if (outside) { to = min(over, fp.bend.w); last = true; break; }
+                if (open && shown) { to = t; open = false; }           // a gap between loaded chunks
+                t = min(next.x, next.y);
+                if (next.x < next.y) { next.x += id.x; c.x += step_.x; } else { next.y += id.y; c.y += step_.y; }
+            }
+            if (to < 0.0) {
+                if (!open || over >= 1e9) return false;
+                to = over;
+                last = true;
+            }
         }
-        t = min(next.x, next.y);
-        if (next.x < next.y) { next.x += id.x; c.x += step_.x; } else { next.y += id.y; c.y += step_.y; }
+        bool caves = last && fp.origin[0].z > 0 && (all_ || from > 0.0);
+        farCave = caves;
+        float begin = caves || all_ ? from : max(from, farFrom);
+        for (int n = 0;; n++) {
+            bool met = begin < to && farWalkOf(FAR_LOOKS && n < 64, !farCave && n > (caves ? 1 : 0), o, d, begin, to, h);
+            if (farCave) {
+                if (!met) { if (all_) return false; h.t = min(to, 4000.0); h.side = 0u; h.colour = 0u; h.deep = 0.0; return true; }
+                if (all_ || h.t > from + 1e-3) return true;
+                farCave = false;
+                begin = max(from, farFrom);
+                continue;
+            }
+            if (!met) break;
+#ifdef FAR_CROSS
+            if (h.side == 6u && !farCross(o, d, h)) { farSkip = farAt; begin = h.t + 2e-3; continue; }       // a hair into the block, or rounding sends it back into the one before, for ever
+#endif
+            return true;
+        }
+        if (last) return false;
     }
-    return open && over < 1e9 && farGo(o, d, from, over, h);
+    return false;
 }

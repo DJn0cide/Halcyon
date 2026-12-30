@@ -27,7 +27,7 @@ class FarLayoutTest {
     /** The colour at a height as the shader finds it. */
     private static int at(FarLayout f, int x, int z, int y) {
         int w = f.columns[FarLayout.morton(x, z)], n = w >>> 20, r = w & 0xFFFFF, colour = 0;
-        for (int i = 0; i < n; i++) if ((f.runs[r + i] & 4095) + FLOOR > y) colour = f.runs[r + i] >>> 12;
+        for (int i = 0; i < n; i++) if ((f.runs[r + i] & 4095) + FLOOR > y) colour = f.runs[r + i] >>> 12 & 0xFFFF;
         return colour;
     }
 
@@ -93,5 +93,46 @@ class FarLayoutTest {
         for (int[] h : held) p.give(h[0], h[1]);
         assertEquals(0, p.used());
         assertEquals(0, p.take(p.size()));
+    }
+
+    /** Block 5 stands on the ground, 6 lies flat on it; block 1 under either is colour 100 more. */
+    private static final FarLayout.Look MEADOW = new FarLayout.Look() {
+        @Override public int colour(int state, int[] tints) { return state; }
+        @Override public int plant(int state) { return state == 5 ? 1 : state == 6 ? 2 : 0; }
+        @Override public int under(int state, int plant, int[] tints) { return state + 100; }
+    };
+    private static FarTile meadow(int level, int plant) {
+        var b = new FarTile.Builder().begin();
+        for (int c = 0; c < 4096; c++) { b.tints(c, 0, 0, 0); b.run(c, FLOOR, 70, 1); if (c % 3 == 0) b.run(c, 70, 71, plant); }
+        return b.build(level, 0, 0);
+    }
+
+    @Test void aFlowerStandsOnItsBlock() {
+        FarLayout f = new FarLayout(meadow(0, 5), FLOOR, MEADOW);
+        for (int c = 0; c < 4096; c++) {
+            int m = FarLayout.morton(c & 63, c >> 6), w = f.columns[m], r = w & 0xFFFFF, h = f.heights[m >> 1] >>> (m & 1) * 16 & 0xFFFF;
+            assertEquals(c % 3 == 0 ? 2 : 1, w >>> 20);
+            assertEquals(70 - FLOOR | (c % 3 == 0 ? 1 << 12 : 0), h);
+            if (c % 3 == 0) assertEquals(71 - FLOOR | 5 << 12 | FarLayout.PLANT << 28, f.runs[r++]);
+            assertEquals(70 - FLOOR | (c % 3 == 0 ? 101 : 1) << 12, f.runs[r]);        // open land: nothing hides the sky, a flower least of all
+        }
+        assertEquals(71 - FLOOR, f.highest);
+    }
+
+    @Test void fromAfarItOnlyTints() {
+        for (FarLayout f : new FarLayout[]{new FarLayout(meadow(1, 5), FLOOR, MEADOW), new FarLayout(meadow(0, 6), FLOOR, MEADOW)})
+            for (int c = 0; c < 4096; c++) {
+                int w = f.columns[FarLayout.morton(c & 63, c >> 6)];
+                assertEquals(1, w >>> 20);
+                assertEquals(70 - FLOOR | (c % 3 == 0 ? 101 : 1) << 12, f.runs[w & 0xFFFFF]);
+            }
+    }
+
+    @Test void theGroundOfAWoodIsDark() {
+        var b = new FarTile.Builder().begin();
+        for (int c = 0; c < 4096; c++) { b.tints(c, 0, 0, 0); b.run(c, FLOOR, (c & 63) == 30 && c >> 6 == 30 ? 60 : 90, 1); }
+        FarLayout f = new FarLayout(b.build(0, 0, 0), FLOOR, MEADOW);
+        assertTrue(f.runs[f.columns[FarLayout.morton(30, 30)] & 0xFFFFF] >>> 28 >= 13);
+        assertEquals(0, f.runs[f.columns[FarLayout.morton(10, 10)] & 0xFFFFF] >>> 28);
     }
 }

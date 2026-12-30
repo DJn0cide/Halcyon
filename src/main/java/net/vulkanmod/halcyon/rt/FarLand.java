@@ -351,9 +351,10 @@ final class FarLand {
         }
         int known = colours.count();
         for (; coloursUp < known; ) {        // before the land that uses them is drawn: a tile's colours exist before it arrives
-            int n = Math.min(known - coloursUp, 16384);
+            int n = Math.min(known - coloursUp, 16384 / FarColours.FACE);
             words(cb, colourBuf, coloursUp, colours.range(coloursUp, coloursUp + n));
             words(cb, colourBuf, FarColours.MOST + coloursUp, colours.plants(coloursUp, coloursUp + n));
+            words(cb, colourBuf, FarSeasons.FACES + coloursUp * FarColours.FACE, colours.faces(coloursUp, coloursUp + n));
             coloursUp += n;
         }
         if (pool.size() - pool.used() < ahead) prepare(0);
@@ -564,7 +565,7 @@ final class FarLand {
     void resetStats() { cpuMsMax = cpuMsSum = 0; cpuFrames = uploaded = 0; }
 
     private long bytes() {
-        return tableBuf == null ? 0 : (long) tileCount * TILE_BYTES + pool.size() * 4L + (FarSeasons.AT + FarSeasons.WORDS) * 4L + tableWords * 4L + (long) lit * FarLamps.WORDS * 4 + (long) frames * STAGING;
+        return tableBuf == null ? 0 : (long) tileCount * TILE_BYTES + pool.size() * 4L + FarSeasons.ALL * 4L + tableWords * 4L + (long) lit * FarLamps.WORDS * 4 + (long) frames * STAGING;
     }
 
     // ---- life
@@ -578,7 +579,7 @@ final class FarLand {
         baseBuf = onCard(tileCount * 8L);
         lightBuf = onCard((long) lit * FarLamps.WORDS * 4);
         for (int i = 1; i < lit; i++) freeLights.add(i);
-        colourBuf = onCard((FarSeasons.AT + FarSeasons.WORDS) * 4L);
+        colourBuf = onCard(FarSeasons.ALL * 4L);
         pool = new RunPool(share(14 << 20));
         runBuf = onCard(pool.size() * 4L);
         for (int i = 0; i < frames; i++) staging[i] = createBuffer(Vulkan.getAllocator(), STAGING, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);

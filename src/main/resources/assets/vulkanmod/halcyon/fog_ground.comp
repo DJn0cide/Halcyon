@@ -20,7 +20,9 @@ vec3 groundAt(vec2 p, out bool known) {
         vec3 found = vec3(0.0);
         bool fresh = true;             // the ground: under air or leaves, and 8 blocks thick or the last there is. Not the last one of all: at a tile's edge columns go on down through the caves
         for (uint i = 0u; i < n; i++) {
-            uint a = fp.runs.v[r + i], col = a >> 12, kind = fp.colours.v[col] >> 24;
+            uint a = fp.runs.v[r + i];
+            if (a >> 28 == 15u) continue;           // a flower
+            uint col = a >> 12 & 0xFFFFu, kind = fp.colours.v[col] >> 24;
             if (col == 0u || (kind & 4u) != 0u) {
                 if (!fresh && found.x - (float(a & 4095u) + fp.bend.z) >= 8.0) break;
                 if (col != 0u && found.x == 0.0) found.z = 1.0;

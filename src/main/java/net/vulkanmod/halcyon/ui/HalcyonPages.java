@@ -65,8 +65,8 @@ public final class HalcyonPages {
     /** Parallax with silhouettes against off (debug/parallax/profile.md). */
     static final double PARALLAX_COST_MS = 0.24;
 
-    /** Far land to 4096 chunks against none, and big caverns below ground against none (docs/plans/M7/far-land.md, far-caves.md). */
-    static final double FAR_COST_MS = 1.22, FAR_CAVES_COST_MS = 0.42;
+    /** Far land to 4096 chunks against none, and big caverns below ground against none (docs/plans/M7/far-land.md, far-caves.md), far textures (debug/far-textures/profile.md). */
+    static final double FAR_COST_MS = 1.22, FAR_CAVES_COST_MS = 0.42, FAR_TEXTURES_COST_MS = 0.32;
 
     /** Clouds, High against off, and haze, Ultra against High (debug/clouds/profile.md). */
     static final double CLOUDS_COST_MS = 0.87, HAZE_COST_MS = 0.06, FOG_COST_MS = 0.28;
@@ -215,6 +215,17 @@ public final class HalcyonPages {
         caves.setTranslator(Component::literal);
         caves.setTooltip(tooltip("Below ground, big caverns go on behind the loaded chunks. Off, they end there. Uses about 100 MB more video memory once you have been below ground.",
                 FAR_CAVES_COST_MS, "on against off, lush cavern, FSR Quality; nothing above ground"));
+        CyclingOption<String> textures = new CyclingOption<>(Component.literal("Far textures"), new String[]{"Off", "2x render distance", "4x render distance"},
+                v -> { FarQuality.textures = "Off".equals(v) ? 0 : v.charAt(0) - '0'; HalcyonSettings.save(); },
+                () -> FarQuality.textures == 0 ? "Off" : FarQuality.textures + "x render distance");
+        textures.setTranslator(Component::literal);
+        textures.setTooltip(tooltip("How far the land behind the loaded chunks shows the blocks' real textures, without holes in leaves, and flowers and grass where the real land is known. Beyond that, and with Off, every block has the mean colour of its texture and of the plant on it.",
+                FAR_TEXTURES_COST_MS, "2x against off, open view, 1440p without upscaler; 4x costs hardly more"));
+        CyclingOption<String> sharpness = new CyclingOption<>(Component.literal("Far texture resolution"), new String[]{"Full", "1/2", "1/4"},
+                v -> { FarQuality.textureHalved = switch (v) { case "Full" -> 0; case "1/2" -> 1; default -> 2; }; HalcyonSettings.save(); },
+                () -> FarQuality.textureHalved == 0 ? "Full" : FarQuality.textureHalved == 1 ? "1/2" : "1/4");
+        sharpness.setTranslator(Component::literal);
+        sharpness.setTooltip(Component.literal("The sharpest version of the textures that far land uses. Lower is softer and calmer; with a high resolution pack 1/2 and 1/4 still look sharp.\nCost: none worth measuring"));
         List<String> counts = new ArrayList<>(List.of("Automatic"));
         for (int n : new int[]{1, 2, 3, 4, 6, 8}) if (n < Runtime.getRuntime().availableProcessors() || n == FarQuality.threads) counts.add(Integer.toString(n));
         CyclingOption<String> threads = new CyclingOption<>(Component.literal("Far land threads"), counts.toArray(new String[0]),
@@ -223,8 +234,8 @@ public final class HalcyonPages {
         threads.setTranslator(Component::literal);
         threads.setTooltip(Component.literal("How many processor threads make far land. They have the lowest priority, the game goes first. More load it sooner; fewer keep a slow processor free and cool. "
                 + "Automatic takes three of every eight threads the processor has, at most 6.\nCost: processor time while land loads, none once it is there"));
-        for (Option<?> o : new Option<?>[]{distance, detail, caves, threads}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{distance, detail, caves, threads})};
+        for (Option<?> o : new Option<?>[]{distance, detail, textures, sharpness, caves, threads}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{distance, detail, textures, sharpness, caves, threads})};
     }
 
     private static OptionBlock[] sky() {

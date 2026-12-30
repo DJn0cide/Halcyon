@@ -27,7 +27,7 @@ import java.util.List;
  */
 public final class HalcyonSettings {
     private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser", PBR = "pbrPacks", RELIEF = "relief", PARALLAX = "parallax",
-            FAR_DISTANCE = "farDistance", FAR_DETAIL = "farDetail", FAR_CAVES = "farCaves", FAR_THREADS = "farThreads", CLOUDS = "cloudQuality", CLOUD_RES = "cloudResolution", HAZE = "hazeQuality", FOG = "fogQuality", WET = "wetGround",
+            FAR_DISTANCE = "farDistance", FAR_DETAIL = "farDetail", FAR_CAVES = "farCaves", FAR_THREADS = "farThreads", FAR_TEXTURES = "farTextures", FAR_HALVED = "farTextureHalved", CLOUDS = "cloudQuality", CLOUD_RES = "cloudResolution", HAZE = "hazeQuality", FOG = "fogQuality", WET = "wetGround",
             PRECIPITATION = "precipitationQuality";
     private static final List<String> PARALLAX_NAMES = List.of("off", "on", "silhouettes");
 
@@ -63,6 +63,8 @@ public final class HalcyonSettings {
             case WET -> System.getProperty("halcyon.wetGround") != null;
             case PRECIPITATION -> System.getProperty("halcyon.precipitation") != null;
             case FAR_THREADS -> System.getProperty("halcyon.farThreads") != null;
+            case FAR_TEXTURES -> System.getProperty("halcyon.farTextures") != null;
+            case FAR_HALVED -> System.getProperty("halcyon.farTextureHalved") != null;
             default -> System.getProperty("halcyon.exposure") != null || System.getProperty("halcyon.exposureBias") != null;
         };
     }
@@ -147,6 +149,8 @@ public final class HalcyonSettings {
         o.addProperty(FAR_DETAIL, FarQuality.detail.name());
         o.addProperty(FAR_CAVES, FarQuality.caves);
         o.addProperty(FAR_THREADS, FarQuality.threads);
+        o.addProperty(FAR_TEXTURES, FarQuality.textures);
+        o.addProperty(FAR_HALVED, FarQuality.textureHalved);
         o.addProperty(CLOUDS, SkyQuality.clouds.name());
         o.addProperty(CLOUD_RES, SkyQuality.cloudRes.name());
         o.addProperty(HAZE, SkyQuality.haze.name());
@@ -191,6 +195,8 @@ public final class HalcyonSettings {
         if (!overridden(FAR_DISTANCE) && o.has(FAR_DISTANCE) && o.get(FAR_DISTANCE).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_DISTANCE).isNumber()) FarQuality.chunks = FarQuality.distance(o.get(FAR_DISTANCE).getAsInt());
         if (!overridden(FAR_DETAIL) && isString(o, FAR_DETAIL)) FarQuality.detail = FarQuality.Detail.parse(o.get(FAR_DETAIL).getAsString());
         if (!overridden(FAR_CAVES) && o.has(FAR_CAVES) && o.get(FAR_CAVES).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_CAVES).isBoolean()) FarQuality.caves = o.get(FAR_CAVES).getAsBoolean();
+        if (!overridden(FAR_TEXTURES) && o.has(FAR_TEXTURES) && o.get(FAR_TEXTURES).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_TEXTURES).isNumber()) FarQuality.textures = FarQuality.textures(o.get(FAR_TEXTURES).getAsInt());
+        if (!overridden(FAR_HALVED) && o.has(FAR_HALVED) && o.get(FAR_HALVED).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_HALVED).isNumber()) FarQuality.textureHalved = FarQuality.halved(o.get(FAR_HALVED).getAsInt());
         if (!overridden(FAR_THREADS) && o.has(FAR_THREADS) && o.get(FAR_THREADS).isJsonPrimitive() && o.getAsJsonPrimitive(FAR_THREADS).isNumber()) FarQuality.threads = FarQuality.threads(o.get(FAR_THREADS).getAsInt());
         if (!overridden(CLOUDS) && isString(o, CLOUDS)) SkyQuality.clouds = SkyQuality.Clouds.parse(o.get(CLOUDS).getAsString());
         if (!overridden(CLOUD_RES) && isString(o, CLOUD_RES)) SkyQuality.cloudRes = SkyQuality.CloudRes.parse(o.get(CLOUD_RES).getAsString());

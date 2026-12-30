@@ -6,7 +6,7 @@ const vec3 FAR_WATER_SIGMA = vec3(100.0, 20.0, 8.0) / 255.0;   // as in shade.co
 const float LAMP_POWER = 14.0;                        // LightList.POWER
 const float FAR_EMIT = 4.0;                           // as in shade.comp
 const float LEAF_TOP = 0.85, LEAF_THROUGH = 0.35, LEAF_OPEN = 0.7;
-const vec3 GRASS_COVER = vec3(0.56, 0.48, 0.3);   // plants on it shade it
+const float GRASS_FILL = 0.25;     // land that is guessed: how much grass is taken to stand on it, as in FAR_FACES word 7
 
 vec3 farSrgb(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), greaterThan(c, vec3(0.04045))); }
 
@@ -73,14 +73,37 @@ vec3 farTurned(vec3 c, uint plant, vec3 s) {
     c = mix(c, own * (light / max(1.0 / 255.0, dot(own, FAR_BRIGHT))), kind == 1u ? s.y * AUTUMN_MOST : 0.0);
     return clamp(mix(c, vec3(light), s.z * (kind == 2u ? EVERGREEN_GREY : GREY_MOST)), 0.0, 1.0);
 }
-// A block's colour where it stands. Plants only read the season, and only where there is one.
-vec3 farColourAt(uint i, vec3 x) {
-    uint plant = fp.colours.v[FAR_PLANTS + i];
-    if (plant == 0u || fp.colours.v[FAR_SEASONS] == 0u) return farColour(i);
-    uint w = fp.colours.v[i];
-    return farSrgb(farTurned(vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) / 255.0, plant, farSeason(x)));
+// The colour of a side of a block where it stands. Plants only read the season, and only where there is one.
+vec3 farColourAt(uint i, uint side, vec3 x) {
+    uint w = fp.colours.v[side < 2u ? i : FAR_FACES + 8u * i], plant = side >= 2u && w >> 24 == 0u ? 0u : fp.colours.v[FAR_PLANTS + i];
+    vec3 c = vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) / 255.0;
+    return farSrgb(plant == 0u || fp.colours.v[FAR_SEASONS] == 0u ? c : farTurned(c, plant, farSeason(x)));
 }
-const uint FAR_WATER = 1u, FAR_SHINY = 2u, FAR_LEAF = 4u, FAR_GRASS = 8u;      // the colours' highest byte (FarColours.java)
+#ifdef FAR_ATLAS
+const float FAR_HOLE = 0.12;     // a hole in a leaf's picture shows the dark inside of the crown instead
+// The block's own picture as what to multiply its mean colour with: over a whole block that is 1, so nothing changes where the pictures end.
+// x: x and z from the eye, y world height; from_: how far the eye is.
+float farGone(float away) { float reach = floor(fp.lens.w); return reach > 0.0 ? smoothstep(0.8 * reach, reach, away) : 1.0; }
+vec3 farSkin(uint i, uint side, vec2 uv, float away, bool whole) {       // whole: no holes, they were seen through
+    float gone = farGone(away);
+    uint f = FAR_FACES + 8u * i + (side < 2u ? 1u : 4u), size = fp.colours.v[f + 1u];
+    if (gone >= 1.0 || size == 0u) return vec3(1.0);
+    vec2 texels = vec2(size & 0xFFFFu, size >> 16);
+    float lod = max(max(log2(away * fp.lens.x * texels.x) + FAR_BIAS, 0.0), fract(fp.lens.w) * 4.0), most = float(textureQueryLevels(FAR_ATLAS) - 1);
+    gone = max(gone, smoothstep(most, most + 1.0, lod));
+    if (gone >= 1.0) return vec3(1.0);
+    uint at = fp.colours.v[f], m = fp.colours.v[f + 2u];
+    vec4 t = textureLod(FAR_ATLAS, (vec2(at & 0xFFFFu, at >> 16) + clamp(uv * texels, vec2(0.01), texels - 0.01)) / vec2(textureSize(FAR_ATLAS, 0)), lod);
+    vec3 mean = max(farSrgb(vec3(m >> 16 & 255u, m >> 8 & 255u, m & 255u) / 255.0), vec3(0.002));
+    float filled = max(float(m >> 24) / 255.0, 0.05);
+    vec3 k = farSrgb(t.rgb) / mean;
+    if (!whole && filled <= 0.99) k = t.a > 0.5 ? k * ((1.0 - (1.0 - filled) * FAR_HOLE) / filled) : vec3(FAR_HOLE);         // as sharp as on the loaded chunks, whose holes are cut hard, too
+    return mix(min(k, vec3(4.0)), vec3(1.0), gone);
+}
+// A place on a side of a block, x and z from the eye.
+vec2 farPlace(uint side, vec3 x) { vec3 p = vec3(x.x + fp.jitter.z, x.y, x.z + fp.jitter.w); return fract(side < 2u ? p.xz : vec2(side < 4u ? p.z : p.x, -p.y)); }
+#endif
+const uint FAR_WATER = 1u, FAR_SHINY = 2u, FAR_LEAF = 4u, FAR_GRASS = 8u, FAR_PLANT = 12u;      // the colours' highest byte (FarColours.java)
 
 // The sky's light on a side of a block, at a height: the open one's, or that under the clouds.
 vec3 farAround(uint side, float y) {
@@ -96,6 +119,40 @@ void farFalls(vec3 n, uint side, uint kind, vec3 c, float y, FarLamp s, out vec3
     vec3 land = mix(c, vec3(0.2), 0.5) * (farAround(0u, y) + s.full * max(s.dir.y, 0.0)), above = farAround(side, y);
     open = above + land * (side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);
     if ((kind & FAR_LEAF) != 0u) open *= LEAF_OPEN;                     // twigs shade each other
+}
+// Plants on the ground, too far off to be drawn: crossed pictures, of which fill is no hole. How much of the ground they hide from a ray along d.
+float farCover(float fill, vec3 d) { return 1.0 - exp(-1.2 * fill * min(length(d.xz) / max(abs(d.y), 1e-3), 3.0)); }
+// What falls on them: they stand upright and, as on the loaded chunks from 48 blocks on, let no light through; n: which way the one faces that is seen, 0: both, as they are seen along d.
+void farStands(vec2 n, float fill, vec3 d, vec3 c, float y, FarLamp s, out vec3 sun, out vec3 open) {
+    float facing;
+    if (n != vec2(0.0)) facing = max(dot(n, s.dir.xz), 0.0);
+    else {
+        vec2 v = vec2(d.x - d.z, d.x + d.z), l = vec2(s.dir.x - s.dir.z, s.dir.x + s.dir.z) * 0.7071;
+        facing = dot(abs(v), max(-sign(v) * l, 0.0)) / max(abs(v.x) + abs(v.y), 1e-4);
+    }
+    sun = s.full * facing * (1.0 - 0.35 * farCover(fill, s.dir));                 // they stand in each other's light
+    open = (farAround(d.x > 0.0 ? 2u : 3u, y) + farAround(d.z > 0.0 ? 4u : 5u, y)) * 0.5 + mix(c, vec3(0.2), 0.5) * (farAround(0u, y) + s.full * max(s.dir.y, 0.0)) * 0.45;
+}
+// The top of block i with the plants on it: colour and light of both together. drawn: how many of them were looked for themselves, 0 to 1.
+void farMeadow(uint i, uint kind, vec3 x, vec3 d, FarLamp s, float drawn, inout vec3 c, inout vec3 sun, inout vec3 open) {
+    uint w = fp.colours.v[FAR_FACES + 8u * i + 7u];
+    bool guess = (kind & FAR_PLANT) == FAR_GRASS;
+    if (w >> 24 == 0u && !guess) return;
+    float fill = guess ? GRASS_FILL : float(w >> 24) / 255.0;
+    vec3 b = c, p = c, psun, popen;
+    if (!guess) {
+        b = vec3(w >> 16 & 255u, w >> 8 & 255u, w & 255u) / 255.0;
+        uint plant = fp.colours.v[FAR_PLANTS + i];
+        b = farSrgb(plant == 0u || fp.colours.v[FAR_SEASONS] == 0u ? b : farTurned(b, plant, farSeason(x)));
+        p = max((c - b * (1.0 - fill)) / fill, vec3(0.0));
+    }
+    farStands(vec2(0.0), fill, d, p, x.y, s, psun, popen);
+    float k = farCover(fill, d) * (1.0 - drawn);
+    sun *= 1.0 - 0.6 * farCover(fill, s.dir);
+    vec3 both = max(mix(b, p, k), vec3(1e-4));
+    sun = mix(b * sun, p * psun, k) / both;
+    open = mix(b * open, p * popen, k) / both;
+    c = both;
 }
 const float FAR_ROOFED = 0.5;
 // What lamps throw on a column (FarLamps.java). y: height above the land's floor.
@@ -135,7 +192,7 @@ const float FAR_CAVE_BOUNCE = 1.5;
 
 // Steps of a slope that lie closer together than pixels: how much of a pixel shows their mean instead of the one that was hit (0 to 1), and what
 // share of that mean are tops, sides across x, sides across z. The slope comes from the columns two to each side.
-uint farTop(uint tile, uvec2 c) { uint m = farMorton(c), pair = fp.heights.v[tile * 2730u + (m >> 1)]; return (m & 1u) != 0u ? pair >> 16 : pair & 0xFFFFu; }
+uint farTop(uint tile, uvec2 c) { uint m = farMorton(c), pair = fp.heights.v[tile * 2730u + (m >> 1)]; pair = (m & 1u) != 0u ? pair >> 16 : pair & 0xFFFFu; return farCave ? pair : pair & 4095u; }
 uint farEven(uint v) { v &= 0x5555u; v = (v | v >> 1) & 0x3333u; v = (v | v >> 2) & 0x0F0Fu; return (v | v >> 4) & 0xFFu; }
 float farSteps(uint at, float wide, vec3 d, float slope, FarHit h, out vec3 share) {
     share = vec3(1.0, 0.0, 0.0);
@@ -153,6 +210,9 @@ float farSteps(uint at, float wide, vec3 d, float slope, FarHit h, out vec3 shar
     share = seen / all_;
     return smoothstep(0.35, 0.8, pixel / (max(wide, 1.0 / steep) * mix(1.0, all_, along * along)));
 }
+// How much of the sky the land around leaves a block (FarLayout.shade): little between the crowns of a wood, all of it on open land.
+const float FAR_HIDDEN = 0.12;    // what still comes in where it sees none
+float farOpen(uint shade) { return mix(1.0, FAR_HIDDEN, float(shade) / 14.0); }
 float farMirror(float down) { return 0.02 + 0.98 * pow(1.0 - max(down, 0.08), 5.0); }
 
 // o, d, h, from as in farSee; what h left in farUnder is needed, too.
@@ -160,48 +220,76 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
     if (farCave) {      // no sky down here: lamps, lava and what glows
         if (h.colour == 0u) return vec3(0.0);
         float y = o.y + h.t * (d.y + fp.bend.x * dot(d.xz, d.xz) * h.t) - fp.bend.z, shine = float(fp.colours.v[h.colour] >> 28) / 15.0;
-        return farColour(h.colour) * (farCaveLit(farAt >> 12u, vec3(float(farEven(farAt & 4095u)) + 0.5, y, float(farEven((farAt & 4095u) >> 1u)) + 0.5) + FAR_NORMAL[h.side] * vec3(4.0 / farWide + 0.5, 6.0, 4.0 / farWide + 0.5)) * (FAR_CAVE_SIDE[h.side] * FAR_CAVE_BOUNCE) + FAR_EMIT * shine * shine);
+        return farColourAt(h.colour, h.side, o + d * h.t) * (farCaveLit(farAt >> 12u, vec3(float(farEven(farAt & 4095u)) + 0.5, y, float(farEven((farAt & 4095u) >> 1u)) + 0.5) + FAR_NORMAL[h.side] * vec3(4.0 / farWide + 0.5, 6.0, 4.0 / farWide + 0.5)) * (FAR_CAVE_SIDE[h.side] * FAR_CAVE_BOUNCE) + FAR_EMIT * shine * shine);
     }
     if (!farInWater && from > 0.0 && h.t <= from + 1e-3 && h.deep > 8.0) { farCave = fp.origin[0].z > 0; return vec3(0.0); }       // land cut open where the loaded chunks end: inside it is dark
     vec3 n = FAR_NORMAL[h.side], x = o + d * h.t, sun, open;
     x.y += fp.bend.x * dot(d.xz, d.xz) * h.t * h.t;
     x += n * max(0.02, h.t * 2e-5);
-    uint kind = fp.colours.v[h.colour] >> 24, under = farUnder, at = farAt;
+    uint kind = fp.colours.v[h.colour] >> 24, under = farUnder, at = farAt, hidden = farShade;
     float wide = farWide;
-    vec3 c = farColourAt(h.colour, x);
+    vec3 c = farColourAt(h.colour, h.side, x);
+#ifdef FAR_ATLAS
+    float away = length(vec3(x.x, x.y - fp.eye.w, x.z));
+    vec2 place = farPlace(h.side, x);
+    bool plant = (kind & FAR_PLANT) == FAR_PLANT;
+#ifdef FAR_DRAWN
+    if (plant) place = farPlantUv;
+#endif
+    vec3 skin = fp.lens.w > 0.0 && (kind & (FAR_WATER | FAR_SHINY)) == 0u ? farSkin(h.colour, h.side, place, away, plant) : vec3(1.0);
+#else
+    const vec3 skin = vec3(1.0);
+#endif
     FarLamp s = farSky();
     bool top = h.side == 0u, water = (kind & FAR_WATER) != 0u && top;
-    if ((kind & FAR_GRASS) != 0u && top) c *= GRASS_COVER;
-    farFalls(n, h.side, kind, c, x.y, s, sun, open);
+#ifdef FAR_DRAWN
+    float drawn = fp.lens.w > 0.0 && wide <= 1.0 ? 1.0 - farGone(away) : 0.0;
+    if (plant) farStands(farPlantN, float(fp.colours.v[FAR_FACES + 8u * h.colour + 3u] >> 24) / 255.0, d, c, x.y, s, sun, open);
+    else {
+#else
+    const float drawn = 0.0;
+    {
+#endif
+        farFalls(n, h.side, kind, c, x.y, s, sun, open);
+        if (top) farMeadow(h.colour, kind, x, d, s, drawn, c, sun, open);
+    }
     float glow = float(kind >> 4) / 15.0, slope = d.y + 2.0 * fp.bend.x * dot(d.xz, d.xz) * h.t;        // the ray has bent on its way: the land there lies flat
     vec3 share;
-    float steps = farInWater || glow > 0.0 || (kind & FAR_WATER) != 0u ? 0.0 : farSteps(at, wide, d, slope, h, share);
+    float steps = farInWater || glow > 0.0 || (kind & FAR_WATER) != 0u || (kind & FAR_PLANT) == FAR_PLANT ? 0.0 : farSteps(at, wide, d, slope, h, share);
     float lit = 1.0;        // one ray to the sun for the side that was hit and for the slope it is part of
-    if (h.t < fp.bend.w * SHADOWS && (dot(n, s.dir) > 0.0 && steps < 1.0 || steps > 0.0) && s.dir.y > 0.0 && max(s.full.r, s.full.g) > 1e-7) lit = farLit(x, s.dir);
+    float sees = farInWater || water ? 1.0 : farOpen(hidden);
+    open *= sees;
+    if (h.t >= fp.bend.w * SHADOWS) lit = smoothstep(FAR_HIDDEN, 0.5, sees);       // no ray there: at least the ground of a wood stays dark
+    else if ((dot(n, s.dir) > 0.0 && steps < 1.0 || steps > 0.0) && s.dir.y > 0.0 && max(s.full.r, s.full.g) > 1e-7) lit = farLit(x, s.dir);
     lit *= cloudShade(x) * fogOnLand(x);
     sun *= lit;
     open += farLamps(at, wide, x.y - fp.bend.z, h.side);
+    c *= skin;             // only now: what the land around throws back is no single texel
     if (farInWater) {       // the bed under loaded water that ends here: light comes down to it through the water
         float down = h.deep / sqrt(1.0 - (1.0 - s.dir.y * s.dir.y) / 1.777);
         return c * (open * exp(-FAR_WATER_SIGMA * h.deep * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
     }
     vec3 sum = c * (open + sun + FAR_EMIT * glow * glow);
     if (steps > 0.0) {
-        uint first = fp.runs.v[fp.runBase.v[2u * (at >> 12u)] + (fp.columns.v[at] & 0xFFFFFu)] >> 12;
-        vec3 ground = farColourAt(first, x), mean = vec3(0.0), s1, o1, lamps = farLamps(at, wide, x.y - fp.bend.z, 0u);
+        uint first = fp.runs.v[fp.runBase.v[2u * (at >> 12u)] + (fp.columns.v[at] & 0xFFFFFu)];
+        if (first >> 28 == 15u) { uint q = fp.runBase.v[2u * (at >> 12u)] + (fp.columns.v[at] & 0xFFFFFu) + 1u; first = fp.runs.v[q]; if (first >> 28 == 15u) first = fp.runs.v[q + 1u]; }
+        first = first >> 12 & 0xFFFFu;
+        vec3 mean = vec3(0.0), s1, o1, lamps = farLamps(at, wide, x.y - fp.bend.z, 0u);
         uint k1 = fp.colours.v[first] >> 24;
         for (uint i = 0u; i < 3u; i++) {
             if (share[i] <= 0.0) continue;
             uint side = i == 0u ? 0u : i == 1u ? (d.x > 0.0 ? 2u : 3u) : (d.z > 0.0 ? 4u : 5u);
+            vec3 ground = farColourAt(first, side, x);
             farFalls(FAR_NORMAL[side], side, k1, ground, x.y, s, s1, o1);
-            mean += share[i] * (s1 * lit + o1 + lamps) * (i == 0u && (k1 & FAR_GRASS) != 0u ? GRASS_COVER : vec3(1.0));
+            if (i == 0u) farMeadow(first, k1, x, d, s, drawn, ground, s1, o1);
+            mean += share[i] * ground * (s1 * lit + o1 * sees + lamps);
         }
-        sum = mix(sum, ground * mean, steps);
+        sum = mix(sum, mean, steps);
     }
     if (water) {            // the bed of its own column through as much water as lies on it
         float depth = max(0.0, x.y - (float(under & 4095u) + fp.bend.z));
         float seen = depth / sqrt(1.0 - (1.0 - d.y * d.y) / 1.777), down = depth / sqrt(1.0 - (1.0 - s.dir.y * s.dir.y) / 1.777);
-        vec3 bed = under >> 12 == 0u ? vec3(0.0) : farColour(under >> 12);
+        vec3 bed = (under >> 12 & 0xFFFFu) == 0u ? vec3(0.0) : farColour(under >> 12 & 0xFFFFu);
         sum = bed * exp(-FAR_WATER_SIGMA * seen) * (open * exp(-FAR_WATER_SIGMA * depth * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
     }
     if (water || (kind & FAR_SHINY) != 0u && top) {
@@ -210,7 +298,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
         FarHit m;
         if (water && farWalk(x, r, 0.0, fp.bend.w, m)) {
             uint mk = fp.colours.v[m.colour] >> 24;
-            vec3 mc = farColourAt(m.colour, x + r * m.t), msun, mopen;
+            vec3 mc = farColourAt(m.colour, m.side, x + r * m.t), msun, mopen;
             farFalls(FAR_NORMAL[m.side], m.side, mk, mc, x.y, s, msun, mopen);
             msun *= cloudShade(x + r * m.t);
             mopen += farLamps(farAt, farWide, x.y + r.y * m.t - fp.bend.z, m.side);

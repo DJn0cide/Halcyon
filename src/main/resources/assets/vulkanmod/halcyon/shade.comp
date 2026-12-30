@@ -138,6 +138,7 @@ float farSunClear(vec3 o) {
 float farSun(vec3 o) { float clear = farSunClear(o); return clear <= 0.0 ? 0.0 : clear * fogOnLand(o - F.camPos.xyz + vec3(0.0, fp.eye.w, 0.0)); }      // and of fog
 #ifndef OPAQUE
 #define FAR_SKY_MIRROR      // far water seen in water mirrors the sky alone
+#define FAR_ATLAS atlasTex
 #include "farwalk.glsl"
 #include "farlight.glsl"
 // A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: blocks it goes in water at most. t: how far off the land is that it meets.

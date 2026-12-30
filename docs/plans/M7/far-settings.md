@@ -8,6 +8,8 @@ Halcyon settings, category **Far land**. Greyed out without ray tracing or witho
 | Far land | Off, 256, 512, 1024, 2048, 4096, 8192 chunks | 4096 | `farDistance`, `-PhalcyonFarDistance=<chunks>` |
 | Far detail | Automatic, Low, High, Ultra: every block to 256, 512, 1024 blocks | Automatic | `farDetail`, `-PhalcyonFarDetail=auto\|low\|high\|ultra` |
 | Far caverns | On, Off | On | `farCaves`, `-PhalcyonFarCaves=false` |
+| Far textures | Off, 2x, 4x render distance | 2x | `farTextures` (`far-textures.md`) |
+| Far texture resolution | Full, 1/2, 1/4 | 1/2 | `farTextureHalved` |
 | Far land threads | Automatic, 1 to 8 (one processor thread stays free) | Automatic: 3 of 8, at most 6 | `farThreads`, `-PhalcyonFarThreads=<n>` |
 
 Automatic detail goes by what the driver reports: the largest heap on the card under 7 GB gives Low (RTX 2060 and the like), else High. `-PhalcyonFar=false` still leaves far land out altogether, as if Farfield were

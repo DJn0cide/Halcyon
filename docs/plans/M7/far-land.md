@@ -9,7 +9,7 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | `FarQuality` | the player's choices, and the layout they give (`far-settings.md`) |
 | `FarLand` | which tiles are wanted, uploads (3 MB or 0.7 ms a frame), the table of tiles, `report()` for the bench |
 | `FarLayout` | one tile as arrays for the shader; layers nobody can look into are left out, the bed under water is kept |
-| `FarColours` | a block's one colour: mean of its top texture times its own tint. Asks the block's colour rule through a fake world (`ASK`), so other mods' trees are right; leaves are darkened by their holes. The top byte: water (ice too: loaded ice is as clear), packed ice, leaves, grass, and how strongly it glows (light level times the pack's emission map) |
+| `FarColours` | a block's colours, top and sides, and where their pictures are (`far-textures.md`): mean of the texture times its own tint. Asks the block's colour rule through a fake world (`ASK`), so other mods' trees are right; leaves are darkened by their holes. The top byte: water (ice too: loaded ice is as clear), packed ice, leaves, grass, and how strongly it glows (light level times the pack's emission map) |
 | `FarSeasons` | what the season does to plants, `far-seasons.md` |
 | `NearMask` | one bit per chunk: does it stand in the ray tracing scene? Only then far land is left out there. Sections of pure air between the ground and what floats over it are not waited for: they may never be built, and a missing chunk near the camera made every ray search gaps (`far-lamps` 2.4 instead of 0.7 ms, 2026-12-25) |
 | `RunPool` | places in the buffer of runs |
@@ -21,7 +21,8 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 | `far_air.comp` | grid of the haze and of the sky's light on a block's six sides (`../V2/air.md`) |
 | `farwalk.glsl` | the walk through the columns, and where it may look (`farSee`) |
 | `far_beam.comp` | before the pass: how far the rays of 8 x 8 pixels can go before any of them can meet land; `far.comp` begins there (below) |
-| `far.comp` | the pass itself; also gives water and glass that show mostly far land that land's motion |
+| `far_walk.comp` | what each pixel's ray meets, 16 bytes a pixel for `far.comp` |
+| `far.comp` | lights it; also gives water and glass that show mostly far land that land's motion |
 
 ## Light
 - Sun or moon by a ray through the columns up to a quarter of the reach (16,384 blocks); beyond it only the side's own shade (user). Planet curve hides nearly all of what lies further.
@@ -29,7 +30,8 @@ Milestones: `ModCreation/docs/far-terrain-plan.md`. Why columns and not triangle
 - Lamps: `far-light.md`, S3. Steps of a slope thinner than a pixel show the mean light of their tops and sides (`farSteps`).
 - Water: mirror of far land and the sky, below it the bed of its own column through as much water as lies on it (`shade.comp`'s absorption).
 - Haze: the sky's own air, one block = 16 m. It comes in gently, at distance t as much as at t² / (t + loaded distance), over the loaded chunks, too (user, 2026-12-24; `far.comp`, after the denoiser). None nearer than 12 blocks, none deep below ground (`FarLand.haze()`, a second from one to the other), none while far land is off. Mirrored and seen-through far land takes only the air beyond the surface (`airFrom`). What loaded water or glass shows of loaded land has the haze up to the surface only. **Not run yet**: look and cost unchecked.
-- `LEAF_*`, `GRASS_COVER` were matched by eye, near against far drawing of one place (`far-village@far=1` and `@far=2`).
+- Textures, plants, the shade below trees: `far-textures.md`.
+- `LEAF_*` were matched by eye, near against far drawing of one place (`far-village@far=1` and `@far=2`).
 
 ## Changing over
 - A new view is drawn once all of its tiles are there; until then the old one stays. After a teleport (less than half kept) tiles show as they come.

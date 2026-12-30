@@ -27,12 +27,14 @@ const float GAP = 24.0, SHADOWS = 0.25 / 1.5;   // as far as in farlight.glsl
 float standing(uint tile, uint code) {
     uint w = fp.columns.v[tile * 4096u + code], n = w >> 20, r = fp.runBase.v[2u * tile] + (w & 0xFFFFFu);
     float top = 0.0, under = 0.0;
-    bool solid = false;
+    bool solid = false, first = true;
     for (uint i = 0u; i < n; i++) {
         uint a = fp.runs.v[r + i];
+        if (a >> 28 == 15u) continue;         // a flower
         float y = float(a & 4095u);
         bool now = a >> 12 != 0u;
-        if (now && !solid && (i == 0u || under - y > GAP)) top = y;
+        if (now && !solid && (first || under - y > GAP)) top = y;
+        first = false;
         if (!now && solid) under = y;
         solid = now;
     }
@@ -91,7 +93,7 @@ void main() {
             tile = fp.tables.v[(L * wide + (c.y >> 6)) * wide + (c.x >> 6)];
             code = farMorton(uvec2(c & 63));
             uint e = FAR_BASE[m] + (code >> 2 * m), pair = fp.heights.v[tile * 2730u + (e >> 1)];
-            top = (e & 1u) != 0u ? pair >> 16 : pair & 0xFFFFu;
+            top = (e & 1u) != 0u ? pair >> 16 & 4095u : pair & 4095u;
         }
         vec2 drop = s * vec2(lowTan, highTan) + k * s * s, end = s1 * vec2(lowTan, highTan) + k * s1 * s1;
         drop = min(drop, end);                    // the lower edge may be below the horizon

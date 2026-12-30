@@ -602,6 +602,11 @@ public final class PrimaryPass {
         return gl == null ? null : gl.getVulkanImage();
     }
 
+    static void sampledAtlas(VkWriteDescriptorSet w, long set, int binding, MemoryStack stack) {
+        VulkanImage a = atlas();
+        sampled(w, set, binding, a.getImageView(), atlasSampler(a), stack);
+    }
+
     /** primary.comp's binding of the mobs' textures (EntityCapture). */
     private static final int ENTITY_TEXTURES = 16;
 

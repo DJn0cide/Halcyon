@@ -86,6 +86,10 @@ final class ImageStage {
         return this;
     }
 
+    /** This sampled binding is the block atlas: its view and sampler are looked up at every recording. */
+    ImageStage atlas(int binding) { atlasBinding = binding; return this; }
+    private int atlasBinding = -1;
+
     long repeating() { return repeatSampler; }
     /** These sampled bindings are filtered and repeat; of images in several sizes, between the sizes, too. */
     ImageStage repeating(int... bindings) {
@@ -105,7 +109,7 @@ final class ImageStage {
         long set = sets[slot * runs + run];
         try (MemoryStack stack = outer.push()) {
             var writes = VkWriteDescriptorSet.calloc(sampled + stored + (uniform ? 1 : 0), stack);
-            for (int i = 0; i < sampled; i++) PrimaryPass.sampledGeneral(writes.get(i), set, i, in[i], (linearBindings >> i & 1) != 0 ? linearSampler : (repeatBindings >> i & 1) != 0 ? repeatSampler : sampler, stack);
+            for (int i = 0; i < sampled; i++) if (i == atlasBinding) PrimaryPass.sampledAtlas(writes.get(i), set, i, stack); else PrimaryPass.sampledGeneral(writes.get(i), set, i, in[i], (linearBindings >> i & 1) != 0 ? linearSampler : (repeatBindings >> i & 1) != 0 ? repeatSampler : sampler, stack);
             for (int i = 0; i < stored; i++) PrimaryPass.storageImage(writes.get(sampled + i), set, sampled + i, out[i], stack);
             if (uniform) PrimaryPass.buffer(writes.get(sampled + stored), set, sampled + stored, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, ubo, uboBytes, stack);
             vkUpdateDescriptorSets(Vulkan.getVkDevice(), writes, null);

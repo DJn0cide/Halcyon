@@ -35,7 +35,7 @@ final class FarPass {
     static final int FOG_AT = 672 + HazeAir.PARAM_BYTES + CloudPass.PARAM_BYTES;
     private static final int RAIN_AT = FOG_AT + FogMap.PARAM_BYTES + HeldLights.BYTES;
     static final int PARAM_BYTES = RAIN_AT + RainPass.AIR_BYTES, AIR_LAYERS = 66, SUN = 128;      // the grid: airgrid.glsl
-    private static ImageStage land, beam, air, shadows;
+    private static ImageStage land, walk, bareWalk, beam, air, shadows;
     private static HazeSun hazeSun;
     private static HazeAir hazeAir;
     private static long[] params, paramAlloc, paramPtr;
@@ -43,6 +43,9 @@ final class FarPass {
     /** Where far land can begin, a spot for 8 x 8 pixels; pictures wider than this go without at their edge. */
     private static final int BEAMS_X = 640, BEAMS_Y = 360;
     private static long[] airTable, sunTable, beams;
+    /** What each pixel's ray met (far_walk.comp), as large as the picture: 16 bytes a pixel. */
+    private static long[] hits;
+    private static int hitsWide, hitsHigh;
     /** What the haze's grid was made for. */
     private static SkyQuality.Haze airFor;
     /** Where the table of the sun lies (corner, height, blocks a spot) and of which view it is. */
@@ -80,7 +83,9 @@ final class FarPass {
             long[] b = AccelUtil.createBuffer(Vulkan.getAllocator(), PARAM_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
             params[i] = b[0]; paramAlloc[i] = b[1]; paramPtr[i] = b[2];
         }
-        land = new ImageStage("far.comp", "far land", 11, 3, true, 16, 1).linear(0, 1, 2, 8).repeating(7, 9);
+        land = new ImageStage("far.comp", "far land", 12, 3, true, 16, 1).linear(0, 1, 2, 8).repeating(7, 9).atlas(11);
+        walk = new ImageStage("far_walk.comp", "far walk", 3, 1, false, 8, 1).atlas(2);
+        bareWalk = new ImageStage("far_walk.comp", "far walk", 3, 1, false, 8, 1, "NO_PLANTS").atlas(2);
         beam = new ImageStage("far_beam.comp", "far beams", 0, 1, false, 8, 1);
         air = new ImageStage("far_air.comp", "far air", 8, 1, true, 16, 1).linear(0, 1, 2, 3, 4, 5, 7).repeating(6);
         shadows = new ImageStage("far_sun.comp", "far sun", 2, 1, true, 16, 1).linear(0, 1);
@@ -164,7 +169,8 @@ final class FarPass {
             double base = Math.floor(y / 128) * 128;
             b.putFloat((float) (x - left)).putFloat((float) (z - near)).putFloat(any ? 1f / (spot * SUN) : 0).putFloat((float) base);
             Vector4f mid = invViewProj.transform(new Vector4f(0, 0, 0.5f, 1)), above = invViewProj.transform(new Vector4f(0, 2f / g.height, 0.5f, 1));
-            b.putFloat(new Vector3f(mid.x, mid.y, mid.z).div(mid.w).sub(eye).normalize().distance(new Vector3f(above.x, above.y, above.z).div(above.w).sub(eye).normalize())).putFloat(far.complete()).putFloat(far.haze()).putFloat(0);
+            b.putFloat(new Vector3f(mid.x, mid.y, mid.z).div(mid.w).sub(eye).normalize().distance(new Vector3f(above.x, above.y, above.z).div(above.w).sub(eye).normalize())).putFloat(far.complete()).putFloat(far.haze())
+                    .putFloat(FarQuality.textureLens(net.minecraft.client.Minecraft.getInstance().options.getEffectiveRenderDistance()));
             double[] lies = {left, near, base, spot, far.views()};
             boolean whole = !java.util.Arrays.equals(lies, sunLies);       // else a quarter of the rows a frame
             sunLies = lies;
@@ -263,9 +269,21 @@ final class FarPass {
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             beam.record(cb, slot, 0, stack, new long[0], new long[]{beams[2]}, 0, 0, Math.min(BEAMS_X, (g.width + 7) / 8), Math.min(BEAMS_Y, (g.height + 7) / 8), push.duplicate().limit(8));
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
+            if (hits == null || hitsWide != g.width || hitsHigh != g.height) {
+                net.vulkanmod.vulkan.Vulkan.waitIdle();
+                drop(hits);
+                hits = table(hitsWide = g.width, hitsHigh = g.height, VK_FORMAT_R32G32B32A32_UINT);
+                var i = VkImageMemoryBarrier.calloc(1, stack);
+                i.get(0).sType$Default().dstAccessMask(VK_ACCESS_SHADER_WRITE_BIT).oldLayout(VK_IMAGE_LAYOUT_UNDEFINED).newLayout(VK_IMAGE_LAYOUT_GENERAL)
+                        .srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).image(hits[0]);
+                i.get(0).subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1);
+                vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, null, null, i);
+            }
+            (FarQuality.textures > 0 ? walk : bareWalk).record(cb, slot, 0, stack, new long[]{g.view[GBuffer.HIT_T], beams[2], 0}, new long[]{hits[2]}, 0, 0, g.width, g.height * 2, push.duplicate().limit(8));
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             // groups of 8 x 4, one wave of 32: twice the rows ImageStage counts with
             land.record(cb, slot, 0, stack, new long[]{SkyPass.skyViewView(), SkyPass.transView(), airTable[2], none, g.view[GBuffer.NORMAL],
-                            signals == null ? none : signals.view[SignalTargets.DIRECT], signals == null ? none : signals.view[SignalTargets.EXTRA], cloudLight(), CloudPass.picture(), FogMap.view(), beams[2]},
+                            signals == null ? none : signals.view[SignalTargets.DIRECT], signals == null ? none : signals.view[SignalTargets.EXTRA], cloudLight(), CloudPass.picture(), FogMap.view(), hits[2], 0},
                     new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.MOTION], colourView}, SkyPass.ubo(slot), 64, g.width, g.height * 2, push);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, AccelFrame.FAR + 1);
@@ -276,13 +294,17 @@ final class FarPass {
         }
     }
 
+    private static void drop(long[] t) {
+        if (t == null) return;
+        vkDestroyImageView(Vulkan.getVkDevice(), t[2], null);
+        Vma.vmaDestroyImage(Vulkan.getAllocator(), t[0], t[1]);
+    }
+
     static void close() {
         if (land != null) {
-            land.close(); beam.close(); air.close(); shadows.close(); hazeSun.close(); hazeAir.close();
-            for (long[] t : new long[][]{airTable, sunTable, beams}) {
-                vkDestroyImageView(Vulkan.getVkDevice(), t[2], null);
-                Vma.vmaDestroyImage(Vulkan.getAllocator(), t[0], t[1]);
-            }
+            land.close(); walk.close(); bareWalk.close(); beam.close(); air.close(); shadows.close(); hazeSun.close(); hazeAir.close();
+            for (long[] t : new long[][]{airTable, sunTable, beams, hits}) drop(t);
+            hits = null;
             for (int i = 0; i < params.length; i++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), params[i], paramAlloc[i]);
             land = null;
             params = null;

@@ -14,6 +14,8 @@ final class FarSeasons {
     static final int ACROSS = 64, HIGH = 8, HEAD = 8, WORDS = HEAD + ACROSS * ACROSS * HIGH;
     /** Where it begins, in words: after the colours, after the plants. */
     static final int AT = 2 * FarColours.MOST;
+    /** Behind it: {@link FarColours#faces}. */
+    static final int FACES = 3 * FarColours.MOST, ALL = FACES + FarColours.MOST * FarColours.FACE;
 
     /** Words for the card: 1 (0: no seasons), corner x, z, blocks between points, lowest height, blocks between heights; from {@link #HEAD} on yellow, orange, grey of each point as bytes. */
     static int[] grid(FarWorld world, int x0, int z0, float step, float y0, float yStep) {

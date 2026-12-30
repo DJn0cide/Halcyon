@@ -9,15 +9,15 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 bend;        // x 1 / 2R, y highest block, z floor, w how far the land reaches
     ivec4 near;       // xy the camera's chunk, z chunks around it that can be in the scene, w FarPass.mode
     vec4 sunAt;       // farSun's table: xy the eye minus its corner in blocks, z 1 / its width (0: no land yet), w: the height its heights count from
-    vec4 lens;        // x: how wide a pixel is one block away, y: within that many chunks to every side all are in the scene (-1: not even the camera's), z: how much of the haze lies over the loaded chunks (0 deep below ground)
+    vec4 lens;        // x: how wide a pixel is one block away, y: within that many chunks to every side all are in the scene (-1: not even the camera's), z: how much of the haze lies over the loaded chunks (0 deep below ground), w: blocks to where far land's textures end, its fraction times 4 how often their resolution is halved (0: none)
     vec4 level[10];   // xy: eye minus the square's corner in blocks, z: blocks a column, w: 1 / z
     ivec4 origin[10]; // xy: the square's corner in columns of the level, zw: corner of the finer square inside it; of the first: levels of caves (0: above ground), where in tables they begin
     FarWords tables;  // tile numbers [level][tile] (0: an empty one), highest blocks [level][tile], [level][2 x 2 tiles], then the chunks in the scene, last the caves' tile numbers [level][tile]
-    FarWords heights; // [tile] 2730 words, two numbers each: highest block of 1, 2, 4 .. 32 columns, each size in Morton order; of caves from 2 columns on: the two highest slabs in which all is open (CaveSpace.java)
+    FarWords heights; // [tile] 2730 words, two numbers each: highest block of 1, 2, 4 .. 32 columns, each size in Morton order (the land's; above the 12 bits how much higher plants reach); of caves from 2 columns on: the two highest slabs in which all is open (CaveSpace.java)
     FarWords columns; // [tile] 4096 in Morton order: first run (20 bits, from the tile's own) and number of runs
     FarWords runBase; // [tile] where its runs begin, where its light from lamps is (0: none)
-    FarWords runs;    // top above the floor (12 bits), colour (20 bits, 0 = air); from the top down, the last goes on to the floor
-    FarWords colours; // [65536] sRGB, what it is in the highest byte; [65536] what plant it is (FarColours.java); the season's grid (FarSeasons.java)
+    FarWords runs;    // top above the floor (12 bits), colour (16 bits, 0 = air), how much of the sky is hidden (4 bits, 14: all; 15: a plant); from the top down, the last goes on to the floor
+    FarWords colours; // [65536] sRGB, what it is in the highest byte; [65536] what plant it is (FarColours.java); the season's grid (FarSeasons.java); [65536] eight words of its sides and pictures (FarColours.faces)
     FarWords lights;  // [light] two words a column in Morton order (FarLamps.java); of caves a grid (CaveSpace.java)
     vec4 hazeSun[2];  // the haze's table of the sun (HazeSun.java), near and wide square: xy eye minus corner, z 1 / width, w the height it counts from
     vec4 weather[6];  // the haze by the weather (HazeAir.java), three squares of 64 x 64 points in each of two images: xy eye minus corner, z 1 / blocks a point

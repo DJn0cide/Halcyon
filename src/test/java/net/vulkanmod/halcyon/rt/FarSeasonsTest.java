@@ -83,9 +83,9 @@ class FarSeasonsTest {
     private static double light(double[] c) { return 0.30 * c[0] + 0.59 * c[1] + 0.11 * c[2]; }
 
     @Test void theShaderMixesAsGeoforge() throws Exception {
-        shader = Files.readString(Path.of("src/main/resources/assets/vulkanmod/halcyon/farlight.glsl"));
+        shader = Files.readString(Path.of("src/main/resources/assets/vulkanmod/halcyon/farlight.glsl")) + Files.readString(Path.of("src/main/resources/assets/vulkanmod/halcyon/farwalk.glsl"));
         assertTrue(shader.contains("FAR_STRAW = vec3(194.0, 176.0, 74.0) / 255.0"));
-        assertEquals(FarColours.MOST, number("FAR_PLANTS")); assertEquals(2 * FarColours.MOST, number("FAR_SEASONS"));
+        assertEquals(FarColours.MOST, number("FAR_PLANTS")); assertEquals(2 * FarColours.MOST, number("FAR_SEASONS")); assertEquals(FarSeasons.FACES, number("FAR_FACES"));
         int n = 0;
         for (String l : Files.readAllLines(Path.of("src/test/resources/plant_mix.txt"))) {
             if (l.startsWith("#")) continue;

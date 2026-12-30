@@ -44,6 +44,7 @@ final class SceneSettings {
     private static boolean saved, farCaves;
     private static int farDistance;
     private static FarQuality.Detail farDetail;
+    private static int farTextures, farHalved;
 
     private SceneSettings() {}
 
@@ -67,10 +68,14 @@ final class SceneSettings {
             farDistance = FarQuality.chunks;
             farDetail = FarQuality.detail;
             farCaves = FarQuality.caves;
+            farTextures = FarQuality.textures;
+            farHalved = FarQuality.textureHalved;
         }
         FarQuality.chunks = farDistance;
         FarQuality.detail = farDetail;
         FarQuality.caves = farCaves;
+        FarQuality.textures = farTextures;
+        FarQuality.textureHalved = farHalved;
         SkyQuality.clouds = SkyQuality.Clouds.parse(System.getProperty("halcyon.cloudQuality"));
         SkyQuality.cloudRes = SkyQuality.CloudRes.parse(System.getProperty("halcyon.cloudResolution"));
         SkyQuality.haze = SkyQuality.Haze.parse(System.getProperty("halcyon.hazeQuality"));
@@ -122,6 +127,8 @@ final class SceneSettings {
                 case "farDistance" -> FarQuality.chunks = FarQuality.distance(Integer.parseInt(value));
                 case "farDetail" -> FarQuality.detail = FarQuality.Detail.parse(value);
                 case "farCaves" -> FarQuality.caves = Boolean.parseBoolean(value);
+                case "farTextures" -> FarQuality.textures = FarQuality.textures(Integer.parseInt(value));
+                case "farHalved" -> FarQuality.textureHalved = FarQuality.halved(Integer.parseInt(value));
                 case "weather" -> net.vulkanmod.halcyon.rt.PrimaryPass.fixWeather(value);
                 case "cloudQuality" -> SkyQuality.clouds = SkyQuality.Clouds.parse(value);
                 case "cloudResolution" -> SkyQuality.cloudRes = SkyQuality.CloudRes.parse(value);
