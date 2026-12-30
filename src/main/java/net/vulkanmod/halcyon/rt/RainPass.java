@@ -35,7 +35,19 @@ public final class RainPass {
     private static final int HEADER = 192;                    // bytes before the columns (precip.comp)
     private static final double TIME_WRAP = 3600, WRAP = 2048;          // WRAP: precip.comp's
 
-    private static ImageStage flash, plain, grid, mistPlain, mistGrid;
+    private static final ShaderAhead.Stage
+            flash = new ShaderAhead.Stage("lightning", () -> new ImageStage("flash.comp", "lightning", 3, 1, false, 48, 1)),
+            plain = new ShaderAhead.Stage("rain and snow", () -> new ImageStage("precip.comp", "rain and snow", 9, 1, true, 16, 1).linear(0, 5, 6, 7, 8)),
+            grid = new ShaderAhead.Stage("rain and snow in fog light", () -> new ImageStage("precip.comp", "rain and snow in fog light", 9, 1, true, 16, 1, "GRID").linear(0, 5, 6, 7, 8)),
+            mistPlain = new ShaderAhead.Stage("splash mist", () -> new ImageStage("precip.comp", "splash mist", 9, 1, true, 16, 1, "SPLASH").linear(0, 5, 6, 7)),
+            mistGrid = new ShaderAhead.Stage("splash mist in fog light", () -> new ImageStage("precip.comp", "splash mist in fog light", 9, 1, true, 16, 1, "SPLASH", "GRID").linear(0, 5, 6, 7));
+    /** Rain may begin any time. */
+    static void ahead() {
+        if (failed) return;
+        flash.ahead();
+        (SkyQuality.fog.near ? grid : plain).ahead();
+        if (SkyQuality.precipitation.splash) (SkyQuality.fog.near ? mistGrid : mistPlain).ahead();
+    }
     private static long[] mist;          // the splash mist at half the picture's size: {image, allocation, view}
     private static int mistWide, mistHigh;
     private static boolean splashing;
@@ -270,13 +282,12 @@ public final class RainPass {
                 lastHard = hard;
             }
             if (!lit) return;
-            if (flash == null) flash = new ImageStage("flash.comp", "lightning", 3, 1, false, 48, 1);
             ByteBuffer push = stack.calloc(48).putLong(0, params).putLong(8, address + HEADER);
             push.putFloat(16, (float) (x - originX)).putFloat(20, (float) y).putFloat(24, (float) (z - originZ));
             push.putFloat(32, Lightning.x).putFloat(36, Lightning.y).putFloat(40, Lightning.z).putFloat(44, Lightning.light);
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "lightning");
             CloudPass.barrier(cb, stack);
-            flash.record(cb, slot, 0, stack, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.ALBEDO], g.view[GBuffer.NORMAL]}, new long[]{colourView}, 0, 0, g.width, g.height, push);
+            flash.get().record(cb, slot, 0, stack, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.ALBEDO], g.view[GBuffer.NORMAL]}, new long[]{colourView}, 0, 0, g.width, g.height, push);
             CloudPass.barrier(cb, stack);
         } catch (Throwable t) {
             fail(t);
@@ -299,12 +310,7 @@ public final class RainPass {
         if (data == 0 || failed) return false;
         try (MemoryStack stack = outer.push()) {
             long rays = NearAir.raysView();
-            ImageStage stage = rays != 0 ? grid : plain;
-            if (stage == null) {
-                stage = rays != 0 ? new ImageStage("precip.comp", "rain and snow in fog light", 9, 1, true, 16, 1, "GRID") : new ImageStage("precip.comp", "rain and snow", 9, 1, true, 16, 1);
-                stage.linear(0, 5, 6, 7, 8);
-                if (rays != 0) grid = stage; else plain = stage;
-            }
+            ImageStage stage = (rays != 0 ? grid : plain).get();
             MemoryUtil.memPutFloat(buffers[slot][2] + 76, radians);
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "rain and snow");
             ByteBuffer push = stack.calloc(16).putLong(0, data).putInt(8, curve).putInt(12, NearAir.hasClouds() ? 1 : 0);
@@ -318,12 +324,7 @@ public final class RainPass {
             }
             long[] in = {source, exposure, g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.IDS], SkyPass.skyViewView(), SkyPass.transView(), rays != 0 ? rays : exposure, exposure};
             if (splashing) {          // the mist first, a quarter of the pixels
-                ImageStage march = rays != 0 ? mistGrid : mistPlain;
-                if (march == null) {
-                    march = rays != 0 ? new ImageStage("precip.comp", "splash mist in fog light", 9, 1, true, 16, 1, "SPLASH", "GRID") : new ImageStage("precip.comp", "splash mist", 9, 1, true, 16, 1, "SPLASH");
-                    march.linear(0, 5, 6, 7);
-                    if (rays != 0) mistGrid = march; else mistPlain = march;
-                }
+                ImageStage march = (rays != 0 ? mistGrid : mistPlain).get();
                 march.record(cb, slot, 0, stack, in, new long[]{mist[2]}, SkyPass.ubo(slot), 64, wide, high, push);
                 CloudPass.barrier(cb, stack);
             }
@@ -351,8 +352,7 @@ public final class RainPass {
             soakBuffers = null;
         }
         soakOf = null;
-        for (ImageStage made : new ImageStage[]{flash, plain, grid, mistPlain, mistGrid}) if (made != null) made.close();
-        flash = plain = grid = mistPlain = mistGrid = null;
+        for (ShaderAhead.Stage made : new ShaderAhead.Stage[]{flash, plain, grid, mistPlain, mistGrid}) made.close();
         if (buffers != null) for (long[] b : buffers) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), b[0], b[1]);
         buffers = null;
         ready = 0;

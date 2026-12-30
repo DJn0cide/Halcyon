@@ -33,6 +33,7 @@ final class ImageStage {
         this.uniform = uniform;
         this.runs = runs;
         this.what = what;
+        long since = System.nanoTime();
         VkDevice dev = Vulkan.getVkDevice();
         int n = Math.max(1, Renderer.getFramesNum()) * runs, bindings = sampled + stored + (uniform ? 1 : 0);
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -71,6 +72,7 @@ final class ImageStage {
                     .addressModeW(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE), null, p), what + " sampler");
             sampler = p.get(0);
         }
+        PipelineStats.built(what, since);
     }
 
     /** These sampled bindings are filtered between texels. */

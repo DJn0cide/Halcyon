@@ -17,6 +17,16 @@ import static org.lwjgl.vulkan.KHRPipelineExecutableProperties.*;
 final class PipelineStats {
     private PipelineStats() {}
 
+    private static long drawnSince;
+    /** Once a frame: from ten seconds after the first one on, a shader built on the render thread is one that made the game stand still. */
+    static void frame() { if (drawnSince == 0) drawnSince = System.nanoTime(); }
+    /** After a shader was built, since: System.nanoTime() before. Tells which ones should have been built ahead (ShaderAhead). */
+    static void built(String what, long since) {
+        long now = System.nanoTime();
+        if (drawnSince != 0 && since - drawnSince > 10_000_000_000L && Thread.currentThread().getName().equals("Render thread"))
+            Initializer.LOGGER.warn("Halcyon: the game stood still {} ms for a shader: {}", (now - since) / 1_000_000, what);
+    }
+
     static boolean on() { return RtSupport.statsEnabled(); }
 
     /** Pipeline create flags: ask the driver to keep its statistics. */

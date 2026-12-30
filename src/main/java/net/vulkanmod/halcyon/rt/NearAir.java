@@ -18,7 +18,11 @@ final class NearAir {
     /** Bindings of shade.comp. */
     static final int RAYS = 39, OPEN = 40, RAYS_BEFORE = 41, OPEN_BEFORE = 42, FOG = 43;
 
-    private static ImageStage add, addClouds, lay;
+    private static final ShaderAhead.Stage
+            add = new ShaderAhead.Stage("near air", () -> new ImageStage("near_air.comp", "near air", 7, 1, true, 24, 1).linear(0, 1, 2, 3, 4, 5).repeating(6)),
+            addClouds = new ShaderAhead.Stage("near air with clouds", () -> new ImageStage("near_air.comp", "near air with clouds", 17, 1, true, 24, 1, "CLOUDS").linear(0, 1, 2, 3, 4, 5, 10, 13, 14).repeating(6, 7, 8, 9, 11, 12, 15, 16)),
+            lay = new ShaderAhead.Stage("air laid", () -> new ImageStage("air_lay.comp", "air laid", 7, 1, true, 16, 1).linear(0, 1, 4, 6).repeating(3, 5));
+    static void ahead() { add.ahead(); lay.ahead(); addClouds.ahead(); }
     private static final long[][] rays = new long[2][], open = new long[2][];
     private static long[] air;
     private static int now, frame;
@@ -45,7 +49,6 @@ final class NearAir {
         if (!wanted()) { fresh = true; return; }
         try (MemoryStack stack = outer.push()) {
             if (air == null) {
-                add = new ImageStage("near_air.comp", "near air", 7, 1, true, 24, 1).linear(0, 1, 2, 3, 4, 5).repeating(6);
                 air = FarPass.table(2 * WIDE, 2 * HIGH, DEEP, VK_FORMAT_R16G16B16A16_SFLOAT);
                 for (int i = 0; i < 2; i++) {
                     rays[i] = FarPass.table(WIDE, HIGH, DEEP, VK_FORMAT_R16G16B16A16_SFLOAT);
@@ -88,9 +91,8 @@ final class NearAir {
 
     /** The clouds close by are in the grid this frame: it is laid after the march, which begins behind it. */
     static boolean hasClouds() { return cast && !failed && CloudPass.closeBy() && FarPass.airBefore(); }
-    private static void layStage() { if (lay == null) lay = new ImageStage("air_lay.comp", "air laid", 7, 1, true, 16, 1).linear(0, 1, 4, 6).repeating(3, 5); }
     private static void lay(VkCommandBuffer cb, int slot, MemoryStack stack, GBuffer g, long colourView, int steps) {
-        lay.record(cb, slot, 0, stack, new long[]{cast ? air[2] : FarPass.airView(), FarPass.airView(), g.view[GBuffer.HIT_T], FogMap.view(), FarPass.hazeSunView(), FarPass.cloudLight(), SkyPass.transView()},
+        lay.get().record(cb, slot, 0, stack, new long[]{cast ? air[2] : FarPass.airView(), FarPass.airView(), g.view[GBuffer.HIT_T], FogMap.view(), FarPass.hazeSunView(), FarPass.cloudLight(), SkyPass.transView()},
                 new long[]{colourView}, SkyPass.ubo(slot), 64, g.width, g.height, stack.calloc(16).putLong(0, FarPass.paramsAddress(slot)).putInt(8, UpscalePass.collects() ? frame : 0).putInt(12, steps));
         CloudPass.barrier(cb, stack);
     }
@@ -102,13 +104,11 @@ final class NearAir {
     static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView, boolean distant) {
         if (failed || !cast && (!distant || !FogMap.on()) || !air() || ShadePass.cameraInWater()) return;
         try (MemoryStack stack = outer.push()) {
-            layStage();
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "fog");
             AccelFrame.stamp(cb, slot, AccelFrame.FOG);
             CloudPass.barrier(cb, stack);
             if (cast) {
                 boolean clouds = hasClouds();
-                if (clouds && addClouds == null) addClouds = new ImageStage("near_air.comp", "near air with clouds", 17, 1, true, 24, 1, "CLOUDS").linear(0, 1, 2, 3, 4, 5, 10, 13, 14).repeating(6, 7, 8, 9, 11, 12, 15, 16);
                 long[] own = {SkyPass.transView(), SkyPass.scatterView(), rays[now][2], open[now][2], FarPass.weatherView(0), FarPass.weatherView(1), FogMap.view()};
                 ByteBuffer push = stack.calloc(24).putLong(0, FarPass.paramsAddress(slot));
                 if (clouds) {
@@ -117,7 +117,7 @@ final class NearAir {
                     System.arraycopy(more, 0, own, own.length - more.length, more.length);
                     CloudPass.pushLight(push, 8);
                 }
-                (clouds ? addClouds : add).record(cb, slot, 0, stack, own, new long[]{air[2]}, SkyPass.ubo(slot), 64, 2 * WIDE, 2 * HIGH, push);
+                (clouds ? addClouds : add).get().record(cb, slot, 0, stack, own, new long[]{air[2]}, SkyPass.ubo(slot), 64, 2 * WIDE, 2 * HIGH, push);
                 CloudPass.barrier(cb, stack);
             }
             frame++;
@@ -131,12 +131,11 @@ final class NearAir {
     }
 
     static void close() {
-        if (add != null) add.close();
-        if (addClouds != null) addClouds.close();
-        if (lay != null) lay.close();
+        add.close();
+        addClouds.close();
+        lay.close();
         CloudPass.destroy(air);
         for (int i = 0; i < 2; i++) { CloudPass.destroy(rays[i]); CloudPass.destroy(open[i]); rays[i] = open[i] = null; }
-        add = addClouds = lay = null;
         air = null;
         fresh = true;
     }

@@ -169,6 +169,11 @@ final class ShadePass {
         }
     }
 
+    private static void ahead(String[] first, String... defines) {
+        String[] all = java.util.Arrays.copyOf(first, first.length + defines.length);
+        System.arraycopy(defines, 0, all, first.length, defines.length);
+        ahead(all);
+    }
     /** Another build of the shade shader, compiled the first time it is needed: SIGNALS (per-lobe targets), + DENOISED (nothing else), UPSCALE (linear HDR colour out). */
     private static long build(String[] first, String... defines) {
         String[] all = java.util.Arrays.copyOf(first, first.length + defines.length);
@@ -176,8 +181,19 @@ final class ShadePass {
         return build(all);
     }
     private static long build(String... defines) {
-        return builds.computeIfAbsent(String.join(" ", defines), name -> {
+        String name = String.join(" ", defines);
+        return builds.computeIfAbsent(name, n -> new ShaderAhead.Job<>(() -> make(n, defines))).get("shade " + name);
+    }
+    /** Which build the others were asked for by. */
+    private static String aheadOf;
+    /** Will be needed: built on another thread. */
+    private static void ahead(String... defines) {
+        String name = String.join(" ", defines);
+        if (!builds.containsKey(name)) builds.put(name, new ShaderAhead.Job<>(() -> make(name, defines)).ahead());
+    }
+    private static long make(String name, String... defines) {
             VkDevice dev = Vulkan.getVkDevice();
+            long since = System.nanoTime();
             SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("shade.comp", ShaderSource.load("shade.comp", variant(defines)), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 LongBuffer p = stack.mallocLong(1);
@@ -189,9 +205,9 @@ final class ShadePass {
                 check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "shade pipeline " + name);
                 PipelineStats.report("shade " + name, p.get(0));
                 vkDestroyShaderModule(dev, m, null);
+                PipelineStats.built("shade " + name, since);
                 return p.get(0);
             }
-        });
     }
     /** What arrives of the sun's light at each pixel, while the sun has its own pass. */
     private static StorageImages sun;
@@ -205,7 +221,7 @@ final class ShadePass {
         rest = null;
     }
 
-    private static final java.util.Map<String, Long> builds = new java.util.HashMap<>();
+    private static final java.util.Map<String, ShaderAhead.Job<Long>> builds = new java.util.HashMap<>();
 
     /** The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resize or mode change. */
     private static void ensureAccum(int w, int h) {
@@ -248,6 +264,7 @@ final class ShadePass {
     static boolean record(VkCommandBuffer cb, int slot, SceneAccel scene, GBuffer g, int view, Matrix4f invViewProj, double[] cam,
                           long ubo, long uboRange, long mats, long areas, long areaRange, VulkanImage atlas, MemoryStack stack) {
         dispatched = false;
+        PipelineStats.frame();
         if (failed || atlas == null || !SkyPass.ready()) return false;
         try {
             VkDevice dev = Vulkan.getVkDevice();
@@ -414,6 +431,17 @@ final class ShadePass {
                 vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, build((kind + " CLEAR").split(" ")));
                 vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
             }
+            if (far) CloudPass.ahead();
+            if ((denoise || up) && !opaque.equals(aheadOf)) {       // what the eye needs on the other side of a water's surface
+                aheadOf = opaque;
+                if (split) ahead((kind + relief).trim().split(" "));
+                else {
+                    ahead((kind + " OPAQUE" + (cache ? " SUN_SPLIT" : "") + relief).trim().split(" "));
+                    ahead((kind + " CLEAR").split(" "));
+                    if (cache) { if (g.relief) ahead(land, "OPAQUE", "SUN_PASS", "RELIEF"); else ahead(land, "OPAQUE", "SUN_PASS"); }
+                }
+            }
+            if (far) { NearAir.ahead(); RainPass.ahead(); }
             if (restPass) {
                 mem.srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT);
                 vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT, 0, mem, null, null);
@@ -446,7 +474,8 @@ final class ShadePass {
         if (sets != null) {
             vkDestroyDescriptorPool(dev, pool, null);
             vkDestroyPipeline(dev, pipeline, null);
-            builds.values().forEach(p -> vkDestroyPipeline(dev, p, null));
+            for (var b : builds.values()) { Long p = b.drop(); if (p != null) vkDestroyPipeline(dev, p, null); }
+            aheadOf = null;
             builds.clear();
             vkDestroyShaderModule(dev, module, null);
             vkDestroyPipelineLayout(dev, pipelineLayout, null);

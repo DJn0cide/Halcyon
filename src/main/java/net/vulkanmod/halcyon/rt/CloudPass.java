@@ -139,20 +139,35 @@ final class CloudPass {
     /** What a closed layer lets through of all light: the rest goes back up. A place in it holds about half of what the thickest cloud does. */
     static float through(float blocks, float wet) { return 1 / (1 + 0.11f * 0.05f * blocks * (1 + wet)); }
 
+    private static final ShaderAhead.Stage[] shaders = {
+            new ShaderAhead.Stage("cloud noise", () -> new ImageStage("cloud_noise.comp", "cloud noise", 0, 1, false, 0, 1)),
+            new ShaderAhead.Stage("cloud map", () -> new ImageStage("cloud_map.comp", "cloud map", 4, 3, false, 16, 1).linear(1, 2, 3).repeating(0)),
+            new ShaderAhead.Stage("cloud light", () -> new ImageStage("cloud_light.comp", "cloud light", 8, 1, false, 48, 1).linear(2).repeating(0, 1, 3, 4, 5, 6, 7)),
+            new ShaderAhead.Stage("cloud march", () -> new ImageStage("cloud_march.comp", "cloud march", 14, 2, true, 36, 1).linear(2, 5, 6, 7, 9).repeating(0, 1, 3, 4, 10, 11, 12, 13)),
+            new ShaderAhead.Stage("cloud build", () -> new ImageStage("cloud_build.comp", "cloud build", 4, 2, false, 28, 1)),
+            new ShaderAhead.Stage("cloud lay", () -> new ImageStage("cloud_lay.comp", "cloud lay", 6, 2, true, 64, 1).linear(0, 3, 4, 5)),
+            new ShaderAhead.Stage("sky picture", () -> new ImageStage("sky_picture.comp", "sky picture", 12, 1, true, 32, 1).linear(2, 5, 6, 7, 8).repeating(0, 1, 3, 4, 9, 10, 11)),
+            new ShaderAhead.Stage("soft sky", () -> new ImageStage("sky_picture.comp", "soft sky", 1, 1, false, 0, 1, "SOFT").linear(0))};
+    /** Clouds are first needed when the weather is known, or only when the player first comes up from deep below ground. */
+    static void ahead() {
+        if (failed || mode == 0 || SkyQuality.clouds == SkyQuality.Clouds.OFF) return;
+        for (ShaderAhead.Stage s : shaders) s.ahead();
+        VeilNoise.ahead();
+    }
     private static void init() {
-        noiseStage = new ImageStage("cloud_noise.comp", "cloud noise", 0, 1, false, 0, 1);
-        mapStage = new ImageStage("cloud_map.comp", "cloud map", 4, 3, false, 16, 1).linear(1, 2, 3).repeating(0);
-        lightStage = new ImageStage("cloud_light.comp", "cloud light", 8, 1, false, 48, 1).linear(2).repeating(0, 1, 3, 4, 5, 6, 7);
-        marchStage = new ImageStage("cloud_march.comp", "cloud march", 14, 2, true, 36, 1).linear(2, 5, 6, 7, 9).repeating(0, 1, 3, 4, 10, 11, 12, 13);
-        buildStage = new ImageStage("cloud_build.comp", "cloud build", 4, 2, false, 28, 1);
-        layStage = new ImageStage("cloud_lay.comp", "cloud lay", 6, 2, true, 64, 1).linear(0, 3, 4, 5);
+        noiseStage = shaders[0].get();
+        mapStage = shaders[1].get();
+        lightStage = shaders[2].get();
+        marchStage = shaders[3].get();
+        buildStage = shaders[4].get();
+        layStage = shaders[5].get();
         flat = FarPass.table(CloudNoise.SIZE, CloudNoise.SIZE, 1, VK_FORMAT_R16G16_SFLOAT);
         table = FarPass.table(CloudShapes.STRENGTHS, CloudShapes.HEIGHTS * CloudShapes.TILES, CloudShapes.TILES, VK_FORMAT_R16G16B16A16_SFLOAT);
         noise = FarPass.table(128, 128, 128, VK_FORMAT_R16G16_SFLOAT);
         mapA = FarPass.table(MAP, MAP, LEVELS, VK_FORMAT_R16G16B16A16_SFLOAT);
         mapB = FarPass.table(MAP, MAP, LEVELS, VK_FORMAT_R16G16B16A16_SFLOAT);
-        pictureStage = new ImageStage("sky_picture.comp", "sky picture", 12, 1, true, 32, 1).linear(2, 5, 6, 7, 8).repeating(0, 1, 3, 4, 9, 10, 11);
-        softStage = new ImageStage("sky_picture.comp", "soft sky", 1, 1, false, 0, 1, "SOFT").linear(0);
+        pictureStage = shaders[6].get();
+        softStage = shaders[7].get();
         picture = FarPass.table(PICTURE, PICTURE, 1, VK_FORMAT_R16G16B16A16_SFLOAT);
         soft = FarPass.table(SOFT, SOFT, 1, VK_FORMAT_R16G16B16A16_SFLOAT);
         mapC = FarPass.table(MAP, MAP, LEVELS, VK_FORMAT_R16G16B16A16_SFLOAT);
@@ -397,7 +412,8 @@ final class CloudPass {
 
     static void close() {
         if (veil != null) { veil.close(); veil = null; }
-        if (noiseStage != null) for (ImageStage s : new ImageStage[]{noiseStage, mapStage, lightStage, marchStage, buildStage, layStage, pictureStage, softStage}) s.close();
+        for (ShaderAhead.Stage s : shaders) s.close();
+        VeilNoise.drop();
         for (long[] t : new long[][]{flat, table, noise, mapA, mapB, mapC, picture, soft, seen[0], seen[1], far[0], far[1], rays, raysFar, light[0], light[1]}) destroy(t);
         if (staging != null) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), staging[0], staging[1]);
         noiseStage = null;

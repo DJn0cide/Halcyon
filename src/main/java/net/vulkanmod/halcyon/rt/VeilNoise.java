@@ -19,6 +19,10 @@ import static org.lwjgl.vulkan.VK12.*;
 final class VeilNoise {
     static final int TURNS = 16, FIBRES = 1024, CELLS = 512;
     private static final int SIZES = 8;
+    private static final ShaderAhead.Stage FIBRE_STAGE = new ShaderAhead.Stage("cloud fibres", () -> new ImageStage("cloud_veil.comp", "cloud fibres", 0, 1, false, 16, 1, "FIBRES")),
+            CELL_STAGE = new ShaderAhead.Stage("cloud cells", () -> new ImageStage("cloud_veil.comp", "cloud cells", 0, 1, false, 16, 1));
+    static void ahead() { FIBRE_STAGE.ahead(); CELL_STAGE.ahead(); }
+    static void drop() { FIBRE_STAGE.close(); CELL_STAGE.close(); }
 
     /** One of the two: all sizes to read, the largest to write. */
     private static final class Pattern {
@@ -26,9 +30,9 @@ final class VeilNoise {
         final long image, allocation, read, write;
         final ImageStage stage;
 
-        Pattern(int size, String what, String... defines) {
+        Pattern(int size, String what, ShaderAhead.Stage shader) {
             this.size = size;
-            stage = new ImageStage("cloud_veil.comp", what, 0, 1, false, 16, 1, defines);
+            stage = shader.get();
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 var ii = VkImageCreateInfo.calloc(stack).sType$Default().imageType(VK_IMAGE_TYPE_2D).format(VK_FORMAT_R8G8_UNORM).extent(e -> e.width(size).height(size).depth(1)).mipLevels(SIZES).arrayLayers(TURNS)
                         .samples(VK_SAMPLE_COUNT_1_BIT).tiling(VK_IMAGE_TILING_OPTIMAL).sharingMode(VK_SHARING_MODE_EXCLUSIVE).initialLayout(VK_IMAGE_LAYOUT_UNDEFINED)
@@ -52,11 +56,10 @@ final class VeilNoise {
             vkDestroyImageView(Vulkan.getVkDevice(), read, null);
             vkDestroyImageView(Vulkan.getVkDevice(), write, null);
             Vma.vmaDestroyImage(Vulkan.getAllocator(), image, allocation);
-            stage.close();
         }
     }
 
-    private final Pattern fibres = new Pattern(FIBRES, "cloud fibres", "FIBRES"), cells = new Pattern(CELLS, "cloud cells");
+    private final Pattern fibres = new Pattern(FIBRES, "cloud fibres", FIBRE_STAGE), cells = new Pattern(CELLS, "cloud cells", CELL_STAGE);
     private int made;
 
     long fibres() { return fibres.read; }
@@ -103,5 +106,5 @@ final class VeilNoise {
         }
     }
 
-    void close() { fibres.close(); cells.close(); }
+    void close() { fibres.close(); cells.close(); drop(); }
 }
