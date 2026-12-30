@@ -28,8 +28,8 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
  */
 final class WavePass {
     static final int PARAM_BYTES = 16;       // sea in farparams.glsl
-    private static final int SMALL = 24, SMALL_POINTS = 256;
-    private static final int SQUARES = 4, HEAD = 16 + 16 * SQUARES + 16 + 32 + 16 * (3 + 3 + 1 + 1 + 3 * SMALL) + 16 * SeaState.TRAINS, BYTES = HEAD + 4 * (SeaState.PLACES * SeaState.PLACES * SeaState.TRAINS + SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR);
+    private static final int SMALL = SmallWaves.WAVES, SMALL_POINTS = 256;
+    private static final int SQUARES = 4, HEAD = 16 + 16 * SQUARES + 16 + 32 + 16 * (3 + 1 + 3 + 1 + 3 * SMALL) + 16 * SeaState.TRAINS, BYTES = HEAD + 4 * (SeaState.PLACES * SeaState.PLACES * SeaState.TRAINS + SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR + 2 * SeaState.PLACES * SeaState.PLACES + Shelter.SIZE * Shelter.SIZE);
     private static final float[] STEP = {0.25f, 1, 4, 16};
     /** Steeper than this waves hardly are: how far a ray may go without a look. */
     private static final float SLOPE = 0.6f;
@@ -64,11 +64,12 @@ final class WavePass {
     /** There are waves in this frame's picture. */
     static boolean on() { return on; }
     static long mapView() { return map == null ? 0 : map[2]; }
+    static long smallView() { return smallMap == null ? 0 : smallMap[2]; }
     static long hitsView() { return hits == null ? 0 : hits[2]; }
-    static long address(int slot) { return AccelUtil.bufferAddress(Vulkan.getVkDevice(), buffer[slot]); }
+    static long address(int slot) { return buffer == null ? 0 : AccelUtil.bufferAddress(Vulkan.getVkDevice(), buffer[slot]); }
 
     /** For the overlay: the middle of the highest third of the waves here, and how high they may get. */
-    static String text() { return on ? String.format(java.util.Locale.ROOT, "%.1f blocks high, %.1f allowed; %s", state.height(), state.limit(), small.text()) : "none"; }
+    static String text() { return on ? String.format(java.util.Locale.ROOT, "%.1f blocks high, %.1f allowed; %s, %.0f %% of it here", state.height(), state.limit(), small.text(), Math.max(0, 100 * state.shelter.here())) : "none"; }
 
     private static WaterSource source(ClientLevel level) {
         if (sources == null) {
@@ -105,6 +106,7 @@ final class WavePass {
             last = n;
             state.update(level, s, worker, x, z, dt, HazeAir.fixedWind());
             small.update(dt, now);
+            state.shelter.update(worker, x, z, dt, small.windX(), small.windZ(), s.level());
             if (buffer == null) init();
             layOut();
             write(slot, x, y, z, s.level());
@@ -130,13 +132,18 @@ final class WavePass {
         boolean far = !Double.isNaN(state.farX);
         b.putFloat(far ? (float) ((x - state.farX) / SeaState.FAR_STEP) : 0).putFloat(far ? (float) ((z - state.farZ) / SeaState.FAR_STEP) : 0).putFloat(1f / SeaState.FAR_STEP).putFloat(0);
         boolean flat = quality == WaterQuality.Waves.FLAT;
-        small.put(b, x, z, flat ? 0 : state.slopes(kx, kz));
+        small.put(b, x, z);
+        state.shelter.put(b, x, y, z);
+        small.waves(b);
         for (int i = 0; i < SeaState.TRAINS; i++) {
             double p = kx[i] * x + kz[i] * z - omega[i] * now + phase[i];
             b.putFloat((float) kx[i]).putFloat((float) kz[i]).putFloat((float) (p - 2 * Math.PI * Math.floor(p / (2 * Math.PI)))).putFloat((float) (2 * Math.PI / Math.hypot(kx[i], kz[i])));
         }
         var f = b.asFloatBuffer();
         f.put(state.strong).put(flat ? new float[state.limits.length] : state.limits);
+        if (flat) f.put(new float[2 * SeaState.PLACES * SeaState.PLACES]); else state.steep(kx, kz, f);
+        b.position(b.position() + 4 * f.position());
+        b.asIntBuffer().put(state.shelter.cells());
         Vma.vmaFlushAllocation(Vulkan.getAllocator(), alloc[slot], 0, BYTES);
     }
 
@@ -150,7 +157,7 @@ final class WavePass {
         sum = new ImageStage("wave_map.comp", "wave trains", 0, 1, false, 8, 1, "SUM");
         shape = new ImageStage("wave_map.comp", "wave shape", 1, 1, false, 8, 1).linear(0);
         tiles = new ImageStage("wave_small.comp", "small waves", 0, 1, false, 8, 1);
-        walk = new ImageStage("sea.comp", "sea walk", 2, 7, false, 16, 1).linear(0).repeating(1);
+        walk = new ImageStage("sea.comp", "sea walk", 4, 7, false, 16, 1).linear(0, 2, 3).repeating(1);
         smallMap = FarPass.table(SMALL_POINTS, SMALL_POINTS, 3, VK_FORMAT_R16G16B16A16_SFLOAT);
     }
 
@@ -186,7 +193,7 @@ final class WavePass {
             CloudPass.barrier(cb, stack);
             shape.record(cb, slot, 0, stack, new long[]{raw[2]}, new long[]{map[2]}, 0, 0, quality.points, quality.points * SQUARES, stack.malloc(8).putLong(0, own));
             CloudPass.barrier(cb, stack);
-            walk.record(cb, slot, 0, stack, new long[]{map[2], smallMap[2]}, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.NORMAL], g.view[GBuffer.IDS], g.view[GBuffer.MOTION], g.view[GBuffer.SHADE_NORMAL], hits[2]},
+            walk.record(cb, slot, 0, stack, new long[]{map[2], smallMap[2], FarPass.weatherView(0), FarPass.weatherView(1)}, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.NORMAL], g.view[GBuffer.IDS], g.view[GBuffer.MOTION], g.view[GBuffer.SHADE_NORMAL], hits[2]},
                     0, 0, g.width, g.height, stack.malloc(16).putLong(0, FarPass.paramsAddress(slot)).putLong(8, own));
             CloudPass.barrier(cb, stack);
         } catch (Throwable t) {

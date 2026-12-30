@@ -4,17 +4,20 @@ import java.nio.ByteBuffer;
 import java.util.Random;
 
 /**
- * Waves of 0.15 to 12 blocks (docs/plans/V2/water.md, "Waves"): only drawn, never felt. Three tiles that repeat, 4, 16 and 64 blocks wide, 24 waves in each. How steep they are follows the wind the
- * plants feel here (Cox and Munk 1954), so a gust roughens the water at once; those that run with the wind are the strongest.
+ * Waves of 0.15 to 12 blocks (docs/plans/V2/water.md, "Waves"): only drawn, never felt. Three tiles that repeat, 4, 16 and 64 blocks wide, 24 waves in each. How steep they are where
+ * is up to the wind there (smallwaves.glsl); those that run with the wind at the eye are the strongest. Gusts are patches that drift with it.
  */
 final class SmallWaves {
-    static final int WAVES = 24;
+    static final int WAVES = 64;
     private static final double[] TILE = {4, 16, 64}, SHORT = {0.17, 0.75, 3.2}, LONG = {0.8, 3.4, 12};
     /** Of the variance of all slopes: each tile's share, and what is shorter still. */
     private static final double[] SHARE = {0.4, 0.31, 0.24};
-    private static final double REST = 0.05, G = 9.81, FILM = 7.3e-5, GUSTS = 900, STREAK = 120, ANCHOR = 8192, AGAIN = 0.618;      // sea.comp, too
+    private static final double REST = 0.05, G = 9.81, FILM = 7.3e-5;
+    /** Blocks across a cell of gusts (gustAt), how fast each kind goes with the wind: they pass through each other, so no patch stays the same. */
+    private static final double[] GUSTS = {620, 130, 37}, PACE = {1.1, 0.95, 0.75};
+    private static final int TILES = 256, CELLS = 65536;
     private final double[] x = new double[3 * WAVES], z = new double[3 * WAVES], omega = new double[3 * WAVES], start = new double[3 * WAVES];
-    private double windX = 3, windZ = 1, now, blownX, blownZ;
+    private double windX = 3, windZ = 1, turbulence, now, blownX, blownZ;
 
     SmallWaves() {
         Random r = new Random(0x5EA);
@@ -35,41 +38,46 @@ final class SmallWaves {
         double k = 1 - Math.exp(-dt / 2);
         windX += ((fixed != null ? fixed[0] : SwayClock.windX()) - windX) * k;
         windZ += ((fixed != null ? fixed[1] : SwayClock.windZ()) - windZ) * k;
+        turbulence += (SwayClock.turbulence() - turbulence) * k;
         blownX += windX * dt;
         blownZ += windZ * dt;
         this.now = now;
     }
 
     private double wind() { return Math.hypot(windX, windZ); }
-    /** Variance of the slopes at sea. */
-    private double slopes() { return 0.003 + 0.00512 * wind(); }
-    String text() { return String.format(java.util.Locale.ROOT, "small ones %.0f %% steep", 100 * Math.sqrt(slopes())); }
+    String text() { return String.format(java.util.Locale.ROOT, "wind %.1f, unsteady %.2f", wind(), turbulence); }
+    double windX() { return windX; }
+    double windZ() { return windZ; }
 
-    /** As in waves.glsl, from smallAt to small_; trains: variance of the slopes of the long waves. */
-    void put(ByteBuffer b, double ex, double ez, double trains) {
+    /** As in waves.glsl, from smallAt to gust. */
+    void put(ByteBuffer b, double ex, double ez) {
+        for (int t = 0; t < 3; t++) b.putFloat(within(ex / TILE[t], TILES)).putFloat(within(ez / TILE[t], TILES)).putFloat((float) (1 / TILE[t])).putFloat((float) SHARE[t]);
+        b.putFloat((float) windX).putFloat((float) windZ).putFloat((float) turbulence).putFloat((float) REST);
+        for (int t = 0; t < 3; t++) {
+            double gx = (ex - PACE[t] * blownX) / GUSTS[t], gz = (ez - PACE[t] * blownZ) / GUSTS[t];
+            b.putFloat(part(gx)).putFloat(part(gz)).putFloat(within(Math.floor(gx), CELLS)).putFloat(within(Math.floor(gz), CELLS));
+        }
+    }
+
+    /** small_ of waves.glsl. */
+    void waves(ByteBuffer b) {
         double wind = Math.max(wind(), 1e-3), wx = windX / wind, wz = windZ / wind;
-        for (int t = 0; t < 3; t++) b.putFloat(part(ex / TILE[t])).putFloat(part(ez / TILE[t])).putFloat((float) (1 / TILE[t])).putFloat((float) Math.sqrt(slopes() * SHARE[t]));
-        // on its own: turned after it was cut to a whole tile it would jump with every tile the eye crosses
-        for (int t = 0; t < 3; t++) b.putFloat(part((0.8 * ex + 0.6 * ez) * AGAIN / TILE[t])).putFloat(part((0.8 * ez - 0.6 * ex) * AGAIN / TILE[t])).putFloat(0).putFloat(0);
-        b.putFloat((float) (slopes() * REST)).putFloat((float) trains).putFloat((float) wx).putFloat((float) wz);
-        // the patches run with the wind; when it turns they turn about a place nearby, not about the middle of the world
-        double px = ex - blownX, pz = ez - blownZ, ax = px - Math.floor(px / ANCHOR + 0.5) * ANCHOR, az = pz - Math.floor(pz / ANCHOR + 0.5) * ANCHOR, along = ax * wx + az * wz;
-        b.putFloat(part(px / GUSTS)).putFloat(part(pz / GUSTS)).putFloat(part((az * wx - ax * wz) / STREAK)).putFloat(part(along / GUSTS));
         for (int t = 0; t < 3; t++) {
             double[] much = new double[WAVES];
-            double sum = 0;
+            double[] sum = new double[2];         // of each half: wave_small.comp keeps them apart
             for (int i = 0; i < WAVES; i++) {
                 int o = t * WAVES + i;
                 double c = 0.5 + 0.5 * (x[o] * wx + z[o] * wz) / Math.hypot(x[o], z[o]);
-                sum += much[i] = 0.05 + c * c * c;
+                sum[2 * i / WAVES] += much[i] = 0.05 + c * c * c;
             }
             for (int i = 0; i < WAVES; i++) {
                 int o = t * WAVES + i;
                 double p = (start[o] - omega[o] * now) / (2 * Math.PI);
-                b.putFloat((float) x[o]).putFloat((float) z[o]).putFloat((float) (2 * Math.PI * (p - Math.floor(p)))).putFloat((float) Math.sqrt(2 * much[i] / sum));
+                b.putFloat((float) x[o]).putFloat((float) z[o]).putFloat((float) (2 * Math.PI * (p - Math.floor(p)))).putFloat((float) Math.sqrt(much[i] / sum[2 * i / WAVES]));
             }
         }
     }
 
+    private static float within(double v, int n) { return (float) (v - Math.floor(v / n) * n); }
     private static float part(double v) { return (float) (v - Math.floor(v)); }
 }

@@ -1,6 +1,6 @@
 #version 460
-// Waves too short to move anything, 0.15 to 12 blocks: three tiles that repeat, 4, 16 and 64 blocks wide, each the sum of 24 waves that fit a whole number of times (waves.glsl, small).
-// The slopes of a tile together have the variance 1; how strong they are where is up to whoever reads them (sea.comp).
+// Waves too short to move anything, 0.15 to 12 blocks: three tiles that repeat, 4, 16 and 64 blocks wide, each the sum of 64 waves that fit a whole number of times (waves.glsl, small).
+// xy the slopes of its shorter half, zw of its longer one, for the shorter must go sooner with the distance. Each has the variance 0.5; how strong they are where is up to smallwaves.glsl.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0, rgba16f) uniform writeonly image3D tiles;
@@ -11,11 +11,11 @@ void main() {
     int c = int(gl_GlobalInvocationID.y) / SMALL_POINTS;
     ivec2 px = ivec2(gl_GlobalInvocationID.x, int(gl_GlobalInvocationID.y) % SMALL_POINTS);
     vec2 p = (vec2(px) + 0.5) * (6.2831853 / float(SMALL_POINTS));
-    vec3 sum = vec3(0.0);
+    vec4 sum = vec4(0.0);
     for (int i = 0; i < SMALL_WAVES; i++) {
         vec4 w = wp.small_[c * SMALL_WAVES + i];       // whole waves along x and z, phase, slope
-        float phase = dot(w.xy, p) + w.z, k = length(w.xy);
-        sum += w.w * vec3(cos(phase) / k, -w.xy / k * sin(phase));
+        vec2 slope = w.xy * (-w.w / length(w.xy) * sin(dot(w.xy, p) + w.z));
+        if (2 * i < SMALL_WAVES) sum.xy += slope; else sum.zw += slope;
     }
-    imageStore(tiles, ivec3(px, c), vec4(sum, 0.0));
+    imageStore(tiles, ivec3(px, c), sum);
 }

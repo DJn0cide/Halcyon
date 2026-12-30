@@ -83,7 +83,7 @@ final class FarPass {
             long[] b = AccelUtil.createBuffer(Vulkan.getAllocator(), PARAM_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
             params[i] = b[0]; paramAlloc[i] = b[1]; paramPtr[i] = b[2];
         }
-        land = new ImageStage("far.comp", "far land", 15, 3, true, 16, 1).linear(0, 1, 2, 8, 12, 13).repeating(7, 9).atlas(11);
+        land = new ImageStage("far.comp", "far land", 16, 3, true, 24, 1).linear(0, 1, 2, 8, 12, 13).repeating(7, 9, 15).atlas(11);
         walk = new ImageStage("far_walk.comp", "far walk", 3, 1, false, 8, 1).atlas(2);
         bareWalk = new ImageStage("far_walk.comp", "far walk", 3, 1, false, 8, 1, "NO_PLANTS").atlas(2);
         beam = new ImageStage("far_beam.comp", "far beams", 0, 1, false, 8, 1);
@@ -263,7 +263,7 @@ final class FarPass {
     static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView, SignalTargets signals) {
         if (!prepared || failed || ShadePass.cameraInWater()) return;
         try (MemoryStack stack = outer.push()) {
-            ByteBuffer push = stack.calloc(16).putLong(0, paramsAddress(slot)).putInt(8, signals == null ? 0 : 1);
+            ByteBuffer push = stack.calloc(24).putLong(0, paramsAddress(slot)).putLong(8, WavePass.address(slot)).putInt(16, signals == null ? 0 : 1);
             long none = g.view[GBuffer.IDS];
             AccelFrame.stamp(cb, slot, AccelFrame.FAR);
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "far land");
@@ -286,7 +286,7 @@ final class FarPass {
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             // groups of 8 x 4, one wave of 32: twice the rows ImageStage counts with
             land.record(cb, slot, 0, stack, new long[]{SkyPass.skyViewView(), SkyPass.transView(), airTable[2], none, g.view[GBuffer.NORMAL],
-                            signals == null ? none : signals.view[SignalTargets.DIRECT], signals == null ? none : signals.view[SignalTargets.EXTRA], cloudLight(), CloudPass.picture(), FogMap.view(), hits[2], 0, hazeAir.view(0), hazeAir.view(1), WavePass.on() ? WavePass.hitsView() : none},
+                            signals == null ? none : signals.view[SignalTargets.DIRECT], signals == null ? none : signals.view[SignalTargets.EXTRA], cloudLight(), CloudPass.picture(), FogMap.view(), hits[2], 0, hazeAir.view(0), hazeAir.view(1), WavePass.on() ? WavePass.hitsView() : none, WavePass.on() ? WavePass.smallView() : airTable[2]},
                     new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.MOTION], colourView}, SkyPass.ubo(slot), 64, g.width, g.height * 2, push);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, AccelFrame.FAR + 1);

@@ -100,6 +100,7 @@ public final class SwayClock {
     /** The wind the plants feel, blocks a second along x and z. */
     static double windX() { return windX; }
     static double windZ() { return windZ; }
+    static double turbulence() { return turbulence; }
 
     /** v mod 1024, in [0, 1024). */
     static float wrap(double v) { return (float) (v - Math.floor(v / WRAP) * WRAP); }

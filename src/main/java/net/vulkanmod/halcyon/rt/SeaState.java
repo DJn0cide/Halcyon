@@ -41,6 +41,7 @@ final class SeaState {
     private final long[] ownOf = new long[NEAR * NEAR / 4];
     private final float[] goal = new float[NEAR * NEAR];
     private int cursor;
+    final Shelter shelter = new Shelter();
 
     SeaState() {
         java.util.Arrays.fill(own, Float.NaN);
@@ -58,8 +59,10 @@ final class SeaState {
         boolean moved = !placed || px != placeX || pz != placeZ, near = placed && Math.abs(px - placeX) < PLACES && Math.abs(pz - placeZ) < PLACES;
         float[] to = new float[strong.length];
         if (wind != null) {
-            source.strengths(wind[0], wind[1], wind[2], to, 0);
-            for (int i = 1; i < PLACES * PLACES; i++) System.arraycopy(to, 0, to, i * TRAINS, TRAINS);
+            for (int i = 0; i < PLACES * PLACES; i++) {
+                double far = wind[5] <= 0 ? 0 : Math.hypot((px + i % PLACES) * WaterSource.PLACE - wind[3], (pz + i / PLACES) * WaterSource.PLACE - wind[4]) / wind[5], in = 0.1 + 0.9 * Math.clamp(1.5 - far, 0, 1);
+                source.strengths(wind[0] * in, wind[1] * in, wind[2], to, i * TRAINS);
+            }
         } else {
             double t = source.seconds() / WaterSource.SLOT, shift = source.shift();
             long slot = (long) Math.floor(t);
@@ -186,12 +189,13 @@ final class SeaState {
     /** Middle of the highest third of the waves around the camera, and the limit there. */
     double height() { double e = 0; for (int i = 0; i < TRAINS; i++) { float a = strong[(2 * PLACES + 2) * TRAINS + i]; e += a * a; } return Math.min(4 * Math.sqrt(e / 2), limit()); }
     float limit() { return limits[NEAR / 2 * NEAR + NEAR / 2]; }
-    /** Variance of the slopes of all trains there. */
-    double slopes(double[] kx, double[] kz) {
-        double v = 0;
-        for (int i = 0; i < TRAINS; i++) { double a = strong[(2 * PLACES + 2) * TRAINS + i]; v += a * a * (kx[i] * kx[i] + kz[i] * kz[i]) / 2; }
-        double high = height(), limit = limit();
-        return v * Math.min(1, limit * limit / Math.max(1e-6, high * high));
+    /** steep in waves.glsl: of each place the variance of the slopes of all trains, and the middle of the highest third of its waves. */
+    void steep(double[] kx, double[] kz, java.nio.FloatBuffer out) {
+        for (int p = 0; p < PLACES * PLACES; p++) {
+            double v = 0, e = 0;
+            for (int i = 0; i < TRAINS; i++) { double a = strong[p * TRAINS + i]; v += a * a * (kx[i] * kx[i] + kz[i] * kz[i]) / 2; e += a * a; }
+            out.put((float) v).put((float) (4 * Math.sqrt(e / 2)));
+        }
     }
 
     private float far(double x, double z) {
@@ -236,5 +240,6 @@ final class SeaState {
             own[at(x0 + (q & 1), z0 + (q >> 1))] = (float) source.limit(depth);
         }
         ownOf[chunkAt(c.getPos().x, c.getPos().z)] = key(c.getPos().x, c.getPos().z);
+        shelter.look(c, top, at);
     }
 }

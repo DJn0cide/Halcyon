@@ -219,7 +219,7 @@ vec3 farSea(vec3 d, float t, vec3 n, float rough, float bed, uint ground) {
     vec3 x = d * t, in_ = refract(d, n, 1.0 / 1.333), r = waterMirrored(d, n, rough);
     x.y = fp.eye.w + t * (d.y + fp.bend.x * dot(d.xz, d.xz) * t);
     FarLamp s = farSky();
-    vec3 over = fp.sea.w > 0.0 ? vec3(x.x, max(x.y, fp.eye.w + fp.sea.x), x.z) : x;       // the land's own sea is flat: a trough lies below it, as if buried
+    vec3 over = fp.sea.w > 0.0 && abs(x.y - fp.eye.w - fp.sea.x) < fp.sea.y + 1.0 ? vec3(x.x, max(x.y, fp.eye.w + fp.sea.x), x.z) : x;       // the land's own sea is flat: a trough lies below it, as if buried
     float lit = s.dir.y > 0.0 && t < fp.bend.w * SHADOWS && max(s.full.r, s.full.g) > 1e-7 ? farLit(over + vec3(0.0, 1.0, 0.0), s.dir) : 1.0;
     lit *= cloudShade(x) * fogOnLand(x);
     Water w = waterOf(waterWhat(x.xz));

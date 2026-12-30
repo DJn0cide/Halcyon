@@ -9,7 +9,7 @@ import java.util.concurrent.Executor;
  * Between them the shader blends, so the picture is never late. Asked for on a worker thread. No Vulkan here: {@link HazeAir} brings it to the card.
  */
 final class WeatherGrid {
-    static final int ACROSS = 64, GRIDS = 3, POINTS = GRIDS * ACROSS * ACROSS;
+    static final int WATER = 8, ACROSS = 64, GRIDS = 3, POINTS = GRIDS * ACROSS * ACROSS;
     static final int[] STEP = {256, 1024, 4096};
     static final double MARK = 10, FADE = 2;
     /** The clock may run this much faster or slower than the frame before it counts as set. */
@@ -17,7 +17,7 @@ final class WeatherGrid {
 
     interface Ask { void fill(double seconds, double x0, double z0, double step, int across, float[] out); }
 
-    /** time: the clock's seconds it is meant for; corners: x, z of each square; haze, clouds: HazeModel.VALUES and CloudModel.VALUES a point; water: earth, plants, peat, nothing; low, high: between which heights there are low clouds (low above high: none), fog: no fog lies higher (far below everything: none); middle, ice: are there any of the layers above. */
+    /** time: the clock's seconds it is meant for; corners: x, z of each square; haze, clouds: HazeModel.VALUES and CloudModel.VALUES a point; water: earth, plants, peat, nothing, wind x and z, how unsteady it is, nothing; low, high: between which heights there are low clouds (low above high: none), fog: no fog lies higher (far below everything: none); middle, ice: are there any of the layers above. */
     record Grids(double time, double[] corners, float[] haze, float[] clouds, float[] water, float low, float high, float fog, boolean middle, boolean ice, float rain, boolean jumped) {}
 
     private final Executor worker;
@@ -126,7 +126,7 @@ final class WeatherGrid {
 
     private static Grids make(double time, double x, double z, Ask ask, boolean jumped) {
         double[] corners = new double[2 * GRIDS];
-        float[] air = new float[ACROSS * ACROSS * WeatherSource.VALUES], haze = new float[POINTS * HazeModel.VALUES], clouds = new float[POINTS * CloudModel.VALUES], water = new float[POINTS * 4];
+        float[] air = new float[ACROSS * ACROSS * WeatherSource.VALUES], haze = new float[POINTS * HazeModel.VALUES], clouds = new float[POINTS * CloudModel.VALUES], water = new float[POINTS * WATER];
         float low = 1e9f, high = -1e9f, fog = -1e9f, middle = 0, ice = 0, rain = 0;
         for (int g = 0; g < GRIDS; g++) {
             corners[2 * g] = corner(x, STEP[g]);
@@ -135,7 +135,11 @@ final class WeatherGrid {
             for (int i = 0; i < ACROSS * ACROSS; i++) {
                 HazeModel.haze(air, i * WeatherSource.VALUES, haze, (g * ACROSS * ACROSS + i) * HazeModel.VALUES);
                 CloudModel.cloud(air, i * WeatherSource.VALUES, clouds, (g * ACROSS * ACROSS + i) * CloudModel.VALUES);
-                System.arraycopy(air, i * WeatherSource.VALUES + WeatherSource.DIRT, water, (g * ACROSS * ACROSS + i) * 4, 3);
+                int v = i * WeatherSource.VALUES, w = (g * ACROSS * ACROSS + i) * WATER;
+                System.arraycopy(air, v + WeatherSource.DIRT, water, w, 3);
+                water[w + 4] = air[v + WeatherSource.WIND_X];
+                water[w + 5] = air[v + WeatherSource.WIND_Z];
+                water[w + 6] = (float) SwayWind.turbulence(air[v + WeatherSource.INSTABILITY], air[v + WeatherSource.RAIN], air[v + WeatherSource.STORM]);
                 int c = (g * ACROSS * ACROSS + i) * CloudModel.VALUES;
                 int h = (g * ACROSS * ACROSS + i) * HazeModel.VALUES;
                 if (g == 0 && Math.max(clouds[c + CloudModel.FOREST], Math.max(haze[h + HazeModel.FOG], clouds[c + CloudModel.STEAM])) > 0.01f) fog = Math.max(fog, haze[h + 2] + FogModel.HIGHEST);

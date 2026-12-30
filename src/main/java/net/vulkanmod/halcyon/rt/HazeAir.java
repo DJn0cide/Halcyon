@@ -21,9 +21,9 @@ import java.util.concurrent.Executors;
 import static org.lwjgl.vulkan.VK12.*;
 
 /** The haze by the weather on the card: {@link WeatherGrid}'s two marks as two images, three squares side by side in each; the haze in the first 64 rows,
- * the clouds' numbers (CloudModel) in the next five times 64, what is in the water in the last. Whoever knows the weather: entry point "halcyon:weather". */
+ * the clouds' numbers (CloudModel) in the next five times 64, what is in the water in the next, the wind on the ground in the last. Whoever knows the weather: entry point "halcyon:weather". */
 final class HazeAir {
-    private static final int W = WeatherGrid.GRIDS * WeatherGrid.ACROSS, H = WeatherGrid.ACROSS, GROUPS = 1 + CloudModel.VALUES / 4 + 1, ROWS = H * GROUPS, BYTES = W * ROWS * 8;
+    private static final int W = WeatherGrid.GRIDS * WeatherGrid.ACROSS, H = WeatherGrid.ACROSS, GROUPS = 1 + CloudModel.VALUES / 4 + 2, ROWS = H * GROUPS, BYTES = W * ROWS * 8;
     static final int PARAM_BYTES = 112;
 
     private static List<WeatherSource> sources;
@@ -153,10 +153,10 @@ final class HazeAir {
         return s != null ? s.seconds() : level.getGameTime() / 20.0;
     }
 
-    /** Bench scenes: the wind along x and z that holds everywhere, and from how many directions it blows (as Geoforge's Sea); null: the world's. */
+    /** Bench scenes: the wind along x and z that holds everywhere, from how many directions it blows (as Geoforge's Sea), and the place it is kept to (x, z, blocks; 0: none); null: the world's. */
     static double[] fixedWind() {
         float[] v = fixed;
-        return v == null || v.length == 0 ? null : new double[] {v[WeatherSource.WIND_X], v[WeatherSource.WIND_Z], Math.min(1, 0.2 + 0.6 * v[WeatherSource.STORM] + 0.2 * v[WeatherSource.INSTABILITY])};
+        return v == null || v.length == 0 ? null : new double[] {v[WeatherSource.WIND_X], v[WeatherSource.WIND_Z], Math.min(1, 0.2 + 0.6 * v[WeatherSource.STORM] + 0.2 * v[WeatherSource.INSTABILITY]), v[WeatherSource.VALUES], v[WeatherSource.VALUES + 1], v[WeatherSource.VALUES + 2]};
     }
 
     /** Bench scenes: "flash:1,sx:..,sz:.." holds one flash of that strength there; else null. */
@@ -192,6 +192,8 @@ final class HazeAir {
                 if (spot <= 0) continue;
                 double far = Math.hypot(x0 + i % across * step - same[WeatherSource.VALUES], z0 + i / across * step - same[WeatherSource.VALUES + 1]) / spot;
                 float in = (float) Math.clamp(1.5 - far, 0, 1);         // fair around it
+                out[o + WeatherSource.WIND_X] *= 0.1f + 0.9f * in;
+                out[o + WeatherSource.WIND_Z] *= 0.1f + 0.9f * in;
                 out[o + WeatherSource.STORM] *= in;
                 out[o + WeatherSource.RAIN] *= in;
                 out[o + WeatherSource.HUMIDITY_LOW] = 0.55f + (out[o + WeatherSource.HUMIDITY_LOW] - 0.55f) * in;
@@ -256,7 +258,7 @@ final class HazeAir {
             for (int g = 0; g < WeatherGrid.GRIDS; g++) for (int y = 0; y < H; y++) for (int x = 0; x < H; x++) {      // squares side by side: row by row
                 int i = (g * H + y) * H + x;
                 for (int k = 0; k < GROUPS; k++) for (int c = 0; c < 4; c++)
-                    out.put(((k * H + y) * W + g * H + x) * 4 + c, Float.floatToFloat16(k == 0 ? g_.haze()[i * HazeModel.VALUES + c] : k == GROUPS - 1 ? g_.water()[i * 4 + c] : g_.clouds()[i * CloudModel.VALUES + (k - 1) * 4 + c]));
+                    out.put(((k * H + y) * W + g * H + x) * 4 + c, Float.floatToFloat16(k == 0 ? g_.haze()[i * HazeModel.VALUES + c] : k >= GROUPS - 2 ? g_.water()[i * WeatherGrid.WATER + (k - GROUPS + 2) * 4 + c] : g_.clouds()[i * CloudModel.VALUES + (k - 1) * 4 + c]));
             }
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), stagingAlloc[slot], 0, BYTES);
             var m = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_READ_BIT).dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT);

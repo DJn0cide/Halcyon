@@ -5,17 +5,21 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler3D seaMap;
 layout(set = 0, binding = 1) uniform sampler3D smallMap;
-layout(set = 0, binding = 2, r32f) uniform image2D gHitT;
-layout(set = 0, binding = 3, r32f) uniform image2D gBehind;
-layout(set = 0, binding = 4, rg16_snorm) uniform image2D gNormal;
-layout(set = 0, binding = 5, r32ui) uniform uimage2D gIds;
-layout(set = 0, binding = 6, rg16f) uniform writeonly image2D gMotion;
-layout(set = 0, binding = 7, rg16_snorm) uniform writeonly image2D gRough;      // the texture's normal, which water has none of: x how steep the waves are that no pixel shows
-layout(set = 0, binding = 8, rgba32ui) uniform writeonly uimage2D seaHit;       // x distance (below 0: none), y normal, z height over the flat level and variance of the slopes not in the normal, w steps
+layout(set = 0, binding = 2) uniform sampler2D weather0;
+layout(set = 0, binding = 3) uniform sampler2D weather1;
+layout(set = 0, binding = 4, r32f) uniform image2D gHitT;
+layout(set = 0, binding = 5, r32f) uniform image2D gBehind;
+layout(set = 0, binding = 6, rg16_snorm) uniform image2D gNormal;
+layout(set = 0, binding = 7, r32ui) uniform uimage2D gIds;
+layout(set = 0, binding = 8, rg16f) uniform writeonly image2D gMotion;
+layout(set = 0, binding = 9, rg16_snorm) uniform writeonly image2D gRough;      // the texture's normal, which water has none of: x how steep the waves are that no pixel shows
+layout(set = 0, binding = 10, rgba32ui) uniform writeonly uimage2D seaHit;       // x distance (below 0: none), y normal, z height over the flat level and variance of the slopes not in the normal, w steps
 #include "farparams.glsl"
 #include "waves.glsl"
 layout(push_constant) uniform SeaPush { FarParams fp; WaveParams wp; };
 #include "seamap.glsl"
+#include "weathermap.glsl"
+#include "smallwaves.glsl"
 
 vec2 octEncode(vec3 n) {
     n /= abs(n.x) + abs(n.y) + abs(n.z);
@@ -31,26 +35,18 @@ vec3 octDecode(vec2 e) {
     if (v.z < 0.0) v.xy = (1.0 - abs(v.yx)) * vec2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0);
     return normalize(v);
 }
-// Slopes of the small waves at p (from the eye) that a pixel so many blocks wide can show, z: the variance of the others. much: 1 at sea.
-vec3 smallAt(vec2 p, float wide, float much) {
-    const vec2 turn = vec2(0.8, 0.6);              // each tile twice, the second turned and larger, so that nobody sees it repeat
-    const vec3 middle = vec3(0.4, 1.7, 6.5);         // blocks from crest to crest
-    vec2 lie = vec2(dot(p, vec2(-wp.smallRest.w, wp.smallRest.z)), dot(p, wp.smallRest.zw));
-    float wide_ = textureLod(smallMap, vec3(wp.gust.xy + p / 900.0, 0.8333), 0.0).x;
-    lie.x += 60.0 * wide_;       // streaks that run dead straight look like tiles
-    float streak = textureLod(smallMap, vec3(wp.gust.zw + lie / vec2(120.0, 900.0), 0.8333), 0.0).x;
-    much *= clamp(1.0 + 4.5 * wide_ + 2.0 * streak, 0.35, 1.8);
-    vec3 sum = vec3(0.0, 0.0, wp.smallRest.x * much * much);
-    for (int i = 0; i < 3; i++) {
-        vec4 a = wp.smallAt[i];
-        float s = a.w * much, shown = 1.0 - smoothstep(0.2, 0.8, wide / middle[i]);
-        sum.z += s * s * (1.0 - shown * shown);
-        if (shown <= 0.0) continue;
-        vec2 u = a.xy + p * a.z, v = wp.smallAgain[i].xy + vec2(dot(p, turn), dot(p, vec2(-turn.y, turn.x))) * (0.618 * a.z), z = vec2((float(i) + 0.5) / 3.0, 0.0);
-        vec2 one = textureLod(smallMap, vec3(u, z.x), 0.0).yz, two = textureLod(smallMap, vec3(v, z.x), 0.0).yz;
-        sum.xy += (one + vec2(dot(two, vec2(turn.x, -turn.y)), dot(two, turn.yx))) * (s * shown * 0.7071);
-    }
-    return sum;
+// The long waves at p, of the wind there, as far as the depth lets them: variance of their slopes, how high the middle of the highest third stands over the flat level
+float limitOf(int first, int across, vec2 at) {
+    vec2 q = clamp(at, vec2(0.0), vec2(float(across) - 1.001)), f = fract(q);
+    int i = first + int(q.y) * across + int(q.x);
+    return mix(mix(wp.limits[i], wp.limits[i + 1], f.x), mix(wp.limits[i + across], wp.limits[i + across + 1], f.x), f.y);
+}
+vec2 longAt(vec2 p) {
+    vec2 q = clamp(wp.strongAt.xy + p * wp.strongAt.z, vec2(0.0), vec2(float(SEA_PLACES) - 1.001)), f = fract(q);
+    int i = int(q.y) * SEA_PLACES + int(q.x);
+    vec2 v = mix(mix(wp.steep[i], wp.steep[i + 1], f.x), mix(wp.steep[i + SEA_PLACES], wp.steep[i + SEA_PLACES + 1], f.x), f.y);
+    float held = min(limitOf(SEA_NEAR * SEA_NEAR, SEA_FAR, wp.limitAt[1].xy + p * wp.limitAt[1].z) / max(v.y, 0.01), 1.0);
+    return vec2(v.x * held * held, 0.5 * v.y * held);
 }
 
 // The first place where a ray from above comes down through the surface; below 0: none before most. steps: how many it took
@@ -85,9 +81,16 @@ float meet(vec3 d, float eye, float most, out vec4 s, out int steps) {
         gapBefore = gap;
         t += max(gap / max(flat_ * wp.sea.w - down, 0.02), 0.001 * t + 0.02);
     }
+    float q = d.y * d.y - 4.0 * k * eye;
+    if ((d.y >= 0.0 || q <= 0.0) && most >= 4000.0) {
+        // Such a ray passes over a flat sea and is out of steps among crests, or beyond the farthest look. One rule for all of them, how low it gets, or sky and sea take turns by the row under the horizon
+        if (eye <= 0.0 || d.y >= 0.0) return -1.0;
+        s.x = max(s.x, 0.05);
+        t = -0.5 * d.y / k;
+        return eye + 0.5 * d.y * t < 0.7 * longAt(d.xz * t).y ? t : -1.0;
+    }
     if (t < most && gap < 0.02 * t) return t;       // out of steps along a crest
     // Out of steps or beyond the farthest look: the flat level has the waves' shading at least, a miss would show as a pale dash of smooth sea
-    float q = d.y * d.y - 4.0 * k * eye;
     if (d.y >= 0.0 || q <= 0.0 || eye <= 0.0) return -1.0;
     t = 2.0 * eye / (sqrt(q) - d.y);
     if (most < 4000.0 && t >= most) return -1.0;
@@ -119,15 +122,13 @@ void main() {
         s = flat_ ? seaAt(d.xz * t) : vec4(0.0, 0.0, 0.0, 1.0);
     }
     // what a pixel is wide on the surface: longer along the ray
-    float wide = m * fp.lens.x / sqrt(max(abs(d.y), 0.02)), shown = 1.0 - smoothstep(0.2, 0.8, wide / 40.0);
-    vec3 small_ = smallAt(d.xz * m, wide, flat_ || wave ? 1.0 : 0.35 * fp.lens.z);          // ponds lie sheltered, and no wind blows deep in caves
+    float wide = m * fp.lens.x * smallLong(d.y), shown = 1.0 - smoothstep(0.2, 0.8, wide / 40.0);
+    vec4 small_ = smallAt(d.xz * m, flat_ || wave ? wp.sea.x : m * d.y, wide, flat_ || wave);
     vec2 slope = s.yz * shown + small_.xy;
-    float rough = small_.z + (wave ? wp.smallRest.y * (1.0 - shown * shown) : 0.0);
+    float rough = small_.z + (wave && shown < 1.0 ? longAt(d.xz * m).x * (1.0 - shown * shown) : 0.0);
     n = normalize(vec3(-slope.x, 1.0, -slope.y));
     if (under) n = -n;
-    // A side that faces away is hidden behind one that does not: what one sees there leans toward the eye as much. How steep the waves are says how flat a look at them can be
-    float away = dot(n, d), least = 0.0004 + 0.25 * (rough + 19.0 * wp.smallRest.x * (flat_ || wave ? 1.0 : 0.1 * fp.lens.z));
-    n = normalize(n - d * (away + sqrt(away * away + least)));
+    n = waveLeaned(n, d, rough, small_.w);
     vec2 oct = octEncode(n);
     if (wave) {
         imageStore(seaHit, px, uvec4(floatBitsToUint(m), packSnorm2x16(oct), packHalf2x16(vec2(s.x, rough)), steps));
