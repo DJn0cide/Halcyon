@@ -173,7 +173,7 @@ float clearHistory(bool mirror, vec3 V, float dist, float code, vec3 n, ivec2 si
 }
 
 void clearPixel(ivec2 px, ivec2 size, float z, vec3 d, vec2 oct, vec3 n, float rough, vec3 through, vec3 mirror, uvec2 sig) {
-    vec4 b = vec4(sig.x & 2047u, 0.0, (sig.x >> 11u) & 2047u, sig.x >> 22u);   // normal codes of the two, which one was lit (1 through, 2 reflected)
+    vec4 b = vec4(sig.x & 2047u, 0.0, (sig.x >> 11u) & 2047u, (sig.x >> 22u) & 3u);   // normal codes of the two, which one was lit (1 through, 2 reflected)
     vec2 dist = unpackHalf2x16(sig.y);
     vec3 P = D.eye.xyz + d * z + D.moved.xyz, way = normalize(d);
     vec4 kept[2]; float frames[2], quick = 0.0;

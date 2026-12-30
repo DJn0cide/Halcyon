@@ -17,10 +17,12 @@ layout(set = 0, binding = 10) uniform usampler2D hits;        // far_walk.comp
 layout(set = 0, binding = 11) uniform sampler2D blockAtlas;
 #define FAR_ATLAS blockAtlas
 #define FAR_DRAWN
-layout(set = 0, binding = 12, r32f) uniform image2D gHitT;
-layout(set = 0, binding = 13, rg16f) uniform writeonly image2D gMotion;
-layout(set = 0, binding = 14, rgba16f) uniform image2D colour;
-layout(set = 0, binding = 15, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+layout(set = 0, binding = 12) uniform sampler2D weather0;
+layout(set = 0, binding = 13) uniform sampler2D weather1;
+layout(set = 0, binding = 14, r32f) uniform image2D gHitT;
+layout(set = 0, binding = 15, rg16f) uniform writeonly image2D gMotion;
+layout(set = 0, binding = 16, rgba16f) uniform image2D colour;
+layout(set = 0, binding = 17, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 #include "skycommon.glsl"
 #include "skylookup.glsl"
 #include "farparams.glsl"
@@ -31,6 +33,9 @@ layout(push_constant) uniform FarPush { FarParams fp; int signals; };   // signa
 #include "cloudshade.glsl"
 #include "skypicture.glsl"
 #include "fog.glsl"
+#include "weathermap.glsl"
+#define WATER_MAP
+#include "water.glsl"
 #include "farlight.glsl"
 #include "packlight.glsl"
 

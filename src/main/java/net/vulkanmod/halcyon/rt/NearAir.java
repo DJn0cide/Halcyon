@@ -35,7 +35,7 @@ final class NearAir {
     static void resetStats() { ms = mostMs = samples = 0; }
 
     /** Is there anything in the air close by to cast rays for? In the clouds always: without the grid they look torn. */
-    private static boolean wanted() { return !failed && (SkyQuality.fog.near || CloudPass.closeBy()) && air() && !ShadePass.cameraInWater(); }
+    private static boolean wanted() { return !failed && (SkyQuality.fog.near || CloudPass.closeBy()) && air(); }
 
     /** There is haze or cloud around, or the damp air of deep caves. */
     private static boolean air() { return FarPass.airBefore() || FarPass.ready() && CaveFog.on(); }
@@ -84,6 +84,7 @@ final class NearAir {
 
     /** What light reaches the cells of the near grid this frame, 0 without one. */
     static long raysView() { return cast && !failed ? rays[now][2] : 0; }
+    static long openView() { return open[now][2]; }
 
     /** The clouds close by are in the grid this frame: it is laid after the march, which begins behind it. */
     static boolean hasClouds() { return cast && !failed && CloudPass.closeBy() && FarPass.airBefore(); }

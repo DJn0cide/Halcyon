@@ -26,7 +26,9 @@ public interface WeatherSource {
     int WATER_TEMPERATURE = 23, CHILL = 24;
     /** By how many degC the air between plants is nearer to its dew point than TEMPERATURE says: their shade, and what they breathe out. */
     int BREATH = 25;
-    int VALUES = 26;
+    /** What is in the water of a place, 0 to 1 each: earth that clouds it, small plants that turn it green, clear brown peat. */
+    int DIRT = 26, ALGAE = 27, PEAT = 28;
+    int VALUES = 29;
 
     /** Can this world be asked now? Render thread. */
     boolean ready();

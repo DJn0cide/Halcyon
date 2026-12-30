@@ -237,10 +237,13 @@ public class FluidRenderer implements FluidRendering.DefaultRenderer {
 
             float brightness = brightnessUp;
 
-            setVertex(modelQuad, 0, 0.0f, nwHeight, 0.0f, u0, v0);
-            setVertex(modelQuad, 1, 0.0f, swHeight, 1.0f, u1, v1);
-            setVertex(modelQuad, 2, 1.0f, seHeight, 1.0f, u2, v2);
-            setVertex(modelQuad, 3, 1.0f, neHeight, 0.0f, u3, v3);
+            // Two chunks' faces meet, but rays slip through between two structures now and then: a dotted line of bright bed. A hair of overlap at the sections' edges closes it.
+            float lap = Materials.bakedShading() ? 0 : 1 / 1024f;
+            float west = (blockPos.getX() & 15) == 0 ? -lap : 0, east = (blockPos.getX() & 15) == 15 ? 1 + lap : 1, north = (blockPos.getZ() & 15) == 0 ? -lap : 0, south = (blockPos.getZ() & 15) == 15 ? 1 + lap : 1;
+            setVertex(modelQuad, 0, west, nwHeight, north, u0, v0);
+            setVertex(modelQuad, 1, west, swHeight, south, u1, v1);
+            setVertex(modelQuad, 2, east, seHeight, south, u2, v2);
+            setVertex(modelQuad, 3, east, neHeight, north, u3, v3);
 
             updateQuad(this.modelQuad, blockPos, lightPipeline, Direction.UP);
             updateColor(r, g, b, brightness);

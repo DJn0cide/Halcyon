@@ -14,6 +14,7 @@ Dev flag: `-PhalcyonWaterLayers=<n>` (default 4; 0 = water and glass act as opaq
 - A crossing counts against the cap (`layers`, 4) on the way in only; past the cap water and glass are skipped (the ray goes through).
 - An opaque hit ends the walk with the full path (`shadePath`: sun, block light, bounces) started in the medium the ray is in, so the sun ray of the
   first vertex pays water absorption and glass tints too (`waterTransmit`). A miss shows sky and celestial bodies.
+- **Since 2026-12-30** water's absorption is no fixed number: `../V2/water.md`. The row's sigma counts for glass and ice only.
 - Sun rays of any vertex (also non-water pixels) pass through water and glass with the same absorption/tint, so a pool shades its floor.
 - Furnace mode: no absorption, no tints; energy must stay 1.
 

@@ -17,8 +17,8 @@ final class WeatherGrid {
 
     interface Ask { void fill(double seconds, double x0, double z0, double step, int across, float[] out); }
 
-    /** time: the clock's seconds it is meant for; corners: x, z of each square; haze, clouds: HazeModel.VALUES and CloudModel.VALUES a point; low, high: between which heights there are low clouds (low above high: none), fog: no fog lies higher (far below everything: none); middle, ice: are there any of the layers above. */
-    record Grids(double time, double[] corners, float[] haze, float[] clouds, float low, float high, float fog, boolean middle, boolean ice, float rain, boolean jumped) {}
+    /** time: the clock's seconds it is meant for; corners: x, z of each square; haze, clouds: HazeModel.VALUES and CloudModel.VALUES a point; water: earth, plants, peat, nothing; low, high: between which heights there are low clouds (low above high: none), fog: no fog lies higher (far below everything: none); middle, ice: are there any of the layers above. */
+    record Grids(double time, double[] corners, float[] haze, float[] clouds, float[] water, float low, float high, float fog, boolean middle, boolean ice, float rain, boolean jumped) {}
 
     private final Executor worker;
     private final Grids[] shown = new Grids[2];
@@ -126,7 +126,7 @@ final class WeatherGrid {
 
     private static Grids make(double time, double x, double z, Ask ask, boolean jumped) {
         double[] corners = new double[2 * GRIDS];
-        float[] air = new float[ACROSS * ACROSS * WeatherSource.VALUES], haze = new float[POINTS * HazeModel.VALUES], clouds = new float[POINTS * CloudModel.VALUES];
+        float[] air = new float[ACROSS * ACROSS * WeatherSource.VALUES], haze = new float[POINTS * HazeModel.VALUES], clouds = new float[POINTS * CloudModel.VALUES], water = new float[POINTS * 4];
         float low = 1e9f, high = -1e9f, fog = -1e9f, middle = 0, ice = 0, rain = 0;
         for (int g = 0; g < GRIDS; g++) {
             corners[2 * g] = corner(x, STEP[g]);
@@ -135,6 +135,7 @@ final class WeatherGrid {
             for (int i = 0; i < ACROSS * ACROSS; i++) {
                 HazeModel.haze(air, i * WeatherSource.VALUES, haze, (g * ACROSS * ACROSS + i) * HazeModel.VALUES);
                 CloudModel.cloud(air, i * WeatherSource.VALUES, clouds, (g * ACROSS * ACROSS + i) * CloudModel.VALUES);
+                System.arraycopy(air, i * WeatherSource.VALUES + WeatherSource.DIRT, water, (g * ACROSS * ACROSS + i) * 4, 3);
                 int c = (g * ACROSS * ACROSS + i) * CloudModel.VALUES;
                 int h = (g * ACROSS * ACROSS + i) * HazeModel.VALUES;
                 if (g == 0 && Math.max(clouds[c + CloudModel.FOREST], Math.max(haze[h + HazeModel.FOG], clouds[c + CloudModel.STEAM])) > 0.01f) fog = Math.max(fog, haze[h + 2] + FogModel.HIGHEST);
@@ -146,6 +147,6 @@ final class WeatherGrid {
                 high = Math.max(high, clouds[c + CloudModel.BASE] + clouds[c + CloudModel.THICK]);
             }
         }
-        return new Grids(time, corners, haze, clouds, low, high, fog, middle > 0.01f, ice > 0.01f, rain, jumped);
+        return new Grids(time, corners, haze, clouds, water, low, high, fog, middle > 0.01f, ice > 0.01f, rain, jumped);
     }
 }

@@ -1,0 +1,83 @@
+#version 460
+// The light that water itself sends to the eye (docs/plans/V2/water.md): sun and sky scattered by what is in it. The shading takes away what water swallows of the things behind it; without this
+// deep water would be black. Added up in a closed formula, so without noise, once for each pixel that looks into water, from above or from inside. After the denoiser, before far land's haze.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D gHitT;
+layout(set = 0, binding = 1) uniform usampler2D gIds;
+layout(set = 0, binding = 2) uniform sampler2D gNormal;
+layout(set = 0, binding = 3) uniform usampler2D sigDirect;     // shade.comp, splitWalk: how many blocks of water a ray went through
+layout(set = 0, binding = 4) uniform sampler2D transLut;
+layout(set = 0, binding = 5) uniform sampler3D air;
+layout(set = 0, binding = 6) uniform sampler3D rays;           // the near grid: does the sun reach a place, the share of the sky it sees (NearAir.java)
+layout(set = 0, binding = 7) uniform sampler3D open;
+layout(set = 0, binding = 8) uniform sampler2D weather0;
+layout(set = 0, binding = 9) uniform sampler2D weather1;
+layout(set = 0, binding = 10) uniform sampler3D cloudLight;
+layout(set = 0, binding = 11, rgba16f) uniform image2D colour;
+layout(set = 0, binding = 12, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#define skyViewLut transLut
+#include "skycommon.glsl"
+#include "skylookup.glsl"
+#include "farparams.glsl"
+layout(push_constant) uniform GlowPush { FarParams fp; int inside; int grid; };       // the eye is in water; the near grid is there
+#include "weathermap.glsl"
+#define WATER_MAP
+#include "water.glsl"
+#include "airgrid.glsl"
+#include "cloudshade.glsl"
+#include "skypicture.glsl"
+#include "neargrid.glsl"
+
+vec3 octDecode(vec2 e) {
+    vec3 v = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    if (v.z < 0.0) v.xy = (1.0 - abs(v.yx)) * vec2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(v);
+}
+// How much of the sun (x) and of the sky (y) a place from the eye gets; where the grid does not reach, as at its edge.
+vec2 reaches(vec3 v) {
+    if (grid == 0) return vec2(fp.lens.z);
+    vec4 q = fp.prevViewProj * vec4(fp.eye.xyz + v + fp.camDelta.xyz, 1.0);
+    if (fp.camDelta.w < 0.5 || q.w <= 0.0) return vec2(1.0);
+    vec3 at = vec3(q.xy / q.w * vec2(0.5, -0.5) + 0.5, nearSlice(length(v)));
+    float sun = textureLod(rays, at, 0.0).a;
+    if (fp.fogWaves.z > 1.5) sun *= cloudShade(vec3(v.x, v.y + fp.eye.w, v.z));       // with clouds in the grid its rays leave them out
+    return vec2(mix(sun, 1.0, smoothstep(192.0, 256.0, length(v))), min(1.3 * textureLod(open, at, 0.0).x, 1.0));
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(px, fp.dims.xy))) return;
+    uint kind = texelFetch(gIds, px, 0).r & 255u;
+    if (inside == 0 && kind != 2u) return;
+    float z = texelFetch(gHitT, px, 0).r;
+    vec2 uv = (vec2(px) + 0.5 + fp.jitter.xy) / vec2(fp.dims.xy);
+    vec4 far = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
+    vec3 d = normalize(far.xyz / far.w - fp.eye.xyz), from = vec3(0.0);
+    float len = z < 0.0 ? 1e4 : z, depth = fp.waterHere.w, share = 1.0;
+    if (inside == 0) {
+        from = d * z;
+        vec3 n = octDecode(texelFetch(gNormal, px, 0).rg);
+        if (dot(n, d) > 0.0) n = -n;
+        share = 1.0 - waterMirror(-dot(n, d));
+        d = refract(d, n, 1.0 / 1.333);
+        depth = n.y > 0.5 ? 0.0 : 0.5;                 // from the side: nobody knows how much lies above
+        uint code = texelFetch(sigDirect, px, 0).r >> 24u;
+        float soft = fract(52.9829189 * fract(dot(vec2(px), vec2(0.06711056, 0.00583715)))) - 0.5;       // 255 steps to 4,000 blocks
+        len = code == 0u ? 0.0 : exp2((float(code) + soft) * (12.0 / 255.0)) - 1.0;
+    }
+    if (len < 0.01) return;
+    if (d.y > 0.0) len = min(len, depth / max(d.y, 1e-4) + 0.05);        // not beyond the surface
+    Water w = waterOf(waterWhat(from.xz));
+    vec3 sl = sunLight(), ml = moonLight();
+    bool day = dot(sl, vec3(1.0)) >= dot(ml, vec3(1.0));
+    vec3 dir = day ? sky.sunDir.xyz : sky.moonDir.xyz, full = (day ? sl : ml) * smoothstep(-0.02, 0.05, dir.y);
+    // where along the way most of it comes from: three places, evenly spread over what is seen of the water
+    float see = min(w.see.b, w.see.g), seen = 1.0 - exp(-see * len);
+    vec2 got = vec2(0.0);
+    for (int i = 0; i < 3; i++) got += reaches(from + d * min(-log(1.0 - seen * (float(i) + 0.5) / 3.0) / see, len)) / 3.0;
+    vec3 up = texelFetch(air, ivec3(0, 0, AIR_SIDES), 0).rgb;
+    if (fp.cloudLife.w > 0.0) up = mix(up, texelFetch(air, ivec3(8, 0, AIR_SIDES), 0).rgb, skyUnder(fp.eye.w));
+    vec3 sum = waterGlow(w, d, dir, full * got.x, up * got.y, depth, len) * share;
+    imageStore(colour, px, vec4(imageLoad(colour, px).rgb + sum, 1.0));
+}

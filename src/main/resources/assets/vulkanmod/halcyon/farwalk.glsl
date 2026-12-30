@@ -98,6 +98,28 @@ bool farColumn(bool plants, uint tile, uint code, float y0, float y1, uint enter
     return found;
 }
 
+// Blocks of water before a ray that is in it where the loaded chunks end: 0 when the column it comes into has none at its height. v, d as o, d below.
+float farWaterWay(vec3 v, vec3 d) {
+    vec2 p = v.xz + d.xz / max(length(d.xz), 1e-4) * 0.75;
+    int S = fp.dims.w * 64;
+    for (int L = 0; L < fp.dims.z; L++) {
+        ivec2 c = ivec2(floor((p + fp.level[L].xy) * fp.level[L].w));
+        if (((c.x | c.y) & ~(S - 1)) != 0) continue;
+        uint tile = fp.tables.v[(L * fp.dims.w + (c.y >> 6)) * fp.dims.w + (c.x >> 6)];
+        if (tile == 0u) continue;
+        uint w = fp.columns.v[tile * 4096u + farMorton(uvec2(c & 63))], n = w >> 20, r = fp.runBase.v[2u * tile] + (w & 0xFFFFFu);
+        for (uint i = 0u; i < n; i++) {
+            uint a = fp.runs.v[r + i];
+            if ((fp.colours.v[a >> 12u & 0xFFFFu] >> 24 & 1u) == 0u || a >> 28 == 15u) continue;
+            float top = float(a & 4095u) + fp.bend.z, bottom = i + 1u < n ? float(fp.runs.v[r + i + 1u] & 4095u) + fp.bend.z : -1e9;
+            if (v.y > top || v.y < bottom) continue;
+            return d.y > 1e-3 ? (top - v.y) / d.y : 1e4;
+        }
+        return 0.0;
+    }
+    return 1e4;       // no land known there: as before, the sea goes on
+}
+
 // o: from the eye in x and z, world height in y. Looks between t and tmax. plants: stop at those, too (farCross); near_: it goes on where it stopped.
 bool farWalkOf(bool plants, bool near_, vec3 o, vec3 d, float t, float tmax, out FarHit h) {
     float k = fp.bend.x * dot(d.xz, d.xz);

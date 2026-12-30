@@ -33,7 +33,7 @@ class FogModelTest {
         CloudModel.cloud(v, 0, cloud, 0);
         assertEquals(FogModel.valley(v, 0), haze[HazeModel.FOG]);
         assertEquals(FogModel.steam(v, 0), cloud[CloudModel.STEAM]);
-        assertEquals(WeatherSource.VALUES, 26);
+        assertEquals(WeatherSource.VALUES, 29);
         assertEquals(FogModel.forest(v, 0), cloud[CloudModel.FOREST]);
     }
 

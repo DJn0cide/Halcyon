@@ -1,7 +1,7 @@
-// Numbers of the weather at a place, from the three squares of points (HazeAir.java). g: which four: 0 haze and fog in hollows, 1 to 5 the clouds' (CloudModel.java), 2.w steam over water.
+// Numbers of the weather at a place, from the three squares of points (HazeAir.java). g: which four: 0 haze and fog in hollows, 1 to 5 the clouds' (CloudModel.java), 2.w steam over water, 6 what is in the water.
 // The including shader has farparams.glsl and declares weather0 and weather1. p: from the eye.
 vec4 weatherOf(sampler2D of, int first, vec2 p, int g) {
-    vec2 size = vec2(192.0, 384.0);
+    vec2 size = vec2(192.0, 448.0);
     for (int i = 0; i < 3; i++) {
         vec4 q = fp.weather[first + i];
         vec2 at = (p + q.xy) * q.z;

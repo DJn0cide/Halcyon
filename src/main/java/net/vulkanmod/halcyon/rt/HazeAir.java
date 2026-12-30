@@ -21,9 +21,9 @@ import java.util.concurrent.Executors;
 import static org.lwjgl.vulkan.VK12.*;
 
 /** The haze by the weather on the card: {@link WeatherGrid}'s two marks as two images, three squares side by side in each; the haze in the first 64 rows,
- * the clouds' numbers (CloudModel) in the next five times 64. Whoever knows the weather: entry point "halcyon:weather". */
+ * the clouds' numbers (CloudModel) in the next five times 64, what is in the water in the last. Whoever knows the weather: entry point "halcyon:weather". */
 final class HazeAir {
-    private static final int W = WeatherGrid.GRIDS * WeatherGrid.ACROSS, H = WeatherGrid.ACROSS, GROUPS = 1 + CloudModel.VALUES / 4, ROWS = H * GROUPS, BYTES = W * ROWS * 8;
+    private static final int W = WeatherGrid.GRIDS * WeatherGrid.ACROSS, H = WeatherGrid.ACROSS, GROUPS = 1 + CloudModel.VALUES / 4 + 1, ROWS = H * GROUPS, BYTES = W * ROWS * 8;
     static final int PARAM_BYTES = 112;
 
     private static List<WeatherSource> sources;
@@ -36,7 +36,7 @@ final class HazeAir {
     static float soaked(Level level, double x, double z, float[] out) {
         float[] same = fixed;
         WeatherSource s = same != null || level == null ? null : source();
-        WeatherGrid.Ask ask = ask(s, same);
+        WeatherGrid.Ask ask = ask(s, same, same != null && level != null ? source() : null);
         if (ask == null) return 0;
         double now = s == null ? 0 : s.seconds();
         float sum = 0;
@@ -75,6 +75,7 @@ final class HazeAir {
         double t = 15, damp = 0.6;
         float[] v = new float[WeatherSource.VALUES + 4];
         v[WeatherSource.GROUND] = v[WeatherSource.LOWLAND] = (float) PlanetModel.SURFACE_Y;
+        v[WeatherSource.ALGAE] = Float.NaN;               // not said: as the world has it
         for (String part : text.split("[,;]")) {
             String[] kv = part.split("[=:]");
             float f = Float.parseFloat(kv[1].trim());
@@ -98,6 +99,9 @@ final class HazeAir {
                 case "plants" -> v[WeatherSource.PLANTS] = f;
                 case "chill" -> v[WeatherSource.CHILL] = f;
                 case "breath" -> v[WeatherSource.BREATH] = f;
+                case "dirt" -> v[WeatherSource.DIRT] = f;
+                case "algae" -> v[WeatherSource.ALGAE] = f;
+                case "peat" -> v[WeatherSource.PEAT] = f;
                 case "lake" -> v[WeatherSource.WATER_TEMPERATURE] = f;
                 case "water" -> v[WeatherSource.WATER] = f;
                 case "ground" -> v[WeatherSource.GROUND] = v[WeatherSource.LOWLAND] = f;
@@ -127,7 +131,7 @@ final class HazeAir {
     static boolean here(Level level, double x, double z, float[] out) {
         float[] same = fixed;
         WeatherSource s = same != null || level == null ? null : source();
-        WeatherGrid.Ask ask = ask(s, same);
+        WeatherGrid.Ask ask = ask(s, same, same != null && level != null ? source() : null);
         if (ask == null) return false;
         ask.fill(s == null ? 0 : s.seconds(), x, z, 1, 1, out);
         return true;
@@ -137,7 +141,7 @@ final class HazeAir {
     static boolean at(Level level, double seconds, double x, double z, float[] out) {
         float[] same = fixed;
         WeatherSource s = same != null || level == null ? null : source();
-        WeatherGrid.Ask ask = ask(s, same);
+        WeatherGrid.Ask ask = ask(s, same, same != null && level != null ? source() : null);
         if (ask == null) return false;
         ask.fill(seconds, x, z, 1, 1, out);
         return true;
@@ -161,12 +165,23 @@ final class HazeAir {
         return s == null ? Double.NaN : s.lava(x, z);
     }
 
-    static WeatherGrid.Ask ask(WeatherSource s, float[] same) {
+    static WeatherGrid.Ask ask(WeatherSource s, float[] same) { return ask(s, same, null); }
+
+    /** world: knows what is in the water where fixed weather does not say it. */
+    private static WeatherGrid.Ask ask(WeatherSource s, float[] same, WeatherSource world) {
         if (same == OFF) return null;
         if (same != null) return (seconds, x0, z0, step, across, out) -> {
+            boolean unsaid = Float.isNaN(same[WeatherSource.ALGAE]);
+            if (unsaid && world != null) world.fill(world.seconds(), x0, z0, step, across, out);
             for (int i = 0; i < across * across; i++) {
                 int o = i * WeatherSource.VALUES;
+                float dirt = out[o + WeatherSource.DIRT], algae = out[o + WeatherSource.ALGAE], peat = out[o + WeatherSource.PEAT];
                 System.arraycopy(same, 0, out, o, WeatherSource.VALUES);
+                if (unsaid) {
+                    out[o + WeatherSource.DIRT] = world == null ? 0 : dirt;
+                    out[o + WeatherSource.ALGAE] = world == null ? WaterHere.SEA : algae;
+                    out[o + WeatherSource.PEAT] = world == null ? 0 : peat;
+                }
                 double spot = same[WeatherSource.VALUES + 2];
                 if (spot <= 0) continue;
                 double far = Math.hypot(x0 + i % across * step - same[WeatherSource.VALUES], z0 + i / across * step - same[WeatherSource.VALUES + 1]) / spot;
@@ -202,7 +217,7 @@ final class HazeAir {
         double wall = System.nanoTime() * 1e-9;
         WeatherSource clock = s != null || level == null ? s : source();
         seconds = clock != null ? clock.seconds() : level == null ? 0 : level.getDayTime() / 20.0;
-        boolean anew = grid.update(s != null ? s.seconds() : 0, wall, x, z, ask(s, same));
+        boolean anew = grid.update(s != null ? s.seconds() : 0, wall, x, z, ask(s, same, same != null && level != null ? source() : null));
         if (fresh || anew) upload(cb, slot, outer, anew ? grid.after() : null);
         for (int i = 0; i < 2; i++) {
             WeatherGrid.Grids g = i == grid.afterIndex() ? grid.after() : grid.before();
@@ -235,7 +250,7 @@ final class HazeAir {
             for (int g = 0; g < WeatherGrid.GRIDS; g++) for (int y = 0; y < H; y++) for (int x = 0; x < H; x++) {      // squares side by side: row by row
                 int i = (g * H + y) * H + x;
                 for (int k = 0; k < GROUPS; k++) for (int c = 0; c < 4; c++)
-                    out.put(((k * H + y) * W + g * H + x) * 4 + c, Float.floatToFloat16(k == 0 ? g_.haze()[i * HazeModel.VALUES + c] : g_.clouds()[i * CloudModel.VALUES + (k - 1) * 4 + c]));
+                    out.put(((k * H + y) * W + g * H + x) * 4 + c, Float.floatToFloat16(k == 0 ? g_.haze()[i * HazeModel.VALUES + c] : k == GROUPS - 1 ? g_.water()[i * 4 + c] : g_.clouds()[i * CloudModel.VALUES + (k - 1) * 4 + c]));
             }
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), stagingAlloc[slot], 0, BYTES);
             var m = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_READ_BIT).dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT);

@@ -415,6 +415,7 @@ public final class PrimaryPass {
                 DenoisePass.record(cb, slot, stack, new Denoiser.Inputs(ShadePass.signals(), gbuffer, UpscalePass.sceneColorImage(), UpscalePass.sceneColorView(), frame));
                 AccelFrame.stamp(cb, slot, 13);
             }
+            if (up && ShadePass.denoise && ShadePass.dispatchedLastRecord()) WaterPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), ShadePass.signals());
             if (up && ShadePass.dispatchedLastRecord()) FarPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), ShadePass.denoise ? ShadePass.signals() : null);
             if (up && ShadePass.dispatchedLastRecord()) {
                 boolean over = cam[1] + eye.y > CloudPass.foot();      // from above the clouds lie before the fog

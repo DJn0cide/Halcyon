@@ -41,4 +41,5 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 rainAir;     // rain in the air (rainair.glsl, RainPass.air): x how much mist close by (RainPass.mistOf; 0: none), y the share of it that is snow, zw how far a drop goes sideways a block down
     vec4 rainFall;    // xz the camera less the way the wind has carried the sheets, mod 1024, y how far the swathes have fallen, w 1 when the eye is near the open land, 0 deep below it
     vec4 strike;      // lightning lit now: xyz from the camera, w how bright (0: none)
+    vec4 waterHere;   // the water around the eye (WaterHere.java): xyz earth, plants, peat in it (water.glsl), w blocks of it over the eye (0: not in water)
 };

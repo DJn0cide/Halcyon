@@ -2,7 +2,6 @@
 // The including shader has farwalk.glsl and skylookup.glsl before this, and the table of the air as "air" (far_air.comp, airgrid.glsl).
 const float SHADOWS = 0.25 / 1.5;   // a quarter of the land's reach (bend.w is 1.5 times it): beyond it only the sides' own shade (user's decision, 2026-12-23)
 // Matched to the loaded chunks by drawing both ways (debug/far-terrain/profile.md, T1).
-const vec3 FAR_WATER_SIGMA = vec3(100.0, 20.0, 8.0) / 255.0;   // as in shade.comp
 const float LAMP_POWER = 14.0;                        // LightList.POWER
 const float FAR_EMIT = 4.0;                           // as in shade.comp
 const float LEAF_TOP = 0.85, LEAF_THROUGH = 0.35, LEAF_OPEN = 0.7;
@@ -223,6 +222,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
         return farColourAt(h.colour, h.side, o + d * h.t) * (farCaveLit(farAt >> 12u, vec3(float(farEven(farAt & 4095u)) + 0.5, y, float(farEven((farAt & 4095u) >> 1u)) + 0.5) + FAR_NORMAL[h.side] * vec3(4.0 / farWide + 0.5, 6.0, 4.0 / farWide + 0.5)) * (FAR_CAVE_SIDE[h.side] * FAR_CAVE_BOUNCE) + FAR_EMIT * shine * shine);
     }
     if (!farInWater && from > 0.0 && h.t <= from + 1e-3 && h.deep > 8.0) { farCave = fp.origin[0].z > 0; return vec3(0.0); }       // land cut open where the loaded chunks end: inside it is dark
+    if (h.side >= 2u && h.deep < 1.0 && (fp.colours.v[h.colour] >> 24 & 1u) != 0u) h.side = 0u;       // loaded water ends a ninth of a block lower: no edge there
     vec3 n = FAR_NORMAL[h.side], x = o + d * h.t, sun, open;
     x.y += fp.bend.x * dot(d.xz, d.xz) * h.t * h.t;
     x += n * max(0.02, h.t * 2e-5);
@@ -266,8 +266,8 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
     open += farLamps(at, wide, x.y - fp.bend.z, h.side);
     c *= skin;             // only now: what the land around throws back is no single texel
     if (farInWater) {       // the bed under loaded water that ends here: light comes down to it through the water
-        float down = h.deep / sqrt(1.0 - (1.0 - s.dir.y * s.dir.y) / 1.777);
-        return c * (open * exp(-FAR_WATER_SIGMA * h.deep * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
+        Water w = waterOf(waterWhat(x.xz));
+        return c * (open * exp(-w.lit * (h.deep * WATER_SKY)) + sun * exp(-w.lit * (h.deep * waterSlant(s.dir.y))));
     }
     vec3 sum = c * (open + sun + FAR_EMIT * glow * glow);
     if (steps > 0.0) {
@@ -288,9 +288,11 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
     }
     if (water) {            // the bed of its own column through as much water as lies on it
         float depth = max(0.0, x.y - (float(under & 4095u) + fp.bend.z));
-        float seen = depth / sqrt(1.0 - (1.0 - d.y * d.y) / 1.777), down = depth / sqrt(1.0 - (1.0 - s.dir.y * s.dir.y) / 1.777);
+        float seen = depth * waterSlant(d.y), slant = waterSlant(s.dir.y);
+        Water w = waterOf(waterWhat(x.xz));
         vec3 bed = (under >> 12 & 0xFFFFu) == 0u ? vec3(0.0) : farColour(under >> 12 & 0xFFFFu);
-        sum = bed * exp(-FAR_WATER_SIGMA * seen) * (open * exp(-FAR_WATER_SIGMA * depth * 1.2) + sun * exp(-FAR_WATER_SIGMA * down));
+        sum = bed * exp(-w.see * seen) * (open * exp(-w.lit * (depth * WATER_SKY)) + sun * exp(-w.lit * (depth * slant)))
+            + waterGlow(w, waterBent(d), s.dir, s.full * lit * smoothstep(-0.02, 0.05, s.dir.y), farAround(0u, x.y), 0.0, seen);       // as water_glow.comp, or the edge shows
     }
     if (water || (kind & FAR_SHINY) != 0u && top) {
         vec3 r = normalize(vec3(d.x, max(-slope, 0.004), d.z)), seen = skyOver(normalize(vec3(d.x, max(-d.y, 0.02), d.z)), x.y, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb, skyPicture).rgb;
@@ -306,7 +308,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
             seen = (mk & FAR_WATER) != 0u ? seen : mix(seen, mc * (mopen + msun + FAR_EMIT * mg * mg), passes);
         }
 #endif
-        sum = mix(sum, seen, farMirror(-slope));
+        sum = mix(sum, seen, water ? waterMirror(max(-slope, 0.02)) : farMirror(-slope));
     }
     return sum;
 }
