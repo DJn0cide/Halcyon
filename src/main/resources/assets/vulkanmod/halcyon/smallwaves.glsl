@@ -17,8 +17,8 @@ vec4 smallPatch(int i, ivec2 c, vec2 rel) {
     vec4 g = textureLod(smallMap, vec3(vec2(co * rel.x - si * rel.y, si * rel.x + co * rel.y) + smallPart(h), (float(i) + 0.5) / 3.0), 0.0);
     return vec4(co * g.x + si * g.y, co * g.y - si * g.x, co * g.z + si * g.w, co * g.w - si * g.z);
 }
-vec4 smallTile(int i, vec2 p) {
-    vec2 v = wp.smallAt[i].xy + p * wp.smallAt[i].z, s = vec2(v.x - 0.5 * v.y, v.y), f = fract(s), r = vec2(f.x + 0.5 * f.y, f.y);
+vec4 smallTileAt(int i, vec2 v) {
+    vec2 s = vec2(v.x - 0.5 * v.y, v.y), f = fract(s), r = vec2(f.x + 0.5 * f.y, f.y);
     ivec2 c = ivec2(floor(s));
     bool upper = f.x + f.y >= 1.0;
     vec3 w = upper ? vec3(f.x + f.y - 1.0, 1.0 - f.x, 1.0 - f.y) : vec3(1.0 - f.x - f.y, f.y, f.x);
@@ -27,6 +27,7 @@ vec4 smallTile(int i, vec2 p) {
              + w.y * smallPatch(i, c + ivec2(0, 1), r - vec2(0.5, 1.0)) + w.z * smallPatch(i, c + ivec2(1, 0), r - vec2(1.0, 0.0));
     return sum / length(w);
 }
+vec4 smallTile(int i, vec2 p) { return smallTileAt(i, wp.smallAt[i].xy + p * wp.smallAt[i].z); }
 
 // Gusts: patches of stronger and weaker wind that drift with it and never come again; about -1 to 1
 float gustNoise(int i, vec2 p, float size) {
@@ -65,7 +66,8 @@ vec3 windAt(vec2 p) { return fp.weatherOn.y > 0.0 ? weatherAt(p, 7).xyz : wp.win
 // Slopes of the small waves at p (from the eye; y blocks over it), z: the variance of those no pixel shows, w: of all. Every wave keeps its true size however far it is: longer ones in place of
 // those too fine to see looked like another lake from high up (user, 2026-12-30). d: the ray, wide: a pixel across it. On the water a pixel is long and narrow, so its length is looked at in
 // up to LOOKS places: the waves that lie along it stay sharp LOOKS times as far as with one look as wide as the pixel is long.
-// smallFine: variance of the ripples shorter than the finest tile has, a hand's width and less. Only the sun's glow knows them: they spread its disc, a mirrored sky hardly shows them
+// smallFine: how far the normal turns within the pixel. Only the sun's glow knows it: it spreads the disc by that much and no more, so close by the sun is as sharp as in a mirror (user, 2026-12-30).
+// Ripples shorter than the finest tile has, a hand's width and less, count only where a pixel is as wide as they are
 float smallFine;
 const float LOOKS = 4.0;
 vec4 smallAt(vec2 p, float y, vec3 d, float wide, bool sea) {
@@ -76,10 +78,9 @@ vec4 smallAt(vec2 p, float y, vec3 d, float wide, bool sea) {
     float u = length(wind.xy) * there.x;
     if (u < 0.3) return vec4(0.0);
     u *= max(1.0 + clamp(1.1 * (wind.z - 0.25), 0.0, 0.8) * gustAt(p, wide), 0.1);
-    float all_ = 0.00512 * u * smoothstep(0.7, 2.5, u), longest = 0.8 * u * u, over = wp.wind.w * all_, whole = over;          // Cox and Munk 1954; the longest waves this wind can raise
-    smallFine = 0.06 * all_;
+    float all_ = 0.00512 * u * smoothstep(0.7, 2.5, u), longest = 0.8 * u * u, whole = wp.wind.w * all_, long_ = wide / max(abs(d.y), 0.02), over = whole * smoothstep(0.02, 0.2, long_);          // Cox and Munk 1954; the longest waves this wind can raise
+    smallFine = 0.06 * all_ * smoothstep(0.02, 0.2, long_);
     vec2 slope = vec2(0.0), way = d.xz / max(length(d.xz), 1e-4);
-    float long_ = wide / max(abs(d.y), 0.02);
     for (int i = 0; i < 3; i++) {
         float grown = middle[i] / max(longest, 1e-3), half_ = 0.5 * all_ * wp.smallAt[i].w / (1.0 + grown * grown) * exp2(min(there.y - needs[i], 0.0));
         whole += 2.0 * half_;
@@ -87,6 +88,8 @@ vec4 smallAt(vec2 p, float y, vec3 d, float wide, bool sea) {
         vec2 size = shortest[i] * vec2(1.0, 2.1), shown = 1.0 - smoothstep(vec2(0.2), vec2(0.75), max(wide, long_ / looks) / size);      // two pixels a wave are the least that show it: more of them weave patterns
         if (looks > 1.0) { vec2 l = 1.6 * long_ / size; over += dot(half_ * shown * shown, 1.0 - inversesqrt(1.0 + l * l)); }       // the waves across the pixel's length cancel out in it (middle ones: twice the shortest)
         over += dot(vec2(half_), 1.0 - shown * shown);
+        vec2 turns = shown * (4.2 * long_ / looks) / size;        // 2 pi over the half's middle wave
+        smallFine += half_ * dot(turns, turns) / 12.0;
         if (shown.y <= 0.0 || half_ < 1e-6) continue;
         vec4 g = vec4(0.0);
         for (float k = 0.5; k < looks; k++) g += smallTile(i, p + way * (long_ * (k / looks - 0.5)));

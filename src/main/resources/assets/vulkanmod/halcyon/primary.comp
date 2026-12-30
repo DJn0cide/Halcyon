@@ -207,6 +207,7 @@ void shade(uvec2 id) {
     float rough = 1.0, metal = 0.0, emis = 0.0;
     vec4 pm = vec4(0.0);   // the pack's material here, 0: none
     vec3 bump = vec3(0.0);   // the pack's normal here, 0: none
+    bool still = false;      // water that stands against glass
     uvec2 m2 = uvec2(0u);   // the hit's material row words (flags for the ids target)
 #ifdef DEPTH_CHECK
     uint lost = 0u;   // 1: the hit has no vertices any more (drawn grey), 2: they are not where the ray hit (the structure is out of date)
@@ -297,6 +298,12 @@ void shade(uvec2 id) {
                 }
 #endif
                 vec4 tex = textureLod(atlasTex, uv, lod);
+                if (((m.x >> 24) & 255u) == 1u && mask == MASK_WATER) {        // its corners have normals for a colour (WaterNormals.java); sea.comp reads what goes out as the bent normal
+                    bump = col * (255.0 / 127.0) - 128.0 / 127.0;
+                    if (dot(nrm, dir) > 0.0) bump = -bump;
+                    col = vec3(0.25, 0.46, 0.9);
+                    still = wd.w[v0 + 3u] >> 24 == 0u;
+                }
                 albedo = tex.rgb * col;
                 if ((m.x >> 24) == 2u) {
                     framed = mask != MASK_WATER && tex.a > 0.5;          // the solid texels of a glass block
@@ -403,7 +410,8 @@ void shade(uvec2 id) {
     imageStore(gAlbedo, px, vec4(albedo, 1.0));
     imageStore(gNormal, px, vec4(octEncode(nrm), 0.0, 0.0));
     imageStore(gMaterial, px, vec4(rough, metal, emis, pm.a));
-    if (dot(bump, bump) > 0.0) {   // a texel that faces away from the viewer is seen from the side at most
+    if (kind == KIND_WATER && pm.a == 0.0) bump = dot(bump, bump) > 0.01 ? normalize(bump) : nrm;
+    else if (dot(bump, bump) > 0.0) {   // a texel that faces away from the viewer is seen from the side at most
         bump = normalize(bump);
         float away = dot(bump, dir);
         if (away > -0.05) bump = normalize(bump - dir * (away + 0.05));
@@ -419,7 +427,7 @@ void shade(uvec2 id) {
     }
     imageStore(gShadeNormal, px, vec4(octEncode(bump), 0.0, 0.0));
     // ids: kind (8 bits) | material row (16 bits) | flags (8 bits), docs/plans/M4/contract.md
-    uint flags = ((m2.y & 3u)) | ((((m2.x >> 16) & 255u) != 0u ? 1u : 0u) << 2) | (((m2.x >> 24) & 3u) << 3) | (rained > 0.0 ? 32u : 0u);          // 32: shade.comp reads this pixel's own material
+    uint flags = ((m2.y & 3u)) | ((((m2.x >> 16) & 255u) != 0u ? 1u : 0u) << 2) | (((m2.x >> 24) & 3u) << 3) | (rained > 0.0 || still ? 32u : 0u);          // 32: shade.comp reads this pixel's own material; of water: it stands still (sea.comp takes it away)
     imageStore(gIds, px, uvec4(kind | ((row & 0xFFFFu) << 8) | (flags << 24), 0u, 0u, 0u));
     imageStore(gMotion, px, vec4(motion, 0.0, 0.0));
 

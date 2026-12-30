@@ -168,7 +168,7 @@ final class WavePass {
         b.putFloat((float) (x / WaterSource.PLACE - state.placeX)).putFloat((float) (z / WaterSource.PLACE - state.placeZ)).putFloat((float) (1 / WaterSource.PLACE)).putFloat(quality.points);
         b.putFloat((float) (x / SeaState.NEAR_STEP - state.nearX - 0.5)).putFloat((float) (z / SeaState.NEAR_STEP - state.nearZ - 0.5)).putFloat(1f / SeaState.NEAR_STEP).putFloat(quality.steps);
         boolean far = !Double.isNaN(state.farX);
-        b.putFloat(far ? (float) ((x - state.farX) / SeaState.FAR_STEP) : 0).putFloat(far ? (float) ((z - state.farZ) / SeaState.FAR_STEP) : 0).putFloat(1f / SeaState.FAR_STEP).putFloat(0);
+        b.putFloat(far ? (float) ((x - state.farX) / SeaState.FAR_STEP) : 0).putFloat(far ? (float) ((z - state.farZ) / SeaState.FAR_STEP) : 0).putFloat(1f / SeaState.FAR_STEP).putFloat((float) (now - 1536 * Math.floor(now / 1536)));      // whole turns of runningwater.glsl
         boolean flat = quality == WaterQuality.Waves.FLAT;
         small.put(b, x, z);
         state.shelter.put(b, x, y, z);

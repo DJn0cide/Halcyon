@@ -1079,7 +1079,7 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         }
         vec3 cn = gClearN;
 #ifdef FARLAND
-        if (it == 0u && inM && h.mask == MASK_WATER && imageLoad(gIds, ivec2(gl_GlobalInvocationID.xy)).r >> 30u == 2u) cn = octDecode(imageLoad(gNormal, ivec2(gl_GlobalInvocationID.xy)).rg);      // the surface from below (sea.comp)
+        if (it == 0u && inM && h.mask == MASK_WATER && imageLoad(gIds, ivec2(gl_GlobalInvocationID.xy)).r >> 30u >= 2u) cn = octDecode(imageLoad(gNormal, ivec2(gl_GlobalInvocationID.xy)).rg);      // the surface from below (sea.comp)
 #endif
         float cosi = abs(dot(cn, d));
         float eta = h.front ? 1.0 / iorOf(h.row) : iorOf(h.row);
@@ -1176,10 +1176,10 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     bool surface = false;
 #ifdef FARLAND
     // A wave (sea.comp): the first hit lies on it, while the scene's sea is flat. Its two rays begin beyond that level, or they would meet the water a second time
-    uint moved = imageLoad(gIds, ivec2(gl_GlobalInvocationID.xy)).r >> 30u;      // 1: it stands higher or lower than the level, 2: only its normal is that of small waves
-    bool wave = !inM && moved != 0u || moved == 1u;
+    uint moved = imageLoad(gIds, ivec2(gl_GlobalInvocationID.xy)).r >> 30u;      // 1: it stands higher or lower than the level, 2: only its normal is that of small waves, 3: so it is, but it runs down a slope or falls
+    bool runs = moved == 3u, wave = !inM && moved == 2u || moved == 1u;
     float level = moved == 1u ? o.y + fp.sea.x : o.y + d.y * tFirst, rough = 0.0, fine = 0.0;
-    if (wave) { vec2 steep = imageLoad(gShadeNormal, ivec2(gl_GlobalInvocationID.xy)).rg; rough = steep.x * steep.x; fine = steep.y * steep.y; }
+    if (wave || runs) { vec2 steep = imageLoad(gShadeNormal, ivec2(gl_GlobalInvocationID.xy)).rg; rough = steep.x * steep.x; fine = steep.y * steep.y; }
     if (wave) {
         ivec2 px = ivec2(gl_GlobalInvocationID.xy);
         f.p = o + d * tFirst; f.n = vec3(0.0, 1.0, 0.0); f.t = dist = tFirst; f.row = imageLoad(gIds, px).r >> 8 & 0xFFFFu; f.mask = MASK_WATER; f.front = !inM; f.albedo = vec3(1.0); f.alpha = 1.0; f.pack = 0u;
@@ -1214,7 +1214,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         eta = f.front ? 1.0 / iorOf(f.row) : iorOf(f.row);
         fn = gClearN;
 #ifdef FARLAND
-        if (inM && moved == 2u && f.mask == MASK_WATER) fn = octDecode(imageLoad(gNormal, ivec2(gl_GlobalInvocationID.xy)).rg);      // the surface from below
+        if ((inM && moved == 2u || runs) && f.mask == MASK_WATER) fn = octDecode(imageLoad(gNormal, ivec2(gl_GlobalInvocationID.xy)).rg);      // the surface from below
 #endif
         share = wave && !inM ? waterMirrorRough(max(-dot(fn, d), 0.0), rough) : fresnelDielectric(abs(dot(fn, d)), eta);
         if (f.front && !isWaterRow(f.row)) share = 2.0 * share / (1.0 + share);
@@ -1275,7 +1275,8 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             if (h.front) w.deep++;
             w.wet = isWaterRow(h.row);
             bool pane = !h.front && !isWaterRow(h.row), turn = back > 0.97;
-            if (!pane && back > 0.03 && !turn) { w.mixed = true; turn = rnd() < back; }
+            // At water behind water a few rays in a hundred turned back were dark specks all over a fall: water's own light has no denoiser
+            if (!pane && back > (w.wet ? 0.15 : 0.03) && !turn) { w.mixed = true; turn = rnd() < back; }
             float dim = h.front && !turn ? frostOf(h.row) : 0.0;
             if (dim > 0.0) {
                 w.mixed = true;
@@ -1336,7 +1337,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             if (e[i].inM && e[i].wet) { e[i].light = vec3(0.0); e[i].water = 4000.0; }      // water without an end is dark: no sky behind it
             else {
                 vec3 s = skyFrom(at, way, false);
-                if (wave && !inM && i == 1u) {      // the sun is spread over the waves, a disc would be single white dots
+                if ((wave || runs) && !inM && i == 1u) {      // the sun: as sharp as a pixel can show the waves, for a disc alone would be single white dots far out
                     vec3 sl = sunLight(), ml = moonLight();
 #ifdef SUN_WATER
                     if (lum(sl) >= lum(ml)) sl *= sunKnown(); else ml *= sunKnown();        // none in a tree's shade

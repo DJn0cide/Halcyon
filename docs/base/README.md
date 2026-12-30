@@ -32,6 +32,7 @@ Mod id stays `vulkanmod`.
 | `render/chunk/build/renderer/FluidRenderer.java` | sets the fluid material; while ray tracing: no baked shade, no flipped second face (water counts once) |
 | `render/chunk/build/renderer/BlockRenderer.java` (again) | while ray tracing: faces with no transparent texel go to the solid layer (`material/OpaqueQuads`), so rays skip the alpha test; cutout blocks' side faces stay put (grass overlays lie in the same plane) |
 | `render/chunk/build/renderer/FluidRenderer.java` (again) | while ray tracing, lava stays in the solid layer |
+| `render/chunk/build/renderer/FluidRenderer.java` (a third time) | while ray tracing, water's corners carry smooth normals instead of a colour (`WaterNormals.java`) |
 | `render/vertex/TerrainRenderType.java` | `SOLID` is in both compact draw sets, so the raster pass draws those faces |
 | `vulkanmod.accesswidener` | `SpriteContents.originalImage` (the texel check) |
 | `render/chunk/build/task/BuildTask.java` | debug only: `WaterVolumeCheck.check` after the quads are written |

@@ -1,7 +1,7 @@
 #version 460
 // Where the camera's rays meet the waves of the sea (docs/plans/V2/water.md, "Waves"). The scene holds the sea flat; this pass runs right after the first rays and moves what they met onto the waves,
 // or puts a wave before what stood behind it. An eye among the waves (fp.sea.w: 2 dry in a trough under the flat level, 3 in the water) meets none of the flat sea: the first rays left it out, and
-// the surface is wherever this pass finds it, seen from inside when the eye is wet. It writes the first hit (highest two bits of IDS: 1 this water is a wave, 2 it lies flat and has small waves only), and for far land its own image.
+// the surface is wherever this pass finds it, seen from inside when the eye is wet. It writes the first hit (highest two bits of IDS: 1 this water is a wave, 2 it lies flat and has small waves only, 3 it runs down a slope or falls), and for far land its own image.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler3D seaMap;
@@ -13,7 +13,7 @@ layout(set = 0, binding = 5, r32f) uniform image2D gBehind;
 layout(set = 0, binding = 6, rg16_snorm) uniform image2D gNormal;
 layout(set = 0, binding = 7, r32ui) uniform uimage2D gIds;
 layout(set = 0, binding = 8, rg16f) uniform writeonly image2D gMotion;
-layout(set = 0, binding = 9, rg16_snorm) uniform writeonly image2D gRough;      // the texture's normal, which water has none of: x how steep the waves are that no pixel shows, y those only the sun's glow knows (smallFine)
+layout(set = 0, binding = 9, rg16_snorm) uniform image2D gRough;      // comes with the smooth normal of running water (primary.comp), goes with x how steep the waves are that no pixel shows, y those only the sun's glow knows (smallFine)
 layout(set = 0, binding = 10, rgba32ui) uniform writeonly uimage2D seaHit;       // x distance (below 0: none), y normal, z height over the flat level and variance of the slopes not in the normal, w steps and smallFine
 #include "farparams.glsl"
 #include "waves.glsl"
@@ -21,7 +21,9 @@ layout(push_constant) uniform SeaPush { FarParams fp; WaveParams wp; };
 #include "seamap.glsl"
 #include "weathermap.glsl"
 #include "smallwaves.glsl"
+#include "runningwater.glsl"
 
+float pow2(float v) { return v * v; }
 vec2 octEncode(vec3 n) {
     n /= abs(n.x) + abs(n.y) + abs(n.z);
     return n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
@@ -156,7 +158,16 @@ void main() {
     else if (!(under && top)) m = meet(d, eye, behind >= 0.0 ? behind : 4000.0, s, steps);
     bool wave = m >= 0.0 && (among || flat_ || t < 0.0 || s.x > 0.02);      // no crest: there the scene would have shown the flat sea, so it is none
     if (!wave) {
-        if (!top) return;
+        if (!top) {
+            if (t < 0.0 || (ids & 255u) != 2u || (ids >> 8 & 0xFFFFu) != uint(wp.sea.z)) return;
+            vec3 N = octDecode(imageLoad(gRough, px).rg);
+            vec4 run = (ids >> 29 & 1u) != 0u ? vec4(0.0) : runsAt(d * t, N, d, t * fp.lens.x);
+            n = waveLeaned(normalize(N + run.xyz), d, run.w, 0.02);
+            imageStore(gNormal, px, vec4(octEncode(n), 0.0, 0.0));
+            imageStore(gRough, px, vec4(sqrt(min(run.w, 1.0)), sqrt(1e-5 + 0.02 * min(pow2(t * fp.lens.x / 0.17), 1.0)), 0.0, 0.0));
+            imageStore(gIds, px, uvec4(ids & 0x1FFFFFFFu | 3u << 30, 0u, 0u, 0u));
+            return;
+        }
         m = t;
         behind = imageLoad(gBehind, px).r;
         s = flat_ ? seaAt(d.xz * t) : vec4(0.0, 0.0, 0.0, 1.0);
@@ -165,7 +176,16 @@ void main() {
     float wide = m * fp.lens.x * smallLong(d.y), shown = 1.0 - smoothstep(0.2, 0.8, wide / 40.0);
     vec4 small_ = smallAt(d.xz * m, flat_ || wave ? wp.sea.x : m * d.y, d, m * fp.lens.x, flat_ || wave);
     vec2 slope = s.yz * shown + small_.xy;
-    float rough = small_.z + (wave && shown < 1.0 ? longAt(d.xz * m).x * (1.0 - shown * shown) : 0.0);
+    float rough = small_.z;
+    if (!wave && !flat_) {         // a level block beside a slope: its corners lean already
+        vec3 N = octDecode(imageLoad(gRough, px).rg);
+        if (abs(N.y) < 0.99999 && abs(N.y) > 0.2) {
+            vec4 run = runsAt(d * t, N, d, t * fp.lens.x);
+            slope -= N.xz / N.y + run.xz;
+            rough += run.w;
+        }
+    }
+    rough += (wave && shown < 1.0 ? longAt(d.xz * m).x * (1.0 - shown * shown) : 0.0);
     n = normalize(vec3(-slope.x, 1.0, -slope.y));
     if (wave ? wet : under) n = -n;          // seen from below. A crest higher than the eye is not
     n = waveLeaned(n, d, rough, small_.w);
@@ -182,5 +202,5 @@ void main() {
     }
     imageStore(gNormal, px, vec4(oct, 0.0, 0.0));
     imageStore(gRough, px, vec4(sqrt(min(rough, 1.0)), sqrt(smallFine), 0.0, 0.0));
-    imageStore(gIds, px, uvec4(ids & 0x3FFFFFFFu | (wave ? 1u : 2u) << 30, 0u, 0u, 0u));
+    imageStore(gIds, px, uvec4(ids & 0x1FFFFFFFu | (wave ? 1u : 2u) << 30, 0u, 0u, 0u));
 }

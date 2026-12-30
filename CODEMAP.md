@@ -5791,7 +5791,7 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 - L175 `hash3(x)`
 - L180 `ramp(v)`
 - L189 `shade(id)`
-- L496 `main()`
+- L504 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/radcache.glsl`
@@ -5838,6 +5838,13 @@ Shared ray code of primary.comp and shade.comp: kinds, masks, triangle fetch fro
 - L222 `visibility(o, d, tmax)`
 <!-- /auto -->
 
+### `src/main/resources/assets/vulkanmod/halcyon/runningwater.glsl`
+Waves on water that runs: carried down slopes in two layers that take turns, drawn out down falls; added to the smooth normal by sea.comp.
+<!-- auto -->
+- L6 `runTile(i, v, long_, over)` — Both halves of a tile: slopes along v, as far as pixels show them
+- L14 `runsAt(p, N, d, wide)`
+<!-- /auto -->
+
 ### `src/main/resources/assets/vulkanmod/halcyon/sea.comp`
 After the first rays: moves what they met on the flat sea onto the waves, with the small waves in its normal; far land's sea in an image of its own.
 <!-- auto -->
@@ -5858,14 +5865,15 @@ After the first rays: moves what they met on the flat sea onto the waves, with t
 - L21 include seamap.glsl
 - L22 include weathermap.glsl
 - L23 include smallwaves.glsl
-- L25 `octEncode(n)`
-- L29 `chunkShown(c)`
-- L34 `octDecode(e)`
-- L40 `limitOf(first, across, at)` — The long waves at p, of the wind there, as far as the depth lets them: variance of their slopes, how high t...
-- L45 `longAt(p)`
-- L58 `meet(d, eye, most, s, steps)` — The first place where a ray from above comes down through the surface; below 0: none before most.
-- L108 `leave(d, eye, most, s, steps)` — The first place where a ray that began in the water comes out of it; below 0: none before most
-- L139 `main()`
+- L24 include runningwater.glsl
+- L27 `octEncode(n)`
+- L31 `chunkShown(c)`
+- L36 `octDecode(e)`
+- L42 `limitOf(first, across, at)` — The long waves at p, of the wind there, as far as the depth lets them: variance of their slopes, how high t...
+- L47 `longAt(p)`
+- L60 `meet(d, eye, most, s, steps)` — The first place where a ray from above comes down through the surface; below 0: none before most.
+- L110 `leave(d, eye, most, s, steps)` — The first place where a ray that began in the water comes out of it; below 0: none before most
+- L141 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/seamap.glsl`
@@ -5978,15 +5986,15 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L1041 `transparentWalk(o, d, inM)`
 - L1162 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
 - L1171 `splitWalk(o, d, inM, tFirst)`
-- L1386 `farWeight(e, o, n)`
-- L1393 `farLamp(o, n, level)`
-- L1437 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
-- L1441 `main()`
-- L1596 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
-- L1647 `main()`
-- L1725 `main()` — What the first pane of glass before a pixel mirrors: one ray, lit by what the radiance cache knows, so it n...
-- L1804 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L1872 `main()`
+- L1387 `farWeight(e, o, n)`
+- L1394 `farLamp(o, n, level)`
+- L1438 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
+- L1442 `main()`
+- L1597 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
+- L1648 `main()`
+- L1726 `main()` — What the first pane of glass before a pixel mirrors: one ray, lit by what the radiance cache knows, so it n...
+- L1805 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
+- L1873 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -6102,12 +6110,12 @@ The ripples at a place, for sea.comp and far.comp: wind there, shelter, drifting
 <!-- auto -->
 - L2 `smallHash(c)` — The small waves at a place (docs/plans/V2/water.md, "Waves"): as strong as the wind there, not at the eye.
 - L14 `smallPatch(i, c, rel)` — Slopes out of a tile without its repeating: the plane is cut into triangles, each corner takes the tile fro...
-- L20 `smallTile(i, p)`
-- L32 `gustNoise(i, p, size)` — Gusts: patches of stronger and weaker wind that drift with it and never come again; about -1 to 1
-- L39 `gustAt(p, wide)`
-- L45 `shelterAt(p, y, sea)` — How much of the wind reaches water at p, y blocks over the eye, and log2 of the blocks it came over water.
-- L71 `smallAt(p, y, d, wide, sea)`
-- L98 `waveLeaned(n, d, rough, all_)` — A side that faces away is hidden behind one that does not: what one sees there leans toward the eye as much.
+- L20 `smallTileAt(i, v)`
+- L33 `gustNoise(i, p, size)` — Gusts: patches of stronger and weaker wind that drift with it and never come again; about -1 to 1
+- L40 `gustAt(p, wide)`
+- L46 `shelterAt(p, y, sea)` — How much of the wind reaches water at p, y blocks over the eye, and log2 of the blocks it came over water.
+- L73 `smallAt(p, y, d, wide, sea)`
+- L101 `waveLeaned(n, d, rough, all_)` — A side that faces away is hidden behind one that does not: what one sees there leans toward the eye as much.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/soak.glsl`
@@ -6197,9 +6205,9 @@ Water as a body: contents to rates a block, mirror, bending, the light water sen
 - L30 `waterMirror(sine)` — How much flat water mirrors from above; sine: of the ray's height over it.
 - L37 `waterMirrored(d, n, rough)`
 - L43 `waterGlitter(d, n, l, rough, fine)` — The sun (l: to it) in those waves: what comes back of its light, given as sunLight() (that is what falls on...
-- L53 `waterSum(rate, see, depth, down, len)` — All of exp(-rate * depth) * exp(-see * s) along a way of len blocks that begins depth blocks down and gets ...
-- L69 `waterThrough(d, n, l, w, wide)` — How much more or less of the sun's light (l: to it) a wave (n) sends to the eye along d than flat water.
-- L79 `waterGlow(w, d, dir, full, up, depth, len)` — What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down.
+- L55 `waterSum(rate, see, depth, down, len)` — All of exp(-rate * depth) * exp(-see * s) along a way of len blocks that begins depth blocks down and gets ...
+- L71 `waterThrough(d, n, l, w, wide)` — How much more or less of the sun's light (l: to it) a wave (n) sends to the eye along d than flat water.
+- L81 `waterGlow(w, d, dir, full, up, depth, len)` — What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/water_glow.comp`

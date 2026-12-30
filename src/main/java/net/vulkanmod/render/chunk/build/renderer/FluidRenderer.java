@@ -178,6 +178,29 @@ public class FluidRenderer implements FluidRendering.DefaultRenderer {
             swHeight = this.calculateAverageHeight(region, fluid, height, t, v, mBlockPos.set(blockPos).offset(Direction.SOUTH.getNormal()).offset(Direction.WEST.getNormal()));
         }
 
+        // Running water: a normal for each corner instead of a colour (WaterNormals), over the open top and down the sides. Null: all of it is level, or nobody asks for one
+        final boolean normals = !Materials.bakedShading() && fluidState.is(FluidTags.WATER);
+        int[] tops = null, walls = null;
+        float north = 0, south = 0, west_ = 0, east_ = 0;
+        boolean anySide = rNf || rSf || rWf || rEf;
+        if (normals && (anySide || Math.abs(nwHeight - height) + Math.abs(neHeight - height) + Math.abs(swHeight - height) + Math.abs(seHeight - height) > 1e-4f)) {
+            north = this.getHeight(region, fluid, mBlockPos.set(posX, posY, posZ - 1), northState);
+            south = this.getHeight(region, fluid, mBlockPos.set(posX, posY, posZ + 1), southState);
+            west_ = this.getHeight(region, fluid, mBlockPos.set(posX - 1, posY, posZ), westState);
+            east_ = this.getHeight(region, fluid, mBlockPos.set(posX + 1, posY, posZ), eastState);
+            float nw = this.getHeight(region, fluid, mBlockPos.set(posX - 1, posY, posZ - 1)), ne = this.getHeight(region, fluid, mBlockPos.set(posX + 1, posY, posZ - 1));
+            float sw = this.getHeight(region, fluid, mBlockPos.set(posX - 1, posY, posZ + 1)), se = this.getHeight(region, fluid, mBlockPos.set(posX + 1, posY, posZ + 1));
+            tops = new int[4];
+            walls = new int[4];
+            for (int i = 0; i < 2; i++) {
+                int[] to = i == 0 ? tops : walls;
+                to[0] = WaterNormals.corner(height, west_, north, nw, -1, -1, i == 0);
+                to[1] = WaterNormals.corner(height, west_, south, sw, -1, 1, i == 0);
+                to[2] = WaterNormals.corner(height, east_, south, se, 1, 1, i == 0);
+                to[3] = WaterNormals.corner(height, east_, north, ne, 1, -1, i == 0);
+            }
+        }
+
         float x0 = (posX & 15);
         float y0 = (posY & 15);
         float z0 = (posZ & 15);
@@ -239,14 +262,15 @@ public class FluidRenderer implements FluidRendering.DefaultRenderer {
 
             // Two chunks' faces meet, but rays slip through between two structures now and then: a dotted line of bright bed. A hair of overlap at the sections' edges closes it.
             float lap = Materials.bakedShading() ? 0 : 1 / 1024f;
-            float west = (blockPos.getX() & 15) == 0 ? -lap : 0, east = (blockPos.getX() & 15) == 15 ? 1 + lap : 1, north = (blockPos.getZ() & 15) == 0 ? -lap : 0, south = (blockPos.getZ() & 15) == 15 ? 1 + lap : 1;
-            setVertex(modelQuad, 0, west, nwHeight, north, u0, v0);
-            setVertex(modelQuad, 1, west, swHeight, south, u1, v1);
-            setVertex(modelQuad, 2, east, seHeight, south, u2, v2);
-            setVertex(modelQuad, 3, east, neHeight, north, u3, v3);
+            float westEdge = (blockPos.getX() & 15) == 0 ? -lap : 0, eastEdge = (blockPos.getX() & 15) == 15 ? 1 + lap : 1, northEdge = (blockPos.getZ() & 15) == 0 ? -lap : 0, southEdge = (blockPos.getZ() & 15) == 15 ? 1 + lap : 1;
+            setVertex(modelQuad, 0, westEdge, nwHeight, northEdge, u0, v0);
+            setVertex(modelQuad, 1, westEdge, swHeight, southEdge, u1, v1);
+            setVertex(modelQuad, 2, eastEdge, seHeight, southEdge, u2, v2);
+            setVertex(modelQuad, 3, eastEdge, neHeight, northEdge, u3, v3);
 
             updateQuad(this.modelQuad, blockPos, lightPipeline, Direction.UP);
             updateColor(r, g, b, brightness);
+            if (normals) for (int i = 0; i < 4; i++) this.quadColors[i] = tops == null ? WaterNormals.UP : tops[i];
 
             putQuad(modelQuad, bufferBuilder, x0, y0, z0, false);
 
@@ -274,6 +298,7 @@ public class FluidRenderer implements FluidRendering.DefaultRenderer {
 
             updateQuad(this.modelQuad, blockPos, lightPipeline, Direction.DOWN);
             updateColor(r, g, b, brightness);
+            if (normals) java.util.Arrays.fill(this.quadColors, WaterNormals.DOWN);
 
             putQuad(modelQuad, bufferBuilder, x0, y0, z0, false);
         }
@@ -380,6 +405,17 @@ public class FluidRenderer implements FluidRendering.DefaultRenderer {
 
             updateQuad(this.modelQuad, blockPos, lightPipeline, direction);
             updateColor(r, g, b, brightness);
+            if (normals) {
+                int right = switch (direction) { case NORTH -> 3; case SOUTH -> 1; case WEST -> 0; default -> 2; }, left = switch (direction) { case NORTH -> 0; case SOUTH -> 2; case WEST -> 1; default -> 3; };       // corners at x2, z2 and x1, z1
+                float next = switch (direction) { case NORTH -> north; case SOUTH -> south; case WEST -> west_; default -> east_; };
+                int dx = direction.getStepX(), dz = direction.getStepZ();
+                int[] top = height >= 1 ? walls : tops;
+                this.quadColors[0] = WaterNormals.side(top[right], dx, dz, next);
+                this.quadColors[1] = WaterNormals.side(walls[right], dx, dz, next);
+                this.quadColors[2] = WaterNormals.side(walls[left], dx, dz, next);
+                this.quadColors[3] = WaterNormals.side(top[left], dx, dz, next);
+                if (next < 0 && fluidState.isSource()) for (int i = 0; i < 4; i++) this.quadColors[i] &= 0xFFFFFF;          // it stands against glass: no waves run down
+            }
 
             putQuad(modelQuad, bufferBuilder, x0, y0, z0, false);
 

@@ -5,7 +5,7 @@ layout(buffer_reference, std430) readonly buffer WaveParams {
     vec4 sea;                 // x the flat level above the eye (below 0: under it), y how far the highest crest can rise over it, z row of water, w a slope waves hardly pass
     vec4 square[4];           // xy the eye minus the corner in blocks, z blocks a point, w 1 / width in blocks
     vec4 strongAt;            // xy the eye in the places strengths are known on, z places a block, w how many points a square is wide
-    vec4 limitAt[2];          // near and far: xy the eye in the points limits are known on, z points a block; w of the first: the most looks of a ray
+    vec4 limitAt[2];          // near and far: xy the eye in the points limits are known on, z points a block; w of the first: the most looks of a ray, of the second: seconds, for running water
     vec4 smallAt[3];          // of each tile of small waves: xy the eye in tiles, 0 to 256, z 1 / its width in blocks, w its share of the slopes' variance
     vec4 wind;                // at the eye: xy blocks a second, z how unsteady, for worlds nobody knows the weather of; w the share of slopes shorter than all tiles
     vec4 gust[3];             // the eye in the cells of gusts, which drift with the wind: xy within its cell, zw which one
