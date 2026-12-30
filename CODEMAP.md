@@ -7481,6 +7481,13 @@ Settings round trip and broken-file handling.
 - L168 `brokenOrWrongValuesKeepTheCurrentOnes()`
 <!-- /auto -->
 
+### `src/test/java/net/vulkanmod/halcyon/ui/OptionTextTest.java`
+A settings option shows its value even without a translator (the crash of 2026-12-30).
+<!-- auto -->
+- L9 class `OptionTextTest`
+- L11 `anOptionWithoutATranslatorShowsItsValue()` — "Real far land" came without a translator: the settings screen crashed as soon as its page was drawn (2026-...
+<!-- /auto -->
+
 ### `src/test/java/net/vulkanmod/halcyon/ui/SettingsModelTest.java`
 Unit tests of the settings model: cost levels, colour and words, presets.
 <!-- auto -->

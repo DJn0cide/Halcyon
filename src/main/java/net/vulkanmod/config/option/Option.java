@@ -97,7 +97,7 @@ public abstract class Option<T> {
     }
 
     public Component getDisplayedValue() {
-        return this.translator.apply(this.newValue);
+        return this.translator == null ? Component.literal(String.valueOf(this.newValue)) : this.translator.apply(this.newValue);
     }
 
     public Option<T> setTooltip(Component text) {
