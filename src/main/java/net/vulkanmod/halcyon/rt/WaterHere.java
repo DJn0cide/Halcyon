@@ -37,6 +37,10 @@ final class WaterHere {
         double k = anew ? 1 : 1 - Math.exp(-dt / SLOW);
         for (int i = 0; i < 3; i++) { now[i] += (float) ((to[i] - now[i]) * k); b.putFloat(now[i]); }
         depth = level != null && ShadePass.cameraInWater() ? above(level, x, y, z) : 0;
+        if (depth >= 0 && ShadePass.cameraInWater() && WavePass.over() != 0) {       // under open sea: up to the wave
+            double flat = WavePass.level();
+            if (y > flat - 1 || Math.abs(y + depth - flat) < 0.3) depth = (float) Math.max(flat + WavePass.over() - y, 0.01);
+        }
         b.putFloat(depth);
     }
 

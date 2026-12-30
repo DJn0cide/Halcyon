@@ -48,9 +48,11 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
  * mask.
  */
 public final class EntityCapture implements AccelSource {
-    public static final int ENTITY = 0, HAND = 1, KINDS = 2;
-    public static final int[] CUSTOM = {0xE00000, 0xE00001};
-    static final int[] MASK = {SceneAccel.MASK_ENTITY, SceneAccel.MASK_HAND};
+    public static final int ENTITY = 0, HAND = 1, PARTICLE = 2, KINDS = 3;
+    /** The kinds whose vertices are kept for the next frame's motion vectors. */
+    private static final int FOLLOWED = 2;
+    public static final int[] CUSTOM = {0xE00000, 0xE00001, 0xE00002};
+    static final int[] MASK = {SceneAccel.MASK_ENTITY, SceneAccel.MASK_HAND, SceneAccel.MASK_PARTICLE};
     /** Bytes per vertex: position (3 floats), colour RGBA8, UV (2 x 16 bits), texture (8 bits) | 256 when hurt | how much it glows (4 bits from bit 9) | the pack's material map << 16 | its normal map << 24, last frame's vertex (-1 none). */
     static final int VERTEX = AccelInstance.STRIDE_ENTITY;
     /** Textures the rays can read in one frame; 0 stands for "no texture": plain grey. */
@@ -174,13 +176,18 @@ public final class EntityCapture implements AccelSource {
         if (!AccelFrame.ENABLED) return;
         EntityCapture c = INSTANCE;
         if (c.phase == PHASE_NONE) return;
-        c.captureImpl(mesh);
+        c.captureImpl(mesh, false);
     }
 
-    private void captureImpl(MeshData mesh) {
+    /** Particles, which the raster draws itself up to the first water: what the rays see of them through its surface and in its mirror. */
+    static void particles(MeshData mesh) {
+        if (AccelFrame.ENABLED && INSTANCE.phase == PHASE_WORLD) INSTANCE.captureImpl(mesh, true);
+    }
+
+    private void captureImpl(MeshData mesh, boolean particle) {
         MeshData.DrawState state = mesh.drawState();
         VertexFormat format = state.format();
-        if (format != DefaultVertexFormat.NEW_ENTITY && format != DefaultVertexFormat.BLOCK) {
+        if (particle ? format != DefaultVertexFormat.PARTICLE : format != DefaultVertexFormat.NEW_ENTITY && format != DefaultVertexFormat.BLOCK) {
             stats.skippedFormat++;
             note("format");
             return;
@@ -199,7 +206,7 @@ public final class EntityCapture implements AccelSource {
         }
         int n = state.vertexCount();
         if (n <= 0) return;
-        int kind = phase == PHASE_HAND ? HAND : ENTITY;
+        int kind = particle ? PARTICLE : phase == PHASE_HAND ? HAND : ENTITY;
         if (arenaVerts[kind] + n > MAX_VERTS) {
             stats.overCap++;
             return;
@@ -237,8 +244,10 @@ public final class EntityCapture implements AccelSource {
         var glTexture = net.vulkanmod.gl.VkGlTexture.getTexture(RenderSystem.getShaderTexture(0));
         var image = glTexture == null ? null : glTexture.getVulkanImage();
         int texture = textureNumber(image, false);
-        EntityMaps.Maps maps = EntityMaps.of(image, RenderSystem.getShaderTexture(0));
-        texture |= textureNumber(maps.material(), true) << 16 | textureNumber(maps.normal(), true) << 24;
+        if (!particle) {
+            EntityMaps.Maps maps = EntityMaps.of(image, RenderSystem.getShaderTexture(0));
+            texture |= textureNumber(maps.material(), true) << 16 | textureNumber(maps.normal(), true) << 24;
+        }
         int light = format.getOffset(com.mojang.blaze3d.vertex.VertexFormatElement.UV2);
         boolean bright = shaderName.contains("eyes") || shaderName.contains("emissive") || shaderName.contains("beacon_beam");   // drawn without any shading: the eyes of spiders and endermen, a warden's heart
         double cx = 0, cy = 0, cz = 0;
@@ -262,7 +271,7 @@ public final class EntityCapture implements AccelSource {
                 cz += tmp.z;
             }
         }
-        if (n >= 4) places[kind].part(out, n >> 2);
+        if (n >= 4 && !particle) places[kind].part(out, n >> 2);
         if (kind == HAND) {
             // centroid in view space (x right, y up, z backwards): where the hand sits relative to the eye
             tmp.set((float) (cx / n), (float) (cy / n), (float) (cz / n));
@@ -273,7 +282,7 @@ public final class EntityCapture implements AccelSource {
             stats.handCentroidSamples++;
         }
         Draw draw = new Draw(kind, image, format, arenaVerts[kind], n);
-        if (!offView) follow(draw);   // motion vectors are for what the camera sees
+        if (!offView && !particle) follow(draw);   // motion vectors are for what the camera sees
         draws.add(draw);
         arenaVerts[kind] += n;
         stats.draws++;
@@ -291,7 +300,7 @@ public final class EntityCapture implements AccelSource {
 
     /** How much a vertex glows, from its block light: fully bright (15) is only ever asked for, other levels come from EntityGlowM and ItemGlowM in the low bits. Moving blocks really stand beside lamps. */
     private static int glow(int block, VertexFormat format) {
-        return format == DefaultVertexFormat.NEW_ENTITY && block >= 240 ? 15 : block & 15;
+        return format != DefaultVertexFormat.BLOCK && block >= 240 ? 15 : block & 15;
     }
 
     /** The number of a texture in this frame's list (from 1); 0 when there is none or the list is full. {@code map}: a pack's map, read texel by texel. */
@@ -383,7 +392,7 @@ public final class EntityCapture implements AccelSource {
                 Vma.vmaFlushAllocation(Vulkan.getAllocator(), b.vertexAlloc, 0, n * (long) VERTEX);
                 boolean same = n == b.lastCount;
                 if (same) stats.prevCountMatches++;
-                boolean refit = REFIT && same && b.lastMembers == members && b.built && b.sinceFull < FULL_EVERY;
+                boolean refit = REFIT && k < FOLLOWED && same && b.lastMembers == members && b.built && b.sinceFull < FULL_EVERY;
                 b.sinceFull = refit ? b.sinceFull + 1 : 0;
                 b.built = true;
                 b.lastCount = n;
@@ -400,7 +409,7 @@ public final class EntityCapture implements AccelSource {
                 ranges[built] = VkAccelerationStructureBuildRangeInfoKHR.calloc(1).primitiveCount(n / 2);
                 order[built++] = k;
                 any = true;
-                if (k == ENTITY) { anyEntity = true; stats.buildsEntity++; } else { anyHand = true; stats.buildsHand++; }
+                if (k == ENTITY) { anyEntity = true; stats.buildsEntity++; } else if (k == HAND) { anyHand = true; stats.buildsHand++; }
             }
             if (built > 0) {
                 infos = VkAccelerationStructureBuildGeometryInfoKHR.calloc(built);
@@ -553,7 +562,7 @@ public final class EntityCapture implements AccelSource {
     public int historyMatches() {
         int mask = 0;
         Buf[] set = slots[curSlot];
-        for (int k = 0; k < KINDS; k++) {
+        for (int k = 0; k < FOLLOWED; k++) {
             Buf b = set[k];
             if (b != null && b.as != 0 && b.count >= 4 && histCount[k] > 0 && histCount[k] == (prevCount(k) & ~3)) mask |= 1 << k;
         }
@@ -571,7 +580,7 @@ public final class EntityCapture implements AccelSource {
         Buf[] set = slots[curSlot];
         var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_READ_BIT).dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, mem, null, null);
-        for (int k = 0; k < KINDS; k++) {
+        for (int k = 0; k < FOLLOWED; k++) {
             Buf b = set[k];
             int n = b == null || b.as == 0 ? 0 : b.count;
             if (n >= 4 && n <= MAX_VERTS) {

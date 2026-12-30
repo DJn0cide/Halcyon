@@ -23,7 +23,7 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
  * the camera. Nothing here knows chunks from entities from far tiles.
  */
 public final class SceneAccel implements AutoCloseable {
-    public static final int MASK_SOLID = 1, MASK_WATER = 2, MASK_FAR = 4, MASK_ENTITY = 8, MASK_HAND = 16;
+    public static final int MASK_SOLID = 1, MASK_WATER = 2, MASK_FAR = 4, MASK_ENTITY = 8, MASK_HAND = 16, MASK_PARTICLE = 32;
     public static final long REBASE_GRID = 1024;
 
     private final List<AccelSource> sources = new ArrayList<>();

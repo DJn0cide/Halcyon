@@ -71,10 +71,20 @@ public final class Materials {
             if (ROWS.size() >= MAX_ROWS) return 0;
             int row = ROWS.size();
             ROWS.add(m);
+            if (m.medium() == Material.Medium.GLASS) {
+                var more = (java.util.BitSet) glass.clone();
+                more.set(row);
+                glass = more;
+            }
             ROW_OF.put(m, row);
             return row;
         }
     }
+
+    /** The rows of glass; never changed, only replaced. */
+    private static volatile java.util.BitSet glass = new java.util.BitSet();
+    /** Is a vertex with this word one of plain or stained glass? */
+    public static boolean isGlass(int word) { return glass.get(word & 0xFFFF); }
 
     public static Material material(int row) {
         synchronized (ROWS) {

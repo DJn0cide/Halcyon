@@ -43,4 +43,33 @@ vec3 fogAround(float y, vec3 full, float sine) {
     if (fp.cloudLife.w > 0.0) up = mix(up, texelFetch(air, ivec3(8, 0, AIR_SIDES), 0).rgb, skyUnder(y));
     return 0.5 * up + 0.1 * (up + full * max(sine, 0.0));
 }
+// The fog a ray meets that is not the picture's: in mirrors, behind water (the picture's own is taken by the march of the clouds). v: where it begins, from the eye, y in the world; len blocks along d;
+// dir, full: the sun or the moon, as sunLight(). Light it adds, a: what passes. Few steps in closed form, so without noise.
+vec4 fogAlong(vec3 v, vec3 d, float len, vec3 dir, vec3 full) {
+    float dim = fp.lens.z;
+    if (fp.fogAt.z <= 0.0 || dim <= 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
+    float over = v.y - fp.fogAt.w, reach = 0.49 / fp.fogAt.z, bend = fp.bend.x * dot(d.xz, d.xz);
+    if (over > 0.0) {
+        if (d.y > -1e-3 || over > -d.y * len) return vec4(0.0, 0.0, 0.0, 1.0);
+        v -= d * (over / d.y); len += over / d.y;
+    } else if (d.y > 1e-3) len = min(len, -over / d.y);
+    len = min(len, reach);
+    float light = 1.0, from = 0.0, y0 = v.y, whole = 0.0, half_ = 0.0;
+    vec3 mean = vec3(0.0);          // the fog where most of what it sends comes from: lit once, not at every look
+    for (int i = 1; i <= 4; i++) {            // only mirrors ask: more looks show no difference
+        float to = len * float(i * i) / 16.0, mid = 0.5 * (from + to), y1 = v.y + (d.y + bend * to) * to;
+        vec3 f = fogOf(v.xz + d.xz * mid);
+        float tau = f.x > 0.0 ? fogBetween(f, y0, y1, to - from) * dim : 0.0, pass = exp(-tau), gives = light * (1.0 - pass);
+        half_ += gives * mid; mean += gives * f; whole += gives;
+        light *= pass;
+        from = to; y0 = y1;
+    }
+    if (whole < 1e-3) return vec4(0.0, 0.0, 0.0, 1.0);
+    half_ /= whole;
+    vec3 at = v + d * half_;
+    at.y += bend * half_ * half_;
+    vec3 lit = fogAround(at.y, full, dir.y);
+    if (dir.y > -0.03) lit += fogSun(full, fogPhase(dot(d, dir)), fogThrough(mean / whole, at.y, dir.y), dir.y) * cloudShade(at);
+    return vec4(whole * lit, light);
+}
 #endif

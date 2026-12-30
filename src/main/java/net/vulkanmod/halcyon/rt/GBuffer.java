@@ -20,15 +20,15 @@ import static org.lwjgl.vulkan.VK10.*;
  * ray cone width (it is the camera's pixel spread times the hit distance, so it needs no storage until reflections).
  */
 public final class GBuffer implements AutoCloseable {
-    public static final int HIT_T = 0, BEHIND_T = 1, ALBEDO = 2, NORMAL = 3, MATERIAL = 4, IDS = 5, MOTION = 6, DEBUG = 7, SHADE_NORMAL = 8, RELIEF = 9, COUNT = 10;
-    public static final String[] NAMES = {"hitT", "behindT", "albedo", "normal", "material", "ids", "motion", "debug", "shadeNormal", "relief"};
+    public static final int HIT_T = 0, BEHIND_T = 1, ALBEDO = 2, NORMAL = 3, MATERIAL = 4, IDS = 5, MOTION = 6, DEBUG = 7, SHADE_NORMAL = 8, RELIEF = 9, PANE = 10, COUNT = 11;
+    public static final String[] NAMES = {"hitT", "behindT", "albedo", "normal", "material", "ids", "motion", "debug", "shadeNormal", "relief", "pane"};
     /** hit distance (-1 = sky), distance of the first opaque hit behind water or glass, demodulated albedo, octahedral
      *  geometric normal, roughness/metal/emission, kind + material row, motion in uv units, debug view output, normal
      *  the light sees (a pack's normal map bends it; else the geometric one), where in the relief the ray ended
-     *  (relief.glsl; one texel without parallax). */
+     *  (relief.glsl; one texel without parallax), the plain glass the ray went through (glass_lay.comp). */
     public static final int[] FORMATS = {VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32_SFLOAT, VK_FORMAT_R8G8B8A8_UNORM,
             VK_FORMAT_R16G16_SNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R32_UINT, VK_FORMAT_R16G16_SFLOAT,
-            VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R32G32_UINT};
+            VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R32G32_UINT, VK_FORMAT_R32G32_UINT};
     public static final int BYTES_PER_PIXEL = 4;
     /** Surface kinds stored in the low byte of the ids target. */
     public static final int KIND_SKY = 0, KIND_TERRAIN = 1, KIND_WATER = 2, KIND_GLASS = 3, KIND_ENTITY = 4, KIND_HAND = 5, KIND_FAR = 6;
@@ -96,7 +96,7 @@ public final class GBuffer implements AutoCloseable {
     }
 
     /** Video memory of all targets, bytes. */
-    public long bytes() { return (long) width * height * BYTES_PER_PIXEL * (COUNT + (relief ? 2 : 0)); }
+    public long bytes() { return (long) width * height * BYTES_PER_PIXEL * (COUNT + (relief ? 2 : 0) + 1); }
 
     /** Moves every image from UNDEFINED to GENERAL, once. */
     public void recordInit(VkCommandBuffer cb) {

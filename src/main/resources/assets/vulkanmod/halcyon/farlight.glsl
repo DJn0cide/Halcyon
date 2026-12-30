@@ -1,5 +1,5 @@
 // The light far land sends back (docs/plans/M7/far-land.md): for the camera's rays (far.comp) and for what water, glass and mirrors show (shade.comp).
-// The including shader has farwalk.glsl and skylookup.glsl before this, and the table of the air as "air" (far_air.comp, airgrid.glsl).
+// The including shader has farwalk.glsl and skylookup.glsl before this, and the two tables of the air as "air" and "airRound" (far_air.comp, airgrid.glsl).
 const float SHADOWS = 0.25 / 1.5;   // a quarter of the land's reach (bend.w is 1.5 times it): beyond it only the sides' own shade (user's decision, 2026-12-23)
 // Matched to the loaded chunks by drawing both ways (debug/far-terrain/profile.md, T1).
 const float LAMP_POWER = 14.0;                        // LightList.POWER
@@ -20,19 +20,17 @@ vec4 airSky(vec2 uv) { return textureLod(air, vec3(uv, 1.0), 0.0); }
 
 float farLit(vec3 x, vec3 l) { FarHit h; return farWalk(x, l, 0.0, fp.bend.w, h) ? 0.0 : 1.0; }
 
-// The air on t blocks along any direction: from the picture's table where it lies in the picture (last frame's: near enough), beside it the sky's own colour.
+// The air on t blocks along any direction in the world. Never read from the picture's table: what a mirror shows may lie behind the eye.
 vec4 airAlong(vec3 d, float t) {
-    vec4 q = fp.prevViewProj * vec4(d * 1e4, 1.0);
-    vec2 uv = q.xy / max(q.w, 1e-3) * vec2(0.5, -0.5) + 0.5, in_ = clamp(uv, 0.0, 1.0);
-    vec4 a = airTo(d, in_, t);
-    if (q.w <= 0.0 || any(notEqual(uv, in_))) a.rgb = skyRadiance(normalize(vec3(d.x, max(d.y, 0.0), d.z))) * (1.0 - a.a);
-    return a;
+    float t0 = airStart(d), s = pow(clamp((t - t0) / max(fp.bend.w - t0, 1.0), 0.0, 1.0), 1.0 / 3.0) * float(AIR_GRID.z);
+    vec4 a = textureLod(airRound, vec3(airRoundAt(d), clamp(s - 0.5, 0.5, float(AIR_GRID.z) - 0.5) / float(AIR_GRID.z)), 0.0);
+    return mix(vec4(0, 0, 0, 1), a, min(s, 1.0));
 }
 // How much air counts at t blocks from the eye: little close by, so what is around you stays clear. The same for loaded chunks and far land.
 float hazed(float t) { return t * t / (t + float(fp.near.z) * 16.0); }
 // The air between a and b blocks along a way that began at the eye: far.comp puts that up to a over the surface itself.
-vec4 airFrom(vec3 d, float a, float b) {
-    vec4 x = airAlong(d, hazed(a) * fp.lens.z), y = airAlong(d, hazed(b));
+vec4 airFrom(vec3 d, float a, float b, float near) {        // near: how much of it lies over loaded land that far on, too (lens.z), 1 over far land
+    vec4 x = airAlong(d, hazed(a) * fp.lens.z), y = airAlong(d, hazed(b) * near);
     float k = 1.0 / max(x.a, 1e-3);
     return vec4(max(y.rgb - x.rgb, 0.0) * k, min(y.a * k, 1.0));
 }
@@ -215,7 +213,7 @@ float farOpen(uint shade) { return mix(1.0, FAR_HIDDEN, float(shade) / 14.0); }
 float farMirror(float down) { return 0.02 + 0.98 * pow(1.0 - max(down, 0.08), 5.0); }
 
 // The sea of far land with its waves (sea.comp), t blocks along d. n: of the wave; rough: the variance of the slopes not in it; bed: blocks of water over the ground (below 0: nobody knows, deep), ground: its colour.
-vec3 farSea(vec3 d, float t, vec3 n, float rough, float bed, uint ground) {
+vec3 farSea(vec3 d, float t, vec3 n, float rough, float fine, float bed, uint ground) {
     vec3 x = d * t, in_ = refract(d, n, 1.0 / 1.333), r = waterMirrored(d, n, rough);
     x.y = fp.eye.w + t * (d.y + fp.bend.x * dot(d.xz, d.xz) * t);
     FarLamp s = farSky();
@@ -223,10 +221,11 @@ vec3 farSea(vec3 d, float t, vec3 n, float rough, float bed, uint ground) {
     float lit = s.dir.y > 0.0 && t < fp.bend.w * SHADOWS && max(s.full.r, s.full.g) > 1e-7 ? farLit(over + vec3(0.0, 1.0, 0.0), s.dir) : 1.0;
     lit *= cloudShade(x) * fogOnLand(x);
     Water w = waterOf(waterWhat(x.xz));
-    vec3 up = farAround(0u, x.y), sum = waterGlow(w, in_, s.dir, s.full * lit * smoothstep(-0.02, 0.05, s.dir.y), up, 0.0, bed < 0.0 ? 1e4 : bed / max(-in_.y, 0.05));
+    vec3 up = farAround(0u, x.y), sum = waterGlow(w, in_, s.dir, s.full * lit * waterFacet(n, s.dir, w) * smoothstep(-0.02, 0.05, s.dir.y), up, 0.0, bed < 0.0 ? 1e4 : bed / max(-in_.y, 0.05));
     if (bed >= 0.0 && ground != 0u) sum += farColour(ground) * exp(-w.see * (bed / max(-in_.y, 0.05)))
         * (up * exp(-w.lit * (bed * WATER_SKY)) + s.full * (lit * max(s.dir.y, 0.0)) * exp(-w.lit * (bed * waterSlant(s.dir.y))));
     vec3 seen = skyOver(r, x.y, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb, skyPicture).rgb;
+    float clear = 1e5;
 #ifndef FAR_SKY_MIRROR
     FarHit m;
     if (farWalk(over + vec3(0.0, 0.5, 0.0), r, 0.0, fp.bend.w, m) && (fp.colours.v[m.colour] >> 24 & FAR_WATER) == 0u) {
@@ -234,10 +233,13 @@ vec3 farSea(vec3 d, float t, vec3 n, float rough, float bed, uint ground) {
         vec3 mc = farColourAt(m.colour, m.side, x + r * m.t), msun, mopen;
         farFalls(FAR_NORMAL[m.side], m.side, mk, mc, x.y, s, msun, mopen);
         float glow = float(mk >> 4) / 15.0;
-        seen = mix(seen, mc * (mopen + msun * cloudShade(x + r * m.t) + farLamps(farAt, farWide, x.y + r.y * m.t - fp.bend.z, m.side) + FAR_EMIT * glow * glow), airTo(r, vec2(0.5), m.t).a);
+        seen = mix(seen, mc * (mopen + msun * cloudShade(x + r * m.t) + farLamps(farAt, farWide, x.y + r.y * m.t - fp.bend.z, m.side) + FAR_EMIT * glow * glow), airAlong(r, m.t).a);
+        clear = m.t;
     }
 #endif
-    return mix(sum, seen, waterMirrorRough(max(-dot(d, n), 0.0), rough)) + s.full * (lit * waterGlitter(d, n, s.dir, rough));
+    vec4 fog = fogAlong(x, r, clear, s.dir, s.full);
+    seen = seen * fog.a + fog.rgb;
+    return mix(sum, seen, waterMirrorRough(max(-dot(d, n), 0.0), rough)) + s.full * (lit * waterGlitter(d, n, s.dir, rough, fine));
 }
 
 // o, d, h, from as in farSee; what h left in farUnder is needed, too.
@@ -330,7 +332,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
             farFalls(FAR_NORMAL[m.side], m.side, mk, mc, x.y, s, msun, mopen);
             msun *= cloudShade(x + r * m.t);
             mopen += farLamps(farAt, farWide, x.y + r.y * m.t - fp.bend.z, m.side);
-            float mg = float(mk >> 4) / 15.0, passes = airTo(vec3(r.x, max(r.y, 0.0), r.z), vec2(0.5), m.t).a;
+            float mg = float(mk >> 4) / 15.0, passes = airAlong(r, m.t).a;
             seen = (mk & FAR_WATER) != 0u ? seen : mix(seen, mc * (mopen + msun + FAR_EMIT * mg * mg), passes);
         }
 #endif

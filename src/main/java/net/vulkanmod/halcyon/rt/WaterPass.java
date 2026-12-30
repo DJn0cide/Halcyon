@@ -14,14 +14,15 @@ final class WaterPass {
     static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView, SignalTargets signals) {
         if (failed || signals == null || !FarPass.ready()) return;
         try (MemoryStack stack = outer.push()) {
-            if (glow == null) glow = new ImageStage("water_glow.comp", "water glow", 12, 1, true, 16, 1).linear(4, 5, 6, 7, 8, 9).repeating(10);
+            if (glow == null) glow = new ImageStage("water_glow.comp", "water glow", 13, 1, true, 20, 1).linear(4, 5, 6, 7, 8, 9).repeating(10);
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "water");
             CloudPass.barrier(cb, stack);
-            long rays = NearAir.raysView(), plain = FarPass.airView();
+            long rays = NearAir.raysView(), plain = FarPass.airView(), sun = ShadePass.sunView();
             glow.record(cb, slot, 0, stack, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.IDS], g.view[GBuffer.NORMAL], signals.view[SignalTargets.DIRECT], SkyPass.transView(), plain,
-                            rays != 0 ? rays : plain, rays != 0 ? NearAir.openView() : plain, FarPass.weatherView(0), FarPass.weatherView(1), FarPass.cloudLight(), g.view[GBuffer.SHADE_NORMAL]},
+                            rays != 0 ? rays : plain, rays != 0 ? NearAir.openView() : plain, FarPass.weatherView(0), FarPass.weatherView(1), FarPass.cloudLight(), g.view[GBuffer.SHADE_NORMAL],
+                            sun != 0 ? sun : signals.view[SignalTargets.DIRECT]},
                     new long[]{colourView}, SkyPass.ubo(slot), 64, g.width, g.height,
-                    stack.calloc(16).putLong(0, FarPass.paramsAddress(slot)).putInt(8, ShadePass.cameraInWater() ? 1 : 0).putInt(12, rays != 0 ? 1 : 0));
+                    stack.calloc(20).putLong(0, FarPass.paramsAddress(slot)).putInt(8, ShadePass.cameraInWater() ? 1 : 0).putInt(12, rays != 0 ? 1 : 0).putInt(16, sun != 0 ? 1 : 0));
             CloudPass.barrier(cb, stack);
         } catch (Throwable t) {
             failed = true;

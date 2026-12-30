@@ -37,6 +37,10 @@ final class ShadePass {
     private static final int ABLATE = Integer.getInteger("halcyon.rt.bounceAblate", 0);
     /** -Dhalcyon.rt.furnace: the white furnace energy test (shade.comp, docs/plans/M3/furnace.md). */
     static boolean cameraInWater() {
+        Boolean waves = WavePass.wet();
+        return waves != null ? waves : gameInWater();
+    }
+    static boolean gameInWater() {
         var mc = net.minecraft.client.Minecraft.getInstance();
         return mc.gameRenderer != null && mc.gameRenderer.getMainCamera().getFluidInCamera() == net.minecraft.world.level.material.FogType.WATER;
     }
@@ -99,7 +103,7 @@ final class ShadePass {
     static double gpuMsPerFrame() { return gpuSamples == 0 ? 0 : gpuMsSum / gpuSamples; }
     static double gpuMsMax() { return gpuMsMax; }
     /** Video memory of the signal targets (0 when the signal build never ran). */
-    static long signalBytes() { return (signals == null ? 0 : signals.bytes()) + (sun == null ? 0 : sun.bytes()) + (rest == null ? 0 : rest[2]); }
+    static long signalBytes() { return (signals == null ? 0 : signals.bytes()) + (sun == null ? 0 : sun.bytes()) + (pane == null ? 0 : pane.bytes()) + (rest == null ? 0 : rest[2]); }
 
     /** The defines of a shading build: LEAN (no test switches) unless the furnace test or a dev ablation asks for them. */
     private static String[] variant(String... defines) {
@@ -129,7 +133,7 @@ final class ShadePass {
                     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                     VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER};   // the last five: NearAir
+                    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};   // 39 to 43: NearAir, 46: the haze by direction, 47 and 48: plain glass
             var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
             for (int i = 0; i < types.length; i++)
                 bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(i == ENTITY_TEXTURES ? EntityCapture.TEXTURES : 1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
@@ -156,7 +160,7 @@ final class ShadePass {
             sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(2 * frames);
             sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(9 * frames);
             sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(((int) java.util.Arrays.stream(types).filter(t -> t == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).count() - 1 + EntityCapture.TEXTURES) * frames);
-            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(16 * frames);
+            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(18 * frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
                     .pPoolSizes(sizes), null, p), "shade pool");
             pool = p.get(0);
@@ -209,8 +213,22 @@ final class ShadePass {
                 return p.get(0);
             }
     }
+    /** The first rays went straight through plain glass this frame (PrimaryPass); then what it mirrors is traced here and {@link GlassPass} lays it over the picture. */
+    static boolean panes;
+    private static String glassBuild;
+    /** Is the build that traces what glass mirrors there? If not it is asked for; until then glass is drawn the old way, nothing waits. */
+    static boolean glassReady() {
+        if (glassBuild == null) return false;
+        ahead(glassBuild.split(" "));
+        return builds.get(glassBuild).ready();
+    }
+    private static StorageImages pane;
+    static long paneLight() { return panes && pane != null ? pane.view[0] : 0; }
+
     /** What arrives of the sun's light at each pixel, while the sun has its own pass. */
     private static StorageImages sun;
+    /** What of the sun's light reaches each surface seen, water's too (SUN_PASS); 0: not traced in this frame. */
+    static long sunView() { return sun == null ? 0 : sun.view[0]; }
     /** The bounces left for REST_PASS: buffer, allocation, size (24 bytes a pixel: a picture full of mirrors lists them all). */
     private static long[] rest;
 
@@ -315,6 +333,10 @@ final class ShadePass {
                 sun.close();
                 sun = null;
             }
+            if (panes && (pane == null || pane.width != g.width || pane.height != g.height)) {
+                if (pane != null) pane.close();
+                pane = new StorageImages("pane light", g.width, g.height, VK_FORMAT_R16G16B16A16_SFLOAT);
+            }
             boolean restPass = cache && denoise;                 // and the few bounces the cache cannot answer after them (REST_PASS)
             long restBytes = 16 + 24L * g.width * g.height;
             if (!restPass) freeRest();
@@ -324,7 +346,7 @@ final class ShadePass {
                 rest = new long[]{b[0], b[1], restBytes};
             }
             int signalCount = sig ? SignalTargets.COUNT : 0;
-            var writes = VkWriteDescriptorSet.calloc(36 + signalCount + (sunPass ? 1 : 0) + (restPass ? 1 : 0), stack);
+            var writes = VkWriteDescriptorSet.calloc(37 + signalCount + (sunPass ? 1 : 0) + (restPass ? 1 : 0) + (panes ? 2 : 0), stack);
             long set = sets[slot];
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));
@@ -364,13 +386,20 @@ final class ShadePass {
             PrimaryPass.sampledGeneral(writes.get(32), set, 38, CloudPass.soft(), SkyPass.sampler(), stack);
             PrimaryPass.sampledGeneral(writes.get(33), set, NearAir.FOG, FogMap.view(), FogMap.sampler(), stack);
             for (int i = 0; i < 2; i++) PrimaryPass.sampledGeneral(writes.get(34 + i), set, 44 + i, far ? FarPass.weatherView(i) : SkyPass.transView(), SkyPass.sampler(), stack);
-            if (sig) for (int i = 0; i < SignalTargets.COUNT; i++) PrimaryPass.storageImage(writes.get(36 + i), set, 17 + i, signals.view[i], stack);
-            if (sunPass) PrimaryPass.storageImage(writes.get(36 + signalCount), set, 21, sun.view[0], stack);
-            if (restPass) PrimaryPass.buffer(writes.get(36 + signalCount + (sunPass ? 1 : 0)), set, 22, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, rest[0], restBytes, stack);
+            PrimaryPass.sampledGeneral(writes.get(36), set, 46, far ? FarPass.roundView() : SkyPass.transView(), SkyPass.sampler(), stack);
+            if (sig) for (int i = 0; i < SignalTargets.COUNT; i++) PrimaryPass.storageImage(writes.get(37 + i), set, 17 + i, signals.view[i], stack);
+            if (sunPass) PrimaryPass.storageImage(writes.get(37 + signalCount), set, 21, sun.view[0], stack);
+            if (restPass) PrimaryPass.buffer(writes.get(37 + signalCount + (sunPass ? 1 : 0)), set, 22, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, rest[0], restBytes, stack);
+            if (panes) {
+                int at = 37 + signalCount + (sunPass ? 1 : 0) + (restPass ? 1 : 0);
+                PrimaryPass.storageImage(writes.get(at), set, 47, g.view[GBuffer.PANE], stack);
+                PrimaryPass.storageImage(writes.get(at + 1), set, 48, pane.view[0], stack);
+            }
             vkUpdateDescriptorSets(dev, writes, null);
             if (far && (split || cameraInWater())) NearAir.prepare(cb, stack, set);
             if (sig) signals.recordInit(cb, stack);
             if (sunPass) sun.recordInit(cb, stack);
+            if (panes) pane.recordInit(cb, stack);
 
             if (!accumInit) {
                 var b = VkImageMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(0)
@@ -428,7 +457,12 @@ final class ShadePass {
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, first);
             vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
             if (split) {   // each writes its own pixels: no barrier
-                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, build((kind + " CLEAR").split(" ")));
+                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, build((kind + " CLEAR" + (sunPass ? " SUN_WATER" : "")).split(" ")));
+                vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
+            }
+            glassBuild = String.join(" ", land) + (cache ? " RADCACHE GLASS_PASS" : " GLASS_PASS");
+            if (panes) {
+                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cache ? build(land, "RADCACHE", "GLASS_PASS") : build(land, "GLASS_PASS"));
                 vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
             }
             if (far) CloudPass.ahead();
@@ -437,7 +471,7 @@ final class ShadePass {
                 if (split) ahead((kind + relief).trim().split(" "));
                 else {
                     ahead((kind + " OPAQUE" + (cache ? " SUN_SPLIT" : "") + relief).trim().split(" "));
-                    ahead((kind + " CLEAR").split(" "));
+                    ahead((kind + " CLEAR" + (cache ? " SUN_WATER" : "")).split(" "));
                     if (cache) { if (g.relief) ahead(land, "OPAQUE", "SUN_PASS", "RELIEF"); else ahead(land, "OPAQUE", "SUN_PASS"); }
                 }
             }
@@ -466,6 +500,7 @@ final class ShadePass {
         freeAccum();
         if (signals != null) { signals.close(); signals = null; }
         if (sun != null) { sun.close(); sun = null; }
+        if (pane != null) { pane.close(); pane = null; }
         freeRest();
         LightList.clear();
         LightCells.close();

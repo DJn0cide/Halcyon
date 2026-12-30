@@ -16,6 +16,7 @@ option ("off" = the game's raster picture). Bench scenes still start from "off" 
 
 3. `GameRenderer.render`, right after `renderLevel`: `FinalImage.afterWorld` ends the render pass, traces and puts the picture on the screen, writes its depth into the game's depth buffer
    (`final_depth.comp` into a buffer, then a copy; only when something was kept), and `Overlay.draw` draws what was kept, hidden behind what is in front of it.
+   Twice: outlines and writing against the depth of what is behind water, then particles against the water's surface; those beyond it the rays see (`../V2/water.md`, "Particles").
 4. The game draws its interface into the same target. The profiler's page still comes last.
 Without a world the old place at the end of the main pass runs (`MainPassM`, `ranThisFrame`).
 
@@ -28,6 +29,6 @@ Without a world the old place at the end of the main pass runs (`MainPassM`, `ra
 - Lit, denoised and reflected like a mob (kind 5 = entity in the denoiser), with the pack's maps and glow (`pbr.md`).
 
 ## Limits
-- What is drawn over the picture is not in reflections, casts no shadow and is lit by the game's own light values.
+- What is drawn over the picture, particles apart, is not in reflections, casts no shadow and is lit by the game's own light values.
 - Enchantment glint is missing: it needs the raster's exact depth.
 - Depth is at the render resolution, so the edge of a particle behind a leaf can be a pixel off.

@@ -5,7 +5,7 @@
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words { uint w[]; };
 
 const uint KIND_SKY = 0u, KIND_TERRAIN = 1u, KIND_WATER = 2u, KIND_GLASS = 3u, KIND_ENTITY = 4u, KIND_HAND = 5u, KIND_FAR = 6u;
-const uint MASK_SOLID = 1u, MASK_WATER = 2u, MASK_FAR = 4u, MASK_ENTITY = 8u, MASK_HAND = 16u;
+const uint MASK_SOLID = 1u, MASK_WATER = 2u, MASK_FAR = 4u, MASK_ENTITY = 8u, MASK_HAND = 16u, MASK_PARTICLE = 32u;       // particles: only for rays that have been through water or a mirror (EntityCapture.PARTICLE)
 const uint MASK_OPAQUE = MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_HAND;
 
 // Index pattern of the shared quad index buffer: (0,1,2) and (0,2,3) of each quad.

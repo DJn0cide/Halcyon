@@ -64,7 +64,10 @@ public final class FinalImage {
         if (fate == Overlay.Fate.DRAW) return false;
         try (mesh) {
             if (fate == Overlay.Fate.RAYS) EntityCapture.capture(mesh);
-            else if (fate == Overlay.Fate.KEEP) Overlay.keep(mesh, shader);
+            else if (fate == Overlay.Fate.KEEP) {
+                if (Overlay.particles(d.format(), d.mode())) EntityCapture.particles(mesh);
+                Overlay.keep(mesh, shader);
+            }
         }
         return true;
     }
@@ -83,8 +86,19 @@ public final class FinalImage {
         done = true;
         SwapChain swap = r.getSwapChain();
         VRenderSystem.disablePolygonOffset();
+        boolean drawn = false;
+        for (int particles = 0; particles < 2; particles++) {          // outlines and writing are seen through water; particles end at its surface, the rays see those beyond
+            if (particles == 0 ? !Overlay.any(false) && Overlay.any(true) : !Overlay.any(true)) continue;
+            if (drawn) r.endRenderPass(cb);
+            drawn = true;
+            over(cb, r, swap, particles != 0);
+        }
+        Overlay.clear();
+    }
+
+    private static void over(VkCommandBuffer cb, Renderer r, SwapChain swap, boolean particles) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            if (Overlay.any() && PrimaryPass.shownLastRecord() && !failed) depth(cb, Renderer.getCurrentFrame(), swap, stack);
+            if (Overlay.any(particles) && PrimaryPass.shownLastRecord() && !failed) depth(cb, Renderer.getCurrentFrame(), swap, stack, particles);
             swap.getColorAttachment().transitionImageLayout(stack, cb, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
             r.getMainPass().rebindMainTarget();
             vkCmdSetViewport(cb, 0, swap.viewport(stack));
@@ -92,7 +106,7 @@ public final class FinalImage {
         }
         r.forgetPipeline();   // an upscaler's runtime may have bound its own
         net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "particles, text and the interface");
-        Overlay.draw();
+        Overlay.draw(particles);
     }
 
     /** At the end of the frame: whether the rays have run already. Without a world they have not. */
@@ -125,18 +139,19 @@ public final class FinalImage {
             pipeline = p.get(0);
             vkDestroyShaderModule(dev, module, null);
             var sizes = VkDescriptorPoolSize.calloc(3, stack);
-            sizes.get(0).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(4 * frames);
-            sizes.get(1).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(frames);
-            sizes.get(2).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(frames);
-            check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames).pPoolSizes(sizes), null, p), "final depth pool");
+            sizes.get(0).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(8 * frames);
+            sizes.get(1).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(2 * frames);
+            sizes.get(2).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(2 * frames);
+            check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(2 * frames).pPoolSizes(sizes), null, p), "final depth pool");
             pool = p.get(0);
             check(vkCreateSampler(dev, VkSamplerCreateInfo.calloc(stack).sType$Default().magFilter(VK_FILTER_NEAREST).minFilter(VK_FILTER_NEAREST)
                     .addressModeU(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE).addressModeV(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
                     .addressModeW(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE), null, p), "final depth sampler");
             sampler = p.get(0);
-            long[] made = new long[frames];
-            ubo = new long[frames]; uboAlloc = new long[frames]; uboPtr = new long[frames];
-            for (int s = 0; s < frames; s++) {
+            int n = 2 * frames;          // each frame's two depths
+            long[] made = new long[n];
+            ubo = new long[n]; uboAlloc = new long[n]; uboPtr = new long[n];
+            for (int s = 0; s < n; s++) {
                 check(vkAllocateDescriptorSets(dev, VkDescriptorSetAllocateInfo.calloc(stack).sType$Default().descriptorPool(pool).pSetLayouts(stack.longs(layout)), p), "final depth set");
                 made[s] = p.get(0);
                 long[] u = createBuffer(Vulkan.getAllocator(), UBO, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true);
@@ -146,8 +161,10 @@ public final class FinalImage {
         }
     }
 
-    private static void depth(VkCommandBuffer cb, int slot, SwapChain swap, MemoryStack stack) {
+    /** front: water and the like count where their surface is, not what is behind them. */
+    private static void depth(VkCommandBuffer cb, int frame, SwapChain swap, MemoryStack stack, boolean front) {
         try {
+            int slot = 2 * frame + (front ? 1 : 0);
             if (sets == null) init();
             GBuffer g = PrimaryPass.gbuffer();
             VulkanImage depth = swap.getDepthAttachment();
@@ -169,7 +186,7 @@ public final class FinalImage {
             viewProj.get(0, u);
             invViewProj.get(64, u);
             u.putFloat(128, eye.x).putFloat(132, eye.y).putFloat(136, eye.z).putFloat(140, 0f).putFloat(144, jitterX).putFloat(148, jitterY).putFloat(152, 0f).putFloat(156, 0f)
-                    .putInt(160, w).putInt(164, h).putInt(168, bits24 ? 1 : 0).putInt(172, 0);
+                    .putInt(160, w).putInt(164, h).putInt(168, bits24 ? 1 : 0).putInt(172, front ? 1 : 0);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO);
             var writes = VkWriteDescriptorSet.calloc(6, stack);
             int[] from = {GBuffer.HIT_T, GBuffer.BEHIND_T, GBuffer.NORMAL, GBuffer.IDS};

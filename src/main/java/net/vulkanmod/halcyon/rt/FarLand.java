@@ -218,10 +218,11 @@ final class FarLand {
     }
 
     // ---- which tiles
-    /** The big caves begin 40 blocks under the ground: they are asked for a little before. */
+    /** The big caves begin 40 blocks under the ground: they are asked for a little before. Where daylight gets in it is no cave: a roof, a bridge or a tree high above is ground to the columns, too. */
     private boolean deep(net.minecraft.client.multiplayer.ClientLevel level, double x, double y, double z) {
         int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
         if (!level.hasChunk(bx >> 4, bz >> 4)) return deep;
+        if (level.dimensionType().hasSkyLight() && level.getBrightness(net.minecraft.world.level.LightLayer.SKY, net.minecraft.core.BlockPos.containing(x, y, z)) > 0) return false;
         return y < CaveCut.ground(level.getChunk(bx >> 4, bz >> 4), bx & 15, bz & 15) - (deep ? 8 : 24);
     }
 

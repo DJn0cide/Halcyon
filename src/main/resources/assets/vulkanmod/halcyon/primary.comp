@@ -26,7 +26,7 @@ layout(set = 0, binding = 1, std140) uniform Frame {
     vec4 eye;           // xyz eye offset from the camera position (view bobbing), already part of camPos
     vec4 jitter;        // xy this frame's sub-pixel offset of the primary sample in pixels (0 = off), zw the previous frame's
     uvec4 histAddr;     // device addresses of last frame's entity (xy) and hand (zw) vertices, camera relative to last frame's camera
-    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there (motion vectors from them); y: 1 with the camera under water; z: bit 0 with material maps, bits 1 and 2 relief.glsl, w: strength of the normal maps (float)
+    uvec4 histInfo;     // x: bit 0 entity, bit 1 hand: last frame's vertices are there (motion vectors from them); y: bit 0 with the camera under water, bit 1 it is among waves: the flat sea (eye.w over it) is left out, bit 2 rays go straight through plain glass (GlassPass); z: bit 0 with material maps, bits 1 and 2 relief.glsl, w: strength of the normal maps (float)
     vec4 sway;          // camera position mod 1024, w sway distance
     vec4 swayDrift, swayPush, swayDriftPrev, swayPushPrev;   // the wind this frame and the last, sway.glsl
     vec4 soakAt;        // xyz: the camera from where the table of open sky begins (x, z) and its height in the world, w: how wet the ground is (RainPass.soak)
@@ -49,6 +49,9 @@ layout(set = 0, binding = 17) uniform sampler2D packMaterial;   // the resource 
 layout(set = 0, binding = 18) uniform sampler2D packNormal;
 layout(set = 0, binding = 19, rg16_snorm) uniform writeonly image2D gShadeNormal;
 layout(set = 0, binding = 20, rg32ui) uniform writeonly uimage2D gRelief;   // relief.glsl: where in the relief the ray ended, for the light
+#ifdef PANES
+layout(set = 0, binding = 21, rg32ui) uniform writeonly uimage2D gPane;   // the plain glass the ray went through (glass_lay.comp)
+#endif
 layout(set = 0, binding = 15, std430) readonly buffer Areas { uvec2 base[]; } areas;   // current vertex buffer address of each chunk area
 
 #define ENTITY_TEXTURES 16
@@ -121,7 +124,8 @@ bool alphaPass(rayQueryEXT rq) {
     uvec2 addr; uint stride, mask;
     if (!geometryBase(uint(rayQueryGetIntersectionInstanceIdEXT(rq, false)),
                       uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false)), addr, stride, mask)) return true;
-    if (stride != 28u && (mask != MASK_SOLID || stride != 20u)) return true;
+    if (stride != 28u && (mask != MASK_SOLID || stride != 20u))      // the flat sea is not there for an eye among its waves (sea.comp)
+        return mask != MASK_WATER || (F.histInfo.y & 2u) == 0u || abs(rayQueryGetWorldRayDirectionEXT(rq).y * rayQueryGetIntersectionTEXT(rq, false) - F.eye.w) > 0.02 + 1e-4 * rayQueryGetIntersectionTEXT(rq, false);
     Words wd = Words(addr);
     uint v0, v1, v2;
     quadCorners(uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), v0, v1, v2);
@@ -145,7 +149,7 @@ float trace(vec3 o, vec3 d, uint mask, float tmin, out uint inst, out uint geom,
     rayQueryEXT rq;
     // primary visibility culls back faces like the raster pass does (chunk instances only; the others are two sided). Not from under water: the
     // surface above is seen from its back, and a ray that missed it made its pixel sky, so the denoiser dropped all it mirrors (black, 2026-12-22)
-    rayQueryInitializeEXT(rq, tlas, F.histInfo.y != 0u ? 0u : gl_RayFlagsCullBackFacingTrianglesEXT, mask, o, tmin, d, F.atlas.w);
+    rayQueryInitializeEXT(rq, tlas, (F.histInfo.y & 1u) != 0u ? 0u : gl_RayFlagsCullBackFacingTrianglesEXT, mask, o, tmin, d, F.atlas.w);
     while (rayQueryProceedEXT(rq)) {
         if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
             if (alphaPass(rq)) rayQueryConfirmIntersectionEXT(rq);
@@ -207,11 +211,21 @@ void shade(uvec2 id) {
 #ifdef DEPTH_CHECK
     uint lost = 0u;   // 1: the hit has no vertices any more (drawn grey), 2: they are not where the ray hit (the structure is out of date)
 #endif
-#ifdef RELIEF
-    // a ray that leaves a block again through its open edge goes on from there (silhouettes): twice at most
-    for (uint again = 0u; ; again++) {
+    // Plain glass is no surface here: the ray goes on, and glass_lay.comp puts its tint and its mirror over whatever is behind. A ray that leaves a block again through its open edge
+    // goes on from there, too (silhouettes): twice at most
+    bool framed = false;
+#ifdef PANES
+    uint panes = 0u;
+    uvec2 pane = uvec2(0u);
+    vec3 tint = vec3(1.0);
 #endif
-    t = trace(origin, dir, 255u, from, inst, geom, prim, bary);
+#ifdef RELIEF
+    uint again = 0u;
+#endif
+#if defined(PANES) || defined(RELIEF)
+    for (;;) {
+#endif
+    t = trace(origin, dir, MASK_OPAQUE | MASK_WATER, from, inst, geom, prim, bary);
     kind = KIND_SKY;
     if (t >= 0.0) {
         uvec2 addr; uint stride, mask;
@@ -260,7 +274,7 @@ void shade(uvec2 id) {
                         if (max(abs(length(U) - 1.0), abs(length(V) - 1.0)) < 0.1 && max(abs(U.x), max(abs(U.y), abs(U.z))) > 0.9) {
                             U = normalize(U); V = normalize(V);
                             vec3 d = vec3(dot(dir, U), dot(dir, V), -dot(dir, nrm)) * float(size);
-                            bool edges = (F.histInfo.z & 4u) != 0u && F.histInfo.y == 0u && again < 2u;
+                            bool edges = (F.histInfo.z & 4u) != 0u && (F.histInfo.y & 1u) == 0u && again < 2u;
                             vec2 a0 = uv0 * F.atlas.xy, a1 = a0 + e1, a2 = a0 + e2;
                             uvec4 rect = uvec4(vec4(min(a0, min(a1, a2)), max(a0, max(a1, a2))) + 0.5);
                             at.xy = clamp(at.xy, vec2(rect.xy) + 0.01, vec2(rect.zw) - 0.01);
@@ -272,7 +286,7 @@ void shade(uvec2 id) {
                                 if (gone) break;
                                 edges = false;   // the wall goes on: so does its texture
                             }
-                            if (gone) { from = t + deeper + 0.0005; deeper = 0.0; continue; }
+                            if (gone) { from = t + deeper + 0.0005; deeper = 0.0; again++; continue; }
                             uv = (floor(at.xy) + 0.5) / F.atlas.xy;
                             // light starts beside the wall met, not in its column
                             if (side == 1u) { wall = -U * sign(d.x); at.x = float(reliefStep(int(at.x), -d.x, size)) + (d.x > 0.0 ? 0.98 : 0.02); }
@@ -282,7 +296,20 @@ void shade(uvec2 id) {
                     }
                 }
 #endif
-                albedo = textureLod(atlasTex, uv, lod).rgb * col;
+                vec4 tex = textureLod(atlasTex, uv, lod);
+                albedo = tex.rgb * col;
+                if ((m.x >> 24) == 2u) {
+                    framed = mask != MASK_WATER && tex.a > 0.5;          // the solid texels of a glass block
+#ifdef PANES
+                    if (!framed && (F.histInfo.y & 4u) != 0u && panes < 8u) {
+                        if (panes++ == 0u) pane.y = packHalf2x16(vec2(t, 0.0)) & 0xFFFFu | packSnorm4x8(vec4(0.0, 0.0, octEncode(dot(nrm, dir) > 0.0 ? -nrm : nrm))) & 0xFFFF0000u;
+                        tint *= mix(vec3(1.0), pow(albedo, vec3(2.2)), tex.a);
+                        from = t * 1.000002 + 0.0005;
+                        row = 0u; albedo = vec3(0.0); nrm = vec3(0.0, 1.0, 0.0);
+                        continue;
+                    }
+#endif
+                }
                 if (F.histInfo.z != 0u && ((m.x >> 24) & 255u) != 1u) {   // water keeps its own surface
                     pm = textureLod(packMaterial, uv, lod);
                     vec4 pn = textureLod(packNormal, uv, lod);
@@ -317,15 +344,19 @@ void shade(uvec2 id) {
         metal = float((m.x >> 8) & 255u) / 255.0;
         emis = float((m.x >> 16) & 255u) / 15.0;
         if (pm.a > 0.0) { rough = pm.r; metal = pm.g; emis = packGlow(pm.b, emis); }
-        if ((kind == KIND_WATER || kind == KIND_TERRAIN) && (((m.x >> 24) & 255u) == 2u || ((m.x >> 24) & 255u) == 3u)) kind = KIND_GLASS;
+        if ((kind == KIND_WATER || kind == KIND_TERRAIN) && (((m.x >> 24) & 255u) == 2u || ((m.x >> 24) & 255u) == 3u) && !framed) kind = KIND_GLASS;
         if (kind == KIND_WATER || kind == KIND_GLASS) {
             uint i2, g2, p2; vec2 b2;
             behind = trace(origin, dir, MASK_OPAQUE, t + 0.002, i2, g2, p2, b2);
         }
     }
-#ifdef RELIEF
+#if defined(PANES) || defined(RELIEF)
     break;
     }
+#endif
+#ifdef PANES
+    pane.x = packUnorm4x8(vec4(sqrt(tint), 0.0));
+    imageStore(gPane, px, uvec4(pane, 0u, 0u));
 #endif
 
     // motion: where this point was in the previous frame, in uv units (static world assumption; entities in M4)

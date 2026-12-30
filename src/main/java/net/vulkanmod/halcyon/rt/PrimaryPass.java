@@ -205,7 +205,7 @@ public final class PrimaryPass {
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                     VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
+                    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
             var bindings = VkDescriptorSetLayoutBinding.calloc(types.length, stack);
             for (int i = 0; i < types.length; i++)
                 bindings.get(i).binding(i).descriptorType(types[i]).descriptorCount(i == ENTITY_TEXTURES ? EntityCapture.TEXTURES : 1).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT);
@@ -231,7 +231,7 @@ public final class PrimaryPass {
             sizes.get(1).type(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).descriptorCount(frames);
             sizes.get(2).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(4 * frames);
             sizes.get(3).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount((4 + EntityCapture.TEXTURES) * frames);
-            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(10 * frames);
+            sizes.get(4).type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(11 * frames);
             check(vkCreateDescriptorPool(dev, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default().maxSets(frames)
                     .pPoolSizes(sizes), null, p), "primary pool");
             pool = p.get(0);
@@ -315,7 +315,11 @@ public final class PrimaryPass {
             bb.putInt(224, w).putInt(228, h).putInt(232, drawnView()).putInt(236, (int) entryBase);
             bb.putFloat(240, atlasImage == null ? 1f : atlasImage.width).putFloat(244, atlasImage == null ? 1f : atlasImage.height)
                     .putFloat(248, depthCaptured && camera == null ? 1f : 0f).putFloat(252, (float) Math.max(RAY_LENGTH, FrameCamera.y + 2048));      // from high up the loaded chunks are further than that: they were a hole in far land
-            bb.putFloat(256, eye.x).putFloat(260, eye.y).putFloat(264, eye.z).putFloat(268, 0f);
+            WavePass.eye(cam[0] + eye.x, cam[1] + eye.y, cam[2] + eye.z, ShadePass.gameInWater());
+            boolean panes = !depthWanted() && !ShadePass.cameraInWater() && GlassPass.on(drawnView()) && GlassNear.any() && glassReady(relief);      // from under water glass is a surface like any
+            ShadePass.panes = panes;
+            boolean noFlatSea = WavePass.wet() != null;
+            bb.putFloat(256, eye.x).putFloat(260, eye.y).putFloat(264, eye.z).putFloat(268, noFlatSea ? (float) (WavePass.level() - cam[1] - eye.y) : 0f);
             prevJitterX = jitterX;
             prevJitterY = jitterY;
             int phases = JITTER ? JITTER_PHASES : UpscalePass.jitterPhases(dw);   // an upscaler that needs jitter turns it on by itself
@@ -331,7 +335,7 @@ public final class PrimaryPass {
             int histMask = camera == null && hasPrev[0] ? ents.historyMatches() : 0;
             long ha = ents.historyAddress(EntityCapture.ENTITY), hh = ents.historyAddress(EntityCapture.HAND);
             bb.putInt(288, (int) ha).putInt(292, (int) (ha >>> 32)).putInt(296, (int) hh).putInt(300, (int) (hh >>> 32));
-            bb.putInt(304, histMask).putInt(308, ShadePass.cameraInWater() ? 1 : 0).putInt(312, !PbrAtlas.active() ? 0 : 1 | (relief ? 2 : 0) | (relief && TraceQuality.parallax > 1 ? 4 : 0)).putFloat(316, TraceQuality.relief);
+            bb.putInt(304, histMask).putInt(308, (ShadePass.cameraInWater() ? 1 : 0) | (noFlatSea ? 2 : 0) | (panes ? 4 : 0)).putInt(312, !PbrAtlas.active() ? 0 : 1 | (relief ? 2 : 0) | (relief && TraceQuality.parallax > 1 ? 4 : 0)).putFloat(316, TraceQuality.relief);
             bb.putFloat(320, SwayClock.wrap[0]).putFloat(324, SwayClock.wrap[1]).putFloat(328, SwayClock.wrap[2]).putFloat(332, SwayClock.radius);
             for (int i = 0; i < SwayWind.VALUES; i++) bb.putFloat(336 + 4 * i, SwayClock.now[i]).putFloat(368 + 4 * i, SwayClock.previous[i]);
             RainPass.soak(bb, slot, cam[0], cam[1], cam[2], ShadePass.cameraInWater() || SkyPass.airless());
@@ -348,7 +352,7 @@ public final class PrimaryPass {
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), matAlloc[slot], 0, Math.max(8, rows * 8L));
 
             // ---- descriptors
-            var writes = VkWriteDescriptorSet.calloc(21, stack);
+            var writes = VkWriteDescriptorSet.calloc(22, stack);
             ents.writeTextures(writes.get(16), sets[slot], ENTITY_TEXTURES, stack);
             var asWrite = VkWriteDescriptorSetAccelerationStructureKHR.calloc(stack).sType$Default()
                     .pAccelerationStructures(stack.longs(scene.liveHandle()));
@@ -371,6 +375,7 @@ public final class PrimaryPass {
             sampled(writes.get(18), set, 18, PbrAtlas.normal().getImageView(), atlasSampler(atlasImage), stack);
             storageImage(writes.get(19), set, 19, gbuffer.view[GBuffer.SHADE_NORMAL], stack);
             storageImage(writes.get(20), set, 20, gbuffer.view[GBuffer.RELIEF], stack);
+            storageImage(writes.get(21), set, 21, gbuffer.view[GBuffer.PANE], stack);
             vkUpdateDescriptorSets(dev, writes, null);
 
             // ---- commands
@@ -382,7 +387,7 @@ public final class PrimaryPass {
                     .dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, depthWanted() ? checkPipeline() : relief ? reliefPipeline() : pipeline);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, depthWanted() ? checkPipeline() : panes ? throughGlass[relief ? 1 : 0].get("primary, through glass") : relief ? reliefPipeline() : pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             int gy = depthWanted() ? 8 : GROUP_Y;
             vkCmdDispatch(cb, (w + 7) / 8, (h + gy - 1) / gy, 1);
@@ -430,6 +435,7 @@ public final class PrimaryPass {
                 Lightning.update(cam[0], cam[1], cam[2]);
                 CloudPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView());
                 if (!over || within) NearAir.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), !over && !marched);
+                if (ShadePass.denoise) GlassPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), ShadePass.paneLight());
                 RainPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), FarPass.paramsAddress(slot), invViewProj, eye, cam[0] + eye.x, cam[1] + eye.y, cam[2] + eye.z,
                         ShadePass.cameraInWater() || SkyPass.airless());
             }
@@ -523,19 +529,28 @@ public final class PrimaryPass {
         return pipelineRelief;
     }
 
-    private static long variant(String define) {
+    /** primary.comp for rays that go straight through plain glass, without and with parallax: only while there is any near. */
+    @SuppressWarnings("unchecked")
+    private static final ShaderAhead.Job<Long>[] throughGlass = new ShaderAhead.Job[2];
+    private static boolean glassReady(boolean relief) {
+        int i = relief ? 1 : 0;
+        if (throughGlass[i] == null) throughGlass[i] = new ShaderAhead.Job<>(() -> relief ? variant("PANES", "RELIEF") : variant("PANES")).ahead();
+        return ShadePass.glassReady() & throughGlass[i].ready();
+    }
+
+    private static long variant(String... define) {
         VkDevice dev = Vulkan.getVkDevice();
         SPIRVUtils.SPIRV spv = SPIRVUtils.compileShader("primary.comp", ShaderSource.load("primary.comp", define), SPIRVUtils.ShaderKind.COMPUTE_SHADER);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer p = stack.mallocLong(1);
-            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "primary module " + define);
+            check(vkCreateShaderModule(dev, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spv.bytecode()), null, p), "primary module " + String.join(" ", define));
             long built = p.get(0);
             var ci = VkComputePipelineCreateInfo.calloc(1, stack).sType$Default().layout(pipelineLayout);
             ci.get(0).stage().sType$Default().stage(VK_SHADER_STAGE_COMPUTE_BIT).module(built).pName(stack.UTF8("main"));
             ci.get(0).flags(PipelineStats.flags());
-            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "primary pipeline " + define);
+            check(vkCreateComputePipelines(dev, VK_NULL_HANDLE, ci, null, p), "primary pipeline " + String.join(" ", define));
             long made = p.get(0);
-            PipelineStats.report("primary " + define, made);
+            PipelineStats.report("primary " + String.join(" ", define), made);
             vkDestroyShaderModule(dev, built, null);
             return made;
         }
@@ -792,6 +807,11 @@ public final class PrimaryPass {
         if (pipelineCheck != 0) {
             vkDestroyPipeline(dev, pipelineCheck, null);
             pipelineCheck = 0;
+        }
+        for (int i = 0; i < 2; i++) if (throughGlass[i] != null) {
+            Long made = throughGlass[i].drop();
+            if (made != null) vkDestroyPipeline(dev, made, null);
+            throughGlass[i] = null;
         }
         if (pipelineRelief != 0) {
             vkDestroyPipeline(dev, pipelineRelief, null);

@@ -78,6 +78,9 @@ public class BlockRenderer extends AbstractBlockRenderContext {
         model.emitBlockQuads(renderRegion, blockState, blockPos, this.randomSupplier, this);
     }
 
+    /** Has any quad since the task began been glass? (GlassNear) */
+    public boolean glass;
+
     protected void endRenderQuad(MutableQuadViewImpl quad) {
         final RenderMaterial mat = quad.material();
         final int colorIndex = mat.disableColorIndex() ? -1 : quad.colorIndex();
@@ -131,6 +134,7 @@ public class BlockRenderer extends AbstractBlockRenderContext {
             quadFacing = QuadFacing.UNDEFINED;
         }
         final int word = terrainBuilder.materialWord();
+        if (renderType == TerrainRenderType.TRANSLUCENT || !this.glass) this.glass |= Materials.isGlass(word);
         final boolean sways = (word & Materials.SWAY) != 0 && renderType != TerrainRenderType.TRANSLUCENT;
         if (sways) quadFacing = QuadFacing.FOLIAGE;
 

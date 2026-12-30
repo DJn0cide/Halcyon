@@ -1,6 +1,7 @@
 #version 460
 // Where the camera's rays meet the waves of the sea (docs/plans/V2/water.md, "Waves"). The scene holds the sea flat; this pass runs right after the first rays and moves what they met onto the waves,
-// or puts a wave before what stood behind it. It writes the first hit (highest two bits of IDS: 1 this water is a wave, 2 it lies flat and has small waves only), and for far land its own image.
+// or puts a wave before what stood behind it. An eye among the waves (fp.sea.w: 2 dry in a trough under the flat level, 3 in the water) meets none of the flat sea: the first rays left it out, and
+// the surface is wherever this pass finds it, seen from inside when the eye is wet. It writes the first hit (highest two bits of IDS: 1 this water is a wave, 2 it lies flat and has small waves only), and for far land its own image.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler3D seaMap;
@@ -12,8 +13,8 @@ layout(set = 0, binding = 5, r32f) uniform image2D gBehind;
 layout(set = 0, binding = 6, rg16_snorm) uniform image2D gNormal;
 layout(set = 0, binding = 7, r32ui) uniform uimage2D gIds;
 layout(set = 0, binding = 8, rg16f) uniform writeonly image2D gMotion;
-layout(set = 0, binding = 9, rg16_snorm) uniform writeonly image2D gRough;      // the texture's normal, which water has none of: x how steep the waves are that no pixel shows
-layout(set = 0, binding = 10, rgba32ui) uniform writeonly uimage2D seaHit;       // x distance (below 0: none), y normal, z height over the flat level and variance of the slopes not in the normal, w steps
+layout(set = 0, binding = 9, rg16_snorm) uniform writeonly image2D gRough;      // the texture's normal, which water has none of: x how steep the waves are that no pixel shows, y those only the sun's glow knows (smallFine)
+layout(set = 0, binding = 10, rgba32ui) uniform writeonly uimage2D seaHit;       // x distance (below 0: none), y normal, z height over the flat level and variance of the slopes not in the normal, w steps and smallFine
 #include "farparams.glsl"
 #include "waves.glsl"
 layout(push_constant) uniform SeaPush { FarParams fp; WaveParams wp; };
@@ -49,6 +50,10 @@ vec2 longAt(vec2 p) {
     return vec2(v.x * held * held, 0.5 * v.y * held);
 }
 
+// How far a ray may go from a gap over (or under) the surface that closes by b a block: no wave bends up faster than BEND, so a ray that skims a crest need not creep along it
+const float BEND = 0.2;
+float freeWay(float gap, float b) { gap = max(gap, 0.0); return 2.0 * gap / max(b + sqrt(b * b + 2.0 * BEND * gap), 1e-4); }
+
 // The first place where a ray from above comes down through the surface; below 0: none before most. steps: how many it took
 float meet(vec3 d, float eye, float most, out vec4 s, out int steps) {
     float flat_ = length(d.xz), k = fp.bend.x * flat_ * flat_, top = wp.sea.y, t = 0.0;
@@ -66,7 +71,7 @@ float meet(vec3 d, float eye, float most, out vec4 s, out int steps) {
         s = seaAt(d.xz * t);
         gap = y - s.x;
         if (gap < 0.0004 * t) {
-            if (steps == 0 && eye <= top) return -1.0;          // from under the sea, or from a hole beside it
+            if (steps == 0 && eye <= top) return fp.sea.w > 1.5 ? 0.01 : -1.0;          // from under the sea, or from a hole beside it
             if (gap < 0.0) {           // it has gone through: between the last two looks
                 for (int i = 0; i < 3; i++) {
                     float m = before + (t - before) * gapBefore / (gapBefore - gap);
@@ -79,7 +84,7 @@ float meet(vec3 d, float eye, float most, out vec4 s, out int steps) {
         }
         before = t;
         gapBefore = gap;
-        t += max(gap / max(flat_ * wp.sea.w - down, 0.02), 0.001 * t + 0.02);
+        t += max(max(gap / max(flat_ * wp.sea.w - down, 0.02), freeWay(gap, dot(s.yz, d.xz) - down)), 0.001 * t + 0.02);
     }
     float q = d.y * d.y - 4.0 * k * eye;
     if ((d.y >= 0.0 || q <= 0.0) && most >= 4000.0) {
@@ -90,10 +95,43 @@ float meet(vec3 d, float eye, float most, out vec4 s, out int steps) {
         return eye + 0.5 * d.y * t < 0.7 * longAt(d.xz * t).y ? t : -1.0;
     }
     if (t < most && gap < 0.02 * t) return t;       // out of steps along a crest
+    if (fp.sea.w > 1.5 && eye <= 0.0) return d.y < 0.0 && t < most ? t : -1.0;       // from a trough there is no way down but through the surface
     // Out of steps or beyond the farthest look: the flat level has the waves' shading at least, a miss would show as a pale dash of smooth sea
     if (d.y >= 0.0 || q <= 0.0 || eye <= 0.0) return -1.0;
     t = 2.0 * eye / (sqrt(q) - d.y);
     if (most < 4000.0 && t >= most) return -1.0;
+    s = seaAt(d.xz * t);
+    return t;
+}
+
+// The first place where a ray that began in the water comes out of it; below 0: none before most
+float leave(vec3 d, float eye, float most, out vec4 s, out int steps) {
+    float flat_ = length(d.xz), t = 0.0, before = 0.0, gapBefore = 0.0;
+    steps = 0;
+    s = vec4(0.0, 0.0, 0.0, 1.0);
+    for (; steps < int(wp.limitAt[0].w) && t < most; steps++) {
+        float y = eye + t * d.y;
+        if (d.y <= 0.0 && y < -wp.sea.y) return -1.0;
+        s = seaAt(d.xz * t);
+        float gap = s.x - y;
+        if (gap < 0.0004 * t) {
+            for (int i = 0; i < 3 && gap < 0.0 && t > 0.0; i++) {
+                float m = before + (t - before) * gapBefore / (gapBefore - gap);
+                s = seaAt(d.xz * m);
+                float g = s.x - eye - m * d.y;
+                if (g > 0.0) { before = m; gapBefore = g; } else { t = m; gap = g; }
+            }
+            return max(t, 0.01);
+        }
+        before = t;
+        gapBefore = gap;
+        float closing = flat_ * wp.sea.w + d.y;
+        if (closing <= 0.0) return -1.0;              // it goes down faster than any wave does
+        t += max(max(gap / max(closing, 0.02), freeWay(gap, d.y - dot(s.yz, d.xz))), 0.001 * t + 0.02);
+    }
+    if (d.y <= 0.0) return -1.0;
+    t = max(t, -eye / d.y);              // out of looks: where the flat level would be
+    if (t >= most) return -1.0;
     s = seaAt(d.xz * t);
     return t;
 }
@@ -109,12 +147,14 @@ void main() {
     uint ids = imageLoad(gIds, px).r;
     vec3 n = octDecode(imageLoad(gNormal, px).rg);
     // Is what was met the top of water, and is that the sea? Then the wave there may stand behind it, down to its bed
-    bool top = t >= 0.0 && (ids & 255u) == 2u && abs(n.y) > 0.999, flat_ = top && abs(d.y * t + eye) < 0.02 + 1e-4 * t, under = d.y > 0.0;
+    bool top = t >= 0.0 && (ids & 255u) == 2u && abs(n.y) > 0.999, flat_ = top && abs(d.y * t + eye) < 0.02 + 1e-4 * t, among = fp.sea.w > 1.5, wet = fp.sea.w > 2.5, under = d.y > 0.0;
+    if (among) { top = top && !flat_; flat_ = false; }
     float behind = flat_ ? imageLoad(gBehind, px).r : t, m = -1.0;
     vec4 s;
     int steps = 0;
-    if (!(under && top)) m = meet(d, eye, behind >= 0.0 ? behind : 4000.0, s, steps);
-    bool wave = m >= 0.0 && (flat_ || t < 0.0 || s.x > 0.02);      // no crest: there the scene would have shown the flat sea, so it is none
+    if (wet) m = leave(d, eye, behind >= 0.0 ? behind : 4000.0, s, steps);
+    else if (!(under && top)) m = meet(d, eye, behind >= 0.0 ? behind : 4000.0, s, steps);
+    bool wave = m >= 0.0 && (among || flat_ || t < 0.0 || s.x > 0.02);      // no crest: there the scene would have shown the flat sea, so it is none
     if (!wave) {
         if (!top) return;
         m = t;
@@ -123,17 +163,17 @@ void main() {
     }
     // what a pixel is wide on the surface: longer along the ray
     float wide = m * fp.lens.x * smallLong(d.y), shown = 1.0 - smoothstep(0.2, 0.8, wide / 40.0);
-    vec4 small_ = smallAt(d.xz * m, flat_ || wave ? wp.sea.x : m * d.y, wide, flat_ || wave);
+    vec4 small_ = smallAt(d.xz * m, flat_ || wave ? wp.sea.x : m * d.y, d, m * fp.lens.x, flat_ || wave);
     vec2 slope = s.yz * shown + small_.xy;
     float rough = small_.z + (wave && shown < 1.0 ? longAt(d.xz * m).x * (1.0 - shown * shown) : 0.0);
     n = normalize(vec3(-slope.x, 1.0, -slope.y));
-    if (under) n = -n;
+    if (wave ? wet : under) n = -n;          // seen from below. A crest higher than the eye is not
     n = waveLeaned(n, d, rough, small_.w);
     vec2 oct = octEncode(n);
     if (wave) {
-        imageStore(seaHit, px, uvec4(floatBitsToUint(m), packSnorm2x16(oct), packHalf2x16(vec2(s.x, rough)), steps));
+        imageStore(seaHit, px, uvec4(floatBitsToUint(m), packSnorm2x16(oct), packHalf2x16(vec2(s.x, rough)), packHalf2x16(vec2(steps, smallFine))));
         vec2 c = floor((fp.jitter.zw + d.xz * m) / 16.0);
-        if (!flat_ && !(chunkShown(fp.near.xy + ivec2(c)) && max(abs(c.x), abs(c.y)) <= float(fp.near.z))) return;     // over far land: far.comp's
+        if (!flat_ && !wet && !(chunkShown(fp.near.xy + ivec2(c)) && max(abs(c.x), abs(c.y)) <= float(fp.near.z))) return;     // over far land: far.comp's
         imageStore(gHitT, px, vec4(m));
         imageStore(gBehind, px, vec4(behind));
         vec4 pc = fp.prevViewProj * vec4(fp.eye.xyz + d * m + fp.camDelta.xyz, 1.0);
@@ -141,6 +181,6 @@ void main() {
         ids = 2u | uint(wp.sea.z) << 8;
     }
     imageStore(gNormal, px, vec4(oct, 0.0, 0.0));
-    imageStore(gRough, px, vec4(sqrt(min(rough, 1.0)), 0.0, 0.0, 0.0));
+    imageStore(gRough, px, vec4(sqrt(min(rough, 1.0)), sqrt(smallFine), 0.0, 0.0));
     imageStore(gIds, px, uvec4(ids & 0x3FFFFFFFu | (wave ? 1u : 2u) << 30, 0u, 0u, 0u));
 }

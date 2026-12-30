@@ -81,6 +81,7 @@ public class BuildTask extends ChunkTask {
 
         if (this.region == null) {
             compileResult.visibilitySet = visGraph.resolve();
+            net.vulkanmod.halcyon.rt.GlassNear.built(startBlockPos, false);
             return compileResult;
         }
 
@@ -94,6 +95,7 @@ public class BuildTask extends ChunkTask {
         builderResources.update(this.region, startBlockPos);
 
         BlockRenderer blockRenderer = builderResources.blockRenderer;
+        blockRenderer.glass = false;
 
         FluidRenderer fluidRenderer = builderResources.fluidRenderer;
 
@@ -129,6 +131,8 @@ public class BuildTask extends ChunkTask {
                 }
             }
         }
+
+        net.vulkanmod.halcyon.rt.GlassNear.built(startBlockPos, blockRenderer.glass);
 
         if (WaterVolumeCheck.ENABLED) {
             WaterVolumeCheck.check(bufferBuilders, this.region, startBlockPos.getX(), startBlockPos.getY(), startBlockPos.getZ());

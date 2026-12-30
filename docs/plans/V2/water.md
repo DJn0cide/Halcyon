@@ -32,7 +32,32 @@ Who knows the sea says how it moves: `api/WaterSource` (entry point `halcyon:wat
 
 Setting, page Water: **Waves** Flat (only shading), Low, **High**, Ultra (`WaterQuality`). Dev: `-Dhalcyon.waveTime=<s>` (stands still), `-Dhalcyon.noWaves=true`, `-Dhalcyon.waveLog=true`; overlay line "Waves".
 
+**The eye among the waves** (`WavePass.eye`, before the first rays): the CPU works out how high the surface stands at the eye (`SeaState.heightAt`, the same sum as `wave_map.comp`). Below it the eye is wet, whatever the
+game says of its flat sea, and dry in a trough under that level. `sea.w` is then 2 (dry) or 3 (wet), the first rays leave the flat sea out, and `sea.comp` finds the surface for every ray, from inside with `leave`.
+**Detail far out**: every wave keeps its true size at any distance (user, 2026-12-30: stretched copies of the longer waves in place of those too fine to see looked like another lake from high up). On the water a pixel is long and narrow: `smallAt` looks along its length in up to 4 places (`LOOKS`), so waves that lie along the view stay sharp four times as far as with one look. What is still too fine goes into the roughness, which with the gusts shows from afar where the wind blows.
+**Shadows on water**: `SUN_PASS` (`shade.comp`) traces the sun's ray for loaded water too, by the middle of the disc: no denoiser follows on water. `water_glow.comp` (`sunHere`) and the sun's glow (`SUN_WATER`) take it. The near grid gives only the sky's share now: its shadows were soft and ended before the loaded chunks did, while far water had sharp ones.
+**Ripples from high up**: looking down, water mirrors 2 % and ripples would not show. `waterFacet` (`water.glsl`) lets the side of a wave turned to the sun take in more light: strong in murky water, weak in clear water, where light comes from under many waves at once. The same in `water_glow.comp` and `farSea`.
+
+**The sun's glow**: ripples shorter than the finest tile (0.06 of the slopes' variance, `smallFine`) spread the sun and the moon only, the mirrored sky does not know them. Without them the path is single white dots.
+
+## Behind glass
+Plain and stained glass is no surface for the first rays (`primary.comp`, up to 8 panes): what is behind it is lit, denoised and gets its waves, haze, fog and clouds as without it. The image `PANE` keeps the tint, the first pane's distance and side;
+`shade.comp` (`GLASS_PASS`) traces what that pane mirrors, one ray lit by the radiance cache; `GlassPass` / `glass_lay.comp` lay both over the picture after the clouds. The solid texels of a glass block are plain ground.
+These builds (`PANES`, `GLASS_PASS`) run only while a loaded section holds glass (`GlassNear`, told by the chunk builders) and once they are built (`ShaderAhead`): 0.2 ms everywhere otherwise.
+Lost: the slight shift of the view through a thick block. Ice and slime, glass seen from under water, and the reference view take the old walk (`splitWalk`).
+
+## Haze and fog in mirrors
+Nothing comes from the picture. `far_air.comp` with `AROUND` keeps the haze for 64 x 64 directions of the world and 64 distances (`airRound`, a quarter of it a frame); `airOn` in `shade.comp` puts it and the fog (`fogAlong`, four steps of the closed form) on every mirrored ray, over loaded land, far land and sky. Rain's curtains are not in them.
+
+## Particles
+The raster draws them over the finished picture up to the first water or ice (`final_depth.comp`, `size.w`). Beyond it, and in mirrors, the rays see them: a third kind in `EntityCapture`, mask `MASK_PARTICLE`, only for rays that have met a surface. Outlines and writing are still drawn through water.
+
 ## Gotchas
+- **A black band where a wave rose over the eye** (user, 2026-12-30): a ray that looks up was taken for one from under water and the crest's normal turned round. Up or down says nothing among waves; only whether the eye is wet does.
+- **Water had another colour indoors** (user, 2026-12-30): a block more than 24 over the eye counted as rock overhead (`FarLand.deep`), and the sun and sky were taken from the whole sea. Any light of the sky at the eye rules a cave out now.
+- **A line of sky along a near crest, water above it**: rays that skim it ran out of looks. `freeWay` (sea.comp) steps by the wave's own slope and the most a wave can bend (`BEND`): no gap, and the walk costs a seventh less.
+- **A blue sliver when looking level out of a wave**: the eye stands over the flat level there, so far land's sea and sky showed in rays that never leave the water. No way out found = water without an end (`water_glow.comp`, `far.comp`).
+- **The sun on the water was too weak by exactly pi** (user, 2026-12-30): `sunLight()` is what a white surface sends, already divided by it.
 - **Waves' troughs lie under far land's flat sea**: its test for sun took them for buried, dark slabs near the horizon. `farSea` asks from the flat level up.
 - **Dull grey patches instead of glitter:** too much of the slopes' variance was left to the part "finer than a pixel" (a quarter); the sun is spread over it. Close by nearly all of it must be in the normals (`SmallWaves.REST`).
 - **Pale, hard-edged cut-outs:** facets that face away from the eye were all set to one grazing angle. They lean toward it smoothly now (`least` in `sea.comp`).

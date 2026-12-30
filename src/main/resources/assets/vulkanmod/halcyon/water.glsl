@@ -39,12 +39,12 @@ vec3 waterMirrored(vec3 d, vec3 n, float rough) {
     r.y = 0.5 * (r.y + sqrt(r.y * r.y + 0.0016 + 2.0 * rough));      // other waves stand in the way of the lowest
     return normalize(r);
 }
-// The sun (l: to it) in those waves: what comes back of its light on a surface that faces it (Cox and Munk 1954).
-float waterGlitter(vec3 d, vec3 n, vec3 l, float rough) {
+// The sun (l: to it) in those waves: what comes back of its light, given as sunLight() (that is what falls on a surface facing it, through pi). After Cox and Munk 1954.
+float waterGlitter(vec3 d, vec3 n, vec3 l, float rough, float fine) {
     vec3 h = normalize(l - d);
-    float c = dot(h, n), v = max(-dot(d, n), 0.0), s = rough + 0.0002;
+    float c = dot(h, n), v = max(-dot(d, n), 0.0), s = rough + fine + 0.00005;
     if (c <= 0.05 || l.y <= -0.02) return 0.0;
-    float c2 = c * c, spread = exp(-(1.0 - c2) / (c2 * s)) / (3.1415927 * s);
+    float c2 = c * c, spread = exp(-(1.0 - c2) / (c2 * s)) / s;
     return waterMirror(dot(h, l)) * spread / (4.0 * c2 * c2 * sqrt(v * v + 0.5 * s)) * smoothstep(-0.02, 0.05, l.y);
 }
 
@@ -60,6 +60,14 @@ float waterPhase(float c) { const float g = 0.7; return 0.35 * (1.0 - g * g) / (
 
 // A ray that comes down into flat water, on its way there.
 vec3 waterBent(vec3 d) { return normalize(vec3(d.x, 1.333 * sign(d.y) * sqrt(1.0 - (1.0 - d.y * d.y) / 1.777), d.z)); }
+
+// The side of a wave (n) that is turned to the sun (l) takes in more of its light than flat water does, the other side less; over many waves it is as much. That is how one sees ripples from
+// high up, where water hardly mirrors. In clear water the light comes from deep down, from under many waves at once, and the pattern is lost.
+float waterFacet(vec3 n, vec3 l, Water w) {
+    float near = w.see.g / (w.see.g + 0.1), sine = max(l.y, 0.25);
+    vec2 tilt = -n.xz / max(n.y, 0.2);
+    return 1.0 + near * clamp(-dot(tilt, l.xz) / sine, -0.9, 1.5);
+}
 
 // What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down. dir: to the sun or the moon, above the water; full: its light there, as sunLight();
 // up: what the whole sky brings to level ground.

@@ -32,6 +32,7 @@ final class Overlay {
         final int[] textures = new int[TEXTURES];
         final Matrix4f modelView = new Matrix4f(), projection = new Matrix4f(), texture = new Matrix4f();
         State state;
+        boolean particle;
     }
 
     /** The parts of the game's drawing state a mesh depends on. */
@@ -98,7 +99,13 @@ final class Overlay {
         filled = 0;
     }
 
-    static boolean any() { return used > 0; }
+    /** Is there anything to draw: particles, or all the rest? */
+    static boolean any(boolean particles) {
+        for (int i = 0; i < used; i++) if (draws.get(i).particle == particles) return true;
+        return false;
+    }
+
+    static boolean particles(VertexFormat format, VertexFormat.Mode mode) { return format == DefaultVertexFormat.PARTICLE && mode == VertexFormat.Mode.QUADS; }
 
     static void keep(MeshData mesh, ShaderInstance shader) {
         var d = mesh.drawState();
@@ -107,6 +114,7 @@ final class Overlay {
         k.shader = shader;
         k.format = d.format();
         k.mode = d.mode();
+        k.particle = particles(d.format(), d.mode());
         k.vertices = d.vertexCount();
         k.bytes = d.vertexCount() * d.format().getVertexSize();
         k.at = copy(mesh.vertexBuffer(), k.bytes);
@@ -153,9 +161,9 @@ final class Overlay {
         return at;
     }
 
-    /** Draws what was kept into the bound target, in the order the game drew it, and puts the state back. */
-    static void draw() {
-        if (used == 0) return;
+    /** Draws the particles, or all the rest, into the bound target, in the order the game drew it, and puts the state back. */
+    static void draw(boolean particles) {
+        if (!any(particles)) return;
         State before = State.now();
         ShaderInstance shader = RenderSystem.getShader();
         int[] textures = new int[TEXTURES];
@@ -166,7 +174,7 @@ final class Overlay {
         stack.pushMatrix();
         for (int n = 0; n < used; n++) {
             Draw k = draws.get(n);
-            if (k.shader == null || k.shader.getVertexFormat() != k.format) continue;
+            if (k.particle != particles || k.shader == null || k.shader.getVertexFormat() != k.format) continue;
             k.state.set();
             RenderSystem.setShader(() -> k.shader);
             for (int i = 0; i < TEXTURES; i++) RenderSystem.setShaderTexture(i, k.textures[i]);
@@ -186,6 +194,5 @@ final class Overlay {
         for (int i = 0; i < TEXTURES; i++) RenderSystem.setShaderTexture(i, textures[i]);
         if (shader != null) RenderSystem.setShader(() -> shader);
         before.set();
-        clear();
     }
 }

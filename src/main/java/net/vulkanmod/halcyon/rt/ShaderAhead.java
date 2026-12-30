@@ -38,6 +38,8 @@ final class ShaderAhead {
             synchronized (this) { made = t; error = e; make = null; done = true; notifyAll(); }
         }
 
+        synchronized boolean ready() { return done; }
+
         /** Built here if nobody has begun; waits for the other thread if it is at it. */
         T get(String what) {
             run();

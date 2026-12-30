@@ -84,9 +84,35 @@ final class WavePass {
         return own;
     }
 
+    /** The eye among the waves: 0 it is not, or stands dry over the flat level; 2 dry in a trough under that; 3 in the water. */
+    private static int among;
+    private static double over;
+    private static boolean asked;
+    /** Is there water around the eye? The game counts the flat sea; in open sea the waves say. null: as the game says. */
+    static Boolean wet() { return among == 0 ? null : (Boolean) (among == 3); }
+    /** How high the surface stands over the flat level at the eye. */
+    static double over() { return among == 0 ? 0 : over; }
+    static double level() { return from == null ? Double.NaN : from.level(); }
+
+    /** Before anything of a frame is recorded: where the eye is in the waves. inWater: what the game says. */
+    static void eye(double x, double y, double z, boolean inWater) {
+        among = 0;
+        asked = false;
+        if (OFF || failed || !on || state == null || from == null || quality == WaterQuality.Waves.FLAT || of != Minecraft.getInstance().level) return;
+        double level = from.level();
+        if (y > level + highest() / 2 || y < level && !inWater || state.limitAt(x, z) < 0.05) return;
+        now = STILL >= 0 ? STILL : from.seconds();
+        asked = true;
+        over = state.heightAt(x, z, kx, kz, omega, phase, now);
+        if (y < level + over) among = 3;
+        else if (y < level) among = 2;
+    }
+
     /** With far land's numbers: where the sea is, for all shaders (sea in farparams.glsl), and the waves' own buffer. x, y, z: the eye. */
     static void prepare(int slot, double x, double y, double z, ByteBuffer b) {
+        boolean known = on;
         on = false;
+        if (!known) among = 0;
         int at = b.position();
         for (int i = 0; i < 4; i++) b.putFloat(0);
         ClientLevel level = Minecraft.getInstance().level;
@@ -102,7 +128,8 @@ final class WavePass {
             if (worker == null) worker = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "Halcyon waves"); t.setDaemon(true); t.setPriority(Thread.MIN_PRIORITY); return t; });
             long n = System.nanoTime();
             double dt = Math.min((n - last) * 1e-9, 0.25);
-            now = STILL >= 0 ? STILL : s.seconds();
+            if (!asked) now = STILL >= 0 ? STILL : s.seconds();       // else as eye() had it: one moment for the whole frame
+            asked = false;
             last = n;
             state.update(level, s, worker, x, z, dt, HazeAir.fixedWind());
             small.update(dt, now);
@@ -110,13 +137,24 @@ final class WavePass {
             if (buffer == null) init();
             layOut();
             write(slot, x, y, z, s.level());
-            b.putFloat(at, (float) (s.level() - y)).putFloat(at + 4, highest() / 2).putFloat(at + 8, PrimaryPass.waterRow()).putFloat(at + 12, 1);
+            b.putFloat(at, (float) (s.level() - y)).putFloat(at + 4, highest() / 2).putFloat(at + 8, PrimaryPass.waterRow()).putFloat(at + 12, among == 0 ? 1 : among);
             on = true;
-            if (LOG && n - logged > 5_000_000_000L) { logged = n; Initializer.LOGGER.info("Halcyon: waves {}", text()); }
+            if (LOG && n - logged > 5_000_000_000L) { logged = n; Initializer.LOGGER.info("Halcyon: waves {}, {}", text(), around(x, z)); }
         } catch (Throwable t) {
             failed = true;
             Initializer.LOGGER.error("Halcyon: the sea stays flat from now on", t);
         }
+    }
+
+    /** For a test scene's place: the highest and the lowest water within 200 blocks. */
+    private static String around(double x, double z) {
+        double high = 0, low = 0, hx = x, hz = z, lx = x, lz = z;
+        for (int i = -50; i <= 50; i++) for (int k = -50; k <= 50; k++) {
+            double h = state.heightAt(x + 4 * i, z + 4 * k, kx, kz, omega, phase, now);
+            if (h > high) { high = h; hx = x + 4 * i; hz = z + 4 * k; }
+            if (h < low) { low = h; lx = x + 4 * i; lz = z + 4 * k; }
+        }
+        return String.format(java.util.Locale.ROOT, "highest %.1f at %.0f %.0f, lowest %.1f at %.0f %.0f", high, hx, hz, low, lx, lz);
     }
 
     private static void write(int slot, double x, double y, double z, double level) {

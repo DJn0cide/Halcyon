@@ -186,6 +186,42 @@ final class SeaState {
         }
     }
 
+    /** The limit at a place, as limitAt in wave_map.comp. */
+    double limitAt(double x, double z) {
+        double u = x / NEAR_STEP - nearX - 0.5, v = z / NEAR_STEP - nearZ - 0.5, in = Math.clamp(Math.min(Math.min(u, NEAR - 1 - u), Math.min(v, NEAR - 1 - v)) / 4, 0, 1), away = in >= 1 ? 0 : far(x, z);
+        if (in <= 0) return away;
+        int i = (int) Math.clamp(u, 0, NEAR - 1.001), j = (int) Math.clamp(v, 0, NEAR - 1.001), o = j * NEAR + i;
+        double fu = Math.clamp(u, 0, NEAR - 1.001) - i, fv = Math.clamp(v, 0, NEAR - 1.001) - j;
+        return away + ((limits[o] * (1 - fu) + limits[o + 1] * fu) * (1 - fv) + (limits[o + NEAR] * (1 - fu) + limits[o + NEAR + 1] * fu) * fv - away) * in;
+    }
+
+    /** How high the surface stands over the flat level at a place, as wave_map.comp makes it: the water's points have moved aside, so the one that is there now is looked for. */
+    double heightAt(double x, double z, double[] kx, double[] kz, double[] omega, double[] phase, double now) {
+        double limit = limitAt(x, z);
+        if (limit < 0.01 || !placed) return 0;
+        double[] s = new double[3];
+        double qx = x, qz = z;
+        for (int n = 0; n < 4; n++) {
+            sum(qx, qz, kx, kz, omega, phase, now, s);
+            if (n < 3) { qx = x - s[1]; qz = z - s[2]; }
+        }
+        return Math.tanh(s[0] * 2 / limit) * limit / 2;
+    }
+    private void sum(double x, double z, double[] kx, double[] kz, double[] omega, double[] phase, double now, double[] out) {
+        double u = Math.clamp(x / WaterSource.PLACE - placeX, 0, PLACES - 1.001), v = Math.clamp(z / WaterSource.PLACE - placeZ, 0, PLACES - 1.001);
+        int at = ((int) v * PLACES + (int) u) * TRAINS;
+        double fu = u - (int) u, fv = v - (int) v, h = 0, sx = 0, sz = 0;
+        for (int i = 0; i < TRAINS; i++) {
+            double s = (strong[at + i] * (1 - fu) + strong[at + TRAINS + i] * fu) * (1 - fv) + (strong[at + PLACES * TRAINS + i] * (1 - fu) + strong[at + PLACES * TRAINS + TRAINS + i] * fu) * fv;
+            if (s < 1e-3) continue;
+            double p = kx[i] * x + kz[i] * z - omega[i] * now + phase[i], k = Math.hypot(kx[i], kz[i]), side = -s * Math.sin(p) / k;
+            h += s * Math.cos(p);
+            sx += kx[i] * side;
+            sz += kz[i] * side;
+        }
+        out[0] = h; out[1] = sx; out[2] = sz;
+    }
+
     /** Middle of the highest third of the waves around the camera, and the limit there. */
     double height() { double e = 0; for (int i = 0; i < TRAINS; i++) { float a = strong[(2 * PLACES + 2) * TRAINS + i]; e += a * a; } return Math.min(4 * Math.sqrt(e / 2), limit()); }
     float limit() { return limits[NEAR / 2 * NEAR + NEAR / 2]; }
