@@ -13,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ChunkLoadedM {
     @Inject(method = "onChunkLoaded", at = @At("TAIL"))
     private void halcyon$chunkLoaded(ChunkPos pos, CallbackInfo ci) {
-        LightList.chunkLoaded(pos.x, pos.z);
+        LightList.chunkLoaded((ClientLevel) (Object) this, pos.x, pos.z);
     }
 }

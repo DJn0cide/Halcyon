@@ -6,6 +6,8 @@ import net.minecraft.core.Holder;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.vulkanmod.halcyon.api.WeatherSource;
 
 import java.nio.ByteBuffer;
@@ -51,6 +53,23 @@ final class WaterHere {
         System.arraycopy(v, 0, to, 0, 3);
     }
 
+    private static int roomX, roomZ;
+    private static long roomAsked;
+    private static int roomColumn;
+    /** Blocks of water over an eye that is not in water: in a room of glass, a cave under the sea; 0: none. */
+    static float room(double x, double y, double z) {
+        Level level = Minecraft.getInstance().level;
+        if (level == null || ShadePass.cameraInWater()) return 0;
+        int bx = net.minecraft.util.Mth.floor(x), bz = net.minecraft.util.Mth.floor(z);
+        long t = System.nanoTime();
+        if (bx != roomX || bz != roomZ || t - roomAsked > 250_000_000L) {
+            roomX = bx; roomZ = bz; roomAsked = t;
+            var chunk = level.getChunkSource().getChunk(bx >> 4, bz >> 4, ChunkStatus.FULL, false);
+            roomColumn = chunk instanceof LevelChunk c && !c.isEmpty() ? WaterColumn.of(c, bx, bz) : WaterColumn.NONE;
+        }
+        return (float) Math.max(0, WaterColumn.over(roomColumn, y));
+    }
+
     /** By a biome's name: earth, plants, peat. */
     static float[] of(String name) {
         if (has(name, "swamp", "mangrove", "bayou", "marsh", "bog")) return new float[] {0.12f, 0.6f, 0.5f};
@@ -67,6 +86,11 @@ final class WaterHere {
 
     private static float above(Level level, double x, double y, double z) {
         var at = BlockPos.containing(x, y, z).mutable();
+        var chunk = level.getChunkSource().getChunk(at.getX() >> 4, at.getZ() >> 4, ChunkStatus.FULL, false);
+        if (chunk instanceof LevelChunk c && !c.isEmpty()) {         // all the water up there: a room of air on the way is not the surface
+            double over = WaterColumn.over(WaterColumn.of(c, at.getX(), at.getZ()), y);
+            if (over > 0) return (float) over;
+        }
         int most = level.getMaxBuildHeight();
         while (at.getY() < most && level.getFluidState(at.above()).is(FluidTags.WATER)) at.move(0, 1, 0);
         return (float) Math.max(0, at.getY() + level.getFluidState(at).getHeight(level, at) - y);

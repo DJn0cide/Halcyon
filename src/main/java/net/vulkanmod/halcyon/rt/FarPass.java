@@ -89,7 +89,7 @@ final class FarPass {
             long[] b = AccelUtil.createBuffer(Vulkan.getAllocator(), PARAM_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
             params[i] = b[0]; paramAlloc[i] = b[1]; paramPtr[i] = b[2];
         }
-        land = new ImageStage("far.comp", "far land", 17, 3, true, 24, 1).linear(0, 1, 2, 8, 12, 13, 16).repeating(7, 9, 15).atlas(11);
+        land = new ImageStage("far.comp", "far land", 17, 3, true, 48, 1).linear(0, 1, 2, 8, 12, 13, 16).repeating(7, 9, 15).atlas(11);
         walk = new ImageStage("far_walk.comp", "far walk", 3, 1, false, 8, 1).atlas(2);
         bareWalk = new ImageStage("far_walk.comp", "far walk", 3, 1, false, 8, 1, "NO_PLANTS").atlas(2);
         beam = new ImageStage("far_beam.comp", "far beams", 0, 1, false, 8, 1);
@@ -282,7 +282,12 @@ final class FarPass {
     static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView, SignalTargets signals) {
         if (!prepared || failed || ShadePass.cameraInWater()) return;
         try (MemoryStack stack = outer.push()) {
-            ByteBuffer push = stack.calloc(24).putLong(0, paramsAddress(slot)).putLong(8, WavePass.address(slot)).putInt(16, signals == null ? 0 : 1);
+            var from = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            int ex = net.minecraft.util.Mth.floor(from.x), ez = net.minecraft.util.Mth.floor(from.z);
+            long columns = GroundMap.waterAddress();
+            ByteBuffer push = stack.calloc(16, 48).putLong(0, paramsAddress(slot)).putLong(8, WavePass.address(slot)).putInt(16, signals == null ? 0 : 1)
+                    .putInt(20, ex & GroundMap.SIZE - 1 | (ez & GroundMap.SIZE - 1) << 16).putLong(24, columns)
+                    .putFloat(32, (float) (from.x - ex)).putFloat(36, (float) from.y).putFloat(40, (float) (from.z - ez)).putFloat(44, columns == 0 ? 0 : WaterHere.room(from.x, from.y, from.z));
             long none = g.view[GBuffer.IDS];
             AccelFrame.stamp(cb, slot, AccelFrame.FAR);
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "far land");

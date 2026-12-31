@@ -92,9 +92,9 @@ public final class LightList {
     }
 
     /** A chunk's blocks arrived, perhaps into a chunk object that was there before. */
-    public static void chunkLoaded(int x, int z) {
+    public static void chunkLoaded(net.minecraft.client.multiplayer.ClientLevel level, int x, int z) {
         synchronized (ARRIVED) { ARRIVED.add(ChunkPos.asLong(x, z)); }
-        GroundMap.forget(x, z);
+        GroundMap.arrived(level, x, z);
     }
 
     /** Glowing blocks in the tree. */

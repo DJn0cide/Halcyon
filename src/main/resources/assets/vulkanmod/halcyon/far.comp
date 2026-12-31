@@ -30,7 +30,8 @@ layout(set = 0, binding = 20, std140) uniform SkyParams { vec4 sunDir; vec4 geo;
 #include "skylookup.glsl"
 #include "farparams.glsl"
 #include "waves.glsl"
-layout(push_constant) uniform FarPush { FarParams fp; WaveParams wp; int signals; };   // signals: the denoiser's images are there
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer ColumnRef { uint v[]; };       // the water of every column
+layout(push_constant) uniform FarPush { FarParams fp; WaveParams wp; int signals; uint columnAt; ColumnRef columns; vec3 eyeIn; float room; };   // signals: the denoiser's images are there; room: blocks of water over a dry eye
 #include "farwalk.glsl"
 
 #include "airgrid.glsl"
@@ -45,6 +46,20 @@ layout(push_constant) uniform FarPush { FarParams fp; WaveParams wp; int signals
 #include "water.glsl"
 #include "airslices.glsl"
 #include "farlight.glsl"
+uint waterWord(vec3 p) { ivec2 c = (ivec2(floor(p.xz + eyeIn.xz)) + ivec2(columnAt & 0xFFFFu, columnAt >> 16)) & 1023; return columns.v[uint(c.y) * 1024u + uint(c.x)]; }
+#define COLUMN_Y eyeIn.y
+#include "watercolumn.glsl"
+// What the water around a room under it leaves of sky and far land (waterOn in shade.comp). A ray that finds no face of it got here as through air: a grey strip where the ceiling meets the wall.
+// The mouth of a cave on the beach has no water where its ray comes up.
+vec3 roomLeft(vec3 d) {
+    if (room <= 0.0) return vec3(1.0);
+    if (d.y > 0.0) {
+        vec2 way = d.xz * (room / max(d.y, 1e-3)), edge = vec2(float(fp.near.z) * 16.0) / max(abs(way), vec2(1e-6));
+        vec3 e = vec3(way * min(min(edge.x, edge.y), 1.0), room).xzy;
+        if (waterWord(e) != 0xFFFFFFFFu && waterColumn(e).x <= room - 1.5) return vec3(1.0);
+    }
+    return exp(-waterOf(fp.waterHere.xyz).see * (room / max(d.y, 0.05)));
+}
 #include "packlight.glsl"
 
 vec3 octDecode(vec2 e) {
@@ -75,7 +90,7 @@ void main() {
     if (px.x >= fp.dims.x || px.y >= fp.dims.y) return;
     float z = imageLoad(gHitT, px).r;
     bool near_ = z >= 0.0 && fp.near.w != 2, haze = near_ && z > 12.0 && fp.lens.z > 0.0;      // nearer it is nothing one could see
-    if (near_ && signals == 0 && !haze || z < 0.0 && fp.sea.w > 2.5) return;        // the last: an eye in a wave whose ray never comes out of the water (water_glow.comp)
+    if (near_ && signals == 0 && !haze || z < 0.0 && fp.sea.w > 2.5 && room <= 0.0) return;        // the last: an eye in a wave whose ray never comes out of the water (water_glow.comp)
     vec2 uv = (vec2(px) + 0.5 + fp.jitter.xy) / vec2(fp.dims.xy), ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     vec4 far = fp.invViewProj * vec4(ndc, 0.5, 1.0);
     vec3 d = normalize(far.xyz / far.w - fp.eye.xyz);
@@ -83,10 +98,15 @@ void main() {
         if (signals != 0) throughClear(px, z, d, ndc);
         if (haze) {              // the loaded chunks: the same air as before far land, so there is no edge between them
             vec4 a = airTo(d, uv, hazed(z) * fp.lens.z);
+            if (room > 0.0 && waterOver(d * z) > 0.0) a.rgb *= roomLeft(d);       // no lit air in the sea around a room
             imageStore(colour, px, vec4(imageLoad(colour, px).rgb * a.a + a.rgb, 1.0));
         }
         return;
     }
+    vec3 left = roomLeft(d);
+    bool drowned = left.r < 1.0;
+    float ends = drowned ? room / max(d.y, 0.05) : 0.0;        // the clouds are laid over what has no distance
+    if (drowned && left.b < 1e-4) { imageStore(colour, px, vec4(0.0, 0.0, 0.0, 1.0)); imageStore(gHitT, px, vec4(min(ends, 12.0))); return; }
     uvec4 met = texelFetch(hits, px, 0);
     FarHit h = FarHit(uintBitsToFloat(met.x), met.y >> 16 & 7u, met.y & 0xFFFFu, (met.y >> 30 & 1u) != 0u ? 1e6 : 0.0);
     float from = (met.y >> 29 & 1u) != 0u ? h.t : 0.0;
@@ -124,7 +144,7 @@ void main() {
             float bed = water && t >= h.t - 1.0 || flat_ ? max(fp.eye.w + t * (d.y + k * t) - float(farUnder & 4095u) - fp.bend.z, 0.0) : -1.0;
             vec3 sum = farSea(d, t, n, rough, fine, bed, farUnder >> 12 & 0xFFFFu, foam, high);
             vec4 a = airTo(d, uv, hazed(t));
-            imageStore(colour, px, vec4(sum * a.a + a.rgb, 1.0));
+            imageStore(colour, px, vec4((sum * a.a + a.rgb) * left, 1.0));
             imageStore(gHitT, px, vec4(t));
             move(px, d, t, ndc);
             return;
@@ -132,12 +152,13 @@ void main() {
     }
     if (h.t < 0.0) {           // the sky, with the shadows land throws through the air before it
         vec4 a = airSky(uv);
-        imageStore(colour, px, vec4(max(imageLoad(colour, px).rgb * a.a + a.rgb, 0.0), 1.0));
+        imageStore(colour, px, vec4(max(imageLoad(colour, px).rgb * a.a + a.rgb, 0.0) * left, 1.0));
+        if (drowned) imageStore(gHitT, px, vec4(ends));
         return;
     }
     vec3 sum = farLight(o, d, h, from);
     vec4 a = farCave ? vec4(0, 0, 0, 1) : airTo(d, uv, hazed(h.t));
-    imageStore(colour, px, vec4(sum * a.a + a.rgb, 1.0));
+    imageStore(colour, px, vec4((sum * a.a + a.rgb) * left, 1.0));
     imageStore(gHitT, px, vec4(h.t));
     move(px, d, h.t, ndc);
 }

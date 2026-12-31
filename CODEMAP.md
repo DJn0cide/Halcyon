@@ -1217,9 +1217,9 @@ The far land pass (after the denoiser, before the upscaler) and its parameters; 
 - L268 `shadows(cb, slot, stack, every, turn)`
 - L274 `besideShading(cb, slot, outer)` — A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right.
 - L282 `record(cb, slot, outer, g, colourView, signals)` — Far land behind the loaded chunks, after the denoiser.
-- L321 `noSheets(cb, stack)` — Where a shader wants sheets and there are none.
-- L326 `drop(t)`
-- L332 `close()`
+- L326 `noSheets(cb, stack)` — Where a shader wants sheets and there are none.
+- L331 `drop(t)`
+- L337 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarQuality.java`
@@ -1410,17 +1410,20 @@ Lays the light of clear glass (glass_lay.comp) over the finished picture behind 
 ### `src/main/java/net/vulkanmod/halcyon/rt/GroundMap.java`
 Ground height per column around the camera, uploaded for the shading pass: a ray that ends below ground brings no sky light (M5 repairs, R2).
 <!-- auto -->
-- L20 class `GroundMap` — The height of the ground (highest solid block, CaveCut#ground) of every column around the camera, for the s...
-- L34 `GroundMap()`
-- L36 `buffer()`
-- L46 `reach(renderDistance)` — Blocks from the camera's chunk within which heights can be asked for.
-- L49 `update(level, renderDistance, camX, camZ)` — Once per frame, render thread.
-- L69 `forget(chunkX, chunkZ)` — A block changed there: measured again when it is next looked at.
-- L71 `slot(chunkX, chunkZ)`
-- L74 `offset(x, z)` — Byte offset of a column's number; shade.comp's openSky reads the same place.
-- L76 `write(chunkX, chunkZ, chunk)`
-- L84 `clear()`
-- L90 `close()`
+- L21 class `GroundMap` — The height of the ground (highest solid block, CaveCut#ground) of every column around the camera, for the s...
+- L35 `GroundMap()`
+- L37 `buffer()`
+- L48 `waterAddress()` — Where a shader finds the water of the columns (waterWord).
+- L51 `reach(renderDistance)` — Blocks from the camera's chunk within which heights can be asked for.
+- L54 `update(level, renderDistance, camX, camZ)` — Once per frame, render thread.
+- L74 `forget(chunkX, chunkZ)` — A block changed there: measured again when it is next looked at.
+- L77 `arrived(level, chunkX, chunkZ)` — A chunk has just arrived: its water at once, before its first mesh is lit.
+- L89 `slot(chunkX, chunkZ)`
+- L92 `offset(x, z)` — Byte offset of a column's number; shade.comp's openSky reads the same place.
+- L94 `write(chunkX, chunkZ, chunk)`
+- L103 `water(chunkX, chunkZ, chunk)`
+- L112 `clear()`
+- L119 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/HalcyonDenoiser.java`
@@ -1558,7 +1561,7 @@ Finds the glowing blocks of all loaded chunks, keeps them in the light tree, upl
 - L66 class `Slot`
 - L76 `LightList()`
 - L79 `blockChanged(x, y, z, before, after)` — A block changed: its section, and those it touches, are searched again before the next frame if light can c...
-- L95 `chunkLoaded(x, z)` — A chunk's blocks arrived, perhaps into a chunk object that was there before.
+- L95 `chunkLoaded(level, x, z)` — A chunk's blocks arrived, perhaps into a chunk object that was there before.
 - L101 `used()` — Glowing blocks in the tree.
 - L103 `entries()` — Entries the tree takes (16 bytes each).
 - L104 `rescans()`
@@ -2456,17 +2459,38 @@ Counts which vertex segments and areas the ray structures still read, so the gam
 - L43 `area(geometry)`
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/WaterColumn.java`
+The highest water of each column of blocks, its thickness and the next water below, in 32 bits; how much water lies over a place, rooms of air counted through.
+<!-- auto -->
+- L13 class `WaterColumn` — How much water lies over a place (docs/plans/V2/water.md, "How deep"): of a column of blocks the highest wa...
+- L17 `WaterColumn()`
+- L20 interface `Blocks` — A column of blocks: how high water stands in the one at y (0: none), and whether the 16 around it hold none...
+- L22 `pack(surface, thick, gap)`
+- L27 `measure(b, floor, top)` — From the highest block down; blocks of 16 as the game's sections, counted from floor.
+- L41 `find(b, floor, y, least)`
+- L51 `over(column, y)` — waterOver in watercolumn.glsl: blocks of water straight over y, -1: none.
+- L62 `of(chunk)` — The chunk's columns, z by x; null: it has no water.
+- L70 `of(chunk, x, z)`
+- L72 class `Reader`
+- L80 `Reader(chunk)`
+- L95 `column(x, z)`
+- L102 `water(y)`
+- L106 `dry(y)`
+- L107 `full(y)`
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/WaterHere.java`
 What is in the water around the camera and how deep below its surface the eye is, for `farparams.glsl`; by a biome's name where nobody knows the water.
 <!-- auto -->
-- L14 class `WaterHere` — The water around the camera (docs/plans/V2/water.md): what is in it, and how deep below its surface the eye...
-- L25 `WaterHere()`
-- L28 `depth()` — Blocks of water over the eye, 0 when it is not in water.
-- L30 `prepare(x, y, z, b)`
-- L47 `ask(level, x, y, z)`
-- L55 `of(name)` — By a biome's name: earth, plants, peat.
-- L63 `has(name, parts)`
-- L68 `above(level, x, y, z)`
+- L16 class `WaterHere` — The water around the camera (docs/plans/V2/water.md): what is in it, and how deep below its surface the eye...
+- L27 `WaterHere()`
+- L30 `depth()` — Blocks of water over the eye, 0 when it is not in water.
+- L32 `prepare(x, y, z, b)`
+- L49 `ask(level, x, y, z)`
+- L60 `room(x, y, z)` — Blocks of water over an eye that is not in water: in a room of glass, a cave under the sea; 0: none.
+- L74 `of(name)` — By a biome's name: earth, plants, peat.
+- L82 `has(name, parts)`
+- L87 `above(level, x, y, z)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/WaterPass.java`
@@ -2477,8 +2501,8 @@ Records `water_glow.comp` between the denoiser and far land.
 - L25 `ahead()`
 - L28 `ownSpecks()` — The eye is in water and has its own specks adrift around it: the game's do not show.
 - L30 `record(cb, slot, outer, g, colourView, signals)`
-- L66 `within(blocks)`
-- L68 `close()`
+- L68 `within(blocks)`
+- L70 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/WaterQuality.java`
@@ -5536,23 +5560,25 @@ Far land behind the loaded chunks: hit, sun shadow up to a quarter of the reach,
 - L30 include skylookup.glsl
 - L31 include farparams.glsl
 - L32 include waves.glsl
-- L33 push constants
-- L34 include farwalk.glsl
-- L36 include airgrid.glsl
-- L37 include cloudshade.glsl
-- L38 include skypicture.glsl
-- L40 include fog.glsl
-- L41 include weathermap.glsl
-- L42 include gusts.glsl
-- L43 include smallwaves.glsl
-- L45 include water.glsl
-- L46 include airslices.glsl
-- L47 include farlight.glsl
-- L48 include packlight.glsl
-- L50 `octDecode(e)`
-- L55 `move(px, d, t, ndc)`
-- L60 `throughClear(px, z, d, ndc)` — Water and glass that show mostly far land move on the screen like that land, not like their own surface: th...
-- L73 `main()`
+- L34 push constants
+- L35 include farwalk.glsl
+- L37 include airgrid.glsl
+- L38 include cloudshade.glsl
+- L39 include skypicture.glsl
+- L41 include fog.glsl
+- L42 include weathermap.glsl
+- L43 include gusts.glsl
+- L44 include smallwaves.glsl
+- L46 include water.glsl
+- L47 include airslices.glsl
+- L48 include farlight.glsl
+- L51 include watercolumn.glsl
+- L54 `roomLeft(d)` — What the water around a room under it leaves of sky and far land (waterOn in shade.comp).
+- L63 include packlight.glsl
+- L65 `octDecode(e)`
+- L70 `move(px, d, t, ndc)`
+- L75 `throughClear(px, z, d, ndc)` — Water and glass that show mostly far land move on the screen like that land, not like their own surface: th...
+- L88 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/far_air.comp`
@@ -6085,90 +6111,92 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L101 include tonemap.glsl
 - L103 include waterpacked.glsl
 - L104 include rtcommon.glsl
-- L106 include relief.glsl
-- L107 include skycommon.glsl
-- L108 include skylookup.glsl
-- L109 include celestial.glsl
-- L111 binding 47: uimage2D `gPane`
-- L112 binding 48: image2D `paneLight`
-- L113 binding 50: image2D `paneBent`
-- L118 binding 31: sampler3D `air`
-- L119 binding 46: sampler3D `airRound`
-- L120 binding 32: sampler2D `farSunMap`
-- L121 binding 36: sampler3D `cloudLight`
-- L122 binding 37: sampler2D `skyPicture`
-- L123 binding 38: sampler2D `skySoft`
-- L124 include airgrid.glsl
-- L125 include cloudshade.glsl
-- L126 include skypicture.glsl
-- L127 binding 43: sampler2D `fogMap`
-- L129 binding 39: image3D `raysNow`
-- L130 binding 40: image3D `openNow`
-- L131 binding 41: sampler3D `raysBefore`
-- L132 binding 42: sampler3D `openBefore`
-- L133 include neargrid.glsl
-- L136 include fog.glsl
-- L137 binding 44: sampler2D `weather0`
-- L138 binding 45: sampler2D `weather1`
-- L139 include weathermap.glsl
-- L141 include water.glsl
-- L142 binding 49: sampler3D `shineMap`
-- L143 include watershine.glsl
-- L145 `farSunClear(o)` — How much of the sun (or the moon) is clear of far mountains and of clouds.
-- L156 include farwalk.glsl
-- L157 include airslices.glsl
-- L158 include farlight.glsl
-- L161 `farBeyond(o, d, inWater, before, most, light, t...)` — A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: block...
-- L187 `airOn(o, d, before, len, toSky)` — The haze and the fog on len blocks along d from o, before blocks from the eye: over loaded land, or with sk...
-- L200 include water.glsl
-- L204 `octDecode(e)`
-- L210 `octEncode(n)`
-- L215 `pcg(v)`
-- L225 `basis(n, t, b)`
-- L234 include radcache.glsl
-- L281 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
-- L289 `lightWeight(v, h, n, level, power)`
-- L301 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
-- L317 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L327 `viewKey(area, e)` — Most far lamps are behind rock.
-- L332 `viewShare(area, e)`
-- L353 `blockLight(o, n)`
-- L431 `heldLight(o, n, seen, beside)` — Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi.
-- L457 `groundTop(e)` — Does a ray that found nothing end in the open?
-- L491 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
-- L499 `openSky(o, d, len)`
-- L524 `traceHit(o, d, mask, tmax, h)`
-- L630 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L638 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L651 — water and glass (docs/plans/M4/water.md)
-- L656 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L683 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
-- L709 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L738 `waterDepth(o)` — Blocks of water straight over a place, below 0: it is not in water, or something else than water lies on it.
-- L764 `waterShine(p, n, deep, got, over, seen)` — The pattern of the waves in the sun's light on what the eye sees in water (watershine.glsl).
-- L781 `sunWide(o)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
-- L788 `sunRay(lightDir, wide, L, Lw)`
-- L800 binding 21: uimage2D `gSun`
-- L807 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L898 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
-- L909 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L1065 `flatSea(h)` — Is it the flat sea of the scene, while the eye is in its waves?
-- L1072 `transparentWalk(o, d, inM)`
-- L1196 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L1205 `splitWalk(o, d, inM, tFirst)`
-- L1451 `farWeight(e, o, n)`
-- L1458 `farLamp(o, n, level)`
-- L1502 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
-- L1506 `main()`
-- L1661 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
-- L1712 `main()`
-- L1792 `paneSees(o, d, way, tints)` — Plain glass before a pixel (docs/plans/V2/water.md, "Behind glass"): what its first pane mirrors, and where...
-- L1854 `paneShown(viewProj, to, sky, water)` — Where the picture without glass shows a point (to, from the eye; sky: a direction), if it does: how many pi...
-- L1873 `paneFollows(h, d)` — Whether other glass begins right behind a way out of glass.
-- L1882 `paneBends(dir, n, t)` — Where two kinds of glass touch, two faces lie in one place and either may be met first: in glass, a face th...
-- L1939 `main()`
-- L1962 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L2045 `main()`
+- L107 include watercolumn.glsl
+- L109 include relief.glsl
+- L110 include skycommon.glsl
+- L111 include skylookup.glsl
+- L112 include celestial.glsl
+- L114 binding 47: uimage2D `gPane`
+- L115 binding 48: image2D `paneLight`
+- L116 binding 50: image2D `paneBent`
+- L121 binding 31: sampler3D `air`
+- L122 binding 46: sampler3D `airRound`
+- L123 binding 32: sampler2D `farSunMap`
+- L124 binding 36: sampler3D `cloudLight`
+- L125 binding 37: sampler2D `skyPicture`
+- L126 binding 38: sampler2D `skySoft`
+- L127 include airgrid.glsl
+- L128 include cloudshade.glsl
+- L129 include skypicture.glsl
+- L130 binding 43: sampler2D `fogMap`
+- L132 binding 39: image3D `raysNow`
+- L133 binding 40: image3D `openNow`
+- L134 binding 41: sampler3D `raysBefore`
+- L135 binding 42: sampler3D `openBefore`
+- L136 include neargrid.glsl
+- L139 include fog.glsl
+- L140 binding 44: sampler2D `weather0`
+- L141 binding 45: sampler2D `weather1`
+- L142 include weathermap.glsl
+- L144 include water.glsl
+- L145 binding 49: sampler3D `shineMap`
+- L146 include watershine.glsl
+- L148 `farSunClear(o)` — How much of the sun (or the moon) is clear of far mountains and of clouds.
+- L159 include farwalk.glsl
+- L160 include airslices.glsl
+- L161 include farlight.glsl
+- L164 `farBeyond(o, d, inWater, before, most, light, t...)` — A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: block...
+- L197 `airOn(o, d, before, len, toSky)` — The haze and the fog on len blocks along d from o, before blocks from the eye: over loaded land, or with sk...
+- L212 include water.glsl
+- L216 `octDecode(e)`
+- L222 `octEncode(n)`
+- L227 `pcg(v)`
+- L237 `basis(n, t, b)`
+- L246 include radcache.glsl
+- L293 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
+- L301 `lightWeight(v, h, n, level, power)`
+- L313 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
+- L329 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L339 `viewKey(area, e)` — Most far lamps are behind rock.
+- L344 `viewShare(area, e)`
+- L367 `blockLight(o, n)`
+- L448 `heldLight(o, n, seen, beside)` — Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi.
+- L474 `groundTop(e)` — Does a ray that found nothing end in the open?
+- L508 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
+- L516 `openSky(o, d, len)`
+- L541 `traceHit(o, d, mask, tmax, h)`
+- L647 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L655 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L668 — water and glass (docs/plans/M4/water.md)
+- L673 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L700 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
+- L729 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L759 `waterBefore(o, d, far)` — What the water between a place and a lamp leaves of its light.
+- L775 `waterOn(o, d)` — Blocks of water over a place that light from the sky along d comes through on its way to it, -1: none.
+- L809 `waterShine(p, n, deep, got, over, seen)` — The pattern of the waves in the sun's light on what the eye sees in water (watershine.glsl).
+- L826 `sunWide(o)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
+- L833 `sunRay(lightDir, wide, L, Lw)`
+- L845 binding 21: uimage2D `gSun`
+- L852 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L945 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
+- L956 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L1114 `flatSea(h)` — Is it the flat sea of the scene, while the eye is in its waves?
+- L1121 `transparentWalk(o, d, inM)`
+- L1248 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L1257 `splitWalk(o, d, inM, tFirst)`
+- L1509 `farWeight(e, o, n)`
+- L1516 `farLamp(o, n, level)`
+- L1560 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
+- L1564 `main()`
+- L1718 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
+- L1769 `main()`
+- L1851 `paneSees(o, d, way, tints)` — Plain glass before a pixel (docs/plans/V2/water.md, "Behind glass"): what its first pane mirrors, and where...
+- L1914 `paneShown(viewProj, to, sky, water)` — Where the picture without glass shows a point (to, from the eye; sky: a direction), if it does: how many pi...
+- L1933 `paneFollows(h, d)` — Whether other glass begins right behind a way out of glass.
+- L1942 `paneBends(dir, n, t)` — Where two kinds of glass touch, two faces lie in one place and either may be met first: in glass, a face th...
+- L1999 `main()`
+- L2022 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
+- L2105 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -6469,17 +6497,18 @@ Adds the light water itself scatters to the eye, from above and from inside, sha
 - L24 include skycommon.glsl
 - L25 include skylookup.glsl
 - L26 include farparams.glsl
-- L27 push constants
-- L28 include weathermap.glsl
-- L30 include water.glsl
-- L31 include airgrid.glsl
-- L32 include cloudshade.glsl
-- L33 include skypicture.glsl
-- L34 include neargrid.glsl
-- L35 include waterfog.glsl
-- L37 `octDecode(e)`
-- L44 `reaches(v, cloud)` — How much of the sun (x) and of the sky (y) a place from the eye gets; where the grid does not reach, as at ...
-- L54 `main()`
+- L28 push constants
+- L29 include weathermap.glsl
+- L31 include water.glsl
+- L32 include airgrid.glsl
+- L33 include cloudshade.glsl
+- L34 include skypicture.glsl
+- L35 include neargrid.glsl
+- L36 include waterfog.glsl
+- L39 include watercolumn.glsl
+- L41 `octDecode(e)`
+- L48 `reaches(v, cloud)` — How much of the sun (x) and of the sky (y) a place from the eye gets; where the grid does not reach, as at ...
+- L58 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/water_light.comp`
@@ -6532,6 +6561,14 @@ Small things adrift in the water, close to an eye in it.
 - L29 include neargrid.glsl
 - L31 include waterfog.glsl
 - L35 `main()`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/watercolumn.glsl`
+The same columns read in shaders: `waterOver` (blocks of water over a place) and `waterTop` (the surface over where a ray came in).
+<!-- auto -->
+- L5 `waterColumn(p)` — x the surface of the highest water in p's column, y where it ends below, z where the next begins; as p.y is...
+- L13 `waterOver(p, c)` — Blocks of water straight over p, -1: none.
+- L21 `waterTop(p, n)` — The surface over a place just behind p, where a ray came into water through a face with the normal n: p its...
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/waterfog.glsl`
@@ -8227,6 +8264,21 @@ Tests of the vertex pin counts, with an area number used again.
 - L8 class `VertexPinsTest` — Vertices stay in place, and an area keeps its number, for as long as any structure was built from them.
 - L10 `aSegmentIsHeldUntilTheLastStructureLetsGo()`
 - L27 `anAreaNumberIsUsedAgainOnlyWhenNothingPointsAtIt()`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/WaterColumnTest.java`
+Depth in open sea, in and under rooms, under water high in the air, and where there is none.
+<!-- auto -->
+- L8 class `WaterColumnTest` — The water over a place: all of it, not only up to the next air.
+- L12 `column(runs)` — Water from (included) to (left out), pairs; the top block of each stands 8/9 high.
+- L27 `over(want, column, y)`
+- L29 `openSea()`
+- L34 `over(112.9, c, -60)`
+- L37 `roomsInTheDeep()`
+- L41 `over(54.9, half, 4)`
+- L42 `over(82.9, half, -20)`
+- L46 `waterHighInTheAir()`
+- L53 `noWater()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/WaterTest.java`

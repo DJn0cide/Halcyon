@@ -31,7 +31,7 @@ public final class WaterPass {
         inWater = ShadePass.cameraInWater();
         if (failed || signals == null || !FarPass.ready()) { inWater = false; return; }
         try (MemoryStack stack = outer.push()) {
-            if (glow == null) glow = new ImageStage("water_glow.comp", "water glow", 15, 1, true, 28, 1).linear(4, 5, 6, 7, 8, 9, 14).repeating(10);
+            if (glow == null) glow = new ImageStage("water_glow.comp", "water glow", 15, 1, true, 64, 1).linear(4, 5, 6, 7, 8, 9, 14).repeating(10);
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "water");
             CloudPass.barrier(cb, stack);
             long rays = NearAir.raysView(), plain = FarPass.airView(), sun = ShadePass.sunView(), pattern = WavePass.shineView();
@@ -42,19 +42,21 @@ public final class WaterPass {
                         SkyPass.ubo(slot), 64, WIDE, HIGH, stack.malloc(8).putLong(0, FarPass.paramsAddress(slot)));
                 CloudPass.barrier(cb, stack);
             }
-            var push = stack.calloc(28).putLong(0, FarPass.paramsAddress(slot)).putInt(8, inWater ? 1 : 0).putInt(12, rays != 0 ? 1 : 0).putInt(16, sun != 0 ? 1 : 0).putInt(20, WavePass.on() ? 1 : 0).putInt(24, sliced ? 1 : 0);
+            var from = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            int ex = net.minecraft.util.Mth.floor(from.x), ez = net.minecraft.util.Mth.floor(from.z);
+            var push = stack.calloc(64).putLong(0, FarPass.paramsAddress(slot)).putInt(8, inWater ? 1 : 0).putInt(12, rays != 0 ? 1 : 0).putInt(16, sun != 0 ? 1 : 0).putInt(20, WavePass.on() ? 1 : 0).putInt(24, sliced ? 1 : 0)
+                    .putInt(28, ex & GroundMap.SIZE - 1 | (ez & GroundMap.SIZE - 1) << 16).putLong(32, GroundMap.waterAddress()).putFloat(48, (float) (from.x - ex)).putFloat(52, (float) from.y).putFloat(56, (float) (from.z - ez));
             glow.record(cb, slot, 0, stack, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.IDS], g.view[GBuffer.NORMAL], signals.view[SignalTargets.DIRECT], SkyPass.transView(), plain,
                             rays != 0 ? rays : plain, rays != 0 ? NearAir.openView() : plain, FarPass.weatherView(0), FarPass.weatherView(1), FarPass.cloudLight(), g.view[GBuffer.SHADE_NORMAL],
                             sun != 0 ? sun : signals.view[SignalTargets.DIRECT], WavePass.on() ? WavePass.hitsView() : signals.view[SignalTargets.DIRECT], sliced ? fog[2] : plain},
                     new long[]{colourView}, SkyPass.ubo(slot), 64, g.width, g.height, push);
             CloudPass.barrier(cb, stack);
             if (inWater) {
-                var eye = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
                 double t = WavePass.seconds();         // a slow current carries them
                 specks.get().record(cb, slot, 0, stack, new long[]{rays != 0 ? rays : plain, rays != 0 ? NearAir.openView() : plain, FarPass.cloudLight(), pattern != 0 ? pattern : plain, plain, SkyPass.transView(),
                                 FarPass.weatherView(0), FarPass.weatherView(1), g.view[GBuffer.HIT_T]}, new long[]{colourView}, SkyPass.ubo(slot), 64, 256, 128,
                         stack.calloc(32).putLong(0, FarPass.paramsAddress(slot)).putInt(8, rays != 0 ? 1 : 0).putFloat(12, (float) (t % 1000))
-                                .putFloat(16, within(eye.x - 0.05 * t)).putFloat(20, within(eye.y - 0.012 * t)).putFloat(24, within(eye.z - 0.03 * t)));
+                                .putFloat(16, within(from.x - 0.05 * t)).putFloat(20, within(from.y - 0.012 * t)).putFloat(24, within(from.z - 0.03 * t)));
                 CloudPass.barrier(cb, stack);
             }
         } catch (Throwable t) {

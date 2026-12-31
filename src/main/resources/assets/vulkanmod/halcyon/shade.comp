@@ -102,6 +102,9 @@ vec3 gSigD, gSigS, gSigB, gSigX, gModD = vec3(1.0), gModS = vec3(1.0); float gSi
 #define ENTITY_TEXTURES 24
 #include "waterpacked.glsl"
 #include "rtcommon.glsl"
+uint waterWord(vec3 p) { ivec2 c = (ivec2(floor(p.xz)) + ivec2(pc.groundOrigin & 0xFFFFu, pc.groundOrigin >> 16)) & 1023; return ground.h[524288u + uint(c.y) * 1024u + uint(c.x)]; }
+#define COLUMN_Y pc.groundY
+#include "watercolumn.glsl"
 #define RELIEF_MAP packRelief
 #include "relief.glsl"
 #include "skycommon.glsl"
@@ -165,7 +168,14 @@ bool farBeyond(vec3 o, vec3 d, bool inWater, float before, float most, out vec3 
     v.y += fp.eye.w;
     FarHit h;
     float from;
-    if (inWater) { wet = farWaterWay(v, d); inWater = wet > 0.0; }
+    if (inWater) {        // asked where it leaves the loaded chunks: far land's own column at o may show a room of glass there, and then its bed was seen as through air
+        vec2 way = (vec2(pc.groundReach) - v.xz * sign(d.xz)) / max(abs(d.xz), vec2(1e-6));
+        float edge = max(min(way.x, way.y), 0.0);
+        if (d.y > 0.0) { float up = waterOver(o); if (up > 0.0) edge = min(edge, up / d.y); }
+        wet = farWaterWay(v + d * edge, d);
+        inWater = wet > 0.0;
+        wet += edge;
+    }
     else if (d.y > 0.0) v.y += 0.12;      // off loaded water, a ninth of a block lower than far water: at the edge a mirror would show that one's side
     farInWater = inWater;
     farMost = inWater ? min(most, wet) : 1e9;
@@ -192,7 +202,9 @@ vec4 airOn(vec3 o, vec3 d, float before, float len, bool toSky) {
     vec4 f = fogAlong(v, d, len, s.dir, s.full);
     if (toSky) return f;
     vec4 a = airFrom(d, before, before + len, fp.lens.z);
-    return vec4(a.rgb * f.a + f.rgb, a.a * f.a);
+    a = vec4(a.rgb * f.a + f.rgb, a.a * f.a);
+    float deep = waterOver(o);          // in a room under water no sun shines on it
+    return deep <= 0.0 ? a : vec4(a.rgb * exp(-waterOf(waterWhat((o - F.camPos.xyz).xz)).lit * (deep * WATER_SKY)), a.a);
 }
 #endif
 #else
@@ -350,6 +362,8 @@ float entryWeight(LightEntry e, vec3 o, vec3 n) { return lightWeight(wrapped(e.c
 #define LAMP_FAR
 float gLampFar;      // how far off the lamp was that blockLight picked
 #endif
+vec3 waterTransmit(vec3 o, vec3 d, float tmax, bool inW, vec3 sig);
+vec3 waterBefore(vec3 o, vec3 d, float far);
 vec3 blockLight(vec3 o, vec3 n) {
     if (lights.root.y == 0u) return vec3(0.0);
     uint list = lights.root.x | lights.root.y << 23u, best = 0u;   // the list to pick from, the number picked
@@ -418,9 +432,12 @@ vec3 blockLight(vec3 o, vec3 n) {
 #ifdef CACHE_UPDATE
     float T = tEnd <= 0.0 ? 1.0 : visibility(o, L, tEnd);
     for (uint i = 0u; i < min(deep, 8u); i++) viewLearn(path[i], T > 0.0);
-    return light * T;
-#else
+    return T > 0.0 ? light * T * waterBefore(o, L, tEnd) : vec3(0.0);
+#elif defined(AIR_RAYS)
     return tEnd <= 0.0 ? light : light * visibility(o, L, tEnd);
+#else
+    float T = tEnd <= 0.0 ? 1.0 : visibility(o, L, tEnd);
+    return T > 0.0 ? light * T * waterBefore(o, L, tEnd) : vec3(0.0);
 #endif
 }
 
@@ -703,6 +720,9 @@ bool gMedium = false;
 float gPad = 0.01;   // how far in front of its surface the shading point stands
 vec3 gSigma = vec3(0.0);
 
+// Where a ray that goes on through the face it met begins again: just before it, for rays begin 0.001 further on. Water drawn against glass stands 0.001 off it: a step past the face
+// was over the other, too, and the ray went on through water as through air (glass rooms deep down were bright inside).
+vec3 onward(vec3 p, vec3 d) { return p - d * 0.0005; }
 // Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while inside water, the tint of
 // glass (front faces), and the Fresnel loss at each surface. No bending: a shadow ray cannot connect through a refraction, and the
 // caustics that would come of it are out of version 1.
@@ -710,7 +730,8 @@ vec3 waterTransmit(vec3 o, vec3 d, float tmax, bool inW, vec3 sig) {
     vec3 T = vec3(1.0);
     if (furnace()) return T;
     float travelled = 0.0;
-    for (uint i = 0u; i < 2u * pc.layers + 2u && travelled < tmax; i++) {
+    uint most = waterOver(o) > 1.0 ? 18u : 2u * pc.layers + 2u;       // deep down through a whole room of glass
+    for (uint i = 0u; i < most && travelled < tmax; i++) {
         Hit h;
         float reach = inW ? lightReach(T, sig) : tmax;
         if (!traceHit(o, d, MASK_WATER, min(tmax - travelled, reach), h)) { if (reach < tmax - travelled) T = vec3(0.0); break; }
@@ -728,33 +749,57 @@ vec3 waterTransmit(vec3 o, vec3 d, float tmax, bool inW, vec3 sig) {
             }
         }
         travelled += h.t;
-        o = h.p + d * 0.002;
+        o = onward(h.p, d);
     }
     return T;
 }
 
-// Blocks of water straight over a place, below 0: it is not in water, or something else than water lies on it. Straight up, because a slanted ray to the sun or the sky leaves the loaded
-// chunks through the side when the sea is deep, meets no surface, and the bed was as bright as a beach.
-float waterDepth(vec3 o) {
-    bool bounced = gBounceRay;
-    gBounceRay = false;               // those rays do not see a face from behind
-    Hit h;
-    bool found = traceHit(o, vec3(0.0, 1.0, 0.0), MASK_WATER, 700.0, h);
-    gBounceRay = bounced;
-    return found && !h.front && isWaterRow(h.row) ? h.t : -1.0;
+// What the water between a place and a lamp leaves of its light. Only for places with water over them: with all lamps of a deep sea shining through it as through air, they lit rooms far away.
+// Where the walk has said that the place is in water, directLight does it.
+vec3 waterBefore(vec3 o, vec3 d, float far) {
+    if (gMedium || far <= 0.0) return vec3(1.0);
+    vec3 c = waterColumn(o);
+    if (waterOver(o, c) <= 0.0) return vec3(1.0);
+    bool within = o.y >= c.y;
+    return waterTransmit(o, d, far, within, within ? waterAt(o).lit : vec3(0.0));
 }
 float gDeep = -1.0;                   // the same for the point that is lit
-const float NO_WATER = -1e9;
 float gTop = NO_WATER;                // of the water the eye's ray is in: the height of its surface. The sea is level, so what the eye sees in it needs no ray up
 #ifdef FARLAND
 float eyeTop(vec3 o) { return fp.waterHere.w > 0.0 ? o.y + fp.waterHere.w : NO_WATER; }
 #else
-float eyeTop(vec3 o) { float up = waterDepth(o); return up >= 0.0 ? o.y + up : NO_WATER; }
+float eyeTop(vec3 o) { float up = waterOver(o); return up >= 0.0 ? o.y + up : NO_WATER; }
 #endif
-float waterTop(vec3 p, vec3 n) { return n.y > 0.5 ? p.y : p.y + 0.5; }       // where a ray came in; from the side nobody knows how much lies above
+// Blocks of water over a place that light from the sky along d comes through on its way to it, -1: none. o may lie in water, in a room below its surface, in a cave with a window to the sea:
+// the ray to the sky meets that surface where there is water, or it does not (the mouth of a cave on the beach).
+float waterOn(vec3 o, vec3 d) {
+    vec3 c = waterColumn(o);
+    float over = waterOver(o, c), top = c.x;
+#ifdef FARLAND
+    float sea = fp.sea.w > 0.0 ? F.camPos.y + fp.sea.x : NO_WATER;
+#else
+    const float sea = NO_WATER;
+#endif
+    for (uint i = 0u; i < 2u; i++) {
+        if (top > o.y && d.y > 0.0) {
+            vec2 way = d.xz * ((top - o.y) / max(d.y, 1e-3)), edge = (vec2(pc.groundReach) - (o.xz - F.camPos.xz) * sign(way)) / max(abs(way), vec2(1e-6));
+            vec3 e = vec3(o.xz + way * clamp(min(edge.x, edge.y), 0.0, 1.0), top).xzy;
+            uint w = waterWord(e);
+            if (w == 0xFFFFFFFFu ? over >= 0.0 : waterColumn(e).x > top - 1.5) return over >= 0.0 ? over : top - o.y;
+        }
+        top = sea;
+    }
+    return d.y > 0.0 ? -1.0 : over;
+}
+// Rays may bend at so many surfaces: down in water at enough to get through a room of glass and into the water behind it, or that is left out and the sky shows.
+uint walkLayers(vec3 p) { return waterOver(p) > 1.0 ? max(pc.layers, 8u) : pc.layers; }
 // What is left down there of the sun (bent: its way is never much longer than straight down) and of the sky.
 vec3 waterSun(vec3 o, float deep, float sine) { return 0.98 * exp(-waterAt(o).lit * (deep * waterSlant(max(sine, 0.0)))); }
 vec3 waterSky(vec3 o, float deep) { return deep < 0.0 ? vec3(1.0) : 0.95 * exp(-waterAt(o).lit * (deep * WATER_SKY)); }
+// Of the sun's where its ray met no water: from deep down it is longer than rays go, and all the kelp on the bed threw full sunlight into a dark room.
+vec3 sunBeyond(vec3 o, vec3 d) { float deep = waterOn(o, d); return deep <= 0.0 ? vec3(1.0) : waterSun(o, deep, d.y); }
+// Of the sky itself, seen along d from o in air that has water over it.
+vec3 skyLeft(vec3 o, vec3 d) { float deep = waterOn(o, d); return deep <= 0.0 ? vec3(1.0) : exp(-waterAt(o).see * (deep / max(d.y, 0.05))); }
 // Where the eye's ray gives up because water has swallowed nearly all, nothing may end at an edge.
 float waterFade(float t, float reach) { return 1.0 - smoothstep(0.6, 1.0, t / reach); }
 #if defined(FARLAND) && defined(SIGNALS) && (!defined(OPAQUE) || defined(UNDER))
@@ -857,6 +902,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
             vec3 T = inRelief(L) ? vec3(0.0) : sunVisibility(o, L, Lw, F.atlas.w, leafShare, false, wet, used);
             if (gDeep >= 0.0) T *= sunk;
             else if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, gMedium, gSigma);
+            else if (!wet && lum(T) > 0.0) T *= sunBeyond(o, used);
 #endif
 #ifdef SIGNALS
             gPartVis = lum(T);
@@ -884,6 +930,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
             vec3 T = sunVisibility(behind, L, Lw, F.atlas.w, leafShare, true, wet, used);   // it has come through this leaf already
             if (gDeep >= 0.0) T *= sunk;
             else if (wet && lum(T) > 0.0) T *= waterTransmit(behind, used, F.atlas.w, gMedium, gSigma);
+            else if (!wet && lum(T) > 0.0) T *= sunBeyond(behind, used);
 #endif
             sun = lightRad * (-nl * leafShare * 0.5) * s.albedo * T;   // half the share that lands in the shadow below (user, 2026-12-21); 0 far off or off
 #ifdef SIGNALS
@@ -1004,7 +1051,9 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
             if (furnace()) sum += throughput * weight;
             else if (openSky(vo, S, bounceLength())) {
 #if !defined(OPAQUE) || defined(UNDER)
-                if (b == 0u) weight *= waterSky(vo, drowned);
+                weight *= waterSky(vo, b == 0u && drowned >= 0.0 ? drowned : waterOn(vo, S));
+#else
+                weight *= waterSky(vo, waterOn(vo, S));
 #endif
                 sum += throughput * weight * skyFrom(vo, S, SOFT_SKY);
             }
@@ -1074,13 +1123,14 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
     uint crossings = 0u;
     float dist = 0.0;
     gTop = inM ? eyeTop(o) : NO_WATER;
+    uint most = walkLayers(o);
     bool gone = false, wet = inM, past = false;      // wet: the medium it is in is water; past: it has met a surface: up to there the raster draws the particles
 #ifdef SIGNALS
     gModD = gModS = vec3(0.0);         // until something is lit. What the ray never reached still counts as a surface for the denoiser, and with a colour of 1 it wore the light beside it: a bright ring
 #endif
     for (uint it = 0u; it < 24u; it++) {
         Hit h;
-        uint mask = MASK_SOLID | MASK_FAR | MASK_ENTITY | (crossings < pc.layers || inM ? MASK_WATER : 0u) | (past ? MASK_PARTICLE : 0u);
+        uint mask = MASK_SOLID | MASK_FAR | MASK_ENTITY | (crossings < most || inM ? MASK_WATER : 0u) | (past ? MASK_PARTICLE : 0u);
         gDielectric = true;
         gConeDist = dist;
         float reach = inM && pc.mode != 1u && !furnace() ? lightReach(thr, sig) : F.atlas.w;
@@ -1094,6 +1144,7 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
             if (inM && wet && !furnace()) break;      // water without an end is dark: no sky behind it
             vec3 s = furnace() ? vec3(1.0) : skyFrom(o, d, false);
             if (!furnace()) s += gSkyClear * celestial(d, s, straight(d, looks));
+            if (!furnace()) s *= skyLeft(o, d);
             sum += thr * s;
 #ifdef SIGNALS
             gSigX = thr * s;
@@ -1102,11 +1153,11 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         }
         if (inM && !furnace()) thr *= exp(-sig * h.t) * (pc.mode != 1u ? waterFade(h.t, reach) : 1.0);
         dist += h.t;
-        if (inM && crossings == 0u && flatSea(h)) { o = h.p + d * 0.002; continue; }
+        if (inM && crossings == 0u && flatSea(h)) { o = onward(h.p, d); continue; }
         bool diel = h.mask == MASK_WATER || h.mask == MASK_SOLID && clearSolid(h.row), milky = false;
         bool frame = glassFrame(h.row, h.mask, h.alpha);
-        if (diel && !frame && !(crossings < pc.layers || inM)) {   // beyond the layer cap: straight through, but milky ice is not to vanish
-            if (milkOf(h.row) > 0.0) milky = true; else { o = h.p + d * 0.002; continue; }
+        if (diel && !frame && !(crossings < most || inM)) {   // beyond the layer cap: straight through, but milky ice is not to vanish
+            if (milkOf(h.row) > 0.0) milky = true; else { o = onward(h.p, d); continue; }
         }
         vec3 cn = gClearN;
 #ifdef FARLAND
@@ -1141,22 +1192,23 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         }
         if (!hasMedium(h.row)) {   // translucent without a medium: straight through, tinted by its texture
             if (h.front && !furnace()) thr *= mix(vec3(1.0), h.albedo, h.alpha);
-            o = h.p + d * 0.002;
+            o = onward(h.p, d);
             continue;
         }
         wet = isWaterRow(h.row);
         past = true;
         if (h.front) crossings++;   // an entry counts against the cap, the way out does not
-        if (back) { d = onSide(h.front ? offClear(d, cn, h.row, h.pack) : reflect(d, cn), h.n); o = h.p + h.n * 0.002; }
+        if (back) { d = onSide(h.front ? offClear(d, cn, h.row, h.pack) : reflect(d, cn), h.n); o = onward(h.p, d); }
         else {
             d = onSide(refract(d, cn, eta), -h.n);
-            o = h.p - h.n * 0.002;
+            o = onward(h.p, d);
             inM = h.front;
             if (inM) {
                 float frost = frostOf(h.row);
                 if (frost > 0.0) d = frostTurn(d, h.n, frost);
                 sig = wet ? waterAt(h.p).see : sigmaOf(h.row);
                 gTop = wet ? waterTop(h.p, h.n) : NO_WATER;
+                if (wet) most = max(most, walkLayers(h.p - h.n * 0.3));
                 if (!isWaterRow(h.row) && !furnace()) thr *= mix(vec3(1.0), h.albedo, h.alpha);   // glass and ice tint by their texture
             }
         }
@@ -1166,9 +1218,9 @@ vec3 transparentWalk(vec3 o, vec3 d, bool inM) {
         vec3 land;
         float t, way;
         if (furnace()) land = vec3(1.0);
-        else if (farBeyond(o, d, inM, dist, lightReach(thr, sig), land, t, way)) thr *= exp(-sig * way);
+        else if ((inM || waterOn(o, d) <= 0.0) && farBeyond(o, d, inM, dist, lightReach(thr, sig), land, t, way)) thr *= exp(-sig * way);
         else if (inM && wet) land = vec3(0.0);      // water without an end is dark: no sky behind it
-        else { land = skyFrom(o, d, false); land += gSkyClear * celestial(d, land, straight(d, looks)); }
+        else { land = skyFrom(o, d, false); land += gSkyClear * celestial(d, land, straight(d, looks)); land *= skyLeft(o, d); }
         sum += thr * land;
 #ifdef SIGNALS
         gSigX = thr * land;
@@ -1238,10 +1290,10 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         if (!(f.mask == MASK_WATER || f.mask == MASK_SOLID && clearSolid(f.row)) || glassFrame(f.row, f.mask, f.alpha)) break;
         if (inM) thr *= exp(-sig * f.t);
         dist += f.t;
-        if (inM && flatSea(f)) { o = f.p + d * 0.002; continue; }
+        if (inM && flatSea(f)) { o = onward(f.p, d); continue; }
         if (hasMedium(f.row)) { surface = true; break; }
         if (f.front) thr *= mix(vec3(1.0), f.albedo, f.alpha);
-        o = f.p + d * 0.002;
+        o = onward(f.p, d);
     }
     End e[2];
     float eta = 1.0, frost = surface && f.front ? frostOf(f.row) : 0.0;
@@ -1254,6 +1306,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         share = wave && !inM ? waterMirrorRough(max(-dot(fn, d), 0.0), rough) : fresnelDielectric(abs(dot(fn, d)), eta);
         if (f.front && !isWaterRow(f.row)) share = 2.0 * share / (1.0 + share);
     }
+    uint most = walkLayers(!surface || inM ? o : f.p - f.n * 0.3);
     for (uint side = 0u; side < 2u; side++) {
         End w;
         w.p = w.n = w.albedo = w.light = vec3(0.0); w.d = d; w.thr = thr; w.sig = sig; w.row = 0u; w.pack = 0u; w.deep = 0u; w.seen = dist; w.dist = w.water = w.leg = 0.0; w.top = top; w.lit = false; w.inM = w.wet = inM; w.mixed = w.milky = w.gone = false; w.skin = vec3(1.0);
@@ -1262,9 +1315,9 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         vec3 at = o;
         float ior = camIor;
         if (surface) {
-            if (side == 1u) { w.d = wave && !inM ? waterMirrored(d, fn, rough) : onSide(f.front ? offClear(d, fn, f.row, f.pack) : reflect(d, fn), f.n); at = f.p + f.n * 0.002; }
+            if (side == 1u) { w.d = wave && !inM ? waterMirrored(d, fn, rough) : onSide(f.front ? offClear(d, fn, f.row, f.pack) : reflect(d, fn), f.n); at = wave ? f.p + f.n * 0.002 : onward(f.p, w.d); }
             else {
-                w.d = onSide(refract(d, fn, eta), -f.n); at = f.p - f.n * 0.002; w.inM = f.front; ior = f.front ? iorOf(f.row) : 1.0;
+                w.d = onSide(refract(d, fn, eta), -f.n); at = wave ? f.p - f.n * 0.002 : onward(f.p, w.d); w.inM = f.front; ior = f.front ? iorOf(f.row) : 1.0;
                 if (w.inM) { w.sig = isWaterRow(f.row) ? waterAt(f.p).see : sigmaOf(f.row); w.top = isWaterRow(f.row) ? waterTop(f.p, f.n) : NO_WATER; if (!isWaterRow(f.row)) w.thr *= mix(vec3(1.0), f.albedo, f.alpha); }
                 if (frost > 0.0) {   // to the denoiser a blurred view is light that lies on the ice, under its texture
                     w.mixed = true;
@@ -1289,7 +1342,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             float reach = w.inM ? lightReach(w.thr, w.sig) : F.atlas.w;
             // Down from a wave: not the scene's flat sea under it, but what stands between the two, like a hull (skipped, one saw it from inside: a dark band along the waterline)
             bool under = moved == 1u && it == 0u && w.inM;
-            bool found = traceHit(at, w.d, MASK_SOLID | MASK_FAR | MASK_ENTITY | (surface ? MASK_PARTICLE : 0u) | ((w.deep < pc.layers || w.inM) && !under ? MASK_WATER : 0u), reach, h);
+            bool found = traceHit(at, w.d, MASK_SOLID | MASK_FAR | MASK_ENTITY | (surface ? MASK_PARTICLE : 0u) | ((w.deep < most || w.inM) && !under ? MASK_WATER : 0u), reach, h);
             gDielectric = false; gConeDist = -1.0;
             if (!found) {
 #ifdef FARLAND
@@ -1300,18 +1353,22 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
                 }
                 w.gone = true; w.albedo = at; w.n = w.d; break;      // looked up at the end: here it would cost everybody 46 registers (0.4 to 0.9 ms)
 #else
-                if (!(w.inM && w.wet)) { vec3 s = skyFrom(at, w.d, false); w.light = s + gSkyClear * celestial(w.d, s, straight(w.d, d)); }
+                if (!(w.inM && w.wet)) { vec3 s = skyFrom(at, w.d, false); w.light = (s + gSkyClear * celestial(w.d, s, straight(w.d, d))) * skyLeft(at, w.d); }
                 w.dist = FAR_AWAY; break;
 #endif
             }
             if (w.inM) { w.thr *= exp(-w.sig * h.t) * waterFade(h.t, reach); if (w.wet) w.water += h.t; }
             w.leg = h.t; w.seen += h.t; w.dist += h.t * camIor / ior;   // bent light makes what lies behind look nearer
+#ifdef FARLAND
+            // the surface from below, by a ray that met no water on its way in (not from a trough between waves: that lies under the flat sea)
+            if (!w.inM && !h.front && h.mask == MASK_WATER && isWaterRow(h.row) && waterOver(at) > fp.sea.y + 2.0) w.thr *= exp(-waterAt(h.p).see * h.t);
+#endif
             bool diel = (h.mask == MASK_WATER || h.mask == MASK_SOLID && clearSolid(h.row)) && !glassFrame(h.row, h.mask, h.alpha);
             if (!diel) { w.p = h.p; w.n = h.n; w.albedo = h.albedo; w.row = h.row; w.pack = h.pack; w.lit = true; break; }
-            if (!hasMedium(h.row)) { if (h.front) w.thr *= mix(vec3(1.0), h.albedo, h.alpha); at = h.p + w.d * 0.002; continue; }
-            if (!(w.deep < pc.layers || w.inM)) {
+            if (!hasMedium(h.row)) { if (h.front) w.thr *= mix(vec3(1.0), h.albedo, h.alpha); at = onward(h.p, w.d); continue; }
+            if (!(w.deep < most || w.inM)) {
                 if (milkOf(h.row) > 0.0) { w.mixed = w.milky = true; w.p = h.p; w.n = h.n; w.albedo = h.albedo; w.row = h.row; w.pack = h.pack; w.lit = true; break; }
-                at = h.p + w.d * 0.002; continue;
+                at = onward(h.p, w.d); continue;
             }
             float bend = h.front ? 1.0 / iorOf(h.row) : iorOf(h.row), back = fresnelDielectric(abs(dot(gClearN, w.d)), bend);
             if (h.front) w.deep++;
@@ -1325,9 +1382,9 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
                 if (rnd() < milkOf(h.row)) { w.milky = true; w.p = h.p; w.n = h.n; w.albedo = h.albedo; w.row = h.row; w.pack = h.pack; w.lit = true; break; }
             }
             vec3 hn = gClearN;
-            if (turn) { w.d = onSide(reflect(w.d, hn), h.n); at = h.p + h.n * 0.002; }
+            if (turn) { w.d = onSide(reflect(w.d, hn), h.n); at = onward(h.p, w.d); }
             else {
-                w.d = onSide(refract(w.d, hn, bend), -h.n); at = h.p - h.n * 0.002; w.inM = h.front; ior = h.front ? iorOf(h.row) : 1.0;
+                w.d = onSide(refract(w.d, hn, bend), -h.n); at = onward(h.p, w.d); w.inM = h.front; ior = h.front ? iorOf(h.row) : 1.0;
                 if (w.inM) { w.sig = w.wet ? waterAt(h.p).see : sigmaOf(h.row); w.top = w.wet ? waterTop(h.p, h.n) : NO_WATER; if (!isWaterRow(h.row)) w.thr *= mix(vec3(1.0), h.albedo, h.alpha); }
                 if (dim > 0.0) w.d = frostTurn(w.d, h.n, dim);
             }
@@ -1371,7 +1428,8 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         vec3 at = e[i].albedo, way = e[i].n;
         float t, drink;
         e[i].albedo = e[i].n = vec3(0.0);
-        if (farBeyond(at, way, e[i].inM && e[i].wet, e[i].seen, lightReach(e[i].thr, e[i].sig), e[i].light, t, drink)) {
+        // not every side of water has a face in the scene: what ends below the surface and has met none has gone through it all the same, and saw far land as through air
+        if ((e[i].inM || waterOn(at, way) <= 0.0) && farBeyond(at, way, e[i].inM && e[i].wet, e[i].seen, lightReach(e[i].thr, e[i].sig), e[i].light, t, drink)) {
             e[i].thr *= exp(-e[i].sig * drink);
             e[i].water += drink;
             e[i].dist = min(e[i].dist + t * camIor / (e[i].inM ? WATER_IOR : 1.0), FAR_AWAY - 8.0);      // below FAR_AWAY: far.comp gives it its motion
@@ -1392,7 +1450,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
                     s += (sl * waterGlitter(d, fn, sky.sunDir.xyz, rough, fine, tFirst + dist) + ml * waterGlitter(d, fn, sky.moonDir.xyz, rough, fine, tFirst + dist)) / max(share, 0.02);
                 } else s += gSkyClear * celestial(way, s, straight(way, d));
                 vec4 a = airOn(at, way, e[i].seen, 1e5, true);
-                e[i].light = s * a.a + a.rgb;
+                e[i].light = (s * a.a + a.rgb) * skyLeft(at, way);
             }
             e[i].dist = FAR_AWAY;
         }
@@ -1432,7 +1490,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         FarLamp s = farSky();
         vec3 v = f.p - F.camPos.xyz;
         float y = v.y + fp.eye.w;
-        gSigX += share * thr * waterGlow(waterAt(f.p), onSide(reflect(d, fn), f.n), s.dir, s.full * cloudShade(vec3(v.x, y, v.z)) * smoothstep(-0.02, 0.05, s.dir.y), farAround(0u, y), 0.0, e[1].water);
+        gSigX += share * thr * waterGlow(waterAt(f.p), onSide(reflect(d, fn), f.n), s.dir, s.full * cloudShade(vec3(v.x, y, v.z)) * smoothstep(-0.02, 0.05, s.dir.y), farAround(0u, y), max(top - f.p.y, 0.0), e[1].water);
     }
 #endif
     gSigD = side[0]; gSigS = side[1]; gModD = colour[0]; gModS = colour[1];
@@ -1485,7 +1543,7 @@ vec3 farLamp(vec3 o, vec3 n, uint level) {
     vec3 L = normalize(v + EMITTER_R * (vec3(rnd(), rnd(), rnd()) - 0.5));
     float T = visibility(o, L, d - EMITTER_R - LIGHT_PAD);
     for (uint i = 0u; i < min(deep, 8u); i++) viewLearn(path[i], T > 0.0);
-    return light * T;
+    return T > 0.0 ? light * T * waterBefore(o, L, d) : vec3(0.0);
 }
 
 // New samples for the cells asked for last frame: one lamp, the sun, and one ray whose hit is read from the cache too (that gives every further bounce).
@@ -1598,14 +1656,13 @@ void main() {
     uint farRays = have < 8.0 ? 1u : FAR_RAYS;
     do {   // once: the frame waits for the longest chain of rays, so a new cell gets no extra rounds
         gBounceRay = false;
-        float deep = waterDepth(o);
         vec3 fl = vec3(0.0), s = blockLight(o, n);
         for (uint f = 0u; f < farRays; f++) fl += farLamp(o, n, level);
         fl /= float(farRays);
         float cz = 1.0 - rnd() * (1.0 - cos(sky.sunDir.w)), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * rnd();
         vec3 L = normalize(dt * (sz * cos(ph)) + db * (sz * sin(ph)) + disc * cz);
         float nl = dot(n, L);
-        float open = farSun(o);
+        float open = farSun(o), deep = waterOn(o, L);
         if (nl > 0.0 && lum(useSun ? sl : ml) * open > 1e-5 && (deep < 0.0 || lum(waterSun(o, deep, L.y)) > 1e-5) && !rockAbove(o, L)) {
             bool wet; vec3 used;
             vec3 T = sunVisibility(o, L, L, F.atlas.w, leafShare, false, wet, used);
@@ -1618,7 +1675,7 @@ void main() {
         Hit h;
         gBounceRay = true;
         if (!traceHit(o, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, h)) {
-            if (openSky(o, S, F.atlas.w)) s += skyFrom(o, S, true) * waterSky(o, deep);
+            if (openSky(o, S, F.atlas.w)) s += skyFrom(o, S, true) * waterSky(o, waterOn(o, S));
         } else {
             vec3 there = mean + farMean, known;   // a mob, or a place nothing is known about yet: as if lit like this one
             if (h.mask == MASK_SOLID && rcRead(h.p - S * RC_OFF, h.n, rcSize(distance(h.p, F.camPos.xyz), rnd()), known)) there = known;
@@ -1676,7 +1733,7 @@ void main() {
     gSeen = false;
     gPad = 0.01 + 0.002 * len;
     Surf cur = surfOf(h.row, h.albedo, h.pack);
-    gDeep = waterDepth(h.p + (h.n - S) * gPad);
+    gDeep = waterOn(h.p + (h.n - S) * gPad, lum(sunLight()) >= lum(moonLight()) ? sky.sunDir.xyz : sky.moonDir.xyz);
     vec3 light = directLight(h.p + (h.n - S) * gPad, h.n, -S, cur, 0u) + (mirrored ? cur.albedo * (EMIT_RADIANCE * cur.emis * cur.emis) : vec3(0.0));
 #ifdef RADCACHE
     if (mirrored) {   // what a mirror shows gets the light around it, too, or everything in the shade would be black there: one ray, the cache knows the rest
@@ -1686,7 +1743,7 @@ void main() {
         vec3 S2 = normalize(nt * (r * cos(a)) + nb * (r * sin(a)) + h.n * sqrt(max(0.0, 1.0 - r * r)));
         Hit f;
         gBounceRay = true;
-        if (!traceHit(o, S2, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, f)) { if (openSky(o, S2, bounceLength())) around += skyFrom(o, S2, true) * waterSky(o, gDeep); }
+        if (!traceHit(o, S2, MASK_SOLID | MASK_FAR | MASK_ENTITY, F.atlas.w, f)) { if (openSky(o, S2, bounceLength())) around += skyFrom(o, S2, true) * waterSky(o, waterOn(o, S2)); }
         else if (f.mask == MASK_SOLID && rcRead(f.p - S2 * RC_OFF, f.n, rcSize(distance(f.p, F.camPos.xyz), rnd()), known))
             around += wholeAlbedo(surfOf(f.row, f.albedo, f.pack), -dot(f.n, S2)) * known;
         gBounceRay = false;
@@ -1747,7 +1804,9 @@ void main() {
         float cz = 1.0 - even.w * (1.0 - cos(sky.sunDir.w)), sz = sqrt(max(0.0, 1.0 - cz * cz)), ph = 6.2831853 * even2.x;
         if (!airClear(o, normalize(dt * (sz * cos(ph)) + db * (sz * sin(ph)) + disc * cz), F.atlas.w, covered)) sun = 0.0;
     }
-    vec3 around = fogAround(v.y, full, disc.y);
+    float deep = wet ? -1.0 : waterOver(o);           // in water water_fog.comp takes that off
+    if (deep > 0.0) sun *= lum(waterSun(o, deep, disc.y));
+    vec3 around = fogAround(v.y, full, disc.y) * waterSky(o, deep);
     vec3 f = fp.fogAt.z > 0.0 ? fogOf(v.xz) : vec3(0.0, 0.0, 1.0);
     float damp = max(fogAtHeight(f, v.y), covered ? caveFog(v) : 0.0);
     bool inCloud = fp.fogWaves.z > 1.5 && !wet, thick = inCloud || wet || damp > 5e-4 || (pc.accumulated & 4u) != 0u;          // in or near clouds, or with rain falling: lamps for them
@@ -1755,8 +1814,8 @@ void main() {
         vec3 S = wayOf(even2.yz);
         Hit h;
         if (!traceHit(o, S, MASK_SOLID | MASK_FAR | MASK_ENTITY, 160.0, h)) {
-            sees = openSky(o, S, 160.0) ? 1.0 : 0.0;
-            if (sees > 0.0) light = S.y > 0.0 ? skyFrom(o, S, true) : around * 0.3;
+            sees = openSky(o, S, 160.0) ? lum(waterSky(o, deep)) : 0.0;
+            if (sees > 0.0) light = S.y > 0.0 ? skyFrom(o, S, true) * waterSky(o, deep) : around * 0.3;
         } else {
             sees = 0.0;
             vec3 known = vec3(0.0);
@@ -1802,7 +1861,7 @@ vec3 paneSees(vec3 o, vec3 d, float way, bool tints) {
 #ifdef FARLAND
             vec3 land;
             float far, drink;
-            if (farBeyond(o, d, false, way, F.atlas.w, land, far, drink)) { light += thr * land; break; }
+            if (waterOn(o, d) <= 0.0 && farBeyond(o, d, false, way, F.atlas.w, land, far, drink)) { light += thr * land; break; }
 #endif
             vec3 s = skyFrom(o, d, false);
             s += gSkyClear * celestial(d, s, true);
@@ -1810,7 +1869,7 @@ vec3 paneSees(vec3 o, vec3 d, float way, bool tints) {
             vec4 a = airOn(o, d, way, 1e5, true);
             s = s * a.a + a.rgb;
 #endif
-            light += thr * s;
+            light += thr * s * skyLeft(o, d);
             break;
         }
         if (wet) thr *= exp(-sig * h.t);
@@ -1819,16 +1878,17 @@ vec3 paneSees(vec3 o, vec3 d, float way, bool tints) {
 #endif
         way += h.t;
         if (h.mask == MASK_WATER && isWaterRow(h.row)) {         // calm enough for this: the sky, and the bed through it
+            if (!wet && !h.front && waterOver(o) > 2.0) { thr *= exp(-waterAt(h.p).see * h.t); if (lum(thr) < 1e-4) break; }        // its surface from below: it began in water
             float back = fresnelDielectric(abs(dot(h.n, d)), 1.0 / WATER_IOR);
-            light += thr * back * skyFrom(h.p, reflect(d, h.n), true);
+            light += thr * back * skyFrom(h.p, reflect(d, h.n), true) * skyLeft(h.p + h.n * 0.05, reflect(d, h.n));
             thr *= 1.0 - back;
             wet = true; sig = waterAt(h.p).see;
-            o = h.p + d * 0.002;
+            o = onward(h.p, d);
             continue;
         }
         if ((h.mask == MASK_WATER || h.mask == MASK_SOLID && clearSolid(h.row)) && !glassFrame(h.row, h.mask, h.alpha)) {
             if (tints && h.front) thr *= mix(vec3(1.0), h.albedo, h.alpha);
-            o = h.p + d * 0.002;
+            o = onward(h.p, d);
             continue;
         }
         Surf s = surfOf(h.row, h.albedo, h.pack);
@@ -1842,7 +1902,7 @@ vec3 paneSees(vec3 o, vec3 d, float way, bool tints) {
             gPad = 0.01 + 0.002 * way;
             vec3 at = h.p + (h.n - d) * gPad;
             lit = directLight(at, h.n, -d, s, 0u);
-            if (openSky(at, vec3(0.0, 1.0, 0.0), 160.0)) lit += s.albedo * skyFrom(at, normalize(h.n + vec3(0.0, 1.01, 0.0)), true) * 0.5;
+            if (openSky(at, vec3(0.0, 1.0, 0.0), 160.0)) lit += s.albedo * skyFrom(at, normalize(h.n + vec3(0.0, 1.01, 0.0)), true) * waterSky(at, waterOver(at)) * 0.5;
         }
         light += thr * (lit + s.albedo * (EMIT_RADIANCE * s.emis * s.emis));
         break;
@@ -1925,7 +1985,7 @@ vec4 paneBends(vec3 dir, vec3 n, float t) {
         left = !h.front && !back;
         inside = !left;
         d = back ? onSide(reflect(d, gClearN), h.n) : onSide(bent, -h.n);
-        o = h.p + h.n * (back ? 0.002 : -0.002);
+        o = onward(h.p, d);
     }
     vec4 shown = paneShown(viewProj, gone ? d * 1e4 : h.p - F.camPos.xyz, gone, water);
     if (shown.a < 0.0) return shown;
@@ -2035,7 +2095,7 @@ void main() {
 #ifdef UNDER
         if (top <= NO_WATER)       // else directLight takes off what the water over it swallows: 11 bits are too few for the dark
 #endif
-        if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, false, vec3(0.0));
+        if (lum(T) > 0.0) T *= wet ? waterTransmit(o, used, F.atlas.w, false, vec3(0.0)) : sunBeyond(o, used);
         T *= open;
     }
     uvec3 v = uvec3(clamp(T, 0.0, 1.0) * vec3(2047.0, 2047.0, 511.0) + 0.5);

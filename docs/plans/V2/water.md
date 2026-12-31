@@ -11,13 +11,27 @@ nobody knows from the biome's name (`WaterHere.of`). A bench scene's `weather:` 
 | `water.glsl` | the only place with numbers: contents to rates a block. `see`: lost to the eye; `lit`: lost by light on its way down (less, most scattered light still goes forward); `glow`: scattered. `waterGlow`: what water sends to the eye, a closed formula |
 | `HazeAir`, `WeatherGrid` | contents as the seventh group of the weather's map (`weatherAt(p, 6)`): 256 blocks a point close by |
 | `WaterHere` | contents at the eye and how deep it is, `waterHere` in `farparams.glsl` |
-| `shade.comp` | takes away: view rays by `see`, sun and lamps by `lit`; `waterDepth`: blocks of water straight above the point that is lit, once, for sun (`waterSun`) and sky (`waterSky`), also in the radiance cache; blocks of water behind a surface, 8 bits in the denoiser's signal |
+| `shade.comp` | takes away: view rays by `see`, sun and lamps by `lit`; how much lies over the point that is lit ("How deep") for sun (`waterSun`) and sky (`waterSky`), also in the radiance cache; blocks of water behind a surface, 8 bits in the denoiser's signal |
 | `water_glow.comp`, `WaterPass` | gives back: sun and sky scattered in the water, no noise, right after the denoiser. Shadows and caves from the fog's near grid (`reaches`), whose rays now run under water, too |
 | `farlight.glsl` | the same for far land's water and for the bed beyond the loaded chunks |
 | `farWaterWay` | a ray in water at the edge of the loaded chunks counts water only as far as the first far column has some |
 
 **Dark, blue sea** (user, 2026-12-31, compared with photos: `debug/water-body`, scenes `photo1` to `photo4`): pure water scatters a seventh to a third of what it did, and light that leaves water spreads (`WATER_OUT`). Before, the body's glow was half as bright as the sky and drowned the mirror, which is what draws waves.
 **The glow toward the sun** (`waterThrough`): narrow around its direction, in the sides turned to the eye; stronger and wider the more earth and plants there are, faint in clear sea (user, 2026-12-31).
+
+## How deep
+**All water up to the sky counts, not only that up to the next air** (user, 2026-12-31: a glass room on the bed of the sea shone, and below another the sun stood in the water).
+
+| Part | Job |
+|---|---|
+| `WaterColumn` | of each column of blocks the highest water, how thick it is and how far below it the next begins, in 32 bits; skips sections without water and full of it |
+| `GroundMap` | keeps them for 1,024 x 1,024 columns behind the ground's heights (4 MB more), measured the moment a chunk arrives (`arrived`) and again when it changes |
+| `watercolumn.glsl` | `waterOver`: water over a place; a room deep down counts as water for what lies under it (light comes from beside it), air under a bridge with water on it does not. `waterTop`: the surface over a place where a ray came in |
+| `shade.comp` | `waterOn(o, d)`: the same for light along `d`, if the way up meets the surface where there is water: not at the mouth of a cave on the beach. Used by every bounce that finds the sky, the cache, the near grid, haze in rooms (`airOn`), sky seen (`skyLeft`), sun rays that end before the surface (`sunBeyond`). No ray needed: the old one is gone |
+| `water_glow.comp`, `WaterHere` | the same column for water seen from a room, and for the eye |
+| `far.comp`, `roomLeft` | sky, clouds, haze and far land seen from a dry eye under water (`WaterHere.room`): dimmed the same way, for rays that find no face of the water |
+| `waterBefore` | the same for lamps: a ray for the water between, only for places with water over them |
+| `onward`, `walkLayers` | a ray goes on 0.0005 before the face it met; in water it may bend at 8 surfaces instead of the player's 1 to 4 |
 
 ## Step 2: waves to see
 Who knows the sea says how it moves: `api/WaterSource` (entry point `halcyon:water`; Geoforge's `Waves`, `Sea`), in other worlds `OwnWaves`, seeded by the client. The scene's structures keep the sea flat: no chunk is built anew for a wave.
@@ -180,6 +194,13 @@ The raster draws them over the finished picture up to the first water or ice (`f
 - Rays slip through between the water faces of two sections now and then: bright dots of bed on dark water. The faces overlap by 1/1024 block at the sections' edges (`FluidRenderer`).
 - **`-Dhalcyon.waveLog=true` makes a frame of 40 to 60 ms every 5 s** (it looks for the highest point of the sea): never judge the longest frame with it on. `seaWind` and a scene's `weather:` also cost CPU the game does not have.
 - When you look for the cause of a wrong pixel in water: colour the suspects (far land's side, top, `len`) and look. Two guesses were wrong before that.
+- Water against glass is drawn 0.001 off it, and rays stepped 0.002 past each face: they were in water and did not know it. `onward` for every ray that goes through a face.
+- Some sides of water have no face at all (beside the ninth of a block of air under a glass floor). A ray that ends below the surface without having met water counts it all the same (`waterOn`).
+- **The radiance cache remembers wrong light for minutes**, and in a room of pale glass it feeds itself. Chunks were measured some frames after they came: until then their bed had full sun. A place that is lit
+  differently strong in every run is such a leftover.
+- `cloud_lay.comp` lays clouds over every pixel without a distance, after `far.comp`: a ray that ends in dark water must get one.
+- **A lamp far off on the bed lit a room yellow** through 100 blocks of sea: lamps' rays did not count water in the cache and for bounces (`waterBefore`).
+- A ray that missed water's face on its way in met the surface from below, 230 blocks up, and took the sky from there: a back face met "in air" means it was in water (`splitWalk`, `paneSees`).
 
 ## Not done
 - Toward the photos (user, 2026-12-31, not ordered yet): a sky mirror that breaks up on ripples finer than a pixel (clouds lie on near water as patches with sharp outlines), a golden sun path gathered on the crests with glare, a brighter and hazier sky over the horizon.
