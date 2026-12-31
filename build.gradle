@@ -139,7 +139,7 @@ dependencies {
 // touch rendering (Sodium, Iris and the culling/batching mods cannot run under this renderer).
 if (project.hasProperty('withGeoforge')) {
 	dependencies {
-		def gf = file('../../ModCreation/mod')
+		def gf = [file('../../Geoforge/mod'), file('../../ModCreation/mod')].find { it.exists() } ?: file('../../ModCreation/mod')
 		modLocalRuntime files(project.findProperty('geoforgeJar') ?: "$gf/build/libs/geoforge-0.1.0.jar")
 		fileTree("$gf/libs/compat").include('*.jar', 'nested/*.jar').each { modLocalRuntime files(it) }
 		def renderMods = ['sodium', 'iris', 'immediatelyfast', 'entityculling', 'moreculling', 'badoptimizations', 'trender', 'transition', 'glsl-transformer']
