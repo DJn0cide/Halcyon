@@ -24,6 +24,7 @@ No air, no haze; everything stands still. Dev: `-Dhalcyon.endSun=<height>,<from 
 - **Sun** 12 degrees over the horizon in the south-west, **moon** opposite, 25 up, three times as wide as in the Overworld, nine tenths lit, sending no light (`EarthPass.sky`).
 - **The planet** fills 130 degrees below. Whoever made the world gives its ground (`api/PlanetPicture`, entry point `halcyon:planet`; asked in every world, so the picture is ready before the first visit);
   without one `earth.comp` makes a planet up from the seed.
+  Geoforge paints it from the real biomes: top blocks and the share of ground under trees. Its colours are used as given; what they need against the blue air is done by the painter.
 - **Lit once:** `earth.comp`, 96 rows a frame, then all smaller sizes: 3072 x 3072, evenly by angle from straight down, 50 MB, only while in the End. Radiance for a sun of 1.
 - **Its air** is ours, four times as high and as much thinner. That is our air around a planet a quarter as large (`SMALL_PLANET` in `skycommon.glsl`), so the sky's own formulas serve.
 - **Reading it:** `earthAt` in `skylookup.glsl`. It is bound where the sky's table would be, so no pass has a new binding. Eye and mirrors read size 0, light from everywhere size 7 (`EARTH_SOFT`).
