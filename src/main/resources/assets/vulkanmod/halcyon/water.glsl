@@ -59,7 +59,9 @@ vec3 waterSum(vec3 rate, vec3 see, float depth, float down, float len) {
 }
 
 // Foam: a white, dull layer. n: of the water; dir, full, up as in waterGlow. It is a froth, light gets into it from all sides: no hard shadow line
-vec3 foamLit(vec3 n, vec3 dir, vec3 full, vec3 up) { return vec3(0.72, 0.75, 0.77) * (up + full * max(0.2 * dir.y + 0.8 * dot(n, dir), 0.15 * max(dir.y, 0.0))); }
+// The sky is brighter where the sun is, behind clouds, too: so ripples show in foam without sun
+const float FOAM_HIDES = 0.85;        // of the water under it
+vec3 foamLit(vec3 n, vec3 dir, vec3 full, vec3 up) { return vec3(0.72, 0.75, 0.77) * (up * (1.0 + 0.9 * dot(n.xz, dir.xz) / max(length(dir.xz), 0.05)) + full * max(0.2 * dir.y + 0.8 * dot(n, dir), 0.15 * max(dir.y, 0.0))); }
 
 // The bubbles a breaking wave leaves in the water, under its foam and around it: turquoise. left: of the foam there (foam.glsl)
 vec3 foamUnder(float left, vec3 dir, vec3 full, vec3 up) { return vec3(0.012, 0.115, 0.115) * (left * (up + full * max(dir.y, 0.0))); }
@@ -69,6 +71,14 @@ float waterPhase(float c) { const float g = 0.7; return 0.35 * (1.0 - g * g) / (
 
 // A ray that comes down into flat water, on its way there.
 vec3 waterBent(vec3 d) { return normalize(vec3(d.x, 1.333 * sign(d.y) * sqrt(1.0 - (1.0 - d.y * d.y) / 1.777), d.z)); }
+
+// Shadows lie on the ripples as on ground that rises and falls (user, 2026-12-31: seen through them, bent by the light's way, they looked like a picture behind frosted glass). The scene's water is
+// flat, so its place moves instead: to where the eye's ray (d) meets the skin that stands so high there, and from there along the sun's (l) back down to the level. As if they stood twice as high.
+vec2 waterLies(vec3 d, vec3 l, float high) {
+    high *= 2.0;
+    vec2 by = d.xz / max(abs(d.y), 0.3) * (d.y < 0.0 ? -high : high) - l.xz / max(l.y, 0.12) * high;
+    return by / (1.0 + length(by) / 0.4);        // a shadow keeps its shape: what a bobbing boat throws up tore it into rings
+}
 
 // How much more or less of the sun's light (l: to it) a wave (n) sends to the eye along d than flat water. Water is no ground with a dark side: light goes through it. With the sun behind the eye
 // the sides turned to it take in a little more, that is how one sees ripples from high up; with the sun ahead the sides turned to the eye are lit from behind, and all water glows toward it.

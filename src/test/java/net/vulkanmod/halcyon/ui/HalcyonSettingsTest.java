@@ -98,6 +98,25 @@ class HalcyonSettingsTest {
     }
 
     @Test
+    void ripplesAreKept() {
+        assertEquals(WaterQuality.Ripples.HIGH, WaterQuality.ripples);
+        assertEquals(32, WaterQuality.rippleDistance);
+        WaterQuality.ripples = WaterQuality.Ripples.OFF;
+        WaterQuality.rippleDistance = 64;
+        String saved = HalcyonSettings.current().toString();
+        WaterQuality.ripples = WaterQuality.Ripples.HIGH;
+        WaterQuality.rippleDistance = 32;
+        try {
+            HalcyonSettings.apply(HalcyonSettings.read(saved));
+            assertEquals(WaterQuality.Ripples.OFF, WaterQuality.ripples);
+            assertEquals(64, WaterQuality.rippleDistance);
+        } finally {
+            WaterQuality.ripples = WaterQuality.Ripples.HIGH;
+            WaterQuality.rippleDistance = 32;
+        }
+    }
+
+    @Test
     void wavesAreKept() {
         assertEquals(WaterQuality.Waves.HIGH, WaterQuality.waves);
         WaterQuality.waves = WaterQuality.Waves.FLAT;

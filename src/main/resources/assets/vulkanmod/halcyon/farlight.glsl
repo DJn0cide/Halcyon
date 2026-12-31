@@ -213,14 +213,15 @@ float farOpen(uint shade) { return mix(1.0, FAR_HIDDEN, float(shade) / 14.0); }
 float farMirror(float down) { return 0.02 + 0.98 * pow(1.0 - max(down, 0.08), 5.0); }
 
 // The sea of far land with its waves (sea.comp), t blocks along d. n: of the wave; rough: the variance of the slopes not in it; bed: blocks of water over the ground (below 0: nobody knows, deep), ground: its colour; foam: its share, and how much is left of it.
-vec3 farSea(vec3 d, float t, vec3 n, float rough, float fine, float bed, uint ground, vec2 foam) {
+vec3 farSea(vec3 d, float t, vec3 n, float rough, float fine, float bed, uint ground, vec2 foam, float high) {
     vec3 x = d * t, in_ = refract(d, n, 1.0 / 1.333), r = waterMirrored(d, n, rough);
     x.y = fp.eye.w + t * (d.y + fp.bend.x * dot(d.xz, d.xz) * t);
     FarLamp s = farSky();
     vec3 over = fp.sea.w > 0.0 && abs(x.y - fp.eye.w - fp.sea.x) < fp.sea.y + 1.0 ? vec3(x.x, max(x.y, fp.eye.w + fp.sea.x), x.z) : x;       // the land's own sea is flat: a trough lies below it, as if buried
-    float lit = s.dir.y > 0.0 && t < fp.bend.w * SHADOWS && max(s.full.r, s.full.g) > 1e-7 ? farLit(over + vec3(0.0, 1.0, 0.0), s.dir) : 1.0;
-    lit *= cloudShade(x) * fogOnLand(x);
     Water w = waterOf(waterWhat(x.xz));
+    vec2 aside = waterLies(d, s.dir, high) + (over.y - x.y) * s.dir.xz / max(s.dir.y, 0.12);
+    float lit = s.dir.y > 0.0 && t < fp.bend.w * SHADOWS && max(s.full.r, s.full.g) > 1e-7 ? farLit(over + vec3(aside.x, 1.0, aside.y), s.dir) : 1.0;
+    lit *= cloudShade(x) * fogOnLand(x);
     vec3 up = farAround(0u, x.y), sum = waterGlow(w, in_, s.dir, s.full * lit * waterThrough(d, n, s.dir, w, t * fp.lens.x) * smoothstep(-0.02, 0.05, s.dir.y), up, 0.0, bed < 0.0 ? 1e4 : bed / max(-in_.y, 0.05));
     if (bed >= 0.0 && ground != 0u) sum += farColour(ground) * exp(-w.see * (bed / max(-in_.y, 0.05)))
         * (up * exp(-w.lit * (bed * WATER_SKY)) + s.full * (lit * max(s.dir.y, 0.0)) * exp(-w.lit * (bed * waterSlant(s.dir.y))));
@@ -242,7 +243,7 @@ vec3 farSea(vec3 d, float t, vec3 n, float rough, float fine, float bed, uint gr
     vec3 full = s.full * (lit * smoothstep(-0.02, 0.05, s.dir.y));
     if (foam.y > 0.0) sum += foamUnder(foam.y, s.dir, full, up);
     sum = mix(sum, seen, waterMirrorRough(max(-dot(d, n), 0.0), rough)) + s.full * (lit * waterGlitter(d, n, s.dir, rough, fine));
-    return foam.x > 0.0 ? mix(sum, foamLit(n, s.dir, full, up), foam.x) : sum;
+    return foam.x > 0.0 ? mix(sum, foamLit(n, s.dir, full, up), FOAM_HIDES * foam.x) : sum;
 }
 
 // o, d, h, from as in farSee; what h left in farUnder is needed, too.

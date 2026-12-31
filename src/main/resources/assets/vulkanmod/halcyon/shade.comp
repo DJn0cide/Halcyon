@@ -100,6 +100,7 @@ vec3 gSigD, gSigS, gSigB, gSigX, gModD = vec3(1.0), gModS = vec3(1.0); float gSi
 #include "packlight.glsl"
 #include "tonemap.glsl"
 #define ENTITY_TEXTURES 24
+#include "waterpacked.glsl"
 #include "rtcommon.glsl"
 #define RELIEF_MAP packRelief
 #include "relief.glsl"
@@ -1179,7 +1180,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     uint moved = imageLoad(gIds, ivec2(gl_GlobalInvocationID.xy)).r >> 30u;      // 1: it stands higher or lower than the level, 2: only its normal is that of small waves, 3: so it is, but it runs down a slope or falls
     bool runs = moved == 3u, wave = !inM && moved == 2u || moved == 1u;
     float level = moved == 1u ? o.y + fp.sea.x : o.y + d.y * tFirst, rough = 0.0, fine = 0.0;
-    if (wave || runs) { vec2 steep = imageLoad(gShadeNormal, ivec2(gl_GlobalInvocationID.xy)).rg; rough = steep.x * steep.x; fine = steep.y * steep.y; }
+    if (wave || runs) { vec2 steep = imageLoad(gShadeNormal, ivec2(gl_GlobalInvocationID.xy)).rg; rough = steep.x * steep.x; fine = waterUnpacked(steep.y).x; }
     if (wave) {
         ivec2 px = ivec2(gl_GlobalInvocationID.xy);
         f.p = o + d * tFirst; f.n = vec3(0.0, 1.0, 0.0); f.t = dist = tFirst; f.row = imageLoad(gIds, px).r >> 8 & 0xFFFFu; f.mask = MASK_WATER; f.front = !inM; f.albedo = vec3(1.0); f.alpha = 1.0; f.pack = 0u;
@@ -1189,6 +1190,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
     }
 #else
     const bool wave = false;
+    const uint moved = 0u;
     const float level = 0.0, rough = 0.0;
 #endif
     if (!wave && !inM) {      // the first rays know where it is; plain glass before it is laid over the picture later
@@ -1241,7 +1243,7 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             }
             w.deep = f.front ? 1u : 0u;
             if (wave && !w.inM) at.y = max(at.y, level + 0.004);
-            else if (wave && at.y > level - 0.004) {
+            else if (wave && moved != 1u && at.y > level - 0.004) {
                 float more = min((at.y - level + 0.004) / max(-w.d.y, 0.05), 200.0);
                 at += w.d * more; at.y = min(at.y, level - 0.004);
                 w.thr *= exp(-w.sig * more); w.water += more; w.seen += more; w.dist += more / WATER_IOR;
@@ -1252,10 +1254,17 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
             Hit h;
             gDielectric = true; gConeDist = w.seen;
             float reach = w.inM ? lightReach(w.thr, w.sig) : F.atlas.w;
-            bool found = traceHit(at, w.d, MASK_SOLID | MASK_FAR | MASK_ENTITY | (surface ? MASK_PARTICLE : 0u) | (w.deep < pc.layers || w.inM ? MASK_WATER : 0u), reach, h);
+            // Down from a wave: not the scene's flat sea under it, but what stands between the two, like a hull (skipped, one saw it from inside: a dark band along the waterline)
+            bool under = moved == 1u && it == 0u && w.inM;
+            bool found = traceHit(at, w.d, MASK_SOLID | MASK_FAR | MASK_ENTITY | (surface ? MASK_PARTICLE : 0u) | ((w.deep < pc.layers || w.inM) && !under ? MASK_WATER : 0u), reach, h);
             gDielectric = false; gConeDist = -1.0;
             if (!found) {
 #ifdef FARLAND
+                if (under && at.y > level) {        // far land is looked up from within its flat sea
+                    float more = min((at.y - level + 0.004) / max(-w.d.y, 0.05), 200.0);
+                    at += w.d * more; at.y = min(at.y, level - 0.004);
+                    w.thr *= exp(-w.sig * more); w.water += more; w.seen += more; w.dist += more / WATER_IOR;
+                }
                 w.gone = true; w.albedo = at; w.n = w.d; break;      // looked up at the end: here it would cost everybody 46 registers (0.4 to 0.9 ms)
 #else
                 if (!(w.inM && w.wet)) { vec3 s = skyFrom(at, w.d, false); w.light = s + gSkyClear * celestial(w.d, s, straight(w.d, d)); }
@@ -1376,6 +1385,15 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
         }
     }
     if (surface && f.front && isWaterRow(f.row) && !inM) gWaterLen = e[0].water;
+#ifdef FARLAND
+    // From below the surface mirrors the water under it, and that shines as the water before it does (water_glow.comp sees only that): without this it was black where the eye is close to it
+    if (inM && surface && isWaterRow(f.row) && fp.sunAt.z != 0.0) {
+        FarLamp s = farSky();
+        vec3 v = f.p - F.camPos.xyz;
+        float y = v.y + fp.eye.w;
+        gSigX += share * thr * waterGlow(waterAt(f.p), onSide(reflect(d, fn), f.n), s.dir, s.full * cloudShade(vec3(v.x, y, v.z)) * smoothstep(-0.02, 0.05, s.dir.y), farAround(0u, y), 0.0, e[1].water);
+    }
+#endif
     gSigD = side[0]; gSigS = side[1]; gModD = colour[0]; gModS = colour[1];
     gDiffDist = min(e[0].dist + dist, FAR_AWAY); gSpecDist = min(e[1].dist + dist, FAR_AWAY);
 }
@@ -1824,10 +1842,13 @@ void main() {
             vec2 ndc = (vec2(px) + 0.5 + F.jitter.xy) / vec2(F.dims.xy) * 2.0 - 1.0;
             vec4 far = F.invViewProj * vec4(ndc.x, -ndc.y, 0.5, 1.0);
             gPad = 0.01 + 0.002 * t;
-            vec3 o = F.camPos.xyz + normalize(far.xyz / far.w - F.eye.xyz) * t + octDecode(imageLoad(gNormal, px).rg) * gPad;
+            vec3 d = normalize(far.xyz / far.w - F.eye.xyz), n = octDecode(imageLoad(gNormal, px).rg), o = F.camPos.xyz + d * t;
+            uint moved = ids >> 30u;
+            if (moved == 1u || moved == 2u) o.xz += waterLies(d, mid, waterUnpacked(imageLoad(gShadeNormal, px).g).y);
+            o += n * gPad;
 #ifdef FARLAND
-            float level = F.camPos.y + fp.sea.x;
-            if (fp.sea.w > 0.0 && abs(o.y - level) < fp.sea.y + 1.0) o.y = max(o.y, level + gPad);       // the land's own sea is flat: a trough lies below it, as if buried
+            float level = F.camPos.y + fp.sea.x, low = level + gPad - o.y;
+            if (fp.sea.w > 0.0 && abs(o.y - level) < fp.sea.y + 1.0 && low > 0.0) o += mid * (low / max(mid.y, 0.12)) * vec3(1.0, 0.0, 1.0) + vec3(0.0, low, 0.0);       // the land's own sea is flat: a trough lies below it, as if buried. Up the sun's ray to the level
 #endif
             float open = farSun(o);
             bool wet;

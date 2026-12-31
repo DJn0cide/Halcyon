@@ -41,6 +41,8 @@ public final class HalcyonPages {
     static final double VIEW_COST_MS = 2.4;
     /** Bilinear upscale + tonemap pass, GPU time per frame at 1440p output (filled from the 4.5a measurement). */
     static final double UPSCALE_COST_MS = 0.14;
+    /** A boat and a swimmer on a marsh, 1440p: the waves themselves 0.01, looking at them 0.03 (docs/plans/V2/water.md, step 5). */
+    static final double RIPPLE_COST_MS = 0.05;
 
     /** The denoiser and the per-lobe light it needs from the shading pass (docs/plans/M5/denoiser.md). */
     static final double DENOISE_COST_MS = 1.1;
@@ -288,8 +290,17 @@ public final class HalcyonPages {
                 () -> switch (WaterQuality.waves) { case FLAT -> "Flat"; case LOW -> "Low"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
         waves.setTranslator(Component::literal);
         waves.setTooltip(tooltip("The waves of the sea. They follow the wind and how deep the water is. Flat keeps the surface level and only shades it with ripples. Low draws them coarser; Ultra keeps them fine farther out. Without the sea in view they cost next to nothing.", WAVES_COST_MS, "measured in a storm at sea"));
-        grey(waves, unavailable() != null ? unavailable() : FarQuality.problem());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{waves})};
+        CyclingOption<String> ripples = new CyclingOption<>(Component.literal("Ripples"), new String[]{"Off", "Low", "High", "Ultra"},
+                v -> { WaterQuality.ripples = WaterQuality.Ripples.parse(v); HalcyonSettings.save(); },
+                () -> switch (WaterQuality.ripples) { case OFF -> "Off"; case LOW -> "Low"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
+        ripples.setTranslator(Component::literal);
+        ripples.setTooltip(tooltip("Rings and wakes around everything that moves through water, and around raindrops. Shores and blocks throw them back. Higher shows finer ones. Without water close by they cost nothing.", RIPPLE_COST_MS, "High, 32 blocks"));
+        CyclingOption<String> reach = new CyclingOption<>(Component.literal("Ripple distance"), new String[]{"16 blocks", "32 blocks", "64 blocks"},
+                v -> { WaterQuality.rippleDistance = WaterQuality.rippleDistance(Integer.parseInt(v.split(" ")[0])); HalcyonSettings.save(); }, () -> WaterQuality.rippleDistance + " blocks");
+        reach.setTranslator(Component::literal);
+        reach.setTooltip(tooltip("How far around you water ripples. The same number of points covers all of it: farther makes the ripples coarser, closer makes them finer.", 0, "the same cost at any distance"));
+        for (Option<?> o : new Option<?>[]{waves, ripples, reach}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{waves, ripples, reach})};
     }
 
     private static OptionBlock[] performance() {

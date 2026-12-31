@@ -130,6 +130,8 @@ public final class RainPass {
     /** Is something falling around the camera? The fog's rays then look for lamps, so that the drops by one shine (NearAir). */
     static boolean falls() { return lastHard > 0 && draws(); }
     private static float lastHard;
+    /** How hard rain, not snow, falls at the eye, 0 to 1: drops ring in puddles and on water. */
+    static float ringing() { return failed ? 0 : rain; }
 
     private static int column(ClientLevel level, int x, int z, BlockPos.MutableBlockPos pos) {
         int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);

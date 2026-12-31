@@ -1,0 +1,73 @@
+#version 460
+// The skin of the water around the eye (docs/plans/V2/water.md, "Ripples and wakes"; Ripples.java): how high it stands and how fast it rises, on a flat square of points. What moves through it pushes it,
+// drops fall on it, blocks and shores throw its waves back. One step a run. Only drawn: nothing swims on it.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D before;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D after;          // x height in blocks, y blocks a second, zw slope
+#include "waves.glsl"
+layout(push_constant) uniform RipplePush { WaveParams wp; int run; };
+
+const float FAST = 2.2;           // blocks a second the waves run: as fast as those a boat makes, so its wake opens as wide as a real one
+const float THICK = 0.003;        // smooths the shortest ones first
+const float LOW = 1.0 / 64.0;
+
+int n;
+float level(ivec2 px) {           // of the water there; below 0: none
+    ivec2 c = ivec2(floor((vec2(px) + 0.5) * wp.rippleAt.z));
+    if (any(lessThan(px, ivec2(0))) || any(greaterThanEqual(px, ivec2(n)))) return -1.0;
+    uint v = wp.columns[c.y * COLUMNS + c.x];
+    return v == 0u ? -1.0 : float(v & 0xFFFFFu) * LOW;
+}
+vec2 was(ivec2 px) {
+    if (run == 0) px += wp.rippleMoved.xy;
+    if (wp.rippleMoved.z != 0 || any(lessThan(px, ivec2(0))) || any(greaterThanEqual(px, ivec2(n)))) return vec2(0.0);
+    return texelFetch(before, px, 0).xy;
+}
+vec2 beside(ivec2 px, float own, vec2 here) {          // a wall, or water a step higher or lower: the wave comes back
+    float l = level(px);
+    return l < 0.0 || abs(l - own) > 0.6 ? here : was(px);
+}
+float hash(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; return float(v.x >> 8) / 16777216.0; }
+// How much of a body is over a point: 1 in its middle, soft at the rim, more so where the points lie wide apart
+float over(vec2 at, vec4 half_, vec2 turn) {
+    vec2 q = vec2(dot(at, turn), dot(at, vec2(-turn.y, turn.x))) / half_.xy;
+    return 1.0 - smoothstep(0.1, 1.7, length(q));
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    n = wp.rippleMoved.w;
+    float own = level(px), dx = wp.rippleAt.z, dt = wp.rippleBy.x;
+    if (own < 0.0) { imageStore(after, px, vec4(0.0)); return; }
+    vec2 h = was(px), r = beside(px + ivec2(1, 0), own, h), l = beside(px - ivec2(1, 0), own, h), u = beside(px + ivec2(0, 1), own, h), d = beside(px - ivec2(0, 1), own, h);
+    vec2 round_ = (4.0 * (r + l + u + d) + beside(px + ivec2(1, 1), own, h) + beside(px + ivec2(1, -1), own, h) + beside(px + ivec2(-1, 1), own, h) + beside(px + ivec2(-1, -1), own, h) - 20.0 * h) / (6.0 * dx * dx);
+    vec2 slope = vec2(r.x - l.x, u.x - d.x) / (2.0 * dx), p = (vec2(px) + 0.5) * dx;
+
+    float edge = min(min(p.x, p.y), min(float(n) * dx - p.x, float(n) * dx - p.y)) / (float(n) * dx);        // they run out into calm water, not against the end of the square
+    float still = 0.35 + 6.0 * (1.0 - smoothstep(0.0, 0.1, edge));
+    h.y = (h.y + (FAST * FAST * round_.x + min(THICK, 0.1 * dx * dx / dt) * round_.y) * dt) * exp(-still * dt);
+    h.x = (h.x + h.y * dt) * exp(-still * dt);
+
+    if (run == 0) for (int i = 0; i < int(wp.rippleBy.z); i++) {        // where it goes the water has to give way, behind it falls back in
+        vec4 at = wp.bodies[3 * i], half_ = wp.bodies[3 * i + 1], turn = wp.bodies[3 * i + 2];
+        vec2 reach = abs(p - 0.5 * (at.xy + at.zw)) - 0.5 * abs(at.xy - at.zw);
+        if (max(reach.x, reach.y) > 1.7 * max(half_.x, half_.y) || abs(half_.z - own) > 1.0) continue;
+        h.x += half_.w * (turn.w * over(p - at.zw, half_, turn.xy) - turn.z * over(p - at.xy, half_, turn.xy));
+    }
+    float rain = wp.rippleBy.y;
+    if (rain > 0.0 && (wp.columns[int(p.y) * COLUMNS + int(p.x)] >> 20 & 1u) != 0u) {
+        const float CELL = 0.5;
+        float wide = max(1.6 * dx, 0.09);
+        if (wide < 0.24) {
+            uvec3 cell = uvec3(ivec2(p / CELL), wp.rippleMoved.z + int(wp.rippleBy.w) * 4 + run);
+            if (hash(cell) < 3.0 * rain * dt) {
+                vec2 from = (vec2(cell.xy) + mix(vec2(wide / CELL), vec2(1.0 - wide / CELL), vec2(hash(cell + 7u), hash(cell + 19u)))) * CELL;
+                float q = dot(p - from, p - from) / (wide * wide);
+                if (q < 1.0) h.x -= 0.05 * (1.0 - q) * (1.0 - 3.0 * q);          // as much goes up as down
+            }
+        }
+    }
+    h.x = clamp(h.x, -0.4, 0.4);
+    imageStore(after, px, vec4(h, slope));
+}

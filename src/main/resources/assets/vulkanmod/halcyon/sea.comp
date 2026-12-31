@@ -10,13 +10,14 @@ layout(set = 0, binding = 2) uniform sampler2D weather0;
 layout(set = 0, binding = 3) uniform sampler2D weather1;
 layout(set = 0, binding = 4) uniform sampler2D lace;
 layout(set = 0, binding = 5) uniform sampler3D raw;           // wave_map.comp, SUM: where the water's points have gone
-layout(set = 0, binding = 6, r32f) uniform image2D gHitT;
-layout(set = 0, binding = 7, r32f) uniform image2D gBehind;
-layout(set = 0, binding = 8, rg16_snorm) uniform image2D gNormal;
-layout(set = 0, binding = 9, r32ui) uniform uimage2D gIds;
-layout(set = 0, binding = 10, rg16f) uniform writeonly image2D gMotion;
-layout(set = 0, binding = 11, rg16_snorm) uniform image2D gRough;      // comes with the smooth normal of running water (primary.comp), goes with x how steep the waves are that no pixel shows, y those only the sun's glow knows (smallFine)
-layout(set = 0, binding = 12, rgba32ui) uniform writeonly uimage2D seaHit;       // x distance (below 0: none), y normal, z height over the flat level and variance of the slopes not in the normal, w foam's share of the pixel, 8 bits, how much is left of it there, 8, and smallFine
+layout(set = 0, binding = 6) uniform sampler2D ripples;       // ripples.comp
+layout(set = 0, binding = 7, r32f) uniform image2D gHitT;
+layout(set = 0, binding = 8, r32f) uniform image2D gBehind;
+layout(set = 0, binding = 9, rg16_snorm) uniform image2D gNormal;
+layout(set = 0, binding = 10, r32ui) uniform uimage2D gIds;
+layout(set = 0, binding = 11, rg16f) uniform writeonly image2D gMotion;
+layout(set = 0, binding = 12, rg16_snorm) uniform image2D gRough;      // comes with the smooth normal of running water (primary.comp), goes with x how steep the waves are that no pixel shows, y (waterPacked) those only the sun's glow knows (smallFine)
+layout(set = 0, binding = 13, rgba32ui) uniform writeonly uimage2D seaHit;       // x distance (below 0: none), y normal, z how high the small waves stand, 8 more where the wave stands over the flat level, and variance of the slopes not in the normal, w foam's share of the pixel, 8 bits, how much is left of it there, 8, and smallFine
 #include "farparams.glsl"
 #include "waves.glsl"
 layout(push_constant) uniform SeaPush { FarParams fp; WaveParams wp; };
@@ -24,6 +25,7 @@ layout(push_constant) uniform SeaPush { FarParams fp; WaveParams wp; };
 #include "weathermap.glsl"
 #include "gusts.glsl"
 #include "smallwaves.glsl"
+#include "ripplemap.glsl"
 #include "runningwater.glsl"
 #define FOAM_LACE lace
 #include "foam.glsl"
@@ -32,13 +34,21 @@ layout(push_constant) uniform SeaPush { FarParams fp; WaveParams wp; };
 #include "hulls.glsl"
 
 float pow2(float v) { return v * v; }
+#include "waterpacked.glsl"
 float limitOf(int first, int across, vec2 at) {
     vec2 q = clamp(at, vec2(0.0), vec2(float(across) - 1.001)), f = fract(q);
     int i = first + int(q.y) * across + int(q.x);
     return mix(mix(wp.limits[i], wp.limits[i + 1], f.x), mix(wp.limits[i + across], wp.limits[i + across + 1], f.x), f.y);
 }
-// How much of a pixel at x (from the eye) foam covers. left: seaAt there, comes back as the mean where that counts; across, long_: the pixel's width and length on the water. It is looked at in up to 4 places along its length, as the small waves are: else foam lost its pattern 100 blocks off and lay there as smears
-float foamAt(vec2 x, inout float left, float across, float long_) {
+// Foam lies on the ripples, not on a flat sea (user, 2026-12-31: it seemed to float over the water): it swims to and fro with them, and at low looks the sides turned to the eye show more of it.
+// Twice as much as deep water's circles are wide, or nobody sees it
+vec2 foamRides(vec2 ride, vec3 d) {
+    float flat_ = length(d.xz);
+    vec2 to = d.xz / max(flat_, 1e-3);
+    return 2.0 * ride + to * (dot(ride, to) * min(flat_ / max(abs(d.y), 0.02), 3.0));
+}
+// How much of a pixel at x (from the eye) foam covers. left: seaAt there, comes back as the mean where that counts; ride: how far the ripples have moved it (foamRides). across, long_: the pixel's width and length on the water. It is looked at in up to 4 places along its length, as the small waves are: else foam lost its pattern 100 blocks off and lay there as smears
+float foamAt(vec2 x, inout float left, float across, float long_, vec2 ride) {
     // beyond the squares, and where a pixel holds many crests: what the wind there makes on average, as far as the waves are let
     float half_ = 0.5 / wp.square[SEA_SQUARES - 1].w - 3.0 * wp.square[SEA_SQUARES - 1].z, mean = max(smoothstep(0.8 * half_, half_, max(abs(x.x), abs(x.y))), smoothstep(40.0, 200.0, long_));
     if (mean > 0.0) {
@@ -55,6 +65,7 @@ float foamAt(vec2 x, inout float left, float across, float long_) {
         while (c < SEA_SQUARES - 1 && r > 0.45 / wp.square[c].w) c++;
         for (int i = 0; i < 3; i++) at = x - textureLod(raw, vec3((at + wp.square[c].xy) * wp.square[c].w, (float(c) + 0.5) / float(SEA_SQUARES)), 0.0).yz;
     }
+    at -= ride;
     vec2 way = x * (long_ / max(length(x), 1e-3));
     float cover = 0.0;
     for (float k = 0.5; k < looks; k++) cover += foamCovers(left, at + way * (k / looks - 0.5), wide);
@@ -200,9 +211,10 @@ void main() {
             if (t < 0.0 || (ids & 255u) != 2u || (ids >> 8 & 0xFFFFu) != uint(wp.sea.z)) return;
             vec3 N = octDecode(imageLoad(gRough, px).rg);
             vec4 run = (ids >> 29 & 1u) != 0u ? vec4(0.0) : runsAt(d * t, N, d, t * fp.lens.x);
+            if (N.y > 0.7) { vec3 rings = ripplesAt(d.xz * t, wp.shelterAt.w + t * d.y, d, t * fp.lens.x); run += vec4(-rings.x, 0.0, -rings.y, rings.z); }
             n = waveLeaned(normalize(N + run.xyz), d, run.w, 0.02);
             imageStore(gNormal, px, vec4(octEncode(n), 0.0, 0.0));
-            imageStore(gRough, px, vec4(sqrt(min(run.w, 1.0)), sqrt(1e-5 + 0.02 * min(pow2(t * fp.lens.x / 0.17), 1.0)), 0.0, 0.0));
+            imageStore(gRough, px, vec4(sqrt(min(run.w, 1.0)), waterPacked(1e-5 + 0.02 * min(pow2(t * fp.lens.x / 0.17), 1.0), 0.0), 0.0, 0.0));
             imageStore(gIds, px, uvec4(ids & 0x1FFFFFFFu | 3u << 30, 0u, 0u, 0u));
             return;
         }
@@ -213,8 +225,11 @@ void main() {
     // what a pixel is wide on the surface: longer along the ray
     float wide = m * fp.lens.x * smallLong(d.y), shown = 1.0 - smoothstep(0.2, 0.8, wide / 40.0);
     vec4 small_ = smallAt(d.xz * m, flat_ || wave ? wp.sea.x : m * d.y, d, m * fp.lens.x, flat_ || wave);
-    vec2 slope = s.yz * shown + small_.xy;
-    float rough = small_.z;
+    vec3 rings = ripplesAt(d.xz * m, wp.shelterAt.w + (flat_ || wave ? wp.sea.x : m * d.y), d, m * fp.lens.x);
+    smallRide += 0.15 * rings.xy;
+    smallHigh += 0.5 * ringsHigh;        // these are high enough as they are (waterLies doubles)
+    vec2 slope = s.yz * shown + small_.xy + rings.xy;
+    float rough = small_.z + rings.z;
     if (!wave && !flat_) {         // a level block beside a slope: its corners lean already
         vec3 N = octDecode(imageLoad(gRough, px).rg);
         if (abs(N.y) < 0.99999 && abs(N.y) > 0.2) {
@@ -229,9 +244,9 @@ void main() {
     n = waveLeaned(n, d, rough, small_.w);
     vec2 oct = octEncode(n);
     if (wave) {
-        float foam = foamAt(d.xz * m, s.w, m * fp.lens.x, m * fp.lens.x / max(abs(d.y), 0.02));
+        float foam = foamAt(d.xz * m, s.w, m * fp.lens.x, m * fp.lens.x / max(abs(d.y), 0.02), foamRides(smallRide, d));
         uint both = packHalf2x16(vec2(0.0, smallFine)) | uint(clamp(foam, 0.0, 1.0) * 255.0 + 0.5) | uint(clamp(s.w, 0.0, 1.0) * 255.0 + 0.5) << 8;
-        imageStore(seaHit, px, uvec4(floatBitsToUint(m), packSnorm2x16(oct), packHalf2x16(vec2(s.x, rough)), both));
+        imageStore(seaHit, px, uvec4(floatBitsToUint(m), packSnorm2x16(oct), packHalf2x16(vec2(smallHigh + (s.x > 0.02 ? 8.0 : 0.0), rough)), both));
         vec2 c = floor((fp.jitter.zw + d.xz * m) / 16.0);
         if (!flat_ && !wet && !(chunkShown(fp.near.xy + ivec2(c)) && max(abs(c.x), abs(c.y)) <= float(fp.near.z))) return;     // over far land: far.comp's
         imageStore(gHitT, px, vec4(m));
@@ -241,6 +256,6 @@ void main() {
         ids = 2u | uint(wp.sea.z) << 8;
     }
     imageStore(gNormal, px, vec4(oct, 0.0, 0.0));
-    imageStore(gRough, px, vec4(sqrt(min(rough, 1.0)), sqrt(smallFine), 0.0, 0.0));
+    imageStore(gRough, px, vec4(sqrt(min(rough, 1.0)), waterPacked(smallFine, smallHigh), 0.0, 0.0));
     imageStore(gIds, px, uvec4(ids & 0x1FFFFFFFu | (wave ? 1u : 2u) << 30, 0u, 0u, 0u));
 }

@@ -7,7 +7,8 @@ float smallLong(float down) { return pow(max(abs(down), 0.02), -0.75); }
 vec4 smallPatch(int i, ivec2 c, vec2 rel) {
     uint h = smallHash(c & 127);
     float a = 0.9 * (float(h >> 8 & 255u) / 255.0 - 0.5), si = sin(a), co = cos(a);
-    vec4 g = textureLod(smallMap, vec3(vec2(co * rel.x - si * rel.y, si * rel.x + co * rel.y) + smallPart(h), (float(i) + 0.5) / 3.0), 0.0);
+    vec4 g = textureLod(smallMap, vec3(vec2(co * rel.x - si * rel.y, si * rel.x + co * rel.y) + smallPart(h), (float(i) + 0.5) / 6.0), 0.0);
+    if (i > 2) return g;             // heights
     return vec4(co * g.x + si * g.y, co * g.y - si * g.x, co * g.z + si * g.w, co * g.w - si * g.z);
 }
 vec4 smallTileAt(int i, vec2 v) {
@@ -20,7 +21,7 @@ vec4 smallTileAt(int i, vec2 v) {
              + w.y * smallPatch(i, c + ivec2(0, 1), r - vec2(0.5, 1.0)) + w.z * smallPatch(i, c + ivec2(1, 0), r - vec2(1.0, 0.0));
     return sum / length(w);
 }
-vec4 smallTile(int i, vec2 p) { return smallTileAt(i, wp.smallAt[i].xy + p * wp.smallAt[i].z); }
+vec4 smallTile(int i, vec2 p) { int t = i % 3; return smallTileAt(i, wp.smallAt[t].xy + p * wp.smallAt[t].z); }
 
 // How much of the wind reaches water at p, y blocks over the eye, and log2 of the blocks it came over water. sea: far out where nobody has looked it is wide.
 vec2 shelterAt(vec2 p, float y, bool sea) {
@@ -48,10 +49,14 @@ vec2 shelterAt(vec2 p, float y, bool sea) {
 // smallFine: how far the normal turns within the pixel. Only the sun's glow knows it: it spreads the disc by that much and no more, so close by the sun is as sharp as in a mirror (user, 2026-12-30).
 // Ripples shorter than the finest tile has, a hand's width and less, count only where a pixel is as wide as they are
 float smallFine;
+vec2 smallRide;         // how far they have moved the water sideways there, blocks: what lies on it goes along (foam)
+float smallHigh;        // how high they stand there, blocks: shadows lie on that (waterLies)
 const float LOOKS = 4.0;
 vec4 smallAt(vec2 p, float y, vec3 d, float wide, bool sea) {
     const float middle[3] = float[](0.4, 1.7, 6.5), needs[3] = float[](5.0, 8.0, 11.0), shortest[3] = float[](0.17, 0.75, 3.2);         // blocks from crest to crest; log2 of the way over water they need to grow
     smallFine = 0.0;
+    smallRide = vec2(0.0);
+    smallHigh = 0.0;
     vec2 there = shelterAt(p, y, sea);
     vec3 wind = windAt(p);
     float u = length(wind.xy) * there.x;
@@ -72,7 +77,10 @@ vec4 smallAt(vec2 p, float y, vec3 d, float wide, bool sea) {
         if (shown.y <= 0.0 || half_ < 1e-6) continue;
         vec4 g = vec4(0.0);
         for (float k = 0.5; k < looks; k++) g += smallTile(i, p + way * (long_ * (k / looks - 0.5)));
-        slope += (g.xy * shown.x + g.zw * shown.y) * (sqrt(2.0 * half_) / looks);
+        g *= sqrt(2.0 * half_) / looks;
+        if (i > 0) smallHigh += sqrt(2.0 * half_) * dot(smallTile(i + 3, p).xy, shown);          // the finest stand a hair high
+        slope += g.xy * shown.x + g.zw * shown.y;
+        smallRide += (g.xy * shown.x + 2.1 * g.zw * shown.y) * (0.22 * shortest[i]);         // deep water's circles: slope / 2 pi times the wave's length
     }
     return vec4(slope, over, whole);
 }

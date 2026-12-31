@@ -20,5 +20,26 @@ public final class WaterQuality {
 
     public static volatile Waves waves = Waves.parse(System.getProperty("halcyon.waves", "high"));
 
+    /** What swims, wades and falls in pushes the water around the eye; how finely that is worked out, in points a side. */
+    public enum Ripples {
+        OFF(0), LOW(256), HIGH(512), ULTRA(1024);
+
+        final int points;
+
+        Ripples(int points) { this.points = points; }
+
+        /** The name in any case; anything else gives the default. */
+        public static Ripples parse(String s) {
+            for (Ripples r : values()) if (r.name().equalsIgnoreCase(s)) return r;
+            return HIGH;
+        }
+    }
+
+    public static volatile Ripples ripples = Ripples.parse(System.getProperty("halcyon.ripples", "high"));
+    /** Blocks from the eye they reach. */
+    public static volatile int rippleDistance = rippleDistance(Integer.getInteger("halcyon.rippleDistance", 32));
+
+    public static int rippleDistance(int blocks) { return blocks <= 16 ? 16 : blocks <= 32 ? 32 : 64; }
+
     private WaterQuality() {}
 }

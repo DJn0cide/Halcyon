@@ -103,7 +103,7 @@ void main() {
     if (foam.y > 0.0) {
         vec3 n = octDecode(texelFetch(gNormal, px, 0).rg);
         if (n.y < 0.0) n = -n;
-        if (inside == 0) { seen_ = mix(seen_ + sum + share * foamUnder(foam.y, dir, full * got.x, up * got.y), foamLit(n, dir, full * got.x, up * got.y), foam.x); sum = vec3(0.0); }
+        if (inside == 0) { seen_ = mix(seen_ + sum + share * foamUnder(foam.y, dir, full * got.x, up * got.y), foamLit(n, dir, full * got.x, up * got.y), FOAM_HIDES * foam.x); sum = vec3(0.0); }
         else seen_ = mix(seen_, 0.3 * foamLit(vec3(0.0, 1.0, 0.0), dir, full * got.x, up) * exp(-w.see * len), foam.x);         // from below: some light comes through
     }
     imageStore(colour, px, vec4(seen_ + sum, 1.0));

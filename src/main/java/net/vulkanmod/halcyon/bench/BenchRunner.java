@@ -116,6 +116,9 @@ public final class BenchRunner {
         setUp(mc);
     }
 
+    private static final long JOIN_NS = 240_000_000_000L;
+    private static long joinStart, asked;
+
     /** Once per frame, at the top of Minecraft.runTick. */
     public static void frame() {
         if (!active() || scene == null || state == State.DONE) return;
@@ -127,6 +130,9 @@ public final class BenchRunner {
 
         if (state == State.JOINING) {
             confirmWarnings(mc);
+            if (joinStart == 0) joinStart = now;
+            if (now - joinStart > JOIN_NS) { fail("never got into the world, screen: " + mc.screen); return; }
+            if (mc.player != null && mc.player.isDeadOrDying()) { if (now - asked > 1_000_000_000L) { asked = now; mc.player.respawn(); } return; }      // saved dead by an earlier test: the death screen waits for ever
             if (mc.level != null && mc.player != null && mc.getSingleplayerServer() != null && mc.screen == null) setUp(mc);
         } else if (state == State.SETTLING) {
             settle(mc, now);

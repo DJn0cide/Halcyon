@@ -77,6 +77,29 @@ Foam is looked at in up to 4 places along a pixel's length, as the small waves a
 
 **Gotcha:** the server puts the client's clock right every second, often a tick back. That is no jump in time: treated as one, it wiped the foam every second and nothing ever got old.
 
+**Foam lies on the ripples** (user, 2026-12-31: it seemed to float): `smallAt` also sums how far they carry the water sideways (`smallRide`), and the pattern is looked up there (`foamRides`). A sixth of the water shows through.
+
+**Shadows lie on the ripples** (user, 2026-12-31): `wave_small.comp` keeps heights in layers 3 to 5, `smallHigh` is the height at a place, doubled in `waterLies` (`water.glsl`), which lets no shadow slip by more than 0.4 block: the high ripples of a bobbing boat tore its shadow into rings. Those (`ringsHigh`) count as they are. The scene's water stays flat, so the start of the
+sun's ray moves instead: to where the eye meets the raised skin, then along the sun's ray back to the level. Near `SUN_PASS`, far `farSea`. The height travels in the shading normal's image (`waterpacked.glsl`) and in `seaHit.z`.
+A first try started the ray inside the water, along the bent eye ray: it looked like a picture behind frosted glass. Do not go back to it.
+
+## Step 5: ripples and wakes
+Drawn only, each client its own; needs far land's tables like the waves. Plan: Geoforge's `2026-12-31-water-5-ripples.md`.
+
+| Part | Job |
+|---|---|
+| `ripples.comp` | height and speed of the water's skin on a square of points around the eye, two images by turns, up to 4 steps a frame. Waves run 2.2 blocks a second: a boat's wake opens as wide as a real one. No water, or a step over 0.6, throws them back; the outer tenth swallows them |
+| `Ripples` | which columns hold open water and how high (new ones at once, the others by turns), and what moves through it: boats, swimmers, mobs, items, by how deep they stand, over the waves as drawn |
+| `ripplemap.glsl` | `ripplesAt`: their slope joins the small waves in `sea.comp`, on waves, lakes, rivers and slopes, so foam and shadows go with them, too |
+| rain | drops on columns under open sky, as hard as it rains at the eye |
+
+Settings, page Water: **Ripples** Off, Low (256 points), **High** (512), Ultra (1024); **Ripple distance** 16, **32**, 64 blocks. Dev: `-Dhalcyon.ripples`, `-Dhalcyon.rippleDistance`, `-Dhalcyon.rippleTest=true` (a boat and a swimmer that are not there go round the eye).
+One level of water a column: a pool over a cave lake has ripples, the lake under it none.
+
+**A dark band along hulls** where a wave stood over the flat level: the ray into the water skipped to that level and came out inside the hull. It is traced now, without the scene's flat sea; only a ray that meets nothing skips, for far land.
+
+**Black water from below** (since step 1, seen where a wave closed over the eye): the surface mirrors the water under it, and `water_glow.comp` lights only the way up to it. `splitWalk` adds the mirrored way's own light.
+
 ## Behind glass
 Plain and stained glass is no surface for the first rays (`primary.comp`, up to 8 panes): what is behind it is lit, denoised and gets its waves, haze, fog and clouds as without it. The image `PANE` keeps the tint, the first pane's distance and side;
 `shade.comp` (`GLASS_PASS`) traces what that pane mirrors, one ray lit by the radiance cache; `GlassPass` / `glass_lay.comp` lay both over the picture after the clouds. The solid texels of a glass block are plain ground.
