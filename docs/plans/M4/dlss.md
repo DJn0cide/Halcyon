@@ -1,6 +1,6 @@
 # DLSS 4.5 and Ray Reconstruction (2026-12-24)
 
-Upscaler interface: `upscaler.md`; denoiser interface: `../M5/denoiser.md`. **Never run on an NVIDIA card**: the dev PC has none. What was checked is at the end.
+Upscaler interface: `upscaler.md`; denoiser interface: `../M5/denoiser.md`. First run on an RTX 4060 on 2026-12-31, played by the user ("flawlessly"); no picture or cost was measured by us. What was checked is at the end.
 
 ## What the player needs
 NVIDIA's files are not shipped, not downloaded and not in the repo. From the Streamline SDK 2.14 or later (github.com/NVIDIA-RTX/Streamline/releases, folder `bin/x64`) into
@@ -29,6 +29,7 @@ NVIDIA's files are not shipped, not downloaded and not in the repo. From the Str
 | Guide shader compiles; struct sizes against the SDK's headers | checked |
 | Loading the DLLs (Streamline 2.14.16, RTX 4060, driver 621.47) | checked, 2026-12-31 |
 | The refusal on an AMD card | not yet |
-| Any DLSS or Ray Reconstruction picture | **not checked**, needs an RTX card |
+| DLSS (Ultra Performance) with Ray Reconstruction, 1440p, RTX 4060, 15 minutes of play | the user's eyes, 2026-12-31; jitter sign as built |
+| Frame times and pictures against Halcyon's denoiser | not measured |
 
 A tool that runs DLSS on AMD cards ("DLSS-NR on AMD" 0.9) is DirectX 12 only today; its Vulkan version may work here one day, as we ask Streamline instead of the card's name.
