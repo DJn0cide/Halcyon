@@ -98,6 +98,21 @@ class HalcyonSettingsTest {
     }
 
     @Test
+    void lightInWaterIsKept() {
+        WaterQuality.light = false;
+        WaterQuality.shafts = false;
+        String saved = HalcyonSettings.current().toString();
+        WaterQuality.light = WaterQuality.shafts = true;
+        try {
+            HalcyonSettings.apply(HalcyonSettings.read(saved));
+            assertFalse(WaterQuality.light);
+            assertFalse(WaterQuality.shafts);
+        } finally {
+            WaterQuality.light = WaterQuality.shafts = true;
+        }
+    }
+
+    @Test
     void ripplesAreKept() {
         assertEquals(WaterQuality.Ripples.HIGH, WaterQuality.ripples);
         assertEquals(32, WaterQuality.rippleDistance);

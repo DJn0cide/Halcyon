@@ -41,5 +41,10 @@ public final class WaterQuality {
 
     public static int rippleDistance(int blocks) { return blocks <= 16 ? 16 : blocks <= 32 ? 32 : 64; }
 
+    /** The waves gather and spread the sun's light in the water. */
+    public static volatile boolean light = !"false".equals(System.getProperty("halcyon.waterLight"));
+    /** An eye in water sees the sun's light fall through it in shafts, and lamps' around them. */
+    public static volatile boolean shafts = !"false".equals(System.getProperty("halcyon.waterShafts"));
+
     private WaterQuality() {}
 }

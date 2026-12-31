@@ -26,7 +26,7 @@ final class NearAir {
     private static final long[][] rays = new long[2][], open = new long[2][];
     private static long[] air;
     private static int now, frame;
-    private static boolean fresh = true, cast, ran, failed, hadClouds;
+    private static boolean fresh = true, cast, ran, failed, hadClouds, hadWater;
     private static double ms, mostMs;
     private static long samples;
 
@@ -76,6 +76,8 @@ final class NearAir {
         if (!cast) return;
         fresh |= hadClouds != hasClouds();             // with clouds the rays bring other light
         hadClouds = hasClouds();
+        fresh |= hadWater != ShadePass.cameraInWater();      // in water they look for lamps, and the sun's way is bent
+        hadWater = ShadePass.cameraInWater();
         try (MemoryStack stack = outer.push()) {
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 4, stack.ints((fresh ? 1 : 0) | (SkyQuality.fog.every ? 2 : 0) | (RainPass.falls() ? 4 : 0)));
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);

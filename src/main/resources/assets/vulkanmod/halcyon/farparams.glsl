@@ -43,4 +43,5 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 strike;      // lightning lit now: xyz from the camera, w how bright (0: none)
     vec4 waterHere;   // the water around the eye (WaterHere.java): xyz earth, plants, peat in it (water.glsl), w blocks of it over the eye (0: not in water)
     vec4 sea;         // its waves (WavePass.java): x the flat level above the eye (below 0: under it), y how far the highest crest can rise over it, z the row of water, w above 0 when there are waves: 2 the eye is dry in a trough under the flat level, 3 it is in the water among them (WavePass.eye)
+    vec4 shine;       // the pattern of the sun's light under them (watershine.glsl): xy the eye minus a whole half block, z above 0 when there is one
 };

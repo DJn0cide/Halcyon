@@ -1,0 +1,66 @@
+#version 460
+// Small things adrift in the water, close to an eye in it (docs/plans/V2/water.md, "Specks"): a lattice of 32 x 32 x 32 cells that goes with the water, one speck in some of them, more in richer
+// water. Each finds its own few pixels and lies over the picture, lit as the water there. Two on the same pixel at the same moment: one is lost, nobody sees that.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler3D rays;
+layout(set = 0, binding = 1) uniform sampler3D open;
+layout(set = 0, binding = 2) uniform sampler3D cloudLight;
+layout(set = 0, binding = 3) uniform sampler3D shineMap;
+layout(set = 0, binding = 4) uniform sampler3D air;
+layout(set = 0, binding = 5) uniform sampler2D transLut;
+layout(set = 0, binding = 6) uniform sampler2D weather0;
+layout(set = 0, binding = 7) uniform sampler2D weather1;
+layout(set = 0, binding = 8) uniform sampler2D gHitT;
+layout(set = 0, binding = 9, rgba16f) uniform image2D colour;
+layout(set = 0, binding = 10, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#define skyViewLut transLut
+#include "skycommon.glsl"
+#include "skylookup.glsl"
+#include "farparams.glsl"
+layout(push_constant) uniform SpeckPush { FarParams fp; int grid; float time; vec4 lattice; };        // the near grid is there; xyz the eye in the lattice, in cells
+#include "weathermap.glsl"
+#define WATER_MAP
+#include "water.glsl"
+#include "watershine.glsl"
+#include "airgrid.glsl"
+#include "cloudshade.glsl"
+#include "skypicture.glsl"
+#include "neargrid.glsl"
+#define WATER_LIGHT
+#include "waterfog.glsl"
+const float CELL = 0.5, FAR = 7.5;
+
+vec3 at_(vec2 ndc) { vec4 q = fp.invViewProj * vec4(ndc, 0.5, 1.0); return q.xyz / q.w - fp.eye.xyz; }
+void main() {
+    int i = int(gl_GlobalInvocationID.y) * 256 + int(gl_GlobalInvocationID.x);
+    vec3 cell = floor(lattice.xyz) + vec3(i & 31, i >> 5 & 31, i >> 10 & 31) - 16.0;
+    uvec3 c = uvec3(ivec3(cell)) & 63u;
+    uint h = c.x * 0x9E3779B1u ^ c.y * 0x85EBCA77u ^ c.z * 0xC2B2AE3Du;
+    h = (h ^ h >> 15) * 0x2C1B3C6Du;
+    h ^= h >> 13;
+    vec3 what = waterWhat(vec2(0.0));
+    if (float(h & 255u) > 255.0 * clamp(0.14 + dot(what, vec3(0.6, 0.9, 0.5)), 0.0, 0.7)) return;
+    vec3 r = vec3(h >> 8 & 255u, h >> 16 & 255u, h >> 24) / 255.0;
+    vec3 v = (cell + r + 0.25 * sin(time * (0.35 + 0.4 * r.yzx) + 40.0 * r) - lattice.xyz) * CELL;
+    float t = length(v), deep = fp.waterHere.w - v.y;
+    if (t < 0.4 || t > FAR || deep < 0.05) return;
+    vec3 a = at_(vec2(0.0)), s = inverse(mat3(at_(vec2(1.0, 0.0)) - a, at_(vec2(0.0, 1.0)) - a, a)) * v;
+    if (s.z <= 0.0 || max(abs(s.x), abs(s.y)) > 1.1 * s.z) return;
+    vec2 px = vec2(0.5 + 0.5 * s.x / s.z, 0.5 - 0.5 * s.y / s.z) * vec2(fp.dims.xy) - 0.5 - fp.jitter.xy;
+    float size = mix(0.0015, 0.0075, r.x * r.x * r.y) / (t * fp.lens.x), wide = clamp(size, 0.8, 14.0), part = min(size * size / (wide * wide), 1.0) * smoothstep(0.4, 0.8, t) * (1.0 - t / FAR);
+    if (part < 0.01) return;
+    vec3 d = v / t, light;
+    Water w = waterOf(what);
+    WaterSun sun = waterSunNow();
+    vec3 straight = sun.full * (3.0 * waterPhase(dot(d, waterBent(vec3(sun.dir.x, max(sun.dir.y, 1e-3), sun.dir.z)))));
+    if (grid != 0) light = waterLight(v, vec3(px / vec2(fp.dims.xy), nearSlice(t)), deep, w, sun, straight, 0.1);
+    else light = (straight + 0.3 * sun.up) * exp(-w.lit * (WATER_SKY * deep));
+    light *= part * exp(-w.see * t);
+    ivec2 from = max(ivec2(ceil(px - wide)), ivec2(0)), to = min(ivec2(floor(px + wide)), fp.dims.xy - 1);
+    for (int y = from.y; y <= to.y; y++) for (int x = from.x; x <= to.x; x++) {
+        vec2 o = vec2(x, y) - px;
+        float z = texelFetch(gHitT, ivec2(x, y), 0).r, cover = 1.0 - smoothstep(0.2, 1.0, dot(o, o) / (wide * wide));
+        if (cover > 0.0 && (z < 0.0 || z > t)) imageStore(colour, ivec2(x, y), vec4(imageLoad(colour, ivec2(x, y)).rgb + light * cover, 1.0));
+    }
+}

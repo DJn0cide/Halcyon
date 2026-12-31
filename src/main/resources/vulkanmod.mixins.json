@@ -69,6 +69,7 @@
     "render.frapi.ItemRendererAccessor",
     "render.frapi.ItemRendererMixin",
     "render.frapi.ModelBlockRendererM",
+    "render.particle.ParticleEngineM",
     "render.particle.SingleQuadParticleM",
     "render.target.MainTargetMixin",
     "render.target.RenderTargetMixin",

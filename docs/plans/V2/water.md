@@ -100,6 +100,22 @@ One level of water a column: a pool over a cave lake has ripples, the lake under
 
 **Black water from below** (since step 1, seen where a wave closed over the eye): the surface mirrors the water under it, and `water_glow.comp` lights only the way up to it. `splitWalk` adds the mirrored way's own light.
 
+## Step 6: light in the water
+**Light through the waves** (`water_light.comp`, `watershine.glsl`; setting *Light through waves*). A map of 512 x 512 in two layers, 64 and 256 blocks wide around the eye, holds how much
+the surface at a place gathers or spreads the sun's light: x by ripples and fine waves, y by the long ones, each less half its variance, so that the mean stays 1. `shineAt(v, deep, lit, l, wide)` =
+`0.2 + 0.8 exp(fine + long)`, looked up where the sun's bent ray came in; depth and murk soften it. It multiplies the sun's share only (sun / (sun + sky)), in the *modulation* colour (`waterShine` in
+`shade.comp`): the denoiser never sees the pattern, so it cannot smear it. The layers blend at 22 to 31 blocks, all fades at 100 to 126. No rays, nothing in the shade, not for skylight.
+
+**Light shafts** (`water_fog.comp`, `waterfog.glsl`; setting *Underwater light shafts*). Only for an eye in water: 160 x 90 x 48 cells over 64 blocks, one slice after the other, each lit by `waterLight`: the
+sun through the near grid's shadows and the map above, the sky, and lamps. `water_glow.comp` reads it; further off its closed formula goes on. Fainter in clear sea than in green or muddy water.
+The near grid's rays (`AIR_RAYS`, `NearAir`) bend the sun's way in water and look for lamps always; its history starts again when the eye enters or leaves water.
+
+**Specks** (`water_specks.comp`). A lattice of 32 x 32 x 32 half-block cells that goes with the water, a speck in some, more in rich water; each finds its own few pixels (0.01 to 0.03 ms; a walk through the
+lattice for every pixel was 0.3). The game's own dark `UNDERWATER` particles stay away then (`ParticleEngineM`).
+
+**Colours apart** (`seenThrough` in `denoise_filter.comp`, the last pass). Red and blue of what is seen through water are read a little beside green, twice the natural width, 10 pixels at most. What the
+surface mirrors stays as it is.
+
 ## Behind glass
 Plain and stained glass is no surface for the first rays (`primary.comp`, up to 8 panes): what is behind it is lit, denoised and gets its waves, haze, fog and clouds as without it. The image `PANE` keeps the tint, the first pane's distance and side;
 `shade.comp` (`GLASS_PASS`) traces what that pane mirrors, one ray lit by the radiance cache; `GlassPass` / `glass_lay.comp` lay both over the picture after the clouds. The solid texels of a glass block are plain ground.
@@ -146,7 +162,7 @@ The raster draws them over the finished picture up to the first water or ice (`f
 - When you look for the cause of a wrong pixel in water: colour the suspects (far land's side, top, `len`) and look. Two guesses were wrong before that.
 
 ## Not done
-Lamps do not light the water around them, shadows in it are coarse, the game's own floating specks look dark (step 6). Water seen in a mirror or through a second water surface sends no light. Without the denoiser (reference view) no glow.
+Lamps in water light it only for an eye in it, not from outside. Water seen in a mirror or through a second water surface sends no light. Without the denoiser (reference view) no glow.
 A world of the game's own (contents by biome) and the night were not looked at.
 
 Numbers and pictures: `debug/water-body/profile.md`.

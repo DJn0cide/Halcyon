@@ -1,0 +1,73 @@
+#version 460
+// How the waves gather and spread the sun's light in the water around the eye (docs/plans/V2/water.md, "Light through the waves"): instead of rays an exponent for each place of the surface, high where
+// it leans to the sun (user, 2026-12-30) and where it bulges, as a lens does. x of the fine waves and the ripples, y of the long ones: they work at different depths (watershine.glsl).
+// Two layers of 512 x 512 points: 64 blocks wide, 256 blocks wide. Half the square of the exponent's spread is taken off, so the light is as bright as under flat water on average.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler3D seaMap;
+layout(set = 0, binding = 1) uniform sampler3D smallMap;
+layout(set = 0, binding = 2) uniform sampler2D weather0;
+layout(set = 0, binding = 3) uniform sampler2D weather1;
+layout(set = 0, binding = 4) uniform sampler2D ripples;
+layout(set = 0, binding = 5, rg16f) uniform writeonly image3D shine;
+layout(set = 0, binding = 6, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#include "farparams.glsl"
+#include "waves.glsl"
+layout(push_constant) uniform LightPush { FarParams fp; WaveParams wp; };
+#include "seamap.glsl"
+#include "weathermap.glsl"
+#include "gusts.glsl"
+#include "smallwaves.glsl"
+#include "ripplemap.glsl"
+const int POINTS = 512;
+
+// Height of the water at p over the eye; false: there is none under the open sky, or nobody knows
+bool levelAt(vec2 p, out float y) {
+    vec2 q = wp.shelterAt.xy + p * wp.shelterAt.z;
+    y = wp.sea.x;
+    if (min(q.x, q.y) < 0.0 || max(q.x, q.y) >= float(SHELTER)) return true;
+    uint level = wp.shelter[int(q.y) * SHELTER + int(q.x)] >> 16;
+    if (level != 65535u) y = float(level) - 1024.11 - wp.shelterAt.w;
+    return level != 0u;
+}
+
+vec3 gLow;           // the way to the sun along the ground, z how flat it stands
+// One half of a tile: g its slopes, h its height, both for the variance 0.5; var: the variance of the slopes there, k: 2 pi over the length of its waves. x the exponent, y its spread squared
+vec2 bulge(vec2 g, float h, float var, float k) {
+    float much = 2.4 * smoothstep(0.0, 0.09, sqrt(var));
+    return vec2(much * (0.85 * k * h - 0.6 * gLow.z * dot(g, gLow.xy)), much * much * (0.36 + 0.09 * gLow.z * gLow.z));
+}
+
+void main() {
+    int c = int(gl_GlobalInvocationID.y) / POINTS;
+    ivec2 px = ivec2(gl_GlobalInvocationID.x, int(gl_GlobalInvocationID.y) % POINTS);
+    float wide = c == 0 ? 64.0 : 256.0, step_ = wide / float(POINTS), y;
+    vec2 p = (vec2(px) + 0.5) * step_ - 0.5 * wide - fp.shine.xy;
+    vec3 l = sky.sunDir.y > -0.02 ? sky.sunDir.xyz : sky.moonDir.xyz;
+    float low = length(l.xz);
+    gLow = vec3(l.xz / max(low, 1e-3), low);
+    if (!levelAt(p, y)) { imageStore(shine, ivec3(px, c), vec4(0.0)); return; }
+    vec2 fine = vec2(0.0), long_ = vec2(0.0);
+    vec2 there = shelterAt(p, y, true);
+    vec3 wind = windAt(p);
+    float u = length(wind.xy) * there.x;
+    if (u > 0.3) {              // as smallAt
+        const float middle[3] = float[](0.4, 1.7, 6.5), needs[3] = float[](5.0, 8.0, 11.0), shortest[3] = float[](0.17, 0.75, 3.2);
+        u *= max(1.0 + clamp(1.1 * (wind.z - 0.25), 0.0, 0.8) * gustAt(p, step_), 0.1);
+        float all_ = 0.00512 * u * smoothstep(0.7, 2.5, u), longest = 0.8 * u * u;
+        for (int i = c; i < 3; i++) {
+            float grown = middle[i] / max(longest, 1e-3), half_ = 0.5 * all_ * wp.smallAt[i].w / (1.0 + grown * grown) * exp2(min(there.y - needs[i], 0.0));
+            if (half_ < 1e-6) continue;
+            vec4 g = smallTile(i, p);
+            vec2 h = smallTile(i + 3, p).xy;
+            vec2 a = c == i ? vec2(0.0) : bulge(g.xy, h.x, half_, 4.3 / shortest[i]), b = bulge(g.zw, h.y, half_, 2.1 / shortest[i]);        // the finest half has no more than two points a wave
+            if (i == 2) long_ += a + b; else if (i == 1) { fine += a; long_ += 0.5 * b; fine += 0.5 * b; } else fine += a + b;
+        }
+    }
+    if (abs(y - wp.sea.x) < 0.3) { vec4 s = seaAt(p); long_.x -= 1.6 * low * dot(s.yz, gLow.xy); }
+    if (c == 0) {
+        vec3 r = ripplesAt(p, y + wp.shelterAt.w, vec3(0.0, -1.0, 0.0), step_);
+        fine.x += clamp(14.0 * ringsHigh - 3.0 * low * dot(r.xy, gLow.xy), -1.2, 1.2);
+    }
+    imageStore(shine, ivec3(px, c), vec4(fine.x - 0.5 * fine.y, long_.x - 0.5 * long_.y, 0.0, 0.0));
+}

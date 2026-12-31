@@ -13,8 +13,14 @@ layout(set = 0, binding = 4) uniform sampler2D counts;
 layout(set = 0, binding = 4) uniform usampler2D extra;
 #endif
 layout(set = 0, binding = 5) uniform usampler2D colours;    // of the two lobes, diffuse and specular
+#ifdef VIEW
 layout(set = 0, binding = 6, rgba16f) uniform writeonly image2D outColor;
 #define UBO_BINDING 7
+#else
+layout(set = 0, binding = 6) uniform usampler2D direct;     // highest 8 bits: how much water is seen through (shade.comp, splitWalk)
+layout(set = 0, binding = 7, rgba16f) uniform writeonly image2D outColor;
+#define UBO_BINDING 8
+#endif
 #else
 #ifdef FIRST
 layout(set = 0, binding = 4) uniform sampler2D counts;      // CLEAR: a: frames averaged of what is seen through
@@ -63,6 +69,27 @@ ivec2 tapOn(int k) {
     return q == ivec2(0) ? ivec2(round(gAlong * 2.0 * float(o.x + o.y))) : q;
 }
 
+#if defined(LAST) && !defined(VIEW)
+// Water bends red less than blue (docs/plans/V2/water.md, "Colours apart"): what one sees through it, its colours alone, lies a little farther out for red, nearer for blue. No ray more, and
+// what the water mirrors stays whole. Twice as wide as in nature
+vec3 seenThrough(ivec2 px, uint own) {
+    vec3 c = unpackColour(own);
+    uint code = texelFetch(direct, px, 0).r >> 24u;
+    vec3 r = ray(px);
+    if (code == 0u || r.y >= 0.0) return c;
+    float len = exp2(float(code) * (12.0 / 255.0)) - 1.0, far = length(r), z = guideDepth(texelFetch(guide, px, 0).rg) * far + 0.75 * len;
+    vec2 sine = r.xz / (far * 1.334);
+    vec2 slip = sine * (len / (1.0 - dot(sine, sine)) * far / z);          // of the place, brought back to the length of r
+    vec2 by = 2.0 * vec2(dot(slip, D.b.xz) / dot(D.b.xyz, D.b.xyz), dot(slip, D.c.xz) / dot(D.c.xyz, D.c.xyz));
+    float most = length(by) * 0.0043;
+    if (most < 0.4) return c;
+    by *= min(1.0, 10.0 / most);
+    ivec2 last = D.size.xy - 1, red = clamp(px + ivec2(round(0.0030 * by)), ivec2(0), last), blue = clamp(px - ivec2(round(0.0043 * by)), ivec2(0), last);
+    if (texelFetch(direct, red, 0).r >> 24u != 0u) c.r = unpackColour(texelFetch(colours, red, 0).r).r;
+    if (texelFetch(direct, blue, 0).r >> 24u != 0u) c.b = unpackColour(texelFetch(colours, blue, 0).r).b;
+    return c;
+}
+#endif
 void store(ivec2 px, uint cls, vec3 i, vec3 d, vec3 s, vec3 v, uint flags) {
 #ifdef VIEW
     imageStore(outColor, px, vec4(0.0));
@@ -70,7 +97,7 @@ void store(ivec2 px, uint cls, vec3 i, vec3 d, vec3 s, vec3 v, uint flags) {
     vec3 c = unpackLight(texelFetch(extra, px, 0).r);
     if (cls != NONE) {
         uvec2 m = texelFetch(colours, px, 0).rg;
-        c += unpackColour(m.x) * (cls == CLEAR ? i : i + d) + unpackColour(m.y) * s;
+        c += (cls == CLEAR ? seenThrough(px, m.x) * i : unpackColour(m.x) * (i + d)) + unpackColour(m.y) * s;
     }
     imageStore(outColor, px, vec4(c, 1.0));
 #else

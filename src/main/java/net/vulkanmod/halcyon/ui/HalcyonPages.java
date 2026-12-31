@@ -42,7 +42,7 @@ public final class HalcyonPages {
     /** Bilinear upscale + tonemap pass, GPU time per frame at 1440p output (filled from the 4.5a measurement). */
     static final double UPSCALE_COST_MS = 0.14;
     /** A boat and a swimmer on a marsh, 1440p: the waves themselves 0.01, looking at them 0.03 (docs/plans/V2/water.md, step 5). */
-    static final double RIPPLE_COST_MS = 0.05;
+    static final double RIPPLE_COST_MS = 0.05, WATER_LIGHT_COST_MS = 0.1, WATER_SHAFTS_COST_MS = 0.1;
 
     /** The denoiser and the per-lobe light it needs from the shading pass (docs/plans/M5/denoiser.md). */
     static final double DENOISE_COST_MS = 1.1;
@@ -299,8 +299,12 @@ public final class HalcyonPages {
                 v -> { WaterQuality.rippleDistance = WaterQuality.rippleDistance(Integer.parseInt(v.split(" ")[0])); HalcyonSettings.save(); }, () -> WaterQuality.rippleDistance + " blocks");
         reach.setTranslator(Component::literal);
         reach.setTooltip(tooltip("How far around you water ripples. The same number of points covers all of it: farther makes the ripples coarser, closer makes them finer.", 0, "the same cost at any distance"));
-        for (Option<?> o : new Option<?>[]{waves, ripples, reach}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{waves, ripples, reach})};
+        SwitchOption light = new SwitchOption(Component.literal("Light through waves"), v -> { WaterQuality.light = v; HalcyonSettings.save(); }, () -> WaterQuality.light);
+        light.setTooltip(tooltip("Waves and ripples gather the sun's light in the water: bright bands wander over everything in it.", WATER_LIGHT_COST_MS, "in shallow water"));
+        SwitchOption shafts = new SwitchOption(Component.literal("Underwater light shafts"), v -> { WaterQuality.shafts = v; HalcyonSettings.save(); }, () -> WaterQuality.shafts);
+        shafts.setTooltip(tooltip("Under water the sun's light falls in shafts, and lamps light the water around them. Faint in clear sea, strong in green or muddy water. Above water it costs nothing.", WATER_SHAFTS_COST_MS, "measured under water"));
+        for (Option<?> o : new Option<?>[]{waves, ripples, reach, light, shafts}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{waves, ripples, reach, light, shafts})};
     }
 
     private static OptionBlock[] performance() {

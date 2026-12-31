@@ -1,0 +1,54 @@
+#version 460
+// The light the water around an eye in it sends there, with the shafts the waves and what floats on them cut out of the sun's, and lamps' (docs/plans/V2/water.md, "Light shafts"): the same sum
+// as waterGlow in water.glsl, but slice by slice, each asking the near grid (NearAir.java) and the light's pattern (watershine.glsl). water_glow.comp lays it over the picture.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler3D rays;
+layout(set = 0, binding = 1) uniform sampler3D open;
+layout(set = 0, binding = 2) uniform sampler3D cloudLight;
+layout(set = 0, binding = 3) uniform sampler3D shineMap;
+layout(set = 0, binding = 4) uniform sampler3D air;
+layout(set = 0, binding = 5) uniform sampler2D transLut;
+layout(set = 0, binding = 6) uniform sampler2D weather0;
+layout(set = 0, binding = 7) uniform sampler2D weather1;
+layout(set = 0, binding = 8, rgba16f) uniform writeonly image3D outFog;
+layout(set = 0, binding = 9, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+#define skyViewLut transLut
+#include "skycommon.glsl"
+#include "skylookup.glsl"
+#include "farparams.glsl"
+layout(push_constant) uniform FogPush { FarParams fp; };
+#include "weathermap.glsl"
+#define WATER_MAP
+#include "water.glsl"
+#include "watershine.glsl"
+#include "airgrid.glsl"
+#include "cloudshade.glsl"
+#include "skypicture.glsl"
+#include "neargrid.glsl"
+#define WATER_LIGHT
+#include "waterfog.glsl"
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    ivec3 size = imageSize(outFog);
+    if (any(greaterThanEqual(id, size.xy))) return;
+    vec2 uv = (vec2(id) + 0.5) / vec2(size.xy);
+    vec4 far = fp.invViewProj * vec4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
+    vec3 d = normalize(far.xyz / far.w - fp.eye.xyz);
+    Water w = waterOf(waterWhat(vec2(0.0)));
+    WaterSun s = waterSunNow();
+    vec3 straight = s.full * (3.1415927 * s.enters * waterPhase(dot(d, waterBent(vec3(s.dir.x, max(s.dir.y, 1e-3), s.dir.z)))));
+    vec3 L = vec3(0.0), left = vec3(1.0);
+    float before = 0.0, cell = 2.0 / float(size.x);
+    for (int i = 0; i < size.z; i++) {
+        float t = waterFogDist((float(i) + 1.0) / float(size.z)), mid = 0.5 * (before + t), way = t - before, deep = fp.waterHere.w - d.y * mid;
+        vec3 after = exp(-w.see * t);
+        if (deep > 0.0 && max(left.g, left.b) > 0.002) {
+            L += (left - after) / w.see * waterLight(d * mid, vec3(uv, nearSlice(mid)), deep, w, s, straight, 0.5 * way + cell * mid);
+        }
+        left = after;
+        before = t;
+        imageStore(outFog, ivec3(id, i), vec4(w.glow * L, 0.0));
+    }
+}

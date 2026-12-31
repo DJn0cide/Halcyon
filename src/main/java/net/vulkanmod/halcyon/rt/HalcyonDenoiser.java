@@ -30,7 +30,7 @@ final class HalcyonDenoiser implements Denoiser {
     private final ImageStage temporal = new ImageStage("denoise_temporal.comp", "denoise temporal", 15, 10, true, 0, 1).linear(8, 9, 10, 11, 14);
     private final ImageStage first = new ImageStage("denoise_filter.comp", "denoise first", 6, 2, true, 16, 1, "FIRST");
     private final ImageStage middle = new ImageStage("denoise_filter.comp", "denoise middle", 4, 2, true, 16, STEPS.length, "MIDDLE");
-    private final ImageStage last = new ImageStage("denoise_filter.comp", "denoise last", 6, 1, true, 16, 1, "LAST");
+    private final ImageStage last = new ImageStage("denoise_filter.comp", "denoise last", 7, 1, true, 16, 1, "LAST");
     /** The last pass with the denoiser's debug views; built the first time one is looked at. */
     private ImageStage lastView;
     private final long[] ubo, uboAlloc, uboPtr;
@@ -126,8 +126,9 @@ final class HalcyonDenoiser implements Denoiser {
             if (i == 0) first.record(cb, slot, 0, stack, new long[]{cur[GUIDE], a[0], a[1], cur[DIRECT], cur[INDIRECT], cur[MOMENTS]}, b, ubo[slot], UBO_BYTES, w, h, push);
             else if (i < STEPS.length - 1)
                 middle.record(cb, slot, i, stack, new long[]{cur[GUIDE], a[0], a[1], cur[DIRECT]}, b, ubo[slot], UBO_BYTES, w, h, push);
-            else (PrimaryPass.denoiseView() == 0 ? last : view(push)).record(cb, slot, 0, stack, new long[]{cur[GUIDE], a[0], a[1], cur[DIRECT], PrimaryPass.denoiseView() == 0 ? s[SignalTargets.EXTRA] : cur[INDIRECT], s[SignalTargets.COLOURS]},
-                    new long[]{in.outView()}, ubo[slot], UBO_BYTES, w, h, push);
+            else if (PrimaryPass.denoiseView() == 0)
+                last.record(cb, slot, 0, stack, new long[]{cur[GUIDE], a[0], a[1], cur[DIRECT], s[SignalTargets.EXTRA], s[SignalTargets.COLOURS], s[SignalTargets.DIRECT]}, new long[]{in.outView()}, ubo[slot], UBO_BYTES, w, h, push);
+            else view(push).record(cb, slot, 0, stack, new long[]{cur[GUIDE], a[0], a[1], cur[DIRECT], cur[INDIRECT], s[SignalTargets.COLOURS]}, new long[]{in.outView()}, ubo[slot], UBO_BYTES, w, h, push);
             if (i < STEPS.length - 1) AccelFrame.stamp(cb, slot, 15 + i);
             long[] t = a; a = b; b = t;
         }
