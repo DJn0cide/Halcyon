@@ -6,6 +6,8 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0, rgba16f) uniform writeonly image2DArray tiles;
 #include "waves.glsl"
+// The water's points swing sideways, too: crests get narrow, troughs wide. By how much of the way that would fold steep waves over; the slopes' variance stays 0.5 (tried: 0.48 to 0.57)
+const float POINTED = 0.5;
 layout(push_constant) uniform WavePush { WaveParams wp; };
 
 void main() {
@@ -14,11 +16,29 @@ void main() {
     vec2 p = (vec2(px) + 0.5) * (6.2831853 / float(SMALL_POINTS));
     vec4 sum = vec4(0.0);
     vec2 high = vec2(0.0);
-    for (int i = 0; i < SMALL_WAVES; i++) {
-        vec4 w = wp.small_[c * SMALL_WAVES + i];       // whole waves along x and z, phase, slope
-        vec2 slope = w.xy * (-w.w / length(w.xy) * sin(dot(w.xy, p) + w.z));
-        float h = w.w / (length(w.xy) * 6.2831853 * wp.smallAt[c].z) * cos(dot(w.xy, p) + w.z);
-        if (2 * i < SMALL_WAVES) { sum.xy += slope; high.x += h; } else { sum.zw += slope; high.y += h; }
+    const int HALF = SMALL_WAVES / 2;
+    for (int k = 0; k < 2; k++) {
+        int first = c * SMALL_WAVES + k * HALF;           // whole waves along x and z, phase, slope
+        vec2 q = p;
+        for (int round = 0; round < 2; round++) {         // the point that is here now
+            vec2 aside = vec2(0.0);
+            for (int i = 0; i < HALF; i++) { vec4 w = wp.small_[first + i]; aside -= w.xy * (w.w * sin(dot(w.xy, q) + w.z) / dot(w.xy, w.xy)); }
+            q = p - POINTED * aside;
+        }
+        vec2 g = vec2(0.0);
+        vec3 near = vec3(1.0, 1.0, 0.0);                  // how far apart points are now that were a block apart
+        float h = 0.0;
+        for (int i = 0; i < HALF; i++) {
+            vec4 w = wp.small_[first + i];
+            float l = length(w.xy), a = dot(w.xy, q) + w.z, up = w.w * cos(a);
+            vec2 e = w.xy / l;
+            g -= e * (w.w * sin(a));
+            h += up / l;
+            near -= POINTED * up * vec3(e.x * e.x, e.y * e.y, e.x * e.y);
+        }
+        g = vec2(g.x * near.y - g.y * near.z, g.y * near.x - g.x * near.z) / max(near.x * near.y - near.z * near.z, 0.25);
+        h /= 6.2831853 * wp.smallAt[c].z;
+        if (k == 0) { sum.xy = g; high.x = h; } else { sum.zw = g; high.y = h; }
     }
     imageStore(tiles, ivec3(px, c), sum);
     imageStore(tiles, ivec3(px, c + 3), vec4(high, 0.0, 0.0));

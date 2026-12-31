@@ -54,24 +54,36 @@ float smallFine;
 vec2 smallRide;         // how far they have moved the water sideways there, blocks: what lies on it goes along (foam)
 float smallHigh;        // how high they stand there, blocks: shadows lie on that (waterLies)
 const float LOOKS = 4.0;
-vec4 smallAt(vec2 p, float y, vec3 d, float wide, bool sea) {
-    const float middle[3] = float[](0.4, 1.7, 6.5), needs[3] = float[](5.0, 8.0, 11.0), shortest[3] = float[](0.17, 0.75, 3.2);         // blocks from crest to crest; log2 of the way over water they need to grow
-    smallFine = 0.0;
+const float MIDDLE[3] = float[](0.4, 1.7, 6.5), NEEDS[3] = float[](5.0, 8.0, 11.0), SHORTEST[3] = float[](0.17, 0.75, 3.2);         // blocks from crest to crest; log2 of the way over water they need to grow
+float smallAll;         // variance of all slopes there
+vec3 smallHalf;         // that of half a tile's
+// How strong they are at p; false: there are none. First of all
+bool smallWind(vec2 p, float y, float wide, bool sea) {
+    smallFine = smallHigh = smallAll = 0.0;
     smallRide = vec2(0.0);
-    smallHigh = 0.0;
+    smallHalf = vec3(0.0);
     vec2 there = shelterAt(p, y, sea);
     vec3 wind = windAt(p);
     float u = length(wind.xy) * there.x;
-    if (u < 0.3) return vec4(0.0);
+    if (u < 0.3) return false;
     u *= max(1.0 + clamp(1.1 * (wind.z - 0.25), 0.0, 0.8) * gustAt(p, wide), 0.1);
-    float all_ = 0.00512 * u * smoothstep(0.7, 2.5, u), longest = 0.8 * u * u, whole = wp.wind.w * all_, long_ = wide / max(abs(d.y), 0.02), over = whole * smoothstep(0.02, 0.2, long_);          // Cox and Munk 1954; the longest waves this wind can raise
+    float longest = 0.8 * u * u;          // the longest waves this wind can raise
+    smallAll = (0.003 + 0.00512 * u) * smoothstep(0.7, 2.5, u);        // Cox and Munk 1954
+    for (int i = 0; i < 3; i++) {
+        float grown = MIDDLE[i] / max(longest, 1e-3);
+        smallHalf[i] = 0.5 * smallAll * wp.smallAt[i].w / (1.0 + grown * grown) * exp2(min(there.y - NEEDS[i], 0.0));
+    }
+    return true;
+}
+vec4 smallSeen(vec2 p, vec3 d, float wide) {
+    float all_ = smallAll, whole = wp.wind.w * all_, long_ = wide / max(abs(d.y), 0.02), over = whole * smoothstep(0.02, 0.2, long_);
     smallFine = 0.06 * all_ * smoothstep(0.02, 0.2, long_);
     vec2 slope = vec2(0.0), way = d.xz / max(length(d.xz), 1e-4);
     for (int i = 0; i < 3; i++) {
-        float grown = middle[i] / max(longest, 1e-3), half_ = 0.5 * all_ * wp.smallAt[i].w / (1.0 + grown * grown) * exp2(min(there.y - needs[i], 0.0));
+        float half_ = smallHalf[i];
         whole += 2.0 * half_;
-        float looks = clamp(ceil(long_ / (0.3 * shortest[i])), 1.0, LOOKS);
-        vec2 size = shortest[i] * vec2(1.0, 2.1), shown = 1.0 - smoothstep(vec2(0.2), vec2(0.75), max(wide, long_ / looks) / size);      // two pixels a wave are the least that show it: more of them weave patterns
+        float looks = clamp(ceil(long_ / (0.3 * SHORTEST[i])), 1.0, LOOKS);
+        vec2 size = SHORTEST[i] * vec2(1.0, 2.1), shown = 1.0 - smoothstep(vec2(0.2), vec2(0.75), max(wide, long_ / looks) / size);      // two pixels a wave are the least that show it: more of them weave patterns
         if (looks > 1.0) { vec2 l = 1.6 * long_ / size; over += dot(half_ * shown * shown, 1.0 - inversesqrt(1.0 + l * l)); }       // the waves across the pixel's length cancel out in it (middle ones: twice the shortest)
         over += dot(vec2(half_), 1.0 - shown * shown);
         vec2 turns = shown * (4.2 * long_ / looks) / size;        // 2 pi over the half's middle wave
@@ -82,9 +94,44 @@ vec4 smallAt(vec2 p, float y, vec3 d, float wide, bool sea) {
         g *= sqrt(2.0 * half_) / looks;
         if (i > 0) smallHigh += sqrt(2.0 * half_) * dot(smallTile(i + 3, p).xy, shown);          // the finest stand a hair high
         slope += g.xy * shown.x + g.zw * shown.y;
-        smallRide += (g.xy * shown.x + 2.1 * g.zw * shown.y) * (0.22 * shortest[i]);         // deep water's circles: slope / 2 pi times the wave's length
+        smallRide += (g.xy * shown.x + 2.1 * g.zw * shown.y) * (0.22 * SHORTEST[i]);         // deep water's circles: slope / 2 pi times the wave's length
     }
     return vec4(slope, over, whole);
+}
+vec4 smallAt(vec2 p, float y, vec3 d, float wide, bool sea) { return smallWind(p, y, wide, sea) ? smallSeen(p, d, wide) : vec4(0.0); }
+
+// The small waves' height (user, 2026-12-31: as in the photos, where they hide one another), those of the two longer tiles, 0.75 to 12 blocks. much: how strong each tile is, after smallWind;
+// long_: a pixel's length on the water: where it holds a whole wave, height does no good
+float limitOf(int first, int across, vec2 at) {
+    vec2 q = clamp(at, vec2(0.0), vec2(float(across) - 1.001)), f = fract(q);
+    int i = first + int(q.y) * across + int(q.x);
+    return mix(mix(wp.limits[i], wp.limits[i + 1], f.x), mix(wp.limits[i + across], wp.limits[i + across + 1], f.x), f.y);
+}
+vec2 chopShown(float long_) { return 1.0 - smoothstep(vec2(0.15), vec2(0.6), long_ / (2.1 * vec2(SHORTEST[1], SHORTEST[2]))); }
+vec2 chopMuch(float long_) { return sqrt(2.0 * smallHalf.yz) * chopShown(long_); }
+// For real (wave_chop.comp): blocks a point of its two squares, how far they go, and how much of them the depth at p allows: over shallows and around what stands in the sea they only look high
+const float CHOP_FAR = 120.0;
+float chopStep(int c) { return c == 0 ? 0.25 : 0.5; }
+float chopDeep(vec2 p) { return smoothstep(0.1, 1.0, limitOf(0, SEA_NEAR, wp.limitAt[0].xy + p * wp.limitAt[0].z)); }
+float chopAt(vec2 p, vec2 much) {
+    float h = 0.0;
+    if (much.x > 0.002) h += much.x * dot(smallTile(4, p).xy, vec2(1.0));
+    if (much.y > 0.002) h += much.y * dot(smallTile(5, p).xy, vec2(1.0));
+    return clamp(h, -wp.chop.x, wp.chop.x);
+}
+// How far along d from p, where the ray meets the surface without them, it meets them (slope: of that surface). Only the look: what is there stays where it is
+float chopMeets(vec2 p, vec3 d, vec2 slope, vec2 much) {
+    float c = dot(slope, d.xz) - d.y, side = c < 0.0 ? -1.0 : 1.0, flat_ = length(d.xz), high = min(wp.chop.x, 2.0 * much.x * 0.3 + 2.6 * much.y);
+    c = max(abs(c), 0.01);
+    float reach = min(high / c, 8.0 / max(flat_, 0.01)), low = reach * c / high, before = -reach, gapBefore = high * low;       // low: at flat looks they are held down, so the way stays short
+    int n = clamp(int(ceil(2.0 * reach * flat_ / 0.4)), 2, 8);
+    for (int i = 1; i <= n; i++) {
+        float t = reach * (2.0 * float(i) / float(n) - 1.0), gap = -c * t - side * low * clamp(chopAt(p + d.xz * t, much), -high, high);
+        if (gap <= 0.0) return before + (t - before) * gapBefore / max(gapBefore - gap, 1e-5);
+        before = t;
+        gapBefore = gap;
+    }
+    return before;
 }
 // A side that faces away is hidden behind one that does not: what one sees there leans toward the eye as much. all_: how steep the waves are says how flat a look at them can be
 vec3 waveLeaned(vec3 n, vec3 d, float rough, float all_) {

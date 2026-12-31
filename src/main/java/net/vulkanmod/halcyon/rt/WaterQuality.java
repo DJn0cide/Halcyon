@@ -20,6 +20,24 @@ public final class WaterQuality {
 
     public static volatile Waves waves = Waves.parse(System.getProperty("halcyon.waves", "high"));
 
+    /** Do waves of 0.75 to 12 blocks stand out of the water? The long ones do in any case ({@link Waves}). */
+    public enum Relief {
+        /** They only shade it. */
+        OFF,
+        /** They hide one another as they should, but the surface stays where it is: at its edges and where things stand in it one sees that. */
+        PARALLAX,
+        /** Rays meet them. Only where the sea is deep enough for waves; elsewhere as PARALLAX. */
+        DISPLACEMENT;
+
+        /** The name in any case; anything else gives the default. */
+        public static Relief parse(String s) {
+            for (Relief r : values()) if (r.name().equalsIgnoreCase(s)) return r;
+            return DISPLACEMENT;
+        }
+    }
+
+    public static volatile Relief relief = Relief.parse(System.getProperty("halcyon.waterRelief"));
+
     /** What swims, wades and falls in pushes the water around the eye; how finely that is worked out, in points a side. */
     public enum Ripples {
         OFF(0), LOW(256), HIGH(512), ULTRA(1024);

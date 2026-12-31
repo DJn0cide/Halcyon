@@ -55,7 +55,7 @@ void main() {
     if (u > 0.3) {              // as smallAt
         const float middle[3] = float[](0.4, 1.7, 6.5), needs[3] = float[](5.0, 8.0, 11.0), shortest[3] = float[](0.17, 0.75, 3.2);
         u *= max(1.0 + clamp(1.1 * (wind.z - 0.25), 0.0, 0.8) * gustAt(p, step_), 0.1);
-        float all_ = 0.00512 * u * smoothstep(0.7, 2.5, u), longest = 0.8 * u * u;
+        float all_ = (0.003 + 0.00512 * u) * smoothstep(0.7, 2.5, u), longest = 0.8 * u * u;
         for (int i = c; i < 3; i++) {
             float grown = middle[i] / max(longest, 1e-3), half_ = 0.5 * all_ * wp.smallAt[i].w / (1.0 + grown * grown) * exp2(min(there.y - needs[i], 0.0));
             if (half_ < 1e-6) continue;

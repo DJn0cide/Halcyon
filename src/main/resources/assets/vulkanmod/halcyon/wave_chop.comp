@@ -1,0 +1,34 @@
+#version 460
+// How high the short waves of the sea stand around the eye (docs/plans/V2/water.md, "Short waves with height"), for the rays that walk to them (sea.comp): two squares, 0.25 and 0.5 blocks a point.
+// x those of 0.75 to 3.4 blocks, y those of 3.2 to 12: the longer go farther. As strong as wind, shelter and depth let them be there. Looked up tile by tile at each step of a ray it cost twice as much.
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2DArray smallMap;
+layout(set = 0, binding = 1) uniform sampler2D weather0;
+layout(set = 0, binding = 2) uniform sampler2D weather1;
+layout(set = 0, binding = 3, rg16f) uniform writeonly image2DArray chopMap;
+#include "farparams.glsl"
+#include "waves.glsl"
+layout(push_constant) uniform ChopPush { FarParams fp; WaveParams wp; };
+#include "weathermap.glsl"
+#include "gusts.glsl"
+#include "smallwaves.glsl"
+shared vec2 corner[4];
+
+void main() {
+    int c = int(gl_GlobalInvocationID.y) / CHOP_POINTS;
+    ivec2 px = ivec2(gl_GlobalInvocationID.x, int(gl_GlobalInvocationID.y) % CHOP_POINTS);
+    float step_ = chopStep(c);
+    vec2 zero = -0.5 * float(CHOP_POINTS) * step_ - mod(wp.chop.zw, step_);
+    uint i = gl_LocalInvocationIndex;
+    if (i < 4u) {
+        vec2 at = vec2((px >> 3) * 8 + 8 * ivec2(i & 1u, i >> 1)) * step_ + zero;
+        float deep = chopDeep(at);
+        corner[i] = deep > 0.0 && smallWind(at, wp.sea.x, step_, true) ? deep * sqrt(2.0 * smallHalf.yz) : vec2(0.0);
+    }
+    barrier();
+    vec2 part = (vec2(px & 7) + 0.5) / 8.0, much = mix(mix(corner[0], corner[1], part.x), mix(corner[2], corner[3], part.x), part.y), high = vec2(0.0), p = (vec2(px) + 0.5) * step_ + zero;
+    if (much.x > 0.002) high.x = much.x * dot(smallTile(4, p).xy, vec2(1.0));
+    if (much.y > 0.002) high.y = much.y * dot(smallTile(5, p).xy, vec2(1.0));
+    imageStore(chopMap, ivec3(px, c), vec4(high, 0.0, 0.0));
+}

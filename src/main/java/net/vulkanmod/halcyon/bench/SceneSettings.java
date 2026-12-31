@@ -85,6 +85,7 @@ final class SceneSettings {
         SkyQuality.precipitation = SkyQuality.Precipitation.parse(System.getProperty("halcyon.precipitation"));
         WaterQuality.waves = WaterQuality.Waves.parse(System.getProperty("halcyon.waves"));
         WaterQuality.ripples = WaterQuality.Ripples.parse(System.getProperty("halcyon.ripples"));
+        WaterQuality.relief = WaterQuality.Relief.parse(System.getProperty("halcyon.waterRelief"));
         WaterQuality.light = !"false".equals(System.getProperty("halcyon.waterLight"));
         WaterQuality.shafts = !"false".equals(System.getProperty("halcyon.waterShafts"));
         boolean packs = TraceQuality.pbrPacks;
@@ -144,6 +145,7 @@ final class SceneSettings {
                 case "precipitation" -> SkyQuality.precipitation = SkyQuality.Precipitation.parse(value);
                 case "clouds" -> net.vulkanmod.halcyon.rt.PrimaryPass.clouds(Integer.parseInt(value));
                 case "waves" -> WaterQuality.waves = WaterQuality.Waves.parse(value);
+                case "waterRelief" -> WaterQuality.relief = WaterQuality.Relief.parse(value);
                 case "ripples" -> WaterQuality.ripples = WaterQuality.Ripples.parse(value);
                 case "waterLight" -> WaterQuality.light = Boolean.parseBoolean(value);
                 case "waterShafts" -> WaterQuality.shafts = Boolean.parseBoolean(value);

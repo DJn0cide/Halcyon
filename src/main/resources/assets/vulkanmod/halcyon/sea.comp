@@ -12,13 +12,14 @@ layout(set = 0, binding = 3) uniform sampler2D weather1;
 layout(set = 0, binding = 4) uniform sampler2D lace;
 layout(set = 0, binding = 5) uniform sampler2DArray raw;           // wave_map.comp, SUM: where the water's points have gone
 layout(set = 0, binding = 6) uniform sampler2D ripples;       // ripples.comp
-layout(set = 0, binding = 7, r32f) uniform image2D gHitT;
-layout(set = 0, binding = 8, r32f) uniform image2D gBehind;
-layout(set = 0, binding = 9, rg16_snorm) uniform image2D gNormal;
-layout(set = 0, binding = 10, r32ui) uniform uimage2D gIds;
-layout(set = 0, binding = 11, rg16f) uniform writeonly image2D gMotion;
-layout(set = 0, binding = 12, rg16_snorm) uniform image2D gRough;      // comes with the smooth normal of running water (primary.comp), goes with x how steep the waves are that no pixel shows, y (waterPacked) those only the sun's glow knows (smallFine)
-layout(set = 0, binding = 13, rgba32ui) uniform writeonly uimage2D seaHit;       // only where the highest bits of IDS are 1: x distance, y normal, z how high the small waves stand, 8 more where the wave stands over the flat level, and variance of the slopes not in the normal, w foam's share of the pixel, 8 bits, how much is left of it there, 8, and smallFine
+layout(set = 0, binding = 7) uniform sampler2DArray chopMap;      // wave_chop.comp
+layout(set = 0, binding = 8, r32f) uniform image2D gHitT;
+layout(set = 0, binding = 9, r32f) uniform image2D gBehind;
+layout(set = 0, binding = 10, rg16_snorm) uniform image2D gNormal;
+layout(set = 0, binding = 11, r32ui) uniform uimage2D gIds;
+layout(set = 0, binding = 12, rg16f) uniform writeonly image2D gMotion;
+layout(set = 0, binding = 13, rg16_snorm) uniform image2D gRough;      // comes with the smooth normal of running water (primary.comp), goes with x how steep the waves are that no pixel shows, y (waterPacked) those only the sun's glow knows (smallFine)
+layout(set = 0, binding = 14, rgba32ui) uniform writeonly uimage2D seaHit;       // only where the highest bits of IDS are 1: x distance, y normal, z how high the small waves stand, 8 more where the wave stands over the flat level, and variance of the slopes not in the normal, w foam's share of the pixel, 8 bits, how much is left of it there, 8, and smallFine
 #include "farparams.glsl"
 #include "waves.glsl"
 layout(buffer_reference, std430) writeonly buffer SeenWater { uint any, sea, close; };       // WavePass.java reads it when the frame is done: is there water in the picture, the sea's waves, water close by?
@@ -37,11 +38,6 @@ layout(push_constant) uniform SeaPush { FarParams fp; WaveParams wp; SeenWater s
 
 float pow2(float v) { return v * v; }
 #include "waterpacked.glsl"
-float limitOf(int first, int across, vec2 at) {
-    vec2 q = clamp(at, vec2(0.0), vec2(float(across) - 1.001)), f = fract(q);
-    int i = first + int(q.y) * across + int(q.x);
-    return mix(mix(wp.limits[i], wp.limits[i + 1], f.x), mix(wp.limits[i + across], wp.limits[i + across + 1], f.x), f.y);
-}
 // Foam lies on the ripples, not on a flat sea (user, 2026-12-31: it seemed to float over the water): it swims to and fro with them, and at low looks the sides turned to the eye show more of it.
 // Twice as much as deep water's circles are wide, or nobody sees it
 vec2 foamRides(vec2 ride, vec3 d) {
@@ -100,9 +96,24 @@ vec2 longAt(vec2 p) {
 const float BEND = 0.2;
 float freeWay(float gap, float b) { gap = max(gap, 0.0); return 2.0 * gap / max(b + sqrt(b * b + 2.0 * BEND * gap), 1e-4); }
 
+// The short waves' height, for real (WaterQuality.Relief), out of wave_chop.comp. gSkin: how far they reach over the long ones here, 0: not at all. They end where a pixel holds a whole one, and
+// where the depth lets no wave rise; there their look alone is left (chopMeets). Right at the eye they are flat as far as it is closer to the water than they are high: the game's own idea of wet
+// and dry knows only the long ones
+float gSkin = 0.0, gEyeGap = 1e3, gLong = 0.0;        // the last: a pixel's length on the water, for each block of the way
+float skinLeft(float t) { return (1.0 - smoothstep(0.7, 1.0, t / CHOP_FAR)) * mix(min(gEyeGap / gSkin, 1.0), 1.0, smoothstep(0.0, 4.0, t)); }
+// gap: blocks to the long waves' surface; side 1: from over it, -1: from under it
+float skinGap(vec2 p, float t, float gap, float side) {
+    if (gap > 1.5 * gSkin + 0.02) return gap - gSkin;
+    vec2 much = skinLeft(t) * chopShown(t * gLong);
+    if (much.y <= 0.0) return gap;
+    float r = max(abs(p.x), abs(p.y));
+    int c = r < 0.47 * float(CHOP_POINTS) * chopStep(0) ? 0 : 1;
+    return gap - side * clamp(dot(much, textureLod(chopMap, vec3((p + mod(wp.chop.zw, chopStep(c))) / (chopStep(c) * float(CHOP_POINTS)) + 0.5, float(c)), 0.0).xy), -gSkin, gSkin);
+}
+
 // The first place where a ray from above comes down through the surface; below 0: none before most. steps: how many it took
 float meet(vec3 d, float eye, float most, out vec4 s, out int steps) {
-    float flat_ = length(d.xz), k = fp.bend.x * flat_ * flat_, top = wp.sea.y, t = 0.0;
+    float flat_ = length(d.xz), k = fp.bend.x * flat_ * flat_, top = wp.sea.y + gSkin, t = 0.0, bumpy = 0.4 * flat_;
     steps = 0;
     s = vec4(0.0);
     if (eye > top) {            // above the highest crest: go to where the ray comes down to it, over a sea that bends away
@@ -116,6 +127,8 @@ float meet(vec3 d, float eye, float most, out vec4 s, out int steps) {
         if (y > top + 0.01 && down >= 0.0) return -1.0;
         s = seaAt(d.xz * t);
         gap = y - s.x;
+        bool skin = gSkin > 0.0 && t < CHOP_FAR;
+        if (skin) gap = skinGap(d.xz * t, t, gap, 1.0);
         if (gap < 0.0004 * t) {
             if (steps == 0 && eye <= top) return fp.sea.w > 1.5 ? 0.01 : -1.0;          // from under the sea, or from a hole beside it
             if (gap < 0.0) {           // it has gone through: between the last two looks
@@ -123,6 +136,7 @@ float meet(vec3 d, float eye, float most, out vec4 s, out int steps) {
                     float m = before + (t - before) * gapBefore / (gapBefore - gap);
                     s = seaAt(d.xz * m);
                     float g = eye + m * (d.y + k * m) - s.x;
+                    if (skin) g = skinGap(d.xz * m, m, g, 1.0);
                     if (g > 0.0) { before = m; gapBefore = g; } else { t = m; gap = g; }
                 }
             }
@@ -130,7 +144,7 @@ float meet(vec3 d, float eye, float most, out vec4 s, out int steps) {
         }
         before = t;
         gapBefore = gap;
-        t += max(max(gap / max(flat_ * wp.sea.w - down, 0.02), freeWay(gap, dot(s.yz, d.xz) - down)), 0.001 * t + 0.02);
+        t += max(max(gap / max(flat_ * wp.sea.w - down, 0.02), freeWay(gap, dot(s.yz, d.xz) - down + (skin ? bumpy : 0.0))), 0.001 * t + 0.02);
     }
     if (most < 4000.0 && t >= most) return -1.0;        // something stands before all water: a boat in a trough got the flat level laid over it
     float q = d.y * d.y - 4.0 * k * eye;
@@ -158,14 +172,17 @@ float leave(vec3 d, float eye, float most, out vec4 s, out int steps) {
     s = vec4(0.0);
     for (; steps < int(wp.limitAt[0].w) && t < most; steps++) {
         float y = eye + t * d.y;
-        if (d.y <= 0.0 && y < -wp.sea.y) return -1.0;
+        if (d.y <= 0.0 && y < -wp.sea.y - gSkin) return -1.0;
         s = seaAt(d.xz * t);
         float gap = s.x - y;
+        bool skin = gSkin > 0.0 && t < CHOP_FAR;
+        if (skin) gap = skinGap(d.xz * t, t, gap, -1.0);
         if (gap < 0.0004 * t) {
             for (int i = 0; i < 3 && gap < 0.0 && t > 0.0; i++) {
                 float m = before + (t - before) * gapBefore / (gapBefore - gap);
                 s = seaAt(d.xz * m);
                 float g = s.x - eye - m * d.y;
+                if (skin) g = skinGap(d.xz * m, m, g, -1.0);
                 if (g > 0.0) { before = m; gapBefore = g; } else { t = m; gap = g; }
             }
             return max(t, 0.01);
@@ -174,7 +191,7 @@ float leave(vec3 d, float eye, float most, out vec4 s, out int steps) {
         gapBefore = gap;
         float closing = flat_ * wp.sea.w + d.y;
         if (closing <= 0.0) return -1.0;              // it goes down faster than any wave does
-        t += max(max(gap / max(closing, 0.02), freeWay(gap, d.y - dot(s.yz, d.xz))), 0.001 * t + 0.02);
+        t += max(max(gap / max(closing, 0.02), freeWay(gap, d.y - dot(s.yz, d.xz) + (skin ? 0.4 * flat_ : 0.0))), 0.001 * t + 0.02);
     }
     if (d.y <= 0.0) return -1.0;
     t = max(t, -eye / d.y);              // out of looks: where the flat level would be
@@ -194,8 +211,14 @@ void main() {
     vec4 far = fp.invViewProj * vec4(ndc, 0.5, 1.0);
     vec3 d = normalize(far.xyz / far.w - fp.eye.xyz);
     uint ids = imageLoad(gIds, px).r;
+    if (wp.chop.y > 1.5 && fp.sea.w > 0.5) {
+        gSkin = wp.chop.x;
+        gLong = fp.lens.x / max(abs(d.y), 0.02);
+        if (abs(eye) < wp.sea.y + 4.0) gEyeGap = abs(eye - seaAt(vec2(0.0)).x);
+    }
+    float crest = wp.sea.y + gSkin + 0.02;
     // from over all crests to something over them, or into the sky: there is no sea on the way
-    bool over = eye > wp.sea.y + 0.02 && (t < 0.0 ? d.y >= 0.0 : eye + d.y * t > wp.sea.y + 0.02);
+    bool over = eye > crest && (t < 0.0 ? d.y >= 0.0 : eye + d.y * t > crest);
     if (over && (t < 0.0 || (ids & 255u) != 2u)) return;
     vec3 n = octDecode(imageLoad(gNormal, px).rg);
     // Is what was met the top of water, and is that the sea? Then the wave there may stand behind it, down to its bed
@@ -213,8 +236,8 @@ void main() {
         if (eye + d.y * t < q.x - 0.1) { m = passed; s = seaAt(d.xz * m); }
     }
     if (m >= 0.0 && t < 0.0 && !among) {       // under far land, or where its water has no waves: far.comp's alone. The grid knows it from 64 blocks to the next
-        vec2 at = wp.limitAt[1].xy + d.xz * m * wp.limitAt[1].z;
-        if (all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(float(SEA_FAR - 1)))) && limitOf(SEA_NEAR * SEA_NEAR, SEA_FAR, at) <= 0.0 && s.x == 0.0) return;
+        vec2 far_ = wp.limitAt[1].xy + d.xz * m * wp.limitAt[1].z;
+        if (all(greaterThan(far_, vec2(0.0))) && all(lessThan(far_, vec2(float(SEA_FAR - 1)))) && limitOf(SEA_NEAR * SEA_NEAR, SEA_FAR, far_) <= 0.0 && s.x == 0.0) return;
     }
     bool wave = m >= 0.0 && (among || flat_ || passed >= 0.0 || t < 0.0 || s.x > 0.02);      // no crest: there the scene would have shown the flat sea, so it is none
     if (!wave) {
@@ -238,8 +261,18 @@ void main() {
     if (wave || flat_) sawSea();
     // what a pixel is wide on the surface: longer along the ray
     float wide = m * fp.lens.x * smallLong(d.y), shown = 1.0 - smoothstep(0.2, 0.8, wide / 40.0);
-    vec4 small_ = smallAt(d.xz * m, flat_ || wave ? wp.sea.x : m * d.y, d, m * fp.lens.x, flat_ || wave);
-    vec3 rings = ripplesAt(d.xz * m, wp.shelterAt.w + (flat_ || wave ? wp.sea.x : m * d.y), d, m * fp.lens.x);
+    vec2 at = d.xz * m;
+    vec4 small_ = vec4(0.0);
+    if (smallWind(at, flat_ || wave ? wp.sea.x : m * d.y, m * fp.lens.x, flat_ || wave)) {
+        float real = wave && gSkin > 0.0 && m < CHOP_FAR ? skinLeft(m) * chopDeep(at) : 0.0;
+        if (wp.chop.y > 0.5 && real < 0.98) {
+            vec2 much = (1.0 - real) * chopMuch(m * fp.lens.x / max(abs(d.y), 0.02));
+            if (much.x + much.y > 0.004) at += d.xz * chopMeets(at, d, s.yz, much);
+        }
+        small_ = smallSeen(at, d, m * fp.lens.x);
+        smallHigh *= 1.0 - 0.5 * real;          // it stands there already
+    }
+    vec3 rings = ripplesAt(at, wp.shelterAt.w + (flat_ || wave ? wp.sea.x : m * d.y), d, m * fp.lens.x);
     smallRide += 0.15 * rings.xy;
     smallHigh += 0.5 * ringsHigh;        // these are high enough as they are (waterLies doubles)
     vec2 slope = s.yz * shown + small_.xy + rings.xy;
@@ -258,7 +291,7 @@ void main() {
     n = waveLeaned(n, d, rough, small_.w);
     vec2 oct = octEncode(n);
     if (wave) {
-        float foam = foamAt(d.xz * m, s.w, m * fp.lens.x, m * fp.lens.x / max(abs(d.y), 0.02), foamRides(smallRide, d));
+        float foam = foamAt(at, s.w, m * fp.lens.x, m * fp.lens.x / max(abs(d.y), 0.02), foamRides(smallRide, d));
         uint both = packHalf2x16(vec2(0.0, smallFine)) | uint(clamp(foam, 0.0, 1.0) * 255.0 + 0.5) | uint(clamp(s.w, 0.0, 1.0) * 255.0 + 0.5) << 8;
         imageStore(seaHit, px, uvec4(floatBitsToUint(m), packSnorm2x16(oct), packHalf2x16(vec2(smallHigh + (s.x > 0.02 ? 8.0 : 0.0), rough)), both));
         vec2 c = floor((fp.jitter.zw + d.xz * m) / 16.0);

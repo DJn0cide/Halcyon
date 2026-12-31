@@ -1,6 +1,6 @@
 // The sea with its waves (docs/plans/V2/water.md, "Waves"; WavePass.java): four squares around the eye, 0.25, 1, 4 and 16 blocks a point, 512 points wide (WaterQuality).
 // The including shader enables GL_EXT_buffer_reference; one that looks at the sea goes on with seamap.glsl.
-const int SEA_SQUARES = 4, SEA_PLACES = 6, SEA_NEAR = 64, SEA_FAR = 128, SMALL_POINTS = 256, SMALL_WAVES = 64, SHELTER = 128, COLUMNS = 128;
+const int SEA_SQUARES = 4, SEA_PLACES = 6, SEA_NEAR = 64, SEA_FAR = 128, SMALL_POINTS = 256, SMALL_WAVES = 64, SHELTER = 128, COLUMNS = 128, CHOP_POINTS = 512;
 layout(buffer_reference, std430) readonly buffer WaveParams {
     vec4 sea;                 // x the flat level above the eye (below 0: under it), y how far the highest crest can rise over it, z row of water, w a slope waves hardly pass
     vec4 square[4];           // xy the eye minus the corner in blocks, z blocks a point, w 1 / width in blocks
@@ -12,6 +12,7 @@ layout(buffer_reference, std430) readonly buffer WaveParams {
     ivec4 foamMoved[4];       // xy of each square: this frame's point i was i + xy
     vec4 smallAt[3];          // of each tile of small waves: xy the eye in tiles, 0 to 256, z 1 / its width in blocks, w its share of the slopes' variance
     vec4 wind;                // at the eye: xy blocks a second, z how unsteady, for worlds nobody knows the weather of; w the share of slopes shorter than all tiles
+    vec4 chop;                // short waves with height: x the most one stands over or under the long ones, blocks, y how: 0 not, 1 only as it looks, 2 for real (WaterQuality.Relief), zw the eye within half a block, for wave_chop.comp
     vec4 gust[3];             // the eye in the cells of gusts, which drift with the wind: xy within its cell, zw which one
     vec4 shelterAt;           // xy the eye in the cells of shelter, z cells a block, w the eye's world height
     vec4 small_[192];          // wave_small.comp

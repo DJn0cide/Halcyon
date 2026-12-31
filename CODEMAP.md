@@ -2231,10 +2231,11 @@ Waves of 0.15 to 12 blocks, only drawn: three repeating tiles, steepness by the 
 - L50 `text()`
 - L51 `windX()`
 - L52 `windZ()`
-- L55 `put(b, ex, ez)` — As in waves.glsl, from smallAt to gust.
-- L65 `waves(b)` — small_ of waves.glsl.
-- L82 `within(v, n)`
-- L83 `part(v)`
+- L55 `put(b, ex, ez, relief)` — As in waves.glsl, from smallAt to gust.
+- L66 `highest(wind, unsteady)` — The most the two longer tiles stand over or under the long waves, blocks: 2.6 times what is usual, in the s...
+- L72 `waves(b)` — small_ of waves.glsl.
+- L89 `within(v, n)`
+- L90 `part(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/StableArea.java`
@@ -2486,11 +2487,13 @@ The player's choices for water: Waves Flat, Low, High, Ultra.
 - L5 enum `Waves`
 - L12 `Waves(points, spacing, steps)`
 - L15 `parse(s)` — The name in any case; anything else gives the default.
-- L24 enum `Ripples` — What swims, wades and falls in pushes the water around the eye; how finely that is worked out, in points a ...
-- L29 `Ripples(points)`
-- L32 `parse(s)` — The name in any case; anything else gives the default.
-- L42 `rippleDistance(blocks)`
-- L49 `WaterQuality()`
+- L24 enum `Relief` — Do waves of 0.75 to 12 blocks stand out of the water?
+- L33 `parse(s)` — The name in any case; anything else gives the default.
+- L42 enum `Ripples` — What swims, wades and falls in pushes the water around the eye; how finely that is worked out, in points a ...
+- L47 `Ripples(points)`
+- L50 `parse(s)` — The name in any case; anything else gives the default.
+- L60 `rippleDistance(blocks)`
+- L67 `WaterQuality()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/WaterVolumeCheck.java`
@@ -2532,14 +2535,14 @@ The waves of the sea on the card: numbers, maps, small waves, the walk of the fi
 - L263 `needed(slot, x, z)` — What this frame makes anew, from what the last one the card is done with has met.
 - L291 `stale()` — All maps and buffers from the beginning.
 - L298 `init()`
-- L328 `highest()`
-- L331 `layOut()` — The maps, for the player's choice.
-- L344 `record(cb, slot, outer, g)` — After the first rays, before the shading.
-- L388 `shine(cb, slot, stack, own)`
-- L398 `ripples(cb, slot, stack, own)`
-- L418 `spray(cb, slot, outer, g, colourView)` — Spray over the picture, once all water in it is drawn.
-- L441 `drop(t)`
-- L447 `close()`
+- L330 `highest()`
+- L333 `layOut()` — The maps, for the player's choice.
+- L346 `record(cb, slot, outer, g)` — After the first rays, before the shading.
+- L395 `shine(cb, slot, stack, own)`
+- L405 `ripples(cb, slot, stack, own)`
+- L425 `spray(cb, slot, outer, g, colourView)` — Spray over the picture, once all water in it is drawn.
+- L448 `drop(t)`
+- L454 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/WeatherGrid.java`
@@ -2596,10 +2599,10 @@ The pages of the Halcyon settings screen (Debug only at the end of M2), measured
 - L204 `farLand()`
 - L253 `sky()`
 - L287 `water()`
-- L310 `performance()`
-- L354 `debug()`
-- L372 `grey(option, reason)`
-- L377 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L315 `performance()`
+- L359 `debug()`
+- L377 `grey(option, reason)`
+- L382 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -2622,14 +2625,14 @@ Loads and saves the player's Halcyon settings in config/halcyon.json; dev proper
 - L39 `bench()`
 - L40 `file()`
 - L41 `overridden(key)`
-- L80 `load()` — At client start.
-- L93 `chooseUpscaler()` — The upscaler of a player who never chose one: AMD's best that really runs here (its files are the player's ...
-- L105 `save()` — After a setting changed.
-- L118 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L128 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L137 `current()`
-- L177 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L235 `isString(o, key)`
+- L81 `load()` — At client start.
+- L94 `chooseUpscaler()` — The upscaler of a player who never chose one: AMD's best that really runs here (its files are the player's ...
+- L106 `save()` — After a setting changed.
+- L119 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L129 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L138 `current()`
+- L179 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L238 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -5987,35 +5990,36 @@ After the first rays: moves what they met on the flat sea onto the waves, with t
 - L12 binding 4: sampler2D `lace`
 - L13 binding 5: sampler2DArray `raw`
 - L14 binding 6: sampler2D `ripples`
-- L15 binding 7: image2D `gHitT`
-- L16 binding 8: image2D `gBehind`
-- L17 binding 9: image2D `gNormal`
-- L18 binding 10: uimage2D `gIds`
-- L19 binding 11: image2D `gMotion`
-- L20 binding 12: image2D `gRough`
-- L21 binding 13: uimage2D `seaHit`
-- L22 include farparams.glsl
-- L23 include waves.glsl
-- L25 push constants
-- L26 include seamap.glsl
-- L27 include weathermap.glsl
-- L28 include gusts.glsl
-- L29 include smallwaves.glsl
-- L30 include ripplemap.glsl
-- L31 include runningwater.glsl
-- L33 include foam.glsl
-- L36 include hulls.glsl
-- L39 include waterpacked.glsl
-- L40 `limitOf(first, across, at)`
-- L47 `foamRides(ride, d)` — Foam lies on the ripples, not on a flat sea (user, 2026-12-31: it seemed to float over the water): it swims...
-- L53 `foamAt(x, left, across, long_, ride)` — How much of a pixel at x (from the eye) foam covers.
-- L76 `octEncode(n)`
-- L80 `chunkShown(c)`
-- L85 `octDecode(e)`
-- L91 `longAt(p)` — The long waves at p, of the wind there, as far as the depth lets them: variance of their slopes, how high t...
-- L104 `meet(d, eye, most, s, steps)` — The first place where a ray from above comes down through the surface; below 0: none before most.
-- L155 `leave(d, eye, most, s, steps)` — The first place where a ray that began in the water comes out of it; below 0: none before most
-- L189 `main()`
+- L15 binding 7: sampler2DArray `chopMap`
+- L16 binding 8: image2D `gHitT`
+- L17 binding 9: image2D `gBehind`
+- L18 binding 10: image2D `gNormal`
+- L19 binding 11: uimage2D `gIds`
+- L20 binding 12: image2D `gMotion`
+- L21 binding 13: image2D `gRough`
+- L22 binding 14: uimage2D `seaHit`
+- L23 include farparams.glsl
+- L24 include waves.glsl
+- L26 push constants
+- L27 include seamap.glsl
+- L28 include weathermap.glsl
+- L29 include gusts.glsl
+- L30 include smallwaves.glsl
+- L31 include ripplemap.glsl
+- L32 include runningwater.glsl
+- L34 include foam.glsl
+- L37 include hulls.glsl
+- L40 include waterpacked.glsl
+- L43 `foamRides(ride, d)` — Foam lies on the ripples, not on a flat sea (user, 2026-12-31: it seemed to float over the water): it swims...
+- L49 `foamAt(x, left, across, long_, ride)` — How much of a pixel at x (from the eye) foam covers.
+- L72 `octEncode(n)`
+- L76 `chunkShown(c)`
+- L81 `octDecode(e)`
+- L87 `longAt(p)` — The long waves at p, of the wind there, as far as the depth lets them: variance of their slopes, how high t...
+- L105 `skinGap(p, t, gap, side)` — gap: blocks to the long waves' surface; side 1: from over it, -1: from under it
+- L115 `meet(d, eye, most, s, steps)` — The first place where a ray from above comes down through the surface; below 0: none before most.
+- L169 `leave(d, eye, most, s, steps)` — The first place where a ray that began in the water comes out of it; below 0: none before most
+- L206 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/seamap.glsl`
@@ -6257,8 +6261,12 @@ The ripples at a place, for sea.comp and far.comp: wind there, shelter, drifting
 - L7 `smallPatch(i, c, rel)` — Slopes out of a tile without its repeating: the plane is cut into triangles, each corner takes the tile fro...
 - L14 `smallTileAt(i, v)`
 - L29 `shelterAt(p, y, sea)` — How much of the wind reaches water at p, y blocks over the eye, and log2 of the blocks it came over water.
-- L57 `smallAt(p, y, d, wide, sea)`
-- L90 `waveLeaned(n, d, rough, all_)` — A side that faces away is hidden behind one that does not: what one sees there leans toward the eye as much.
+- L61 `smallWind(p, y, wide, sea)` — How strong they are at p; false: there are none.
+- L78 `smallSeen(p, d, wide)`
+- L105 `limitOf(first, across, at)` — The small waves' height (user, 2026-12-31: as in the photos, where they hide one another), those of the two...
+- L116 `chopAt(p, much)`
+- L123 `chopMeets(p, d, slope, much)` — How far along d from p, where the ray meets the surface without them, it meets them (slope: of that surface).
+- L137 `waveLeaned(n, d, rough, all_)` — A side that faces away is hidden behind one that does not: what one sees there leans toward the eye as much.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/soak.glsl`
@@ -6295,8 +6303,8 @@ Spray torn off breaking crests: half-size march near the eye; LAY puts it over t
 - L36 include cloudshade.glsl
 - L37 include skypicture.glsl
 - L38 include neargrid.glsl
-- L43 `sprayAt(p)`
-- L49 `main()`
+- L45 `sprayAt(p)`
+- L51 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sway.comp`
@@ -6375,15 +6383,15 @@ Water as a body: contents to rates a block, mirror, bending, the light water sen
 <!-- auto -->
 - L7 `waterOf(what)` — what: earth, small plants, peat, 0 to 1 each (Geoforge's WaterBody)
 - L14 `waterWhat(p)` — p: from the eye
-- L30 `waterMirror(sine)` — How much flat water mirrors from above; sine: of the ray's height over it.
-- L37 `waterMirrored(d, n, rough)`
-- L43 `glintHash(c)`
-- L52 `waterFacet(p, d, wide, rough, steep)` — Ripples finer than a pixel do not blur the sun (user, 2026-12-31: pin sharp at any distance): in their plac...
-- L71 `waterGlitter(d, n, l, rough, fine, t)` — The sun (l: to it) in those waves: what comes back of its light, given as sunLight() (that is what falls on...
-- L83 `waterSum(rate, see, depth, down, len)` — All of exp(-rate * depth) * exp(-see * s) along a way of len blocks that begins depth blocks down and gets ...
-- L105 `waterLies(d, l, high)` — Shadows lie on the ripples as on ground that rises and falls (user, 2026-12-31: seen through them, bent by ...
-- L115 `waterThrough(d, n, l, w, wide)` — How much more or less of the sun's light (l: to it) a wave (n) sends to the eye along d than flat water.
-- L125 `waterGlow(w, d, dir, full, up, depth, len)` — What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down.
+- L31 `waterMirror(sine)` — How much flat water mirrors from above; sine: of the ray's height over it.
+- L38 `waterMirrored(d, n, rough)`
+- L44 `glintHash(c)`
+- L53 `waterFacet(p, d, wide, rough, steep)` — Ripples finer than a pixel do not blur the sun (user, 2026-12-31: pin sharp at any distance): in their plac...
+- L72 `waterGlitter(d, n, l, rough, fine, t)` — The sun (l: to it) in those waves: what comes back of its light, given as sunLight() (that is what falls on...
+- L84 `waterSum(rate, see, depth, down, len)` — All of exp(-rate * depth) * exp(-see * s) along a way of len blocks that begins depth blocks down and gets ...
+- L106 `waterLies(d, l, high)` — Shadows lie on the ripples as on ground that rises and falls (user, 2026-12-31: seen through them, bent by ...
+- L118 `waterThrough(d, n, l, w, wide)` — How much more or less of the sun's light (l: to it) a wave (n) sends to the eye along d than flat water.
+- L129 `waterGlow(w, d, dir, full, up, depth, len)` — What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/water_fog.comp`
@@ -6513,10 +6521,26 @@ Slices of the shafts' grid, and `waterLight`: what light arrives at a place in t
 Packs the small waves' variance and height into one number for the shading normal's image.
 
 ### `src/main/resources/assets/vulkanmod/halcyon/watershine.glsl`
-TODO: summary.
+How the waves gather the sun's light under water: looks it up in the pattern water_light.comp makes.
 <!-- auto -->
 - L6 `shineLook(p, wide, much, layer)` — The map stays where it is in the world and goes on at its other side: what was made a frame or two ago stil...
 - L10 `shineAt(v, deep, lit, l, wide)` — v: from the eye, deep: blocks of water over it, lit: what light loses there, l: to the sun or the moon over...
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/wave_chop.comp`
+Height of the short waves around the eye, for *3D waves: Displacement* (sea.comp walks rays to it).
+<!-- auto -->
+- L6 binding 0: sampler2DArray `smallMap`
+- L7 binding 1: sampler2D `weather0`
+- L8 binding 2: sampler2D `weather1`
+- L9 binding 3: image2DArray `chopMap`
+- L10 include farparams.glsl
+- L11 include waves.glsl
+- L12 push constants
+- L13 include weathermap.glsl
+- L14 include gusts.glsl
+- L15 include smallwaves.glsl
+- L18 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/wave_map.comp`
@@ -6551,8 +6575,8 @@ Three repeating tiles of small waves' slopes.
 <!-- auto -->
 - L7 binding 0: image2DArray `tiles`
 - L8 include waves.glsl
-- L9 push constants
-- L11 `main()`
+- L11 push constants
+- L13 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/waves.glsl`
@@ -8220,14 +8244,15 @@ Settings round trip and broken-file handling.
 - L73 `skyIsKeptByName()`
 - L101 `lightInWaterIsKept()`
 - L116 `ripplesAreKept()`
-- L135 `wavesAreKept()`
-- L146 `wetGroundIsKept()`
-- L157 `rainQualityIsKeptByName()`
-- L169 `parallaxIsKeptByName()`
-- L170 `assertEquals(2, TraceQuality.parallax)`
-- L183 `packSettingsComeBack()`
-- L202 `radianceCacheComesBack()`
-- L214 `brokenOrWrongValuesKeepTheCurrentOnes()`
+- L135 `shortWavesAreKept()`
+- L149 `wavesAreKept()`
+- L160 `wetGroundIsKept()`
+- L171 `rainQualityIsKeptByName()`
+- L183 `parallaxIsKeptByName()`
+- L184 `assertEquals(2, TraceQuality.parallax)`
+- L197 `packSettingsComeBack()`
+- L216 `radianceCacheComesBack()`
+- L228 `brokenOrWrongValuesKeepTheCurrentOnes()`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/ui/OptionTextTest.java`

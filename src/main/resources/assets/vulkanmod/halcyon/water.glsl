@@ -6,7 +6,7 @@ struct Water { vec3 see, lit, glow; };
 // what: earth, small plants, peat, 0 to 1 each (Geoforge's WaterBody)
 Water waterOf(vec3 what) {
     vec3 takes = vec3(0.330, 0.058, 0.028) + what.x * vec3(0.25, 0.45, 0.90) + what.y * vec3(0.55, 0.10, 0.50) + what.z * vec3(0.25, 0.90, 2.20);
-    vec3 sends = vec3(0.010, 0.023, 0.040) + what.x * vec3(1.00, 0.78, 0.46) + what.y * vec3(0.08, 0.20, 0.09);
+    vec3 sends = vec3(0.0015, 0.0050, 0.0140) + what.x * vec3(1.00, 0.78, 0.46) + what.y * vec3(0.08, 0.20, 0.09);
     return Water(takes + sends, takes + 0.3 * sends, sends);
 }
 
@@ -22,6 +22,7 @@ vec3 waterWhat(vec2 p) {
 #endif
 }
 
+const float WATER_OUT = 1.0 / 1.777;      // light that leaves water spreads over a wider angle: so much less of it reaches an eye above
 // Light from above bends as it comes in: how much longer its way is than straight down; sine: of its height above the horizon.
 float waterSlant(float sine) { return 1.0 / sqrt(1.0 - (1.0 - sine * sine) / 1.777); }
 const float WATER_SKY = 1.2;      // the same for light from the whole sky
@@ -112,12 +113,15 @@ vec2 waterLies(vec3 d, vec3 l, float high) {
 // the sides turned to it take in a little more, that is how one sees ripples from high up; with the sun ahead the sides turned to the eye are lit from behind, and all water glows toward it.
 // In clear water the light comes from deep down, from under many waves at once, and the pattern is lost. So it is with ripples a hand wide in any water: light spreads farther in it than
 // they are long, and with all of them in it water close by looked like scratched cloth. wide: a pixel's width there; the wider, the longer the waves n still has.
+// The glow toward the sun (user, 2026-12-31: narrow, and by what is in the water): clear sea has little that could shine, and only close to the sun's direction; the more earth and plants, the
+// stronger and wider. Most of it sits in the sides of waves that are turned to the eye with the sun behind them: there the light's way through the water is short.
 float waterThrough(vec3 d, vec3 n, vec3 l, Water w, float wide) {
     float low = length(l.xz), near = w.see.g / (w.see.g + 0.1) * mix(0.2, 1.0, smoothstep(0.1, 0.4, wide));
     vec2 way = l.xz / max(low, 1e-3);
     float ahead = dot(d.xz, way), side = dot(-n.xz, way) / max(n.y, 0.2);       // side above 0: it rises toward the sun
     float lit = mix(-0.8, 1.4, smoothstep(0.0, 0.7, ahead)) * side * low / max(l.y, 0.3);
-    return 1.0 + near * clamp(lit, -0.3, 1.5) + 3.0 * low * low * pow(max(ahead, 0.0), 3.0);
+    float full = w.glow.g / (w.glow.g + 0.02), glow = mix(2.0, 5.0, full) * low * low * pow(max(ahead, 0.0), mix(24.0, 9.0, full)) * (0.4 + 3.0 * clamp(side, 0.0, 0.4));
+    return 1.0 + near * clamp(lit, -0.3, 1.5) + glow;
 }
 
 // What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down. dir: to the sun or the moon, above the water; full: its light there, as sunLight();

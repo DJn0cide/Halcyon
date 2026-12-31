@@ -42,7 +42,7 @@ public final class HalcyonPages {
     /** Bilinear upscale + tonemap pass, GPU time per frame at 1440p output (filled from the 4.5a measurement). */
     static final double UPSCALE_COST_MS = 0.14;
     /** A boat and a swimmer on a marsh, 1440p: the waves themselves 0.01, looking at them 0.03 (docs/plans/V2/water.md, step 5). */
-    static final double RIPPLE_COST_MS = 0.05, WATER_LIGHT_COST_MS = 0.1, WATER_SHAFTS_COST_MS = 0.1;
+    static final double RIPPLE_COST_MS = 0.05, WATER_RELIEF_COST_MS = 0.5, WATER_LIGHT_COST_MS = 0.1, WATER_SHAFTS_COST_MS = 0.1;
 
     /** The denoiser and the per-lobe light it needs from the shading pass (docs/plans/M5/denoiser.md). */
     static final double DENOISE_COST_MS = 1.1;
@@ -290,6 +290,11 @@ public final class HalcyonPages {
                 () -> switch (WaterQuality.waves) { case FLAT -> "Flat"; case LOW -> "Low"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
         waves.setTranslator(Component::literal);
         waves.setTooltip(tooltip("The waves of the sea. They follow the wind and how deep the water is. Flat keeps the surface level and only shades it with ripples. Low draws them coarser; Ultra keeps them fine farther out. Without the sea in view they cost next to nothing.", WAVES_COST_MS, "measured in a storm at sea"));
+        CyclingOption<String> relief = new CyclingOption<>(Component.literal("3D waves"), new String[]{"Off", "Parallax", "Displacement"},
+                v -> { WaterQuality.relief = WaterQuality.Relief.parse(v); HalcyonSettings.save(); },
+                () -> switch (WaterQuality.relief) { case OFF -> "Off"; case PARALLAX -> "Parallax"; case DISPLACEMENT -> "Displacement"; });
+        relief.setTranslator(Component::literal);
+        relief.setTooltip(tooltip("Do short waves, up to 12 blocks long, have height? Off only shades them. Parallax lets them hide one another, but the surface itself stays smooth. Displacement gives them real height on deep sea, and Parallax elsewhere.", WATER_RELIEF_COST_MS, "Displacement at sea, 1440p without upscaling"));
         CyclingOption<String> ripples = new CyclingOption<>(Component.literal("Ripples"), new String[]{"Off", "Low", "High", "Ultra"},
                 v -> { WaterQuality.ripples = WaterQuality.Ripples.parse(v); HalcyonSettings.save(); },
                 () -> switch (WaterQuality.ripples) { case OFF -> "Off"; case LOW -> "Low"; case HIGH -> "High"; case ULTRA -> "Ultra"; });
@@ -303,8 +308,8 @@ public final class HalcyonPages {
         light.setTooltip(tooltip("Waves and ripples gather the sun's light in the water: bright bands wander over everything in it.", WATER_LIGHT_COST_MS, "in shallow water"));
         SwitchOption shafts = new SwitchOption(Component.literal("Underwater light shafts"), v -> { WaterQuality.shafts = v; HalcyonSettings.save(); }, () -> WaterQuality.shafts);
         shafts.setTooltip(tooltip("Under water the sun's light falls in shafts, and lamps light the water around them. Faint in clear sea, strong in green or muddy water. Above water it costs nothing.", WATER_SHAFTS_COST_MS, "measured under water"));
-        for (Option<?> o : new Option<?>[]{waves, ripples, reach, light, shafts}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{waves, ripples, reach, light, shafts})};
+        for (Option<?> o : new Option<?>[]{waves, relief, ripples, reach, light, shafts}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{waves, relief, ripples, reach, light, shafts})};
     }
 
     private static OptionBlock[] performance() {

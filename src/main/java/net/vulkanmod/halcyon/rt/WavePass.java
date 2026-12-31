@@ -30,8 +30,8 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 final class WavePass {
     static final int PARAM_BYTES = 32;       // sea and shine in farparams.glsl
     private static final int SQUARES = 4;
-    private static final int SMALL = SmallWaves.WAVES, SMALL_POINTS = 256, LACE_POINTS = 512, SHINE_POINTS = 512, FOAM_BYTES = 7 * 16;
-    private static final int HEAD = 16 + 16 * SQUARES + 16 + 32 + 16 * (3 + 1 + 3 + 1 + 3 * SMALL) + 16 * SeaState.TRAINS + Hulls.BYTES + 4 * Hulls.MOST + FOAM_BYTES, BYTES = HEAD + 4 * (SeaState.PLACES * SeaState.PLACES * SeaState.TRAINS + SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR + 2 * SeaState.PLACES * SeaState.PLACES + Shelter.SIZE * Shelter.SIZE) + Ripples.BYTES;
+    private static final int SMALL = SmallWaves.WAVES, SMALL_POINTS = 256, CHOP_POINTS = 512, LACE_POINTS = 512, SHINE_POINTS = 512, FOAM_BYTES = 7 * 16;
+    private static final int HEAD = 16 + 16 * SQUARES + 16 + 32 + 16 * (3 + 1 + 1 + 3 + 1 + 3 * SMALL) + 16 * SeaState.TRAINS + Hulls.BYTES + 4 * Hulls.MOST + FOAM_BYTES, BYTES = HEAD + 4 * (SeaState.PLACES * SeaState.PLACES * SeaState.TRAINS + SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR + 2 * SeaState.PLACES * SeaState.PLACES + Shelter.SIZE * Shelter.SIZE) + Ripples.BYTES;
     private static final float[] STEP = {0.25f, 1, 4, 16};
     /** Steeper than this waves hardly are: how far a ray may go without a look. */
     private static final float SLOPE = 0.6f;
@@ -55,8 +55,8 @@ final class WavePass {
     private static double now;
 
     private static long[] buffer, alloc, ptr;
-    private static ImageStage weave, sum, foam, shape, tiles, walk;
-    private static long[] raw, map, smallMap, hits, lace, thin;
+    private static ImageStage weave, sum, foam, shape, tiles, chop, walk;
+    private static long[] raw, map, smallMap, chopMap, hits, lace, thin;
     private static final long[][] foams = new long[2][];        // of this frame and the last, by turns
     private static final Foam history = new Foam();
     private static final Ripples near = new Ripples();
@@ -232,7 +232,7 @@ final class WavePass {
         history.put(b, x, z, now, STEP, quality.spacing, quality.points, small.windX(), small.windZ(), foamNew, needSea && first < SQUARES, first);
         if (needSea && first < SQUARES) foamNew = false;
         boolean flat = quality == WaterQuality.Waves.FLAT;
-        small.put(b, x, z);
+        small.put(b, x, z, WaterQuality.relief);
         state.shelter.put(b, x, y, z);
         if (needTiles) small.waves(b); else b.position(b.position() + 3 * 16 * SMALL);
         for (int i = 0; i < SeaState.TRAINS; i++) {
@@ -312,7 +312,8 @@ final class WavePass {
         foam = new ImageStage("wave_map.comp", "foam", 5, 1, false, 20, 1, "FOAM").linear(0, 1, 2, 3).repeating(4);
         shape = new ImageStage("wave_map.comp", "wave shape", 2, 1, false, 12, 1).linear(0, 1);
         tiles = new ImageStage("wave_small.comp", "small waves", 0, 1, false, 8, 1);
-        walk = new ImageStage("sea.comp", "sea walk", 7, 7, false, 24, 1).linear(0, 2, 3, 5, 6).repeating(1, 4);
+        chop = new ImageStage("wave_chop.comp", "short waves", 3, 1, false, 16, 1).linear(1, 2).repeating(0);
+        walk = new ImageStage("sea.comp", "sea walk", 8, 7, false, 24, 1).linear(0, 2, 3, 5, 6, 7).repeating(1, 4);
         spray = new ShaderAhead.Stage("spray", () -> new ImageStage("spray.comp", "spray", 8, 1, true, 20, 1).linear(1, 2, 4, 5, 6, 7).repeating(3));
         sprayLay = new ShaderAhead.Stage("spray over the picture", () -> new ImageStage("spray.comp", "spray over the picture", 1, 1, false, 0, 1, "LAY").linear(0));
         spray.ahead();
@@ -323,6 +324,7 @@ final class WavePass {
         lace = FarPass.table(LACE_POINTS, LACE_POINTS, VK_FORMAT_R16G16_SFLOAT);
         laced = false;
         smallMap = FarPass.sheets(SMALL_POINTS, SMALL_POINTS, 6, VK_FORMAT_R16G16B16A16_SFLOAT);
+        chopMap = FarPass.sheets(CHOP_POINTS, CHOP_POINTS, 2, VK_FORMAT_R16G16_SFLOAT);
     }
 
     private static float highest() { return quality == WaterQuality.Waves.FLAT ? 0 : state.highest; }
@@ -350,7 +352,7 @@ final class WavePass {
                 hits = FarPass.table(wide = g.width, high = g.height, VK_FORMAT_R32G32B32A32_UINT);
                 CloudPass.toGeneral(cb, stack, hits);
             }
-            if (fresh) CloudPass.toGeneral(cb, stack, raw, map, smallMap, foams[0], foams[1]);
+            if (fresh) CloudPass.toGeneral(cb, stack, raw, map, smallMap, chopMap, foams[0], foams[1]);
             fresh = false;
             if (!laced) {
                 CloudPass.toGeneral(cb, stack, lace);
@@ -371,9 +373,14 @@ final class WavePass {
             CloudPass.barrier(cb, stack);
             shape.record(cb, slot, 0, stack, new long[]{raw[2], foams[turn][2]}, new long[]{map[2]}, 0, 0, quality.points, rows, stack.malloc(12).putLong(0, own).putInt(8, first));
             }
-            if (sea || needTiles) CloudPass.barrier(cb, stack);
+            if (needSea && WaterQuality.relief == WaterQuality.Relief.DISPLACEMENT && quality != WaterQuality.Waves.FLAT) {
+                if (!sea) CloudPass.barrier(cb, stack);
+                chop.record(cb, slot, 0, stack, new long[]{smallMap[2], FarPass.weatherView(0), FarPass.weatherView(1)}, new long[]{chopMap[2]}, 0, 0, CHOP_POINTS, CHOP_POINTS * 2,
+                        stack.malloc(16).putLong(0, FarPass.paramsAddress(slot)).putLong(8, own));
+            }
+            if (needSea || needTiles) CloudPass.barrier(cb, stack);
             ripples(cb, slot, stack, own);
-            walk.record(cb, slot, 0, stack, new long[]{map[2], smallMap[2], FarPass.weatherView(0), FarPass.weatherView(1), lace[2], raw[2], skin == null ? lace[2] : skin[skinTurn][2]}, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.NORMAL], g.view[GBuffer.IDS], g.view[GBuffer.MOTION], g.view[GBuffer.SHADE_NORMAL], hits[2]},
+            walk.record(cb, slot, 0, stack, new long[]{map[2], smallMap[2], FarPass.weatherView(0), FarPass.weatherView(1), lace[2], raw[2], skin == null ? lace[2] : skin[skinTurn][2], chopMap[2]}, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.NORMAL], g.view[GBuffer.IDS], g.view[GBuffer.MOTION], g.view[GBuffer.SHADE_NORMAL], hits[2]},
                     0, 0, g.width, g.height, stack.malloc(24).putLong(0, FarPass.paramsAddress(slot)).putLong(8, own).putLong(16, AccelUtil.bufferAddress(Vulkan.getVkDevice(), seen[0]) + (long) SEEN * slot));
             var told = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_HOST_READ_BIT);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_HOST_BIT, 0, told, null, null);
@@ -447,16 +454,16 @@ final class WavePass {
     static void close() {
         if (worker != null) worker.shutdownNow();
         worker = null;
-        for (ImageStage s : new ImageStage[]{weave, sum, foam, shape, tiles, walk, ripple, light}) if (s != null) s.close();
+        for (ImageStage s : new ImageStage[]{weave, sum, foam, shape, tiles, chop, walk, ripple, light}) if (s != null) s.close();
         for (ShaderAhead.Stage s : new ShaderAhead.Stage[]{spray, sprayLay}) if (s != null) s.close();
         spray = sprayLay = null;
-        weave = sum = foam = shape = tiles = walk = ripple = light = null;
+        weave = sum = foam = shape = tiles = chop = walk = ripple = light = null;
         if (skin != null) for (long[] s : skin) drop(s);
         skin = null;
         skinOf = 0;
         near.forget();
-        for (long[] t : new long[][]{raw, map, smallMap, hits, lace, thin, shine, foams[0], foams[1]}) drop(t);
-        raw = map = smallMap = hits = lace = thin = shine = foams[0] = foams[1] = null;
+        for (long[] t : new long[][]{raw, map, smallMap, chopMap, hits, lace, thin, shine, foams[0], foams[1]}) drop(t);
+        raw = map = smallMap = chopMap = hits = lace = thin = shine = foams[0] = foams[1] = null;
         history.forget();
         if (buffer != null) for (int i = 0; i < buffer.length; i++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), buffer[i], alloc[i]);
         buffer = null;

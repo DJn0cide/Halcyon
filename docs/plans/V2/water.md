@@ -16,6 +16,9 @@ nobody knows from the biome's name (`WaterHere.of`). A bench scene's `weather:` 
 | `farlight.glsl` | the same for far land's water and for the bed beyond the loaded chunks |
 | `farWaterWay` | a ray in water at the edge of the loaded chunks counts water only as far as the first far column has some |
 
+**Dark, blue sea** (user, 2026-12-31, compared with photos: `debug/water-body`, scenes `photo1` to `photo4`): pure water scatters a seventh to a third of what it did, and light that leaves water spreads (`WATER_OUT`). Before, the body's glow was half as bright as the sky and drowned the mirror, which is what draws waves.
+**The glow toward the sun** (`waterThrough`): narrow around its direction, in the sides turned to the eye; stronger and wider the more earth and plants there are, faint in clear sea (user, 2026-12-31).
+
 ## Step 2: waves to see
 Who knows the sea says how it moves: `api/WaterSource` (entry point `halcyon:water`; Geoforge's `Waves`, `Sea`), in other worlds `OwnWaves`, seeded by the client. The scene's structures keep the sea flat: no chunk is built anew for a wave.
 
@@ -28,14 +31,17 @@ Who knows the sea says how it moves: `api/WaterSource` (entry point `halcyon:wat
 | `smallwaves.glsl` | those at a place, for `sea.comp` and for all of far land's water (`far.comp`): as steep as the wind there makes them (group 7 of the weather's map, Cox and Munk 1954), nothing without wind, times what `Shelter` lets through; each tile only once the wind and the way over water can raise it. Gusts are noise in three sizes that drifts with the wind, as strong as it is unsteady |
 | `runningwater.glsl` | the same on slopes and falls, carried along by the water |
 | `Shelter` | open water of the loaded chunks in cells of 4 blocks: nothing under a roof, less behind walls and hills upwind (felt to 8 times their height), how far the wind came over water |
+| `wave_chop.comp` | height of the short waves for *3D waves: Displacement* |
 | `sea.comp` | after the first rays: walks the ray to the waves, moves what met the flat sea onto them, writes its normal and how rough the rest is. Highest two bits of `IDS`: 1 a wave, 2 flat water with small waves (lakes, rivers, seen from below). For far land its own image, `seaHit` |
 | `water.glsl` | `waterMirrorRough`, `waterMirrored`, `waterGlitter`, `waterFacet`: mirror and sun of a surface rougher than a pixel shows |
 
-Setting, page Water: **Waves** Flat (only shading), Low, **High**, Ultra (`WaterQuality`). Dev: `-Dhalcyon.waveTime=<s>` (stands still), `-Dhalcyon.noWaves=true`, `-Dhalcyon.waveLog=true`; overlay line "Waves".
+Setting, page Water: **3D waves** Off, Parallax, **Displacement** (`-Dhalcyon.waterRelief`, scene key `waterRelief`). **Waves** Flat (only shading), Low, **High**, Ultra (`WaterQuality`). Dev: `-Dhalcyon.waveTime=<s>` (stands still), `-Dhalcyon.noWaves=true`, `-Dhalcyon.waveLog=true`; overlay line "Waves".
 
 **The eye among the waves** (`WavePass.eye`, before the first rays): the CPU works out how high the surface stands at the eye (`SeaState.heightAt`, the same sum as `wave_map.comp`). Below it the eye is wet, whatever the
 game says of its flat sea, and dry in a trough under that level. `sea.w` is then 2 (dry) or 3 (wet), the first rays leave the flat sea out, and `sea.comp` finds the surface for every ray, from inside with `leave`.
 **Detail far out**: every wave keeps its true size at any distance (user, 2026-12-30: stretched copies of the longer waves in place of those too fine to see looked like another lake from high up). On the water a pixel is long and narrow: `smallAt` looks along its length in up to 4 places (`LOOKS`), so waves that lie along the view stay sharp four times as far as with one look. What is still too fine goes into the roughness, which with the gusts shows from afar where the wind blows.
+**Short waves with height** (user, 2026-12-31, after four photos of the ocean; setting *3D waves*, `WaterQuality.Relief`). *Off*: 0.75 to 12 blocks only shade. *Parallax* (`chopMeets`, sea.comp): the ray looks in up to 8 steps where it meets them, only the look moves; on lakes and shallows, too. *Displacement*: `wave_chop.comp` writes their height around the eye (0.25 and 0.5 blocks a point, with wind, shelter, gusts and depth), `skinGap` adds it to every look of `meet` and `leave`, up to 120 blocks away and only where a pixel is shorter than such a wave. Shading reads the same tiles in all three, so nothing changes at the edge of the height. Not where the depth lets no wave rise (`chopDeep`): there it is Parallax. Nothing floats on them: up to half a block, boats and swimmers know only the long ones; next to the eye they are flattened, for wet and dry follow the long ones (`gEyeGap`).
+**Narrow crests**: `wave_small.comp` moves the water's points sideways, too (`POINTED`), so the tiles themselves have sharp crests and wide troughs, at no cost for the shading.
 **Shadows on water**: `SUN_PASS` (`shade.comp`) traces the sun's ray for loaded water too, by the middle of the disc: no denoiser follows on water. `water_glow.comp` (`sunHere`) and the sun's glow (`SUN_WATER`) take it. The near grid gives only the sky's share now: its shadows were soft and ended before the loaded chunks did, while far water had sharp ones. Without the radiance cache it runs for water alone (`ONLY_WATER`): solid surfaces then trace their own.
 **Light through waves**: `waterThrough` (`water.glsl`; `water_glow.comp` and `farSea`). Water has no dark side (user, 2026-12-30: with one it looked like plastic). With the sun behind the eye the sides turned to it are a little brighter, that is how ripples show from high up, where water hardly mirrors; with the sun ahead the sides turned to the eye are lit from behind and all water brightens toward it. Close by the pattern is weak: light spreads farther in water than small ripples are long, and with all of them in it murky water looked like scratched cloth.
 **Ships and piers** (`Shelter.AROUND`): where the same water goes on behind something, 0.7 of the wind comes round it and the waves' way is not begun anew. Shores, hills and roofs shelter as before.
@@ -140,6 +146,7 @@ Nothing comes from the picture. `far_air.comp` with `AROUND` keeps the haze for 
 The raster draws them over the finished picture up to the first water or ice (`final_depth.comp`, `size.w`). Beyond it, and in mirrors, the rays see them: a third kind in `EntityCapture`, mask `MASK_PARTICLE`, only for rays that have met a surface. Outlines and writing are still drawn through water.
 
 ## Gotchas
+- **Squares 8 pixels wide in far spray**: the walk's 16 starts lay 30 blocks apart far off, one alone met a cloud of spray three blocks thick, and a mean over 4 x 4 pixels of one bright one is a square. Steps are 6 blocks at most now (`stride`, spray.comp).
 - **A film of water over a boat in a trough** (2026-12-31): `meet` answered with the flat level when something stood before all water. It says none now.
 - **Waves need far land's tables:** in a world on another machine there is no far land (Farfield), so no haze, clouds or waves; the source is not asked for calm places then, and bodies stay on the flat sea.
 - **A black band where a wave rose over the eye** (user, 2026-12-30): a ray that looks up was taken for one from under water and the crest's normal turned round. Up or down says nothing among waves; only whether the eye is wet does.
@@ -174,6 +181,8 @@ The raster draws them over the finished picture up to the first water or ice (`f
 - When you look for the cause of a wrong pixel in water: colour the suspects (far land's side, top, `len`) and look. Two guesses were wrong before that.
 
 ## Not done
+- Toward the photos (user, 2026-12-31, not ordered yet): a sky mirror that breaks up on ripples finer than a pixel (clouds lie on near water as patches with sharp outlines), a golden sun path gathered on the crests with glare, a brighter and hazier sky over the horizon.
+- `shade` costs up to 0.7 ms more since the short waves are steeper, with *3D waves: Off*, too; why is not known (debug/water-body/profile.md).
 Lamps in water light it only for an eye in it, not from outside. Water seen in a mirror or through a second water surface sends no light. Without the denoiser (reference view) no glow.
 A world of the game's own (contents by biome) and the night were not looked at.
 

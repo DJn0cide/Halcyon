@@ -11,8 +11,8 @@ final class SmallWaves {
     static final int WAVES = 64;
     private static final double[] TILE = {4, 16, 64}, SHORT = {0.17, 0.75, 3.2}, LONG = {0.8, 3.4, 12};
     /** Of the variance of all slopes: each tile's share, and what is shorter still. */
-    private static final double[] SHARE = {0.4, 0.31, 0.24};
-    private static final double REST = 0.05, G = 9.81, FILM = 7.3e-5;
+    private static final double[] SHARE = {0.33, 0.33, 0.3};
+    private static final double REST = 0.04, G = 9.81, FILM = 7.3e-5;
     /** Blocks across a cell of gusts (gustAt), how fast each kind goes with the wind: they pass through each other, so no patch stays the same. */
     private static final double[] GUSTS = {620, 130, 37}, PACE = {1.1, 0.95, 0.75};
     private static final int TILES = 256, CELLS = 65536;
@@ -52,13 +52,20 @@ final class SmallWaves {
     double windZ() { return windZ; }
 
     /** As in waves.glsl, from smallAt to gust. */
-    void put(ByteBuffer b, double ex, double ez) {
+    void put(ByteBuffer b, double ex, double ez, WaterQuality.Relief relief) {
         for (int t = 0; t < 3; t++) b.putFloat(within(ex / TILE[t], TILES)).putFloat(within(ez / TILE[t], TILES)).putFloat((float) (1 / TILE[t])).putFloat((float) SHARE[t]);
         b.putFloat((float) windX).putFloat((float) windZ).putFloat((float) turbulence).putFloat((float) REST);
+        b.putFloat((float) highest(wind(), turbulence)).putFloat(relief.ordinal()).putFloat((float) (ex - Math.floor(2 * ex) / 2)).putFloat((float) (ez - Math.floor(2 * ez) / 2));
         for (int t = 0; t < 3; t++) {
             double gx = (ex - PACE[t] * blownX) / GUSTS[t], gz = (ez - PACE[t] * blownZ) / GUSTS[t];
             b.putFloat(part(gx)).putFloat(part(gz)).putFloat(within(Math.floor(gx), CELLS)).putFloat(within(Math.floor(gz), CELLS));
         }
+    }
+
+    /** The most the two longer tiles stand over or under the long waves, blocks: 2.6 times what is usual, in the strongest gust (smallWind and chopAt in smallwaves.glsl). */
+    static double highest(double wind, double unsteady) {
+        double u = wind * (1 + Math.max(0, Math.min(0.8, 1.1 * (unsteady - 0.25))));
+        return Math.max(1.6 * Math.sqrt(0.003 + 0.00512 * u), 0.02);
     }
 
     /** small_ of waves.glsl. */
@@ -69,7 +76,7 @@ final class SmallWaves {
             for (int i = 0; i < WAVES; i++) {
                 int o = t * WAVES + i;
                 double c = 0.5 + 0.5 * (x[o] * wx + z[o] * wz) / length[o];
-                sum[2 * i / WAVES] += much[i] = 0.05 + c * c * c;
+                sum[2 * i / WAVES] += much[i] = 0.04 + c * c * c * c;
             }
             for (int i = 0; i < WAVES; i++) {
                 int o = t * WAVES + i;

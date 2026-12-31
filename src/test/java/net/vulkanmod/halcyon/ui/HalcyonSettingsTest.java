@@ -132,6 +132,20 @@ class HalcyonSettingsTest {
     }
 
     @Test
+    void shortWavesAreKept() {
+        assertEquals(WaterQuality.Relief.DISPLACEMENT, WaterQuality.relief);
+        WaterQuality.relief = WaterQuality.Relief.OFF;
+        String saved = HalcyonSettings.current().toString();
+        WaterQuality.relief = WaterQuality.Relief.DISPLACEMENT;
+        try {
+            HalcyonSettings.apply(HalcyonSettings.read(saved));
+            assertEquals(WaterQuality.Relief.OFF, WaterQuality.relief);
+        } finally {
+            WaterQuality.relief = WaterQuality.Relief.DISPLACEMENT;
+        }
+    }
+
+    @Test
     void wavesAreKept() {
         assertEquals(WaterQuality.Waves.HIGH, WaterQuality.waves);
         WaterQuality.waves = WaterQuality.Waves.FLAT;
