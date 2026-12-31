@@ -242,7 +242,7 @@ vec3 farSea(vec3 d, float t, vec3 n, float rough, float fine, float bed, uint gr
     seen = seen * fog.a + fog.rgb;
     vec3 full = s.full * (lit * smoothstep(-0.02, 0.05, s.dir.y));
     if (foam.y > 0.0) sum += foamUnder(foam.y, s.dir, full, up);
-    sum = mix(sum, seen, waterMirrorRough(max(-dot(d, n), 0.0), rough)) + s.full * (lit * waterGlitter(d, n, s.dir, rough, fine));
+    sum = mix(sum, seen, waterMirrorRough(max(-dot(d, n), 0.0), rough)) + s.full * (lit * waterGlitter(d, n, s.dir, rough, fine, t));
     return foam.x > 0.0 ? mix(sum, foamLit(n, s.dir, full, up), FOAM_HIDES * foam.x) : sum;
 }
 

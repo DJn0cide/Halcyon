@@ -184,7 +184,7 @@ final class WavePass {
             needed(slot, x, z);
             write(slot, x, y, z, s.level());
             b.putFloat(at, (float) (s.level() - y)).putFloat(at + 4, highest() / 2).putFloat(at + 8, PrimaryPass.waterRow()).putFloat(at + 12, among == 0 ? 1 : among);
-            b.putFloat(at + 16, (float) (x - 256 * Math.floor(x / 256))).putFloat(at + 20, (float) (z - 256 * Math.floor(z / 256))).putFloat(at + 24, WaterQuality.light ? 1 : 0);
+            b.putFloat(at + 16, (float) (x - 256 * Math.floor(x / 256))).putFloat(at + 20, (float) (z - 256 * Math.floor(z / 256))).putFloat(at + 24, WaterQuality.light ? 1 : 0).putFloat(at + 28, (float) (now - 4096 * Math.floor(now / 4096)));
             on = true;
             long n3 = System.nanoTime();
             spent[0] += n1; spent[1] += n2 - n1; spent[2] += n3 - n2; spent[3]++;

@@ -39,17 +39,45 @@ vec3 waterMirrored(vec3 d, vec3 n, float rough) {
     r.y = 0.5 * (r.y + sqrt(r.y * r.y + 0.0016 + 2.0 * rough));      // other waves stand in the way of the lowest
     return normalize(r);
 }
-// The sun (l: to it) in those waves: what comes back of its light, given as sunLight() (that is what falls on a surface facing it, through pi). After Cox and Munk 1954.
-float waterGlitter(vec3 d, vec3 n, vec3 l, float rough, float fine) {
-    vec3 h = normalize(l - d);
-    float c = dot(h, n), v = max(-dot(d, n), 0.0), s = rough + fine + 0.000012;         // the last: the disc's own size
-    if (c <= 0.05 || l.y <= -0.02) return 0.0;
-    float c2 = c * c, tan2 = (1.0 - c2) / c2, wide = 4.0 * s + 0.035, halo = s + 0.00025;
-    // The disc, the glare close around it, and a glow far around the bright path (user: as in the pictures 2 and 3). The last only where the ripples are too fine to see: they make it.
-    // Close by water is a clean mirror, there the glow lay on it as blurred patches
-    float spread = exp(-tan2 / s) / s + 0.4 * exp(-tan2 / halo) / halo + 0.4 * smoothstep(0.0005, 0.008, rough + fine) * exp(-tan2 / wide) / wide;
-    return waterMirror(dot(h, l)) * spread / (4.0 * c2 * c2 * sqrt(v * v + 0.5 * s)) * smoothstep(-0.02, 0.05, l.y);
+#ifndef WATER_PLAIN
+uint glintHash(uvec4 c) {
+    uint h = c.x * 0x9E3779B1u ^ c.y * 0x85EBCA77u ^ c.z * 0xC2B2AE3Du ^ c.w * 0x27D4EB2Fu;
+    h = (h ^ h >> 15) * 0x2C1B3C6Du;
+    h = (h ^ h >> 12) * 0x297A2D39u;
+    return h ^ h >> 15;
 }
+// Ripples finer than a pixel do not blur the sun (user, 2026-12-31: pin sharp at any distance): in their place stand some two pixels long, as steep as those are together (rough: the variance of their
+// slopes, half of it each way, as a bell curve; a few of them steeper, steep: that variance). On these the sun is mirrored sharp. They lie in the world, drawn out as a pixel lies on the water, and
+// swing. p: from the eye, wide: a pixel across the ray there
+vec2 waterFacet(vec2 p, vec3 d, float wide, float rough, float steep) {
+    float turn = round(atan(d.x, d.z) * 2.5464791), a = turn / 2.5464791;
+    vec2 way = vec2(sin(a), cos(a)), at = vec2(fp.near.xy & 511) * 16.0 + fp.jitter.zw + p, level = ceil(2.0 * log2(vec2(2.2, 1.2) * vec2(wide, wide / max(abs(d.y), 0.02))));
+    vec2 q = vec2(dot(at, vec2(way.y, -way.x)), dot(at, way)) * exp2(-0.5 * level), c = floor(q), f = q - c, sum = vec2(0.0);
+    uint kind = uint(int(turn) + 8) | uint(int(level.x) + 64) << 5 | uint(int(level.y) + 64) << 13;
+    f = f * f * (3.0 - 2.0 * f);
+    float all_ = 0.0;
+    for (uint k = 0u; k < 4u; k++) {
+        ivec2 o = ivec2(k & 1u, k >> 1);
+        uint h = glintHash(uvec4(ivec2(c) + o, kind, 0u)), g = glintHash(uvec4(h, kind, 1u, 2u));
+        float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y), high = sqrt(-log((float(h & 65535u) + 0.5) / 65536.0) * ((h >> 16 & 15u) == 0u ? steep : rough));
+        vec2 swing = vec2(g & 255u, g >> 8 & 255u) / 256.0 + fp.shine.w * floor(3.0 + vec2(g >> 16 & 7u, g >> 19 & 7u)) / 8.0;         // whole turns in the clock's 4096 seconds
+        sum += w * high * cos(6.2831853 * fract(swing));
+        all_ += w * w;
+    }
+    return sum / sqrt(all_);
+}
+// The sun (l: to it) in those waves: what comes back of its light, given as sunLight() (that is what falls on a surface facing it, through pi). After Cox and Munk 1954.
+// t: blocks to the water along d
+float waterGlitter(vec3 d, vec3 n, vec3 l, float rough, float fine, float t) {
+    vec3 h = normalize(l - d);
+    float c = dot(h, n), v = max(-dot(d, n), 0.0), blur = rough + fine, steep = blur + (3.0 * blur + 0.035) * smoothstep(0.0005, 0.008, blur);       // single steep ones far around the bright path are its glow (user: as in the pictures 2 and 3)
+    if (c <= 0.05 || l.y <= -0.02 || 1.0 - c * c > 9.0 * (steep + 0.0005) * c * c) return 0.0;
+    vec2 facet = blur > 1e-5 ? waterFacet(d.xz * t, d, t * fp.lens.x, 0.89 * blur, steep) : vec2(0.0);
+    c = max(dot(h, normalize(n + vec3(facet.x, 0.0, facet.y) * abs(n.y))), 0.05);
+    float c2 = c * c, tan2 = (1.0 - c2) / c2, s = 0.11 * blur + 0.000012, halo = s + 0.00025;         // the last of s: the disc's own size; halo: the glare close around it
+    return waterMirror(dot(h, l)) * (exp(-tan2 / s) / s + 0.4 * exp(-tan2 / halo) / halo) / (4.0 * c2 * c2 * sqrt(v * v + 0.5 * blur)) * smoothstep(-0.02, 0.05, l.y);
+}
+#endif
 
 // All of exp(-rate * depth) * exp(-see * s) along a way of len blocks that begins depth blocks down and gets deeper by down a block.
 vec3 waterSum(vec3 rate, vec3 see, float depth, float down, float len) {
