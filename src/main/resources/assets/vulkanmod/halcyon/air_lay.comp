@@ -19,6 +19,7 @@ layout(set = 0, binding = 8, std140) uniform SkyParams { vec4 sunDir; vec4 geo; 
 #include "farparams.glsl"
 layout(push_constant) uniform LayPush { FarParams fp; int frame; int steps; };
 #include "airgrid.glsl"
+#include "airslices.glsl"
 #include "cloudshade.glsl"
 #include "hazeshadow.glsl"
 #include "skypicture.glsl"
@@ -27,7 +28,7 @@ layout(push_constant) uniform LayPush { FarParams fp; int frame; int steps; };
 #include "fog.glsl"
 
 vec4 airTo(vec3 d, vec2 uv, float t) {          // as in farlight.glsl
-    float t0 = airStart(d), s = pow(clamp((t - t0) / max(fp.bend.w - t0, 1.0), 0.0, 1.0), 1.0 / 3.0) * float(AIR_GRID.z);
+    float s = airSlice(d, t) * float(AIR_GRID.z);
     vec4 a = textureLod(air, vec3(uv, clamp(s - 0.5, 0.5, float(AIR_GRID.z) - 0.5) / float(AIR_LAYERS)), 0.0);
     return mix(vec4(0, 0, 0, 1), a, min(s, 1.0));
 }

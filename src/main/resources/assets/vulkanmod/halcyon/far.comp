@@ -43,6 +43,7 @@ layout(push_constant) uniform FarPush { FarParams fp; WaveParams wp; int signals
 #include "smallwaves.glsl"
 #define WATER_MAP
 #include "water.glsl"
+#include "airslices.glsl"
 #include "farlight.glsl"
 #include "packlight.glsl"
 

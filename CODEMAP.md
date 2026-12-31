@@ -5185,13 +5185,14 @@ Lays fog over the picture: distant fog walked per pixel, the first 256 blocks fr
 - L19 include farparams.glsl
 - L20 push constants
 - L21 include airgrid.glsl
-- L22 include cloudshade.glsl
-- L23 include hazeshadow.glsl
-- L24 include skypicture.glsl
-- L25 include neargrid.glsl
-- L27 include fog.glsl
-- L37 `below(d, from, to)` — Where a ray lies lower than any fog: from x to y blocks.
-- L44 `main()`
+- L22 include airslices.glsl
+- L23 include cloudshade.glsl
+- L24 include hazeshadow.glsl
+- L25 include skypicture.glsl
+- L26 include neargrid.glsl
+- L28 include fog.glsl
+- L38 `below(d, from, to)` — Where a ray lies lower than any fog: from x to y blocks.
+- L45 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/airgrid.glsl`
@@ -5199,6 +5200,13 @@ Size and layers of the haze grid.
 <!-- auto -->
 - L5 `airRoundAt(d)`
 - L10 `airRoundWay(at)`
+<!-- /auto -->
+
+### `src/main/resources/assets/vulkanmod/halcyon/airslices.glsl`
+Where the slices of the haze end along a ray, closer together toward the ground when looking down from high up (`airWay`, `airSliceEnd`, `airSlice`).
+<!-- auto -->
+- L11 `airSliceEnd(way, s)`
+- L16 `airSlice(d, t)`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/celestial.glsl`
@@ -5251,11 +5259,12 @@ Lays the clouds over the picture, before the upscaler.
 - L16 include farparams.glsl
 - L18 push constants
 - L19 include airgrid.glsl
-- L27 `flashNoise(p)`
-- L34 `hash(v)`
-- L41 `crook(up, seed, size)` — How far aside a line with this seed runs at a height (0 its foot, 1 the cloud): kinks at four sizes.
-- L51 `boltLit(d, pixel, near_)` — The bolt: a crooked line from the cloud down to its foot with two branches.
-- L74 `main()`
+- L20 include airslices.glsl
+- L28 `flashNoise(p)`
+- L35 `hash(v)`
+- L42 `crook(up, seed, size)` — How far aside a line with this seed runs at a height (0 its foot, 1 the cloud): kinks at four sizes.
+- L52 `boltLit(d, pixel, near_)` — The bolt: a crooked line from the cloud down to its foot with two branches.
+- L75 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/cloud_light.comp`
@@ -5536,12 +5545,13 @@ Far land behind the loaded chunks: hit, sun shadow up to a quarter of the reach,
 - L42 include gusts.glsl
 - L43 include smallwaves.glsl
 - L45 include water.glsl
-- L46 include farlight.glsl
-- L47 include packlight.glsl
-- L49 `octDecode(e)`
-- L54 `move(px, d, t, ndc)`
-- L59 `throughClear(px, z, d, ndc)` — Water and glass that show mostly far land move on the screen like that land, not like their own surface: th...
-- L72 `main()`
+- L46 include airslices.glsl
+- L47 include farlight.glsl
+- L48 include packlight.glsl
+- L50 `octDecode(e)`
+- L55 `move(px, d, t, ndc)`
+- L60 `throughClear(px, z, d, ndc)` — Water and glass that show mostly far land move on the screen like that land, not like their own surface: th...
+- L73 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/far_air.comp`
@@ -5564,12 +5574,13 @@ Tables for far.comp: haze by direction and distance, the sky's light on a block'
 - L22 push constants
 - L23 include farwalk.glsl
 - L24 include airgrid.glsl
-- L25 include cloudshade.glsl
-- L26 include hazeshadow.glsl
-- L27 include skypicture.glsl
-- L44 include weathermap.glsl
-- L45 include hazeair.glsl
-- L47 `main()`
+- L25 include airslices.glsl
+- L26 include cloudshade.glsl
+- L27 include hazeshadow.glsl
+- L28 include skypicture.glsl
+- L45 include weathermap.glsl
+- L46 include hazeair.glsl
+- L48 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/far_beam.comp`
@@ -5743,6 +5754,8 @@ Wind at a place on the water with its drifting gusts; shared by small waves, foa
 - L2 `smallHash(c)` — The wind over the water at a place, and its gusts (docs/plans/V2/water.md, "Waves").
 - L10 `gustNoise(i, p, size)` — Gusts: patches of stronger and weaker wind that drift with it and never come again; about -1 to 1
 - L17 `gustAt(p, wide)`
+- L24 `patchNoise(v, c, kind)` — The wind is nowhere even, and films on the water keep lanes of it smooth until the wind tears them (5 to 9 ...
+- L31 `patchAt(p, u, wide)`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/hazeair.glsl`
@@ -6097,54 +6110,55 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L142 include watershine.glsl
 - L144 `farSunClear(o)` — How much of the sun (or the moon) is clear of far mountains and of clouds.
 - L155 include farwalk.glsl
-- L156 include farlight.glsl
-- L159 `farBeyond(o, d, inWater, before, most, light, t...)` — A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: block...
-- L185 `airOn(o, d, before, len, toSky)` — The haze and the fog on len blocks along d from o, before blocks from the eye: over loaded land, or with sk...
-- L198 include water.glsl
-- L202 `octDecode(e)`
-- L208 `octEncode(n)`
-- L213 `pcg(v)`
-- L223 `basis(n, t, b)`
-- L232 include radcache.glsl
-- L279 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
-- L287 `lightWeight(v, h, n, level, power)`
-- L299 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
-- L315 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L325 `viewKey(area, e)` — Most far lamps are behind rock.
-- L330 `viewShare(area, e)`
-- L351 `blockLight(o, n)`
-- L429 `heldLight(o, n, seen, beside)` — Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi.
-- L455 `groundTop(e)` — Does a ray that found nothing end in the open?
-- L484 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
-- L492 `openSky(o, d, len)`
-- L517 `traceHit(o, d, mask, tmax, h)`
-- L623 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L631 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L644 — water and glass (docs/plans/M4/water.md)
-- L649 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L676 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
-- L702 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L731 `waterDepth(o)` — Blocks of water straight over a place, below 0: it is not in water, or something else than water lies on it.
-- L757 `waterShine(p, n, deep, got, over, seen)` — The pattern of the waves in the sun's light on what the eye sees in water (watershine.glsl).
-- L774 `sunWide(o)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
-- L781 `sunRay(lightDir, wide, L, Lw)`
-- L793 binding 21: uimage2D `gSun`
-- L800 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L891 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
-- L902 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L1058 `flatSea(h)` — Is it the flat sea of the scene, while the eye is in its waves?
-- L1065 `transparentWalk(o, d, inM)`
-- L1189 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L1198 `splitWalk(o, d, inM, tFirst)`
-- L1444 `farWeight(e, o, n)`
-- L1451 `farLamp(o, n, level)`
-- L1495 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
-- L1499 `main()`
-- L1654 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
-- L1705 `main()`
-- L1784 `main()` — What the first pane of glass before a pixel mirrors: one ray, lit by what the radiance cache knows, so it n...
-- L1863 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L1946 `main()`
+- L156 include airslices.glsl
+- L157 include farlight.glsl
+- L160 `farBeyond(o, d, inWater, before, most, light, t...)` — A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: block...
+- L186 `airOn(o, d, before, len, toSky)` — The haze and the fog on len blocks along d from o, before blocks from the eye: over loaded land, or with sk...
+- L199 include water.glsl
+- L203 `octDecode(e)`
+- L209 `octEncode(n)`
+- L214 `pcg(v)`
+- L224 `basis(n, t, b)`
+- L233 include radcache.glsl
+- L280 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
+- L288 `lightWeight(v, h, n, level, power)`
+- L300 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
+- L316 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L326 `viewKey(area, e)` — Most far lamps are behind rock.
+- L331 `viewShare(area, e)`
+- L352 `blockLight(o, n)`
+- L430 `heldLight(o, n, seen, beside)` — Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi.
+- L456 `groundTop(e)` — Does a ray that found nothing end in the open?
+- L485 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
+- L493 `openSky(o, d, len)`
+- L518 `traceHit(o, d, mask, tmax, h)`
+- L624 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L632 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L645 — water and glass (docs/plans/M4/water.md)
+- L650 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L677 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
+- L703 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L732 `waterDepth(o)` — Blocks of water straight over a place, below 0: it is not in water, or something else than water lies on it.
+- L758 `waterShine(p, n, deep, got, over, seen)` — The pattern of the waves in the sun's light on what the eye sees in water (watershine.glsl).
+- L775 `sunWide(o)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
+- L782 `sunRay(lightDir, wide, L, Lw)`
+- L794 binding 21: uimage2D `gSun`
+- L801 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L892 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
+- L903 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L1059 `flatSea(h)` — Is it the flat sea of the scene, while the eye is in its waves?
+- L1066 `transparentWalk(o, d, inM)`
+- L1190 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L1199 `splitWalk(o, d, inM, tFirst)`
+- L1445 `farWeight(e, o, n)`
+- L1452 `farLamp(o, n, level)`
+- L1496 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
+- L1500 `main()`
+- L1655 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
+- L1706 `main()`
+- L1785 `main()` — What the first pane of glass before a pixel mirrors: one ray, lit by what the radiance cache knows, so it n...
+- L1864 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
+- L1947 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -6262,11 +6276,11 @@ The ripples at a place, for sea.comp and far.comp: wind there, shelter, drifting
 - L14 `smallTileAt(i, v)`
 - L29 `shelterAt(p, y, sea)` — How much of the wind reaches water at p, y blocks over the eye, and log2 of the blocks it came over water.
 - L61 `smallWind(p, y, wide, sea)` — How strong they are at p; false: there are none.
-- L78 `smallSeen(p, d, wide)`
-- L105 `limitOf(first, across, at)` — The small waves' height (user, 2026-12-31: as in the photos, where they hide one another), those of the two...
-- L116 `chopAt(p, much)`
-- L123 `chopMeets(p, d, slope, much)` — How far along d from p, where the ray meets the surface without them, it meets them (slope: of that surface).
-- L137 `waveLeaned(n, d, rough, all_)` — A side that faces away is hidden behind one that does not: what one sees there leans toward the eye as much.
+- L79 `smallSeen(p, d, wide)`
+- L106 `limitOf(first, across, at)` — The small waves' height (user, 2026-12-31: as in the photos, where they hide one another), those of the two...
+- L117 `chopAt(p, much)`
+- L124 `chopMeets(p, d, slope, much)` — How far along d from p, where the ray meets the surface without them, it meets them (slope: of that surface).
+- L138 `waveLeaned(n, d, rough, all_)` — A side that faces away is hidden behind one that does not: what one sees there leans toward the eye as much.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/soak.glsl`
@@ -6390,8 +6404,8 @@ Water as a body: contents to rates a block, mirror, bending, the light water sen
 - L72 `waterGlitter(d, n, l, rough, fine, t)` — The sun (l: to it) in those waves: what comes back of its light, given as sunLight() (that is what falls on...
 - L84 `waterSum(rate, see, depth, down, len)` — All of exp(-rate * depth) * exp(-see * s) along a way of len blocks that begins depth blocks down and gets ...
 - L106 `waterLies(d, l, high)` — Shadows lie on the ripples as on ground that rises and falls (user, 2026-12-31: seen through them, bent by ...
-- L118 `waterThrough(d, n, l, w, wide)` — How much more or less of the sun's light (l: to it) a wave (n) sends to the eye along d than flat water.
-- L129 `waterGlow(w, d, dir, full, up, depth, len)` — What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down.
+- L118 `waterThrough(d, n, l, w, wide, rough)` — How much more or less of the sun's light (l: to it) a wave (n) sends to the eye along d than flat water.
+- L134 `waterGlow(w, d, dir, full, up, depth, len)` — What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/water_fog.comp`

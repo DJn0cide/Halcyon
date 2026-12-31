@@ -47,12 +47,12 @@ uint glintHash(uvec4 c) {
     h = (h ^ h >> 12) * 0x297A2D39u;
     return h ^ h >> 15;
 }
-// Ripples finer than a pixel do not blur the sun (user, 2026-12-31: pin sharp at any distance): in their place stand some two pixels long, as steep as those are together (rough: the variance of their
+// Ripples finer than a pixel do not blur the sun (user, 2026-12-31: pin sharp at any distance): in their place stand some a pixel long, as steep as those are together (rough: the variance of their
 // slopes, half of it each way, as a bell curve; a few of them steeper, steep: that variance). On these the sun is mirrored sharp. They lie in the world, drawn out as a pixel lies on the water, and
 // swing. p: from the eye, wide: a pixel across the ray there
 vec2 waterFacet(vec2 p, vec3 d, float wide, float rough, float steep) {
     float turn = round(atan(d.x, d.z) * 2.5464791), a = turn / 2.5464791;
-    vec2 way = vec2(sin(a), cos(a)), at = vec2(fp.near.xy & 511) * 16.0 + fp.jitter.zw + p, level = ceil(2.0 * log2(vec2(2.2, 1.2) * vec2(wide, wide / max(abs(d.y), 0.02))));
+    vec2 way = vec2(sin(a), cos(a)), at = vec2(fp.near.xy & 511) * 16.0 + fp.jitter.zw + p, level = ceil(2.0 * log2(vec2(1.0, 0.7) * vec2(wide, wide / max(abs(d.y), 0.02))));
     vec2 q = vec2(dot(at, vec2(way.y, -way.x)), dot(at, way)) * exp2(-0.5 * level), c = floor(q), f = q - c, sum = vec2(0.0);
     uint kind = uint(int(turn) + 8) | uint(int(level.x) + 64) << 5 | uint(int(level.y) + 64) << 13;
     f = f * f * (3.0 - 2.0 * f);
@@ -71,11 +71,11 @@ vec2 waterFacet(vec2 p, vec3 d, float wide, float rough, float steep) {
 // t: blocks to the water along d
 float waterGlitter(vec3 d, vec3 n, vec3 l, float rough, float fine, float t) {
     vec3 h = normalize(l - d);
-    float c = dot(h, n), v = max(-dot(d, n), 0.0), blur = rough + fine, steep = blur + (3.0 * blur + 0.035) * smoothstep(0.0005, 0.008, blur);       // single steep ones far around the bright path are its glow (user: as in the pictures 2 and 3)
+    float c = dot(h, n), v = max(-dot(d, n), 0.0), blur = rough + fine, steep = blur + (2.0 * blur + 0.02) * smoothstep(0.0005, 0.008, blur);       // single steep ones far around the bright path are its glow (user: as in the pictures 2 and 3)
     if (c <= 0.05 || l.y <= -0.02 || 1.0 - c * c > 9.0 * (steep + 0.0005) * c * c) return 0.0;
-    vec2 facet = blur > 1e-5 ? waterFacet(d.xz * t, d, t * fp.lens.x, 0.89 * blur, steep) : vec2(0.0);
+    vec2 facet = blur > 1e-5 ? waterFacet(d.xz * t, d, t * fp.lens.x, 0.95 * blur, steep) : vec2(0.0);
     c = max(dot(h, normalize(n + vec3(facet.x, 0.0, facet.y) * abs(n.y))), 0.05);
-    float c2 = c * c, tan2 = (1.0 - c2) / c2, s = 0.11 * blur + 0.000012, halo = s + 0.00025;         // the last of s: the disc's own size; halo: the glare close around it
+    float c2 = c * c, tan2 = (1.0 - c2) / c2, s = 0.05 * blur + 0.000012, halo = s + 0.00025;         // the last of s: the disc's own size; halo: the glare close around it
     return waterMirror(dot(h, l)) * (exp(-tan2 / s) / s + 0.4 * exp(-tan2 / halo) / halo) / (4.0 * c2 * c2 * sqrt(v * v + 0.5 * blur)) * smoothstep(-0.02, 0.05, l.y);
 }
 #endif
@@ -115,13 +115,18 @@ vec2 waterLies(vec3 d, vec3 l, float high) {
 // they are long, and with all of them in it water close by looked like scratched cloth. wide: a pixel's width there; the wider, the longer the waves n still has.
 // The glow toward the sun (user, 2026-12-31: narrow, and by what is in the water): clear sea has little that could shine, and only close to the sun's direction; the more earth and plants, the
 // stronger and wider. Most of it sits in the sides of waves that are turned to the eye with the sun behind them: there the light's way through the water is short.
-float waterThrough(vec3 d, vec3 n, vec3 l, Water w, float wide) {
-    float low = length(l.xz), near = w.see.g / (w.see.g + 0.1) * mix(0.2, 1.0, smoothstep(0.1, 0.4, wide));
+float waterThrough(vec3 d, vec3 n, vec3 l, Water w, float wide, float rough) {
+    float low = length(l.xz), near = w.see.g / (w.see.g + 0.1);
+    near *= mix(0.2, 1.0, smoothstep(0.0, 0.2, wide));
+    near = mix(near, 1.8 + 1.4 * smoothstep(0.4, 2.0, wide), smoothstep(0.05, 0.6, wide));          // from high up clear sea shows its waves, too: they are longer there, and nothing else is left to see
     vec2 way = l.xz / max(low, 1e-3);
     float ahead = dot(d.xz, way), side = dot(-n.xz, way) / max(n.y, 0.2);       // side above 0: it rises toward the sun
-    float lit = mix(-0.8, 1.4, smoothstep(0.0, 0.7, ahead)) * side * low / max(l.y, 0.3);
+    // between the two, looking down, the sides that lean across the sun's way take over: one wave or another always shows
+    float turn = smoothstep(0.3, 0.8, ahead), across = dot(n.xz, vec2(-way.y, way.x)) / max(n.y, 0.2);
+    float lit = (mix(-0.9, 1.4, turn) * side + 3.2 * turn * (1.0 - turn) * across) * low / max(l.y, 0.3);
     float full = w.glow.g / (w.glow.g + 0.02), glow = mix(2.0, 5.0, full) * low * low * pow(max(ahead, 0.0), mix(24.0, 9.0, full)) * (0.4 + 3.0 * clamp(side, 0.0, 0.4));
-    return 1.0 + near * clamp(lit, -0.3, 1.5) + glow;
+    // where no wave shows any more the rough patches do, darker than the calm lanes between them
+    return (1.0 + near * clamp(lit, -0.35, 1.5)) * mix(1.0, 1.65 - 1.25 * rough / (rough + 0.025), smoothstep(0.3, 1.5, wide)) + glow;
 }
 
 // What the water itself sends along a way (d, in water) of len blocks that begins depth blocks down. dir: to the sun or the moon, above the water; full: its light there, as sunLight();

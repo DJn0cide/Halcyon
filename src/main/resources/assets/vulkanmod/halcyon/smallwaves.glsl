@@ -67,6 +67,7 @@ bool smallWind(vec2 p, float y, float wide, bool sea) {
     float u = length(wind.xy) * there.x;
     if (u < 0.3) return false;
     u *= max(1.0 + clamp(1.1 * (wind.z - 0.25), 0.0, 0.8) * gustAt(p, wide), 0.1);
+    u *= patchAt(p, u, wide);
     float longest = 0.8 * u * u;          // the longest waves this wind can raise
     smallAll = (0.003 + 0.00512 * u) * smoothstep(0.7, 2.5, u);        // Cox and Munk 1954
     for (int i = 0; i < 3; i++) {

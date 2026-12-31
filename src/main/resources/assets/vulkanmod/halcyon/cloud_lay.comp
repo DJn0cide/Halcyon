@@ -17,8 +17,9 @@ layout(set = 0, binding = 8, std140) uniform SkyParams { vec4 sunDir; vec4 geo; 
 // per: pixels of this picture for one of the clouds'; blown: blocks the wind has carried the clouds since the last frame; soft: nothing collects the frames; flash: lightning in a cloud, xyz from the camera, w how bright (Lightning.java)
 layout(push_constant) uniform LayPush { FarParams fp; vec2 blown; int soft; float per; vec4 flash; vec4 bolt; };          // bolt: x the height of its foot, y of its cloud (from the camera), z a seed, w how bright (0: none)
 #include "airgrid.glsl"
+#include "airslices.glsl"
 vec4 airTo(vec3 d, vec2 uv, float t) {          // as in farlight.glsl
-    float t0 = airStart(d), s = pow(clamp((t - t0) / max(fp.bend.w - t0, 1.0), 0.0, 1.0), 1.0 / 3.0) * float(AIR_GRID.z);
+    float s = airSlice(d, t) * float(AIR_GRID.z);
     vec4 a = textureLod(air, vec3(uv, clamp(s - 0.5, 0.5, float(AIR_GRID.z) - 0.5) / float(AIR_LAYERS)), 0.0);
     return mix(vec4(0, 0, 0, 1), a, min(s, 1.0));
 }

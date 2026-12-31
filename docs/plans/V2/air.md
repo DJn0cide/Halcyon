@@ -10,7 +10,7 @@ Replaces the coarse table of `far_air.comp` (32 x 32 x 32). Colours, curve and t
 | `HazeModel` | air to haze: how much, over which height it thins, from which ground on |
 | `HazeAir` | the two marks as images on the card; where the squares lie (`farparams.glsl`, `weather`) |
 | `HazeSun`, `far_sun.comp` with `HAZE` | from which height on the sun clears the land, 256 x 256 spots to the end of the reach; 32 rows a frame into the image not being read |
-| `far_air.comp`, `airgrid.glsl` | the haze itself: 160 x 90 directions (haze quality High; `clouds.md`, Settings), 64 slices that widen with distance (90 blocks deep at 250, 1,400 at 16,000), plus the light on a block's six sides (in the open, and under the clouds: `whole-sky.md`) and what the sky needs |
+| `far_air.comp`, `airgrid.glsl` | the haze itself: 160 x 90 directions (haze quality High; `clouds.md`, Settings), 64 slices that widen with distance (90 blocks deep at 250, 1,400 at 16,000); looking down from high up part of them close in on the ground instead (`airslices.glsl`), plus the light on a block's six sides (in the open, and under the clouds: `whole-sky.md`) and what the sky needs |
 
 ## How it looks right
 - **Shadows:** three looks a slice into the sun table, so mountains darken the haze behind them. Only the straight sunlight is shaded.
@@ -23,6 +23,7 @@ Replaces the coarse table of `far_air.comp` (32 x 32 x 32). Colours, curve and t
 - Both weather images are cleared when they are made: the haze blends the two from the first frame on, and what the memory held before (inf, NaN) stayed in the upscaler's history as a black picture.
 - `MIE_ABS` was 0.00444: that is scattering **and** absorption. Dust swallowed half of the light, thick haze looked like smoke. Now 0.000444; plain skies are a little brighter at the horizon.
 - Damp counts only to 95 %: every other night the air at the ground is saturated, but in a shallow layer. That is fog (W4), not haze up to 1.5 km.
+- **Rings on the sea from space** (user, 2026-12-31): the haze over the sea is a skin some hundred blocks thick, the slices there were up to a thousand deep. `airWay` finds where the ray meets the ground. Whoever reads the table by distance takes `airSlice`, never a formula of its own.
 - Includes go one level deep: `airgrid.glsl` is included by the shaders themselves.
 - In fast flight a new grid was asked for every frame and never shown until `askedAnew` (`WeatherGridTest.flight`).
 - Tests: scenes `air-ridge` (sun behind peaks), `air-noon`; `@weather=off` or `@weather=damp:0.95;wind:3;temp:12` (also `-Dhalcyon.weather=`): the same air everywhere.

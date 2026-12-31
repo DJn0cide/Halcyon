@@ -22,6 +22,7 @@ layout(set = 0, binding = 9, std140) uniform SkyParams { vec4 sunDir; vec4 geo; 
 layout(push_constant) uniform FarPush { FarParams fp; int shadowSteps; int every; int turn; };
 #include "farwalk.glsl"
 #include "airgrid.glsl"
+#include "airslices.glsl"
 #include "cloudshade.glsl"
 #include "hazeshadow.glsl"
 #include "skypicture.glsl"
@@ -81,10 +82,11 @@ void main() {
     bool moon = sky.misc.z != 0.0, bySun = lum(sunLight()) >= lum(moonLight());        // which of them the table is of (far_sun.comp)
     vec3 P0 = vec3(0.0, 0.0, sky.geo.x), L = vec3(0.0), thr = vec3(1.0), plainL = vec3(0.0), plainThr = vec3(1.0);
     float cosT = dot(D, S), mieP = miePhase(cosT, MIE_G), rayP = rayleighPhase(cosT), cosM = dot(D, Sm), mieM = miePhase(cosM, MIE_G), rayM = rayleighPhase(cosM);
-    float t0 = airStart(d), before = t0, flatWay = dot(d.xz, d.xz);
+    vec3 way = airWay(d);
+    float t0 = way.x, before = t0, flatWay = dot(d.xz, d.xz);
     int steps = t0 > 0.0 ? 3 : 1, looks = max(shadowSteps / steps, 1);       // from high up the slices that hold the air are far away and long
     for (int i = 0; i < AIR_GRID.z; i++) {
-        float s = float(i + 1) / float(AIR_GRID.z), t = t0 + max(fp.bend.w - t0, 1.0) * s * s * s;       // the end of the slice in blocks
+        float s = float(i + 1) / float(AIR_GRID.z), t = airSliceEnd(way, s);       // the end of the slice in blocks
         for (int j = 0; j < steps; j++) {
             float step_ = (t - before) / float(steps), begin = before + float(j) * step_, dt = step_ * sky.geo.z;       // the tables count in kilometres
             vec3 P = P0 + D * ((begin + 0.5 * step_) * sky.geo.z);

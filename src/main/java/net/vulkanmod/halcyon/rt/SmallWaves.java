@@ -62,9 +62,9 @@ final class SmallWaves {
         }
     }
 
-    /** The most the two longer tiles stand over or under the long waves, blocks: 2.6 times what is usual, in the strongest gust (smallWind and chopAt in smallwaves.glsl). */
+    /** The most the two longer tiles stand over or under the long waves, blocks: 2.6 times what is usual, in the strongest gust and the windiest patch (smallWind and chopAt in smallwaves.glsl). */
     static double highest(double wind, double unsteady) {
-        double u = wind * (1 + Math.max(0, Math.min(0.8, 1.1 * (unsteady - 0.25))));
+        double u = wind * (1 + Math.max(0, Math.min(0.8, 1.1 * (unsteady - 0.25)))) * 1.45;
         return Math.max(1.6 * Math.sqrt(0.003 + 0.00512 * u), 0.02);
     }
 
