@@ -1,84 +1,30 @@
-# Halcyon (working name)
+# Halcyon
 
-A fork of [VulkanMod](https://github.com/xCollateral/VulkanMod) by xCollateral (LGPL-3.0), being turned into a hardware
-ray-traced renderer for Minecraft 1.21.1. Documentation: [docs/](docs/README.md). Upstream's README follows.
+A hardware ray traced renderer for Minecraft 1.21.1 (Fabric): path traced light, volumetric clouds and fog, real water, and land out to the horizon.
 
----
+**Halcyon is a modified version of [VulkanMod](https://github.com/xCollateral/VulkanMod)** by xCollateral and contributors, who did the hard work of bringing Vulkan to Minecraft.
+They did not make Halcyon: please report its problems here, not to them.
 
-# <a href="https://github.com/xCollateral/VulkanMod"> <img src="./src/main/resources/assets/vulkanmod/Vlogo.png" width="30" height="30"/> </a> VulkanMod
+## Needs
+- Minecraft 1.21.1, Fabric Loader 0.16 or newer, Java 21, Windows 64-bit (Linux and macOS are untested)
+- A graphics card with hardware ray tracing: NVIDIA RTX 20 series, AMD RX 6000 series, or newer, with a current driver
+- For far land: Farfield and Fabric API
 
-This is a fabric mod that introduces a brand new **Vulkan** based voxel rendering engine to **Minecraft java** in order to both replace the default OpenGL renderer and bring performance improvements.
+Tested on a Radeon RX 9070 XT and a GeForce RTX 4060.
 
-### Why?
-- Highly experimental project that overhauls and modernizes the internal renderer for Minecraft. <br>
-- Updates the renderer from OpenGL 3.2 to Vulkan 1.2.  <br>
-- Provides a potential reference for a future-proof Vulkan codebase for Minecraft Java. <br>
-- Utilizes the VulkanAPI to allow for capabilities not always possible with OpenGL. <br>
-- Including reduced CPU Overhead and use of newer, modern hardware capabilities. <br>
+## Install
+Put the jar into `mods`. It takes VulkanMod's place, so remove VulkanMod, Sodium, Iris, shader packs and other mods that change how the game draws.
+Settings: Options > Video Settings > Halcyon. Advised Java arguments: `-Xmx10G -XX:+UseZGC -XX:+ZGenerational`.
 
-### Demonstration Video:
+## Upscalers (optional)
+Their files belong to AMD and NVIDIA and are not part of Halcyon. Get them from the makers and put them into the game folder:
+- **FSR**, AMD FidelityFX SDK 2.4: `amd_fidelityfx_loader_vk.dll`, `amd_fidelityfx_upscaler_vk.dll` into `halcyon/fsr`
+- **DLSS**, NVIDIA Streamline SDK 2.14.16 or newer, folder `bin/x64`: `sl.interposer.dll`, `sl.common.dll`, `sl.dlss.dll`, `nvngx_dlss.dll`,
+  and for Ray Reconstruction `sl.dlss_d.dll`, `nvngx_dlssd.dll`, into `halcyon/dlss`
 
-[![Demostration Video](http://img.youtube.com/vi/sbr7UxcAmOE/0.jpg)](https://youtu.be/sbr7UxcAmOE)
+## Build
+`./gradlew build` with Java 21. The jar lands in `build/libs`. How it works: [docs](docs/README.md).
 
-## FAQ
-- Remember to check the [Wiki](https://github.com/xCollateral/VulkanMod/wiki) we wrote before asking for support!
-
-## Installation
-
-### Download Links:
-
-- [![CurseForge](https://cf.way2muchnoise.eu/full_635429_downloads.svg?badge_style=flat)](https://www.curseforge.com/minecraft/mc-mods/vulkanmod)
-
-- [![Modrinth Downloads](https://img.shields.io/modrinth/dt/JYQhtZtO?logo=modrinth&label=Modrinth%20Downloads)](https://modrinth.com/mod/vulkanmod/versions)
-
-- [![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/xCollateral/VulkanMod/total?style=flat-square&logo=github&label=Github%20Downloads)](https://github.com/xCollateral/VulkanMod/releases)
-
-### Install guide:
->1) Install the [fabric modloader](https://fabricmc.net).
->1) Download and put the `Vulkanmod.jar` file into `.minecraft/mods`
->1) Enjoy !
-
-## Useful links
-<table>
-    <tr>
-      <th> Discord server</th>
-      <th> Ko-Fi</th>
-    </tr>
-  <tr>
-    <td style="text-align:center"> 
-        <a href="https://discord.gg/FVXg7AYR2Q"> 
-            <img alt="Discord" align="top" src="https://img.shields.io/discord/963180553547419670?style=flat-square&logo=discord&logoColor=%23FFFFFF&label=Vulkanmod%20official%20discord%20server&labelColor=%235865F2&color=%235865F2">
-        </a>
-     </td>
-    <td>
-        <a href="https://ko-fi.com/V7V7CHHJV">
-            <img alt="Static Badge" align="top" src="https://img.shields.io/badge/KoFi-%23ff5e5b?logo=ko-fi&logoColor=%23FFFFFF&link=https%3A%2F%2Fko-fi.com%2FV7V7CHHJV">
-        </a>
-    </td>
-  </tr>
-</table>
-
-
-## Features
-
-### Optimizations:
->- [x] Multiple chunk culling algorithms
->- [x] Reduced CPU overhead
->- [x] Improved GPU performance
->- [x] Indirect Draw mode (reduces CPU overhead)
->- [x] Chunk rendering optimizations
-
-### New changes:
->- [x] Native Wayland support
->- [x] GPU selector
->- [x] Windowed fullscreen mode
->- [x] Revamped graphic settings menu
->- [x] Resizable render frame queue
->- [ ] Shader support
->- [ ] Removed Herobrine
-
-
-## Notes
-- This mod is still in development, please report issues in the [issue tab](https://github.com/xCollateral/VulkanMod/issues) with logs attached!
-- This mode isn't just "minecraft on vulkan" (e.g: [zink](https://docs.mesa3d.org/drivers/zink.html) ), it is a full rewrite of the minecraft renderer.
-
+## Licence
+[LGPL-3.0](LICENSE), as VulkanMod. You may use, read, change and share it. If you share a changed version, keep the credits, say that you changed it, and share its source under the same licence.
+Credits for everything inside: [NOTICE](NOTICE).

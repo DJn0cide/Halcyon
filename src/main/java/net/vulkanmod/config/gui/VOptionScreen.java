@@ -2,7 +2,6 @@ package net.vulkanmod.config.gui;
 
 import com.google.common.collect.Lists;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -22,7 +21,6 @@ import java.util.List;
 
 public class VOptionScreen extends Screen {
     public final static int RED = ColorUtil.ARGB.pack(0.3f, 0.0f, 0.0f, 0.8f);
-    final ResourceLocation ICON = ResourceLocation.fromNamespaceAndPath("vulkanmod", "vlogo_transparent.png");
 
     private final Screen parent;
     private final java.util.function.Supplier<List<OptionPage>> pageSource;   // docs/base: Halcyon's screen reuses this one
@@ -35,7 +33,6 @@ public class VOptionScreen extends Screen {
     private int tooltipY;
     private int tooltipWidth;
 
-    private VButtonWidget supportButton;
 
     private VButtonWidget doneButton;
     private VButtonWidget applyButton;
@@ -188,31 +185,19 @@ public class VOptionScreen extends Screen {
                 button -> this.applyOptions()
         );
 
-        buttonWidth = minecraft.font.width(Component.translatable("vulkanmod.options.buttons.kofi")) + 10;
-        x0 = (this.width - buttonWidth - rightMargin);
-        this.supportButton = new VButtonWidget(
-                x0, 6,
-                buttonWidth, buttonHeight,
-                Component.translatable("vulkanmod.options.buttons.kofi"),
-                button -> Util.getPlatform().openUri("https://ko-fi.com/xcollateral")
-        );
-
         this.buttons.add(this.applyButton);
         this.buttons.add(this.doneButton);
         this.addWidget(this.applyButton);
         this.addWidget(this.doneButton);
 
         if (this.pageSource != null)
-            return;   // Halcyon's own screen: no support link, no Halcyon button
-
-        this.buttons.add(this.supportButton);
-        this.addWidget(this.supportButton);
+            return;   // Halcyon's own screen: no Halcyon button
 
         // docs/base: the Halcyon button, shown only when Halcyon has at least one category
         if (net.vulkanmod.halcyon.ui.HalcyonPages.available()) {
             Component name = Component.literal("Halcyon");
             int w = minecraft.font.width(name) + 10;
-            VButtonWidget halcyon = new VButtonWidget(x0 - w - 5, 6, w, buttonHeight, name,
+            VButtonWidget halcyon = new VButtonWidget(this.width - w - rightMargin, 6, w, buttonHeight, name,
                     button -> this.minecraft.setScreen(new VOptionScreen(name, this,
                             net.vulkanmod.halcyon.ui.HalcyonPages::pages)));
             this.buttons.add(halcyon);
@@ -272,7 +257,6 @@ public class VOptionScreen extends Screen {
 
         int size = minecraft.font.lineHeight * 4;
 
-        guiGraphics.blit(ICON, 30, 4, 0f, 0f, size, size, size, size);
 
         VOptionList currentList = this.optionPages.get(this.currentListIdx).getOptionList();
         currentList.updateState(mouseX, mouseY);

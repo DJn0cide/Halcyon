@@ -4,7 +4,7 @@
   python tools/sky/bake.py <folder with NASA's files>
 
 From NASA (free to use, credit in the docs): milkyway_2020_4k.exr and hiptyc_2020_4k.exr (Deep Star Maps 2020, NASA/Goddard Scientific Visualization Studio),
-heasarc_bsc5p.tdat.gz (Bright Star Catalogue 5, HEASARC), halpha.fits (SkyView, survey "H-alpha Comp", CAR, 3600 x 1800, J2000). The moon and its normal map are the user's.
+heasarc_bsc5p.tdat.gz (Bright Star Catalogue 5, HEASARC), halpha.fits (SkyView, survey "H-alpha Comp", CAR, 3600 x 1800, J2000). The moon: photograph and normal map by DJn0cide.
 Map units: 1 = 2.7e-3 cd/m2 (from the dark sky away from the Milky Way, 4e-5 cd/m2 of starlight).
 """
 import gzip, re, struct, sys, zlib

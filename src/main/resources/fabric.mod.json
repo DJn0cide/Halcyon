@@ -3,17 +3,15 @@
   "id": "vulkanmod",
   "version": "${version}",
 
-  "name": "VulkanMod",
-  "description": "Bring Vulkan to Minecraft!",
+  "name": "Halcyon",
+  "description": "A hardware ray traced renderer for Minecraft. Modified version of VulkanMod by xCollateral and contributors.",
   "authors": [
-    "Collateral"
+    "DJn0cide"
   ],
-  "contact": {
-    "homepage": "",
-    "sources": "https://github.com/xCollateral/VulkanMod"
-  },
-
-  "icon": "assets/vulkanmod/Vlogo.png",
+  "contributors": [
+    "xCollateral and the VulkanMod contributors"
+  ],
+  "license": "LGPL-3.0-only",
 
   "environment": "client",
   "entrypoints": {

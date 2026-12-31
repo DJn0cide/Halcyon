@@ -60,7 +60,7 @@ Upstream VulkanMod.
 ### `src/main/java/net/vulkanmod/config/gui/VOptionScreen.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L23 class `VOptionScreen`
+- L22 class `VOptionScreen`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/config/gui/widget/`

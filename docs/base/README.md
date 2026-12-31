@@ -7,6 +7,7 @@ Mod id stays `vulkanmod`.
 ## Edits to upstream files (keep this list complete)
 | File | Edit |
 |---|---|
+| `fabric.mod.json`, `Initializer.java`, `Vulkan.java`, `DebugScreenOverlayM`, `SystemReportM`, `VOptionScreen.java` | name Halcyon, credits, no logo and support link of VulkanMod. The mod id stays `vulkanmod`: other mods ask for it, and both can never be installed together |
 | `vulkan/Renderer.java` | `GpuTimers.frameBegin` before `mainPass.begin`, `frameEnd` before `mainPass.end`, `destroy` in `cleanUpResources` (the profiler is always on). The ray tracing calls are no longer here: `RendererM` (below) |
 | `vulkan/Vulkan.java` | validation layers follow `-Dhalcyon.validation`; frees leftovers at exit; allocator gives device addresses |
 | `vulkan/Renderer.java` | one render-finished semaphore per swapchain image (not per frame slot); a recorded frame is always submitted, also when the window was resized meanwhile (upstream dropped it: structures and far tiles recorded in it were never made, and tracing them lost the card, 2026-12-24) |

@@ -44,5 +44,5 @@ See an eclipse (45 degrees north): `/time set 22186800` total sun, `6440980` tot
   Hipparcos-2 and Tycho-2 (their own terms were not looked up).
 - Bright Star Catalogue, 5th edition, from NASA's HEASARC: `heasarc_bsc5p.tdat.gz`.
 - Hydrogen alpha map (VTSS, SHASSA), from NASA's SkyView, survey "H-alpha Comp", public domain: `Position=0,0&Coordinates=J2000&Projection=Car&Pixels=3600,1800&Size=360,180&Return=FITS`.
-- The moon and its normal map: the user's (`tools/sky/moon*.webp`). Turned 45 degrees so north is up; the normal map's rim is left out (it was the picture's edge).
+- The moon: photograph by DJn0cide, who also made the normal map from it (`tools/sky/moon*.webp`). Turned 45 degrees so north is up; the normal map's rim is left out (it was the picture's edge).
 - Andromeda and Triangulum are drawn by formula: the star maps do not have them.

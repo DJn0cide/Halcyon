@@ -1,0 +1,16 @@
+Halcyon is a modified version of VulkanMod (https://github.com/xCollateral/VulkanMod),
+copyright xCollateral and the VulkanMod contributors, changed by DJn0cide since December 2026.
+Both are under the GNU Lesser General Public License, version 3 (LICENSE; it builds on licenses/GPL-3.0.txt).
+VulkanMod's authors did not make Halcyon and do not support it.
+
+The jar also holds, unchanged:
+  LWJGL 3.3.3 (Vulkan, VMA and shaderc bindings)   BSD-3-Clause   licenses/LWJGL.txt
+  Vulkan Memory Allocator (AMD)                    MIT            licenses/VulkanMemoryAllocator.txt
+  shaderc (Google and contributors)                Apache-2.0     licenses/Apache-2.0.txt
+  MoltenVK (Khronos, macOS only)                   Apache-2.0     licenses/Apache-2.0.txt
+  Fabric API modules (FabricMC)                    Apache-2.0     licenses/Apache-2.0.txt
+Adapted: the Khronos PBR Neutral tone mapper (Apache-2.0); parts of Fabric's Indigo renderer (Apache-2.0).
+
+Sky: NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020 (from ESA's Gaia DR2, Hipparcos-2 and Tycho-2);
+Bright Star Catalogue, 5th edition, from NASA's HEASARC; hydrogen alpha map (VTSS, SHASSA) from NASA's SkyView. NASA does not endorse Halcyon.
+Moon: photograph by DJn0cide.

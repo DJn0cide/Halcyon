@@ -13,7 +13,7 @@ import org.apache.logging.log4j.Logger;
 import java.nio.file.Path;
 
 public class Initializer implements ClientModInitializer {
-	public static final Logger LOGGER = LogManager.getLogger("VulkanMod");
+	public static final Logger LOGGER = LogManager.getLogger("Halcyon");
 
 	private static String VERSION;
 	public static Config CONFIG;
@@ -30,7 +30,7 @@ public class Initializer implements ClientModInitializer {
 		net.vulkanmod.halcyon.ui.HalcyonSettings.load();
 		net.vulkanmod.halcyon.prof.ProfilerOverlay.init();
 
-		LOGGER.info("== VulkanMod ==");
+		LOGGER.info("== Halcyon, a modified VulkanMod ==");
 
 		Platform.init();
 		VideoModeManager.init();
