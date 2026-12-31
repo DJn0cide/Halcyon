@@ -44,4 +44,5 @@ layout(buffer_reference, std430) readonly buffer FarParams {
     vec4 waterHere;   // the water around the eye (WaterHere.java): xyz earth, plants, peat in it (water.glsl), w blocks of it over the eye (0: not in water)
     vec4 sea;         // its waves (WavePass.java): x the flat level above the eye (below 0: under it), y how far the highest crest can rise over it, z the row of water, w above 0 when there are waves: 2 the eye is dry in a trough under the flat level, 3 it is in the water among them (WavePass.eye)
     vec4 shine;       // the pattern of the sun's light under them (watershine.glsl): xy the eye in the world, 0 to 256, z above 0 when there is one, w the waves' clock in seconds, 0 to 4096 (waterFacet)
+    vec4 smoke[3];    // of a world of lava (Smoke.java): x height of the lava, y 1 / from there up to the roof, z what it takes a block at the lava (0: none); rgb what it keeps of the light it meets; xy the eye in the map of open lava, 0 to 1, z 1 / its width, w how far the smoke has risen
 };

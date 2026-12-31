@@ -441,6 +441,7 @@ public final class PrimaryPass {
                 RainPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), FarPass.paramsAddress(slot), invViewProj, eye, cam[0] + eye.x, cam[1] + eye.y, cam[2] + eye.z,
                         ShadePass.cameraInWater() || SkyPass.airless());
             }
+            if (up && ShadePass.dispatchedLastRecord()) LavaPass.record(cb, slot, stack, gbuffer, UpscalePass.sceneColorView(), invViewProj, eye, cam[0] + eye.x, cam[1] + eye.y, cam[2] + eye.z, jitterX, jitterY);
             if (up && ShadePass.dispatchedLastRecord()) {
                 AccelFrame.stamp(cb, slot, 9);
                 net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "upscaler and exposure");
@@ -790,6 +791,7 @@ public final class PrimaryPass {
         VkDevice dev = Vulkan.getVkDevice();
         ShadePass.shutdown();
         RainPass.close();
+        LavaPass.close();
         DenoisePass.close();
         SkyPass.shutdown();
         FarPass.close();

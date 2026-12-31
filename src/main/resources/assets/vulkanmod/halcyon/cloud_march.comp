@@ -3,6 +3,43 @@
 // Out: light the clouds send here (without the air before them) and what passes them; how far off they are, in the middle and where they begin.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
+#ifdef SMOKE          // a world of lava without a sky (docs/plans/V2/nether.md): the same rays through smoke instead of clouds
+layout(set = 0, binding = 0) uniform sampler2D gHitT;
+layout(set = 0, binding = 1) uniform sampler2D fogMap;
+layout(set = 0, binding = 2) uniform sampler3D cloudNoise;
+layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D outLight;
+layout(set = 0, binding = 4, rg16f) uniform writeonly image2D outFar;
+#include "farparams.glsl"
+layout(push_constant) uniform MarchPush { FarParams fp; int frame; int spaced; float finer; int bySun; float own; int smooth_; float per; };
+#define SMOKE_NOISE
+#include "smoke.glsl"
+const float REACH = 6e4;
+float noiseOf(ivec2 p, int f) { return fract(52.9829189 * fract(dot(vec2(p) + 5.588238 * float(f & 63), vec2(0.06711056, 0.00583715)))); }
+// Each step longer than the one before by the same share. Past a few thousand blocks nothing shows through.
+vec4 smokeMarch(vec3 d, float from, float to, float jitter, out vec2 dist) {
+    dist = vec2(REACH);
+    to = min(to, 3000.0);
+    vec3 L = vec3(0.0);
+    float thr = 1.0, before = from, mean = 0.0, bend = fp.bend.x * dot(d.xz, d.xz);
+    int steps = int(26.0 * finer);
+    float grows = pow((3000.0 + 60.0) / (from + 60.0), 1.0 / float(steps));          // the same steps whatever lies behind: else the edge of a rock would show in the smoke before it
+    vec3 keeps = fp.smoke[1].rgb * smokeForward(-d.y);
+    for (int i = 0; i < steps && before < to && thr > 0.01; i++) {
+        float t = min((before + 60.0) * grows - 60.0, to), way = t - before, at = before + way * jitter;
+        vec3 v = vec3(d.x * at, fp.eye.w + at * (d.y + bend * at), d.z * at);
+        float tau = smokeAt(v, way) * way;
+        if (tau > 1e-4) {
+            float w = thr * (1.0 - exp(-tau));
+            L += w * keeps * smokeLit(v);
+            mean += w * at;
+            thr -= w;
+        }
+        before = t;
+    }
+    if (thr < 0.999) dist = vec2(mean / (1.0 - thr), from);
+    return vec4(L, thr);
+}
+#else
 layout(set = 0, binding = 0) uniform sampler3D cloudMapA;
 layout(set = 0, binding = 1) uniform sampler3D cloudMapB;
 layout(set = 0, binding = 2) uniform sampler3D cloudTable;
@@ -34,6 +71,7 @@ layout(push_constant) uniform MarchPush { FarParams fp; int frame; int spaced; f
 #define FOG_IN_MARCH          // the fog past the near grid is on these rays (air_lay.comp has it only where there are no clouds)
 #include "fog.glsl"
 #include "cloudmarch.glsl"
+#endif
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy), size = imageSize(outLight);
     if (any(greaterThanEqual(id, size))) return;
@@ -60,12 +98,17 @@ void main() {
             land = max(land, max(max(z.x, z.y), max(z.z, z.w)));
         }
     }
+#ifdef SMOKE
+    vec2 dist;
+    vec4 c = smokeMarch(d, fp.fogWaves.z > 0.0 ? 256.0 : 0.0, land, noiseOf(at2, spaced < 0 ? 0 : every == 1 ? frame : frame >> 2), dist);          // NEAR_END, as below
+#else
     if (fp.fogWaves.z > 1.5) gFrom = 256.0;             // NEAR_END: the near grid has those before (near_air.comp)
 
     gEyeY = fp.eye.w;
     gWide = per * fp.lens.x;
     vec2 dist;
     vec4 c = cloudsAlong(d, land, noiseOf(at2, spaced < 0 ? 0 : every == 1 ? frame : frame >> 2), finer, dist);
+#endif
     imageStore(outLight, id, c);
     imageStore(outFar, id, vec4(dist, 0.0, 0.0));
 }

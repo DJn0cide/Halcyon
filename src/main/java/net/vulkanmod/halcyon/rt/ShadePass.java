@@ -438,7 +438,7 @@ final class ShadePass {
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
             var pc = stack.malloc(PUSH_BYTES).order(java.nio.ByteOrder.nativeOrder());
             pc.putInt(0, frame).putInt(4, accumulated).putInt(8, SEED).putInt(12, reference ? 1 : view >= SIGNAL_VIEW ? view - 14 : 0)
-                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, (FURNACE ? 1 : 0) | (cameraInWater() ? 2 : 0) | (TraceQuality.shortBounce ? 4 : 0) | (TraceQuality.solidFarLeaves ? 8 : 0)).putInt(28, WATER_LAYERS).putFloat(32, TraceQuality.leafLight).putFloat(36, TraceQuality.leafScatter)
+                    .putInt(16, reference ? REF_BOUNCES : BOUNCES).putInt(20, ABLATE).putInt(24, (FURNACE ? 1 : 0) | (cameraInWater() ? 2 : 0) | (TraceQuality.shortBounce ? 4 : 0) | (TraceQuality.solidFarLeaves ? 8 : 0) | (LavaPass.inside() ? LavaPass.safe() ? 48 : 16 : 0)).putInt(28, WATER_LAYERS).putFloat(32, TraceQuality.leafLight).putFloat(36, TraceQuality.leafScatter)
                     .putFloat(40, scene.rebaseY()).putFloat(44, GroundMap.reach(distance)).putInt(48, (int) scene.rebaseX() & GroundMap.SIZE - 1 | ((int) scene.rebaseZ() & GroundMap.SIZE - 1) << 16);
             pc.putLong(56, far ? FarPass.paramsAddress(slot) : 0);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
@@ -487,6 +487,7 @@ final class ShadePass {
                 }
             }
             if (far) { NearAir.ahead(); RainPass.ahead(); WaterPass.ahead(); }
+            LavaPass.ahead();
             if (restPass) {
                 mem.srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT);
                 vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT, 0, mem, null, null);

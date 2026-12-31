@@ -49,16 +49,7 @@ layout(push_constant) uniform NearPush { FarParams fp; int bySun; float own; int
 #endif
 #include "fog.glsl"
 
-// Of glowing things in hands, at a place from the eye.
-vec3 heldAt(vec3 v, int held) {
-    vec3 sum = vec3(0.0);
-    for (int k = 0; k < held; k++) {
-        vec3 a = fp.held[2 * k].xyz - v;
-        float d2 = dot(a, a), q = d2 / (fp.held[2 * k].w * fp.held[2 * k].w), win = max(1.0 - q * q, 0.0);
-        sum += fp.held[2 * k + 1].rgb * (win * win / (d2 + 0.25));
-    }
-    return sum;
-}
+#include "heldair.glsl"
 float hazed(float t) { return t * t / (t + float(fp.near.z) * 16.0); }
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);

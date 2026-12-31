@@ -34,7 +34,7 @@ final class FarPass {
 
     static final int FOG_AT = 672 + HazeAir.PARAM_BYTES + CloudPass.PARAM_BYTES;
     private static final int RAIN_AT = FOG_AT + FogMap.PARAM_BYTES + HeldLights.BYTES;
-    static final int WATER_AT = RAIN_AT + RainPass.AIR_BYTES, PARAM_BYTES = WATER_AT + WaterHere.PARAM_BYTES + WavePass.PARAM_BYTES, AIR_LAYERS = 66, SUN = 128;      // the grid: airgrid.glsl
+    static final int WATER_AT = RAIN_AT + RainPass.AIR_BYTES, SMOKE_AT = WATER_AT + WaterHere.PARAM_BYTES + WavePass.PARAM_BYTES, PARAM_BYTES = SMOKE_AT + Smoke.PARAM_BYTES, AIR_LAYERS = 66, SUN = 128;      // the grid: airgrid.glsl
     private static ImageStage land, walk, bareWalk, beam, air, round, shadows;
     private static HazeSun hazeSun;
     private static HazeAir hazeAir;
@@ -210,6 +210,8 @@ final class FarPass {
             b.position(WATER_AT);
             WaterHere.prepare(x, y, z, b);
             WavePass.prepare(slot, x, y, z, b, any);
+            b.position(SMOKE_AT);
+            Smoke.prepare(cb, slot, stack, paramsAddress(slot), x, y, z, any, b);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), paramAlloc[slot], 0, PARAM_BYTES);
 
             var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)
@@ -254,6 +256,8 @@ final class FarPass {
     static boolean airBefore() { return prepared && !failed && haze > 0 && !SkyPass.airless(); }
     /** Far land's numbers are written, so the air close by can be worked out, whatever is in it. */
     static boolean ready() { return prepared && !failed && !SkyPass.airless(); }
+    /** There is smoke in the air here (Smoke.java). */
+    static boolean smoky() { return prepared && !failed && Smoke.on(); }
     static long weatherView(int i) { return hazeAir.view(i); }
     /** What the air close by needs that is only known once the lamps are: fogWaves.zw and held (farparams.glsl). The card reads it after this frame is handed over. */
     static void nearAir(int slot, boolean near, boolean clouds, double[] eyeInScene) {
@@ -348,6 +352,7 @@ final class FarPass {
         }
         CloudPass.close();
         FogMap.close();
+        Smoke.close();
         NearAir.close();
         WaterPass.close();
         GlassPass.close();

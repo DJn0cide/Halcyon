@@ -57,7 +57,7 @@ final class CloudPass {
     /** swap: the volume that was finished in the last frame is read from now on. */
     private static boolean failed, on, tablesRan, marchRan, bySun, swap;
     /** The last picture cannot be used: the clock, the place or the size jumped, or there was none. */
-    private static boolean fresh = true;
+    private static boolean fresh = true, hadSmoke;
     private static float blownX, blownZ;
     /** How much of the light in the clouds goes by the volume ({@link #own}), and the height of their foot over the camera. */
     private static float own, base;
@@ -147,7 +147,8 @@ final class CloudPass {
             new ShaderAhead.Stage("cloud build", () -> new ImageStage("cloud_build.comp", "cloud build", 4, 2, false, 28, 1)),
             new ShaderAhead.Stage("cloud lay", () -> new ImageStage("cloud_lay.comp", "cloud lay", 6, 2, true, 64, 1).linear(0, 3, 4, 5)),
             new ShaderAhead.Stage("sky picture", () -> new ImageStage("sky_picture.comp", "sky picture", 12, 1, true, 32, 1).linear(2, 5, 6, 7, 8).repeating(0, 1, 3, 4, 9, 10, 11)),
-            new ShaderAhead.Stage("soft sky", () -> new ImageStage("sky_picture.comp", "soft sky", 1, 1, false, 0, 1, "SOFT").linear(0))};
+            new ShaderAhead.Stage("soft sky", () -> new ImageStage("sky_picture.comp", "soft sky", 1, 1, false, 0, 1, "SOFT").linear(0)),
+            new ShaderAhead.Stage("smoke march", () -> new ImageStage("cloud_march.comp", "smoke march", 3, 2, false, 36, 1, "SMOKE").repeating(1, 2))};
     /** Clouds are first needed when the weather is known, or only when the player first comes up from deep below ground. */
     static void ahead() {
         if (failed || mode == 0 || SkyQuality.clouds == SkyQuality.Clouds.OFF) return;
@@ -163,7 +164,7 @@ final class CloudPass {
         layStage = shaders[5].get();
         flat = FarPass.table(CloudNoise.SIZE, CloudNoise.SIZE, 1, VK_FORMAT_R16G16_SFLOAT);
         table = FarPass.table(CloudShapes.STRENGTHS, CloudShapes.HEIGHTS * CloudShapes.TILES, CloudShapes.TILES, VK_FORMAT_R16G16B16A16_SFLOAT);
-        noise = FarPass.table(128, 128, 128, VK_FORMAT_R16G16_SFLOAT);
+        if (noise == null) noise = FarPass.table(128, 128, 128, VK_FORMAT_R16G16_SFLOAT);
         mapA = FarPass.table(MAP, MAP, LEVELS, VK_FORMAT_R16G16B16A16_SFLOAT);
         mapB = FarPass.table(MAP, MAP, LEVELS, VK_FORMAT_R16G16B16A16_SFLOAT);
         pictureStage = shaders[6].get();
@@ -179,6 +180,17 @@ final class CloudPass {
         try (var in = Minecraft.getInstance().getResourceManager().open(ResourceLocation.fromNamespaceAndPath("vulkanmod", "halcyon/clouds/shape.png"))) {
             return new Files(CloudNoise.make(), CloudShapes.load(in));
         } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+    }
+
+    /** The noise alone, for smoke and lava: there may be no clouds here, or none wanted. */
+    static long noise(VkCommandBuffer cb, int slot, MemoryStack outer) {
+        if (noise == null) {
+            noise = FarPass.table(128, 128, 128, VK_FORMAT_R16G16_SFLOAT);
+            toGeneral(cb, outer, noise);
+            shaders[0].get().record(cb, slot, 0, outer, new long[0], new long[]{noise[2]}, 0, 0, 128, 128, null);
+            barrier(cb, outer);
+        }
+        return noise[2];
     }
 
     static void barrier(VkCommandBuffer cb, MemoryStack outer) {
@@ -352,11 +364,15 @@ final class CloudPass {
     }
 
     /** The march runs, and the far fog is on its rays: air_lay leaves it alone. */
-    static boolean carriesFog() { return on && !failed; }
+    static boolean carriesFog() { return (on || FarPass.smoky()) && !failed; }
 
     /** After far land: the march, and its picture over the frame's. */
     static void record(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView) {
-        if (!on || failed || ShadePass.cameraInWater()) { fresh = true; return; }
+        boolean smoke = FarPass.smoky();
+        if (!on && !smoke || failed || ShadePass.cameraInWater() || LavaPass.inside()) { fresh = true; return; }
+        fresh |= smoke != hadSmoke;
+        hadSmoke = smoke;
+        if (smoke) blownX = blownZ = 0;
         try (MemoryStack stack = outer.push()) {
             SkyQuality.CloudRes res = SkyQuality.cloudRes;
             int w = res.of(g.width), h = res.of(g.height);
@@ -381,18 +397,21 @@ final class CloudPass {
             barrier(cb, stack);
             long params = FarPass.paramsAddress(slot);
             ByteBuffer push = stack.calloc(36).putLong(0, params).putInt(8, frame).putInt(12, (few ? 2 : 1) * (UpscalePass.collects() ? 1 : -1)).putFloat(16, finer * q.steps).putInt(20, bySun ? 1 : 0).putFloat(24, own).putInt(28, q.smooth ? 1 : 0).putFloat(32, res.per());
-            marchStage.record(cb, slot, 0, stack, new long[]{mapA[2], mapB[2], table[2], noise[2], light[shown][2], SkyPass.transView(), SkyPass.skyViewView(), FarPass.airView(), g.view[GBuffer.HIT_T], FarPass.hazeSunView(),
+            long[] marched = few ? new long[]{rays[2], raysFar[2]} : new long[]{seen[now][2], far[now][2]};
+            int mw = few ? (w + 1) / 2 : w, mh = few ? (h + 1) / 2 : h;
+            if (smoke) shaders[8].get().record(cb, slot, 0, stack, new long[]{g.view[GBuffer.HIT_T], Smoke.map(), Smoke.noise()}, marched, 0, 0, mw, mh, push);
+            else marchStage.record(cb, slot, 0, stack, new long[]{mapA[2], mapB[2], table[2], noise[2], light[shown][2], SkyPass.transView(), SkyPass.skyViewView(), FarPass.airView(), g.view[GBuffer.HIT_T], FarPass.hazeSunView(),
                             mapC[2], veil.fibres(), veil.cells(), FogMap.view()},
-                    few ? new long[]{rays[2], raysFar[2]} : new long[]{seen[now][2], far[now][2]}, SkyPass.ubo(slot), 64, few ? (w + 1) / 2 : w, few ? (h + 1) / 2 : h, push);
+                    marched, SkyPass.ubo(slot), 64, mw, mh, push);
             barrier(cb, stack);
             if (few) {
                 push = stack.calloc(28).putLong(0, params).putInt(8, frame).putInt(12, fresh ? 1 : 0).putFloat(16, blownX).putFloat(20, blownZ).putFloat(24, res.per());
-                buildStage.record(cb, slot, 0, stack, new long[]{rays[2], raysFar[2], seen[1 - now][2], far[1 - now][2]}, new long[]{seen[now][2], far[now][2]}, 0, 0, w, h, push);
+                shaders[4].get().record(cb, slot, 0, stack, new long[]{rays[2], raysFar[2], seen[1 - now][2], far[1 - now][2]}, new long[]{seen[now][2], far[now][2]}, 0, 0, w, h, push);
                 barrier(cb, stack);
             }
             fresh = false;
             AccelFrame.stamp(cb, slot, AccelFrame.CLOUD + 3);
-            layStage.record(cb, slot, 0, stack, new long[]{seen[now][2], far[now][2], g.view[GBuffer.HIT_T], FarPass.airView(), SkyPass.skyViewView(), SkyPass.transView()}, new long[]{colourView, g.view[GBuffer.MOTION]}, SkyPass.ubo(slot), 64,
+            shaders[5].get().record(cb, slot, 0, stack, new long[]{seen[now][2], far[now][2], g.view[GBuffer.HIT_T], FarPass.airView(), SkyPass.skyViewView(), SkyPass.transView()}, new long[]{colourView, g.view[GBuffer.MOTION]}, SkyPass.ubo(slot), 64,
                     g.width, g.height, stack.calloc(64).putLong(0, params).putFloat(8, blownX).putFloat(12, blownZ).putInt(16, UpscalePass.collects() ? 0 : 1).putFloat(20, res.per())
                             .putFloat(32, Lightning.x).putFloat(36, Lightning.y).putFloat(40, Lightning.z).putFloat(44, Lightning.light)
                             .putFloat(48, Lightning.boltFoot).putFloat(52, Lightning.boltTop).putFloat(56, Lightning.seed).putFloat(60, Lightning.bolt));

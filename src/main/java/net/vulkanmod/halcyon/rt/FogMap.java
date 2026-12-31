@@ -27,8 +27,9 @@ final class FogMap {
 
     /** There is fog in reach, and the player wants to see it. */
     static boolean on() { return on; }
-    static long view() { return map == null ? SkyPass.transView() : map[2]; }
-    static long sampler() { return mapStage == null ? SkyPass.sampler() : mapStage.repeating(); }
+    /** In a world of smoke the map of its lava: the shaders read either at the same place. */
+    static long view() { return Smoke.on() ? Smoke.map() : map == null ? SkyPass.transView() : map[2]; }
+    static long sampler() { return Smoke.on() ? Smoke.sampler() : mapStage == null ? SkyPass.sampler() : mapStage.repeating(); }
 
     /** Writes fogAt and fogWaves of farparams.glsl; under: no fog here whatever the weather (deep below ground, no air). */
     static void prepare(VkCommandBuffer cb, int slot, MemoryStack outer, long params, double x, double z, HazeAir air, boolean under, ByteBuffer b) {

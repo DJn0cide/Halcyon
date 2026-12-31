@@ -83,6 +83,7 @@ final class SceneSettings {
         SkyQuality.fog = SkyQuality.Fog.parse(System.getProperty("halcyon.fog"));
         SkyQuality.wetGround = Boolean.parseBoolean(System.getProperty("halcyon.wetGround", "true"));
         SkyQuality.precipitation = SkyQuality.Precipitation.parse(System.getProperty("halcyon.precipitation"));
+        SkyQuality.smoke = SkyQuality.NetherSmoke.parse(System.getProperty("halcyon.netherSmoke"));
         WaterQuality.waves = WaterQuality.Waves.parse(System.getProperty("halcyon.waves"));
         WaterQuality.ripples = WaterQuality.Ripples.parse(System.getProperty("halcyon.ripples"));
         WaterQuality.relief = WaterQuality.Relief.parse(System.getProperty("halcyon.waterRelief"));
@@ -142,6 +143,7 @@ final class SceneSettings {
                 case "hazeQuality" -> SkyQuality.haze = SkyQuality.Haze.parse(value);
                 case "fog" -> SkyQuality.fog = SkyQuality.Fog.parse(value);
                 case "wetGround" -> SkyQuality.wetGround = Boolean.parseBoolean(value);
+                case "netherSmoke" -> SkyQuality.smoke = SkyQuality.NetherSmoke.parse(value);
                 case "precipitation" -> SkyQuality.precipitation = SkyQuality.Precipitation.parse(value);
                 case "clouds" -> net.vulkanmod.halcyon.rt.PrimaryPass.clouds(Integer.parseInt(value));
                 case "waves" -> WaterQuality.waves = WaterQuality.Waves.parse(value);

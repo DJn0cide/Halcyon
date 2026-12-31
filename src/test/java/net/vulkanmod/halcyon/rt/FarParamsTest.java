@@ -37,6 +37,7 @@ class FarParamsTest {
         assertEquals(FarPass.FOG_AT, at.get("fogAt"));
         assertEquals(FarPass.FOG_AT + 32, at.get("caveFog"));
         assertEquals(FarPass.FOG_AT + FogMap.PARAM_BYTES, at.get("held"));
+        assertEquals(FarPass.SMOKE_AT, at.get("smoke"));
         assertEquals(FarPass.PARAM_BYTES, o);
     }
 }

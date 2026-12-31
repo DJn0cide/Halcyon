@@ -171,10 +171,15 @@ class HalcyonSettingsTest {
     void rainQualityIsKeptByName() {
         assertEquals(SkyQuality.Precipitation.HIGH, SkyQuality.precipitation);
         SkyQuality.precipitation = SkyQuality.Precipitation.LOW;
+        assertEquals(SkyQuality.NetherSmoke.NORMAL, SkyQuality.smoke);
+        SkyQuality.smoke = SkyQuality.NetherSmoke.THICK;
         String json = HalcyonSettings.current().toString();
         SkyQuality.precipitation = SkyQuality.Precipitation.HIGH;
+        SkyQuality.smoke = SkyQuality.NetherSmoke.NORMAL;
         HalcyonSettings.apply(HalcyonSettings.read(json));
         assertEquals(SkyQuality.Precipitation.LOW, SkyQuality.precipitation);
+        assertEquals(SkyQuality.NetherSmoke.THICK, SkyQuality.smoke);
+        SkyQuality.smoke = SkyQuality.NetherSmoke.NORMAL;
         HalcyonSettings.apply(HalcyonSettings.read("{\"precipitationQuality\": \"torrential\"}"));
         assertEquals(SkyQuality.Precipitation.HIGH, SkyQuality.precipitation);
     }

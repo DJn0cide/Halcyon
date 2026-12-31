@@ -103,6 +103,21 @@ public final class SkyQuality {
         }
     }
 
+    /** How much smoke hangs in the Nether (docs/plans/V2/nether.md). */
+    public enum NetherSmoke {
+        OFF(0), LIGHT(0.45f), NORMAL(1), THICK(1.8f);
+
+        final float amount;
+
+        NetherSmoke(float amount) { this.amount = amount; }
+
+        public static NetherSmoke parse(String s) {
+            for (NetherSmoke n : values()) if (n.name().equalsIgnoreCase(s)) return n;
+            return NORMAL;
+        }
+    }
+
+    public static volatile NetherSmoke smoke = NetherSmoke.parse(System.getProperty("halcyon.netherSmoke"));
     public static volatile Precipitation precipitation = Precipitation.parse(System.getProperty("halcyon.precipitation"));
     public static volatile Clouds clouds = Clouds.parse(System.getProperty("halcyon.cloudQuality"));
     public static volatile CloudRes cloudRes = CloudRes.parse(System.getProperty("halcyon.cloudResolution"));

@@ -21,12 +21,13 @@ final class NearAir {
     private static final ShaderAhead.Stage
             add = new ShaderAhead.Stage("near air", () -> new ImageStage("near_air.comp", "near air", 7, 1, true, 24, 1).linear(0, 1, 2, 3, 4, 5).repeating(6)),
             addClouds = new ShaderAhead.Stage("near air with clouds", () -> new ImageStage("near_air.comp", "near air with clouds", 17, 1, true, 24, 1, "CLOUDS").linear(0, 1, 2, 3, 4, 5, 10, 13, 14).repeating(6, 7, 8, 9, 11, 12, 15, 16)),
+            addSmoke = new ShaderAhead.Stage("near smoke", () -> new ImageStage("near_smoke.comp", "near smoke", 3, 1, false, 8, 1).linear(0).repeating(1, 2)),
             lay = new ShaderAhead.Stage("air laid", () -> new ImageStage("air_lay.comp", "air laid", 7, 1, true, 16, 1).linear(0, 1, 4, 6).repeating(3, 5));
-    static void ahead() { add.ahead(); lay.ahead(); addClouds.ahead(); }
+    static void ahead() { add.ahead(); lay.ahead(); addClouds.ahead(); addSmoke.ahead(); }
     private static final long[][] rays = new long[2][], open = new long[2][];
     private static long[] air;
     private static int now, frame;
-    private static boolean fresh = true, cast, ran, failed, hadClouds, hadWater;
+    private static boolean fresh = true, cast, ran, failed, hadClouds, hadWater, hadSmoke;
     private static double ms, mostMs;
     private static long samples;
 
@@ -39,10 +40,10 @@ final class NearAir {
     static void resetStats() { ms = mostMs = samples = 0; }
 
     /** Is there anything in the air close by to cast rays for? In the clouds always: without the grid they look torn. */
-    private static boolean wanted() { return !failed && (SkyQuality.fog.near || CloudPass.closeBy()) && air(); }
+    private static boolean wanted() { return !failed && (SkyQuality.fog.near || CloudPass.closeBy()) && air() && !LavaPass.inside(); }
 
-    /** There is haze or cloud around, or the damp air of deep caves. */
-    private static boolean air() { return FarPass.airBefore() || FarPass.ready() && CaveFog.on(); }
+    /** There is haze or cloud around, the damp air of deep caves, or smoke. */
+    private static boolean air() { return FarPass.airBefore() || FarPass.ready() && CaveFog.on() || FarPass.smoky(); }
 
     /** Before the shading's set is bound: the images of the rays go into it. */
     static void prepare(VkCommandBuffer cb, MemoryStack outer, long set) {
@@ -78,6 +79,8 @@ final class NearAir {
         hadClouds = hasClouds();
         fresh |= hadWater != ShadePass.cameraInWater();      // in water they look for lamps, and the sun's way is bent
         hadWater = ShadePass.cameraInWater();
+        fresh |= hadSmoke != Smoke.on();             // another world
+        hadSmoke = Smoke.on();
         try (MemoryStack stack = outer.push()) {
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 4, stack.ints((fresh ? 1 : 0) | (SkyQuality.fog.every ? 2 : 0) | (RainPass.falls() ? 4 : 0)));
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
@@ -109,7 +112,10 @@ final class NearAir {
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "fog");
             AccelFrame.stamp(cb, slot, AccelFrame.FOG);
             CloudPass.barrier(cb, stack);
-            if (cast) {
+            if (cast && FarPass.smoky()) {
+                addSmoke.get().record(cb, slot, 0, stack, new long[]{rays[now][2], Smoke.map(), Smoke.noise()}, new long[]{air[2]}, 0, 0, 2 * WIDE, 2 * HIGH, stack.calloc(8).putLong(0, FarPass.paramsAddress(slot)));
+                CloudPass.barrier(cb, stack);
+            } else if (cast) {
                 boolean clouds = hasClouds();
                 long[] own = {SkyPass.transView(), SkyPass.scatterView(), rays[now][2], open[now][2], FarPass.weatherView(0), FarPass.weatherView(1), FogMap.view()};
                 ByteBuffer push = stack.calloc(24).putLong(0, FarPass.paramsAddress(slot));
@@ -135,6 +141,7 @@ final class NearAir {
     static void close() {
         add.close();
         addClouds.close();
+        addSmoke.close();
         lay.close();
         CloudPass.destroy(air);
         for (int i = 0; i < 2; i++) { CloudPass.destroy(rays[i]); CloudPass.destroy(open[i]); rays[i] = open[i] = null; }

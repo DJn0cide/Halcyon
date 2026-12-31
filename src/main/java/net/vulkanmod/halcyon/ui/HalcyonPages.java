@@ -72,7 +72,7 @@ public final class HalcyonPages {
     static final double FAR_COST_MS = 1.22, FAR_CAVES_COST_MS = 0.42, FAR_TEXTURES_COST_MS = 0.32;
 
     /** Clouds, High against off, and haze, Ultra against High (debug/clouds/profile.md). */
-    static final double CLOUDS_COST_MS = 0.87, HAZE_COST_MS = 0.06, FOG_COST_MS = 0.28;
+    static final double CLOUDS_COST_MS = 0.87, HAZE_COST_MS = 0.06, FOG_COST_MS = 0.28, SMOKE_COST_MS = 0.9;
 
     /** Waves, High against none (debug/water-body/profile.md). */
     static final double WAVES_COST_MS = 0.6;
@@ -278,10 +278,15 @@ public final class HalcyonPages {
         falling.setTooltip(tooltip("The rain and snow falling around you. Low draws half as many layers of drops (thinner rain) and no mist splashing off the ground. Dry weather costs nothing.", 0.2, "estimated in heavy rain"));
         SwitchOption wet = new SwitchOption(Component.literal("Wet ground"), v -> { SkyQuality.wetGround = v; HalcyonSettings.save(); }, () -> SkyQuality.wetGround);
         wet.setTooltip(tooltip("Rain leaves the ground under open sky wet: darker and smoother, with puddles that mirror and drops that ring in them. It dries within minutes after the rain. Dry weather costs nothing.", 0.02, "measured in heavy rain"));
-        for (Option<?> o : new Option<?>[]{clouds, sharp, haze, fog}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
+        CyclingOption<String> smoke = new CyclingOption<>(Component.literal("Nether smoke"), new String[]{"Off", "Light", "Normal", "Thick"},
+                v -> { SkyQuality.smoke = SkyQuality.NetherSmoke.parse(v); HalcyonSettings.save(); },
+                () -> switch (SkyQuality.smoke) { case OFF -> "Off"; case LIGHT -> "Light"; case NORMAL -> "Normal"; case THICK -> "Thick"; });
+        smoke.setTranslator(Component::literal);
+        smoke.setTooltip(tooltip("How much smoke hangs in the Nether: thick over the lava, thin under the roof. It takes the light of the lava with it. Off shows everything clear to the far end. Other worlds cost nothing.", SMOKE_COST_MS, "Normal against off, over a sea of lava at 1440p"));
+        for (Option<?> o : new Option<?>[]{clouds, sharp, haze, fog, smoke}) grey(o, unavailable() != null ? unavailable() : FarQuality.problem());
         grey(falling, unavailable());
         grey(wet, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{clouds, sharp, haze, fog, falling, wet})};
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{clouds, sharp, haze, fog, smoke, falling, wet})};
     }
 
     private static OptionBlock[] water() {

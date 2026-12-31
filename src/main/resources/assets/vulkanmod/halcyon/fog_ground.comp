@@ -6,6 +6,11 @@ layout(set = 0, binding = 0, rgba16f) uniform writeonly image2D outGround;
 #include "farparams.glsl"
 layout(push_constant) uniform FogPush { FarParams fp; int row; };
 #include "farwalk.glsl"
+#ifdef LAVA          // for smoke (Smoke.java): x share of open lava at the level of the sea of it
+#define MAP_AT fp.smoke[2]
+#else
+#define MAP_AT fp.fogAt
+#endif
 
 // Top of the ground at a place (from the eye), whether it is water, whether a tree stands over it.
 vec3 groundAt(vec2 p, out bool known) {
@@ -24,15 +29,24 @@ vec3 groundAt(vec2 p, out bool known) {
             if (a >> 28 == 15u) continue;           // a flower
             uint col = a >> 12 & 0xFFFFu, kind = fp.colours.v[col] >> 24;
             if (col == 0u || (kind & 4u) != 0u) {
+#ifndef LAVA
                 if (!fresh && found.x - (float(a & 4095u) + fp.bend.z) >= 8.0) break;
+#endif
                 if (col != 0u && found.x == 0.0) found.z = 1.0;
                 fresh = true;
                 continue;
             }
+#ifdef LAVA
+            float top = float(a & 4095u) + fp.bend.z;
+            if (fresh && kind >> 4 >= 12u && abs(top - fp.smoke[0].x) < 3.0) { known = true; return vec3(1.0, 0.0, 0.0); }
+#endif
             if (fresh) found.xy = vec2(float(a & 4095u) + fp.bend.z, (kind & 1u) != 0u ? 1.0 : 0.0);
             fresh = false;
         }
         known = n > 0u;
+#ifdef LAVA
+        return vec3(0.0);
+#endif
         return found;
     }
     return vec3(0.0);
@@ -40,7 +54,7 @@ vec3 groundAt(vec2 p, out bool known) {
 void main() {
     ivec2 id = ivec2(gl_GlobalInvocationID.xy);
     id.y += row;
-    vec2 p = (fract((vec2(id) + 0.5) / 256.0 - fp.fogAt.xy + 0.5) - 0.5) / fp.fogAt.z;
+    vec2 p = (fract((vec2(id) + 0.5) / 256.0 - MAP_AT.xy + 0.5) - 0.5) / MAP_AT.z;
     vec3 sum = vec3(0.0);
     float n = 0.0;
     for (int i = 0; i < 9; i++) {
@@ -49,5 +63,11 @@ void main() {
         vec3 g = groundAt(p + (vec2(i % 3, i / 3) - 1.0) * 10.0 + 0.5, known);
         if (known) { sum += g; n += 1.0; }
     }
-    imageStore(outGround, id, n > 0.0 ? vec4(sum / n, 0.0) : vec4(63.0, 0.0, 0.0, 0.0));
+    imageStore(outGround, id, n > 0.0 ? vec4(sum / n, 0.0) : vec4(
+#ifdef LAVA
+        0.0,
+#else
+        63.0,
+#endif
+        0.0, 0.0, 0.0));
 }

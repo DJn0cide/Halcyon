@@ -29,7 +29,7 @@ import java.util.List;
 public final class HalcyonSettings {
     private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser", PBR = "pbrPacks", RELIEF = "relief", PARALLAX = "parallax",
             FAR_DISTANCE = "farDistance", FAR_DETAIL = "farDetail", FAR_CAVES = "farCaves", FAR_THREADS = "farThreads", FAR_AHEAD = "farAhead", FAR_TEXTURES = "farTextures", FAR_HALVED = "farTextureHalved", CLOUDS = "cloudQuality", CLOUD_RES = "cloudResolution", HAZE = "hazeQuality", FOG = "fogQuality", WET = "wetGround",
-            PRECIPITATION = "precipitationQuality", WAVES = "waves", RIPPLES = "ripples", WATER_RELIEF = "waterRelief", RIPPLE_DISTANCE = "rippleDistance", WATER_LIGHT = "waterLight", WATER_SHAFTS = "waterShafts";
+            PRECIPITATION = "precipitationQuality", NETHER_SMOKE = "netherSmoke", WAVES = "waves", RIPPLES = "ripples", WATER_RELIEF = "waterRelief", RIPPLE_DISTANCE = "rippleDistance", WATER_LIGHT = "waterLight", WATER_SHAFTS = "waterShafts";
     private static final List<String> PARALLAX_NAMES = List.of("off", "on", "silhouettes");
 
     private static boolean upscalerChosen = overridden(UPSCALER);
@@ -68,6 +68,7 @@ public final class HalcyonSettings {
             case RIPPLE_DISTANCE -> System.getProperty("halcyon.rippleDistance") != null;
             case WATER_LIGHT -> System.getProperty("halcyon.waterLight") != null;
             case WATER_SHAFTS -> System.getProperty("halcyon.waterShafts") != null;
+            case NETHER_SMOKE -> System.getProperty("halcyon.netherSmoke") != null;
             case PRECIPITATION -> System.getProperty("halcyon.precipitation") != null;
             case FAR_THREADS -> System.getProperty("halcyon.farThreads") != null;
             case FAR_AHEAD -> System.getProperty("halcyon.farAhead") != null;
@@ -171,6 +172,7 @@ public final class HalcyonSettings {
         o.addProperty(WATER_LIGHT, WaterQuality.light);
         o.addProperty(WATER_SHAFTS, WaterQuality.shafts);
         o.addProperty(RIPPLE_DISTANCE, WaterQuality.rippleDistance);
+        o.addProperty(NETHER_SMOKE, SkyQuality.smoke.name());
         o.addProperty(PRECIPITATION, SkyQuality.precipitation.name());
         return o;
     }
@@ -226,6 +228,7 @@ public final class HalcyonSettings {
         if (!overridden(RIPPLE_DISTANCE) && o.has(RIPPLE_DISTANCE) && o.get(RIPPLE_DISTANCE).isJsonPrimitive() && o.getAsJsonPrimitive(RIPPLE_DISTANCE).isNumber())
             WaterQuality.rippleDistance = WaterQuality.rippleDistance(o.get(RIPPLE_DISTANCE).getAsInt());
         if (!overridden(WET) && o.has(WET) && o.get(WET).isJsonPrimitive() && o.getAsJsonPrimitive(WET).isBoolean()) SkyQuality.wetGround = o.get(WET).getAsBoolean();
+        if (!overridden(NETHER_SMOKE) && isString(o, NETHER_SMOKE)) SkyQuality.smoke = SkyQuality.NetherSmoke.parse(o.get(NETHER_SMOKE).getAsString());
         if (!overridden(PRECIPITATION) && isString(o, PRECIPITATION)) SkyQuality.precipitation = SkyQuality.Precipitation.parse(o.get(PRECIPITATION).getAsString());
         if (overridden(MANUAL)) return;
         if (o.has(MANUAL) && o.get(MANUAL).isJsonPrimitive() && o.getAsJsonPrimitive(MANUAL).isBoolean()) ExposurePass.manual = o.get(MANUAL).getAsBoolean();
