@@ -16,13 +16,14 @@ layout(set = 0, binding = 9) uniform sampler2D weather1;
 layout(set = 0, binding = 10) uniform sampler3D cloudLight;
 layout(set = 0, binding = 11) uniform sampler2D gRough;        // x how steep the waves are that the normal leaves out (sea.comp)
 layout(set = 0, binding = 12) uniform usampler2D sunHere;      // shade.comp, SUN_PASS: what of the sun reaches the surface
-layout(set = 0, binding = 13, rgba16f) uniform image2D colour;
-layout(set = 0, binding = 14, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
+layout(set = 0, binding = 13) uniform usampler2D seaHit;       // sea.comp: with waves
+layout(set = 0, binding = 14, rgba16f) uniform image2D colour;
+layout(set = 0, binding = 15, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 #define skyViewLut transLut
 #include "skycommon.glsl"
 #include "skylookup.glsl"
 #include "farparams.glsl"
-layout(push_constant) uniform GlowPush { FarParams fp; int inside; int grid; int traced; };       // the eye is in water; the near grid is there, sunHere is
+layout(push_constant) uniform GlowPush { FarParams fp; int inside; int grid; int traced; int waves; };       // the eye is in water; the near grid is there, sunHere is, seaHit is
 #include "weathermap.glsl"
 #define WATER_MAP
 #include "water.glsl"
@@ -93,5 +94,17 @@ void main() {
     vec3 sum = waterGlow(w, d, dir, full * got.x * (facet.y > 0.3 ? mix(1.0, waterThrough(look, facet, dir, w, z * fp.lens.x), smoothstep(0.3, 0.7, facet.y)) : 1.0), up * got.y, depth, len) * share;
     if (facet.y < 0.7 && wall != vec3(0.0)) sum *= 1.0 + (1.0 - smoothstep(0.3, 0.7, facet.y)) * clamp(2.5 * dot(wall, vec3(dir.x, max(dir.y, 0.4), dir.z)), -0.45, 0.8);      // seen head-on it mirrors next to nothing: its waves show by the light they take in
     bool endless = inside != 0 && z < 0.0 && fp.sea.w > 2.5;        // sea.comp found no way out of the wave: there is water to the end of it, no sky
-    imageStore(colour, px, vec4((endless ? vec3(0.0) : imageLoad(colour, px).rgb) + sum, 1.0));
+    vec3 seen_ = endless ? vec3(0.0) : imageLoad(colour, px).rgb;
+    vec2 foam = vec2(0.0);
+    if (waves != 0 && kind == 2u && ids >> 30u == 1u) {
+        uvec4 wave = texelFetch(seaHit, px, 0);
+        if (uintBitsToFloat(wave.x) > 0.0) foam = vec2(wave.w & 255u, wave.w >> 8 & 255u) / 255.0;
+    }
+    if (foam.y > 0.0) {
+        vec3 n = octDecode(texelFetch(gNormal, px, 0).rg);
+        if (n.y < 0.0) n = -n;
+        if (inside == 0) { seen_ = mix(seen_ + sum + share * foamUnder(foam.y, dir, full * got.x, up * got.y), foamLit(n, dir, full * got.x, up * got.y), foam.x); sum = vec3(0.0); }
+        else seen_ = mix(seen_, 0.3 * foamLit(vec3(0.0, 1.0, 0.0), dir, full * got.x, up) * exp(-w.see * len), foam.x);         // from below: some light comes through
+    }
+    imageStore(colour, px, vec4(seen_ + sum, 1.0));
 }

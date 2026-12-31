@@ -1,12 +1,12 @@
 #version 460
 // The map of the sea (waves.glsl), anew each frame. SUM: height and sideways shift of the water's points, all trains added up. Without it: where those points have gone, that is the surface one sees,
-// held below what the depth allows. The four squares lie below each other in one dispatch.
+// held below what the depth allows. The four squares lie below each other in one dispatch. FOAM, between the two: where the sea breaks and what is left of it.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
 #include "waves.glsl"
-layout(push_constant) uniform WavePush { WaveParams wp; };
 
 #ifdef SUM
+layout(push_constant) uniform WavePush { WaveParams wp; };
 layout(set = 0, binding = 0, rgba16f) uniform writeonly image3D raw;
 shared vec3 much[64];        // of each train in the middle of the group, and how it changes a block along x and z
 
@@ -21,20 +21,40 @@ void main() {
     float a = wp.strong[at], b = wp.strong[at + 64u], d = wp.strong[at + 64u * SEA_PLACES], e = wp.strong[at + 64u * SEA_PLACES + 64u];
     much[i] = vec3(mix(mix(a, b, f.x), mix(d, e, f.x), f.y), mix(b - a, e - d, f.y) * wp.strongAt.z, mix(d - a, e - b, f.x) * wp.strongAt.z) * smoothstep(3.0, 6.0, wp.train[i].w / sq.z);
     barrier();
-    vec3 sum = vec3(0.0);
+    vec3 sum = vec3(0.0), pull = vec3(1.0, 1.0, 0.0);          // pull: how far apart points a block apart are now
+    float all_ = 0.0;
     vec2 off = p - mid;
     for (int t = 0; t < 64; t++) {
         vec3 m = much[t];
         if (m.x < 1e-3) continue;
         vec4 w = wp.train[t];
         float s = dot(m, vec3(1.0, off)), phase = dot(w.xy, p) + w.z;
-        sum += vec3(s * cos(phase), w.xy * (-s * sin(phase) * w.w * 0.15915494));       // k * length / 2 pi: the direction
+        float up = s * cos(phase), bend = up * w.w * 0.15915494;
+        sum += vec3(up, w.xy * (-s * sin(phase) * w.w * 0.15915494));       // k * length / 2 pi: the direction
+        pull -= bend * vec3(w.x * w.x, w.y * w.y, w.x * w.y);
+        all_ += 0.5 * s * s * dot(w.xy, w.xy);
     }
-    imageStore(raw, ivec3(px, c), vec4(sum, 0.0));
+    // w: how far it folds here, in standard deviations of this sea
+    imageStore(raw, ivec3(px, c), vec4(sum, all_ > 1e-5 ? (1.0 - pull.x * pull.y + pull.z * pull.z) * inversesqrt(all_) : 0.0));
 }
 #else
 layout(set = 0, binding = 0) uniform sampler3D raw;
-layout(set = 0, binding = 1, rgba16f) uniform writeonly image3D map;
+#ifdef FOAM
+layout(set = 0, binding = 1) uniform sampler3D old;
+layout(set = 0, binding = 2) uniform sampler2D weather0;
+layout(set = 0, binding = 3) uniform sampler2D weather1;
+layout(set = 0, binding = 4) uniform sampler2D lace;
+layout(set = 0, binding = 5, rg16f) uniform writeonly image3D map;      // x foam, 0 to 1, on the water's own points (they move, and it with them), y spray in the air
+#include "farparams.glsl"
+layout(push_constant) uniform WavePush { WaveParams wp; FarParams fp; };
+#include "weathermap.glsl"
+#include "gusts.glsl"
+#include "foam.glsl"
+#else
+layout(set = 0, binding = 1) uniform sampler3D foam;
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image3D map;
+layout(push_constant) uniform WavePush { WaveParams wp; };
+#endif
 
 float grid(int first, int across, vec2 at) {
     vec2 q = clamp(at, vec2(0.0), vec2(float(across) - 1.001)), f = fract(q);
@@ -47,13 +67,71 @@ float limitAt(vec2 p) {
     return in_ <= 0.0 ? far : mix(far, grid(0, SEA_NEAR, n), in_);
 }
 
+#ifdef FOAM
+shared vec3 winds[4];         // at the corners of the group: blocks a second, and how strong its gust is
+
+void main() {
+    int n = int(wp.strongAt.w), c = int(gl_GlobalInvocationID.y) / n;
+    ivec2 px = ivec2(gl_GlobalInvocationID.x, int(gl_GlobalInvocationID.y) % n);
+    vec4 sq = wp.square[c];
+    uint i = gl_LocalInvocationIndex;
+    if (i < 4u) {
+        vec2 at = (vec2((px >> 3) * 8) + 8.0 * vec2(i & 1u, i >> 1)) * sq.z - sq.xy;
+        vec3 w = windAt(at);
+        winds[i] = vec3(w.xy, max(1.0 + clamp(1.1 * (w.z - 0.25), 0.0, 0.8) * gustAt(at, sq.z), 0.1));
+    }
+    barrier();
+    vec2 part = (vec2(px & 7) + 0.5) / 8.0, p = (vec2(px) + 0.5) * sq.z + mod(wp.foamBy.xy, sq.z) - sq.xy;        // where the point rests, from the eye
+    float z = (float(c) + 0.5) / float(SEA_SQUARES), dt = wp.foamBy.z, limit = limitAt(p);
+    if (limit < 0.01) { imageStore(map, ivec3(px, c), vec4(0.0)); return; }
+    vec3 wind = mix(mix(winds[0], winds[1], part.x), mix(winds[2], winds[3], part.x), part.y);
+    float u = length(wind.xy);
+    vec2 way = wind.xy / max(u, 0.1);
+    u *= wind.z;
+
+    // what was here
+    vec2 was = vec2(0.0);
+    ivec2 at = px + wp.foamMoved[c].xy;
+    if (wp.foamBy.w < 0.5) {
+        if (all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, ivec2(n)))) {
+            vec2 uv = (vec2(at) + 0.5) / float(n), aside = way * (1.5 / float(n));
+            was.x = texelFetch(old, ivec3(at, c), 0).r;
+            // it is drawn out along the wind, in threads
+            was.x = mix(was.x, 0.5 * (textureLod(old, vec3(uv + aside, z), 0.0).r + textureLod(old, vec3(uv - aside, z), 0.0).r), min(1.5 * dt, 0.5));
+            was.y = textureLod(old, vec3(uv - wind.xy * (0.7 * dt / (sq.z * float(n))), z), 0.0).g;
+        } else if (c + 1 < SEA_SQUARES) {          // new in this square: the next one knew it
+            vec4 q = wp.square[c + 1];
+            vec2 uv = ((p + q.xy - mod(wp.foamBy.xy, q.z)) / q.z + vec2(wp.foamMoved[c + 1].xy)) / float(n);
+            if (all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) was = textureLod(old, vec3(uv, z + 1.0 / float(SEA_SQUARES)), 0.0).rg;
+        }
+    }
+    was *= exp(-dt / vec2(FOAM_LASTS, 1.2));
+
+    vec4 now = textureLod(raw, vec3((p + sq.xy) * sq.w, z), 0.0);
+    // how much of these waves the depth leaves: held down they do not break (the user wants no foam at shores)
+    vec2 s = clamp(wp.strongAt.xy + p * wp.strongAt.z, vec2(0.0), vec2(float(SEA_PLACES) - 1.0));
+    float held = smoothstep(0.2, 0.7, limit / max(wp.steep[int(s.y + 0.5) * SEA_PLACES + int(s.x + 0.5)].y, 0.01));
+    float from = foamFrom(u) + 0.7 * (textureLod(lace, wp.foamAt.zw + mat2(FOAM_TURN) * p / 43.0, 0.0).g - 0.5);
+    float breaks = smoothstep(from, from + 0.5, now.w) * smoothstep(3.0, 5.0, u) * held, spray = breaks * smoothstep(9.0, 17.0, u);
+    if (c < 2) {              // boats leave a trail, wide as they are
+        vec3 b = fp.eye.xyz + vec3(p.x + now.y, wp.sea.x + now.x, p.y + now.z);
+        for (int k = 0; k < int(wp.hulls.x); k++) {
+            float fast = smoothstep(1.0, 6.0, wp.hullSpeed[k >> 2][k & 3]), out_ = 0.0;
+            if (fast <= 0.0) continue;
+            for (int r = 0; r < 3; r++) { vec4 row = wp.hull[3 * k + r]; if (abs(row.y) < 0.7 * length(row.xyz)) out_ = max(out_, abs(dot(row, vec4(b, 1.0)))); }
+            breaks = max(breaks, 0.75 * fast * (1.0 - smoothstep(1.0, 1.5, out_)));
+        }
+    }
+    imageStore(map, ivec3(px, c), vec4(max(was, vec2(breaks, spray)), 0.0, 0.0));
+}
+#else
 void main() {
     int c = int(gl_GlobalInvocationID.y) / int(wp.strongAt.w);
     ivec2 px = ivec2(gl_GlobalInvocationID.x, int(gl_GlobalInvocationID.y) % int(wp.strongAt.w));
     vec4 sq = wp.square[c];
     vec2 x = (vec2(px) + 0.5) / float(int(wp.strongAt.w));          // all in shares of the square
     float limit = limitAt(x / sq.w - sq.xy), z = (float(c) + 0.5) / float(SEA_SQUARES);
-    if (limit < 0.01) { imageStore(map, ivec3(px, c), vec4(0.0, 0.0, 0.0, 1.0)); return; }
+    if (limit < 0.01) { imageStore(map, ivec3(px, c), vec4(0.0)); return; }
     vec2 q = x - textureLod(raw, vec3(x, z), 0.0).yz * sq.w;
     for (int i = 0; i < 2; i++) q = x - textureLod(raw, vec3(q, z), 0.0).yz * sq.w;
     const float e = 1.0 / float(int(wp.strongAt.w));
@@ -66,6 +144,7 @@ void main() {
     float h = tanh(here.x * k) / k;
     vec2 slope = vec2(tanh(textureLod(raw, vec3(q + toX, z), 0.0).x * k) - tanh(textureLod(raw, vec3(q - toX, z), 0.0).x * k),
                       tanh(textureLod(raw, vec3(q + toZ, z), 0.0).x * k) - tanh(textureLod(raw, vec3(q - toZ, z), 0.0).x * k)) / (2.0 * k * sq.z);
-    imageStore(map, ivec3(px, c), vec4(h, slope, fold));
+    imageStore(map, ivec3(px, c), vec4(h, slope, textureLod(foam, vec3(q - mod(wp.foamBy.xy, sq.z) * sq.w, z), 0.0).r));
 }
+#endif
 #endif

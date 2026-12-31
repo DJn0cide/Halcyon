@@ -1,0 +1,43 @@
+#version 460
+// The pattern foam takes apart in (foam.glsl), one tile, made once: x lace, its values spread evenly from 0 to 1 (low: the threads, they stay longest), y soft lumps, 0 to 1.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, rg16f) uniform writeonly image2D tile;
+
+uint hash(ivec2 c, int n, uint salt) {
+    c = (c % n + n) % n;
+    uint h = uint(c.x) * 0x9E3779B1u ^ uint(c.y) * 0x85EBCA77u + salt * 0xC2B2AE35u;
+    h = (h ^ h >> 15) * 0x2C1B3C6Du;
+    h = (h ^ h >> 12) * 0x297A2D39u;
+    return h ^ h >> 15;
+}
+vec2 parts(uint h) { return vec2(h & 65535u, h >> 16) / 65536.0; }
+float lump(vec2 p, int n, uint salt) {
+    p *= float(n);
+    ivec2 c = ivec2(floor(p));
+    vec2 f = p - vec2(c), u = f * f * (3.0 - 2.0 * f);
+    vec4 g;
+    for (int k = 0; k < 4; k++) g[k] = parts(hash(c + ivec2(k & 1, k >> 1), n, salt)).x;
+    return mix(mix(g.x, g.y, u.x), mix(g.z, g.w, u.x), u.y);
+}
+// 0 on the borders between bubbles
+float web(vec2 p, int n, uint salt) {
+    p *= float(n);
+    ivec2 c = ivec2(floor(p));
+    float a = 9.0, b = 9.0;
+    for (int k = 0; k < 9; k++) {
+        ivec2 o = c + ivec2(k % 3 - 1, k / 3 - 1);
+        float d = distance(vec2(o) + parts(hash(o, n, salt)), p);
+        if (d < a) { b = a; a = d; } else b = min(b, d);
+    }
+    return min((b - a) * 1.6, 1.0);
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    vec2 p = (vec2(px) + 0.5) / vec2(imageSize(tile));
+    vec2 w = p + 0.035 * (vec2(lump(p, 12, 1u), lump(p, 12, 2u)) - 0.5) + 0.012 * (vec2(lump(p, 40, 3u), lump(p, 40, 4u)) - 0.5);
+    float v = 0.5 * web(w, 9, 5u) + 0.3 * web(w, 23, 6u) + 0.2 * web(w, 57, 7u) + 0.21 * lump(p, 5, 8u) + 0.14 * lump(p, 13, 9u);
+    v = (v - 0.572) / 0.191;                 // its mean and deviation, worked out over the tile; near enough a bell curve
+    v = 1.0 / (1.0 + exp(-(1.5976 * v + 0.07056 * v * v * v)));
+    imageStore(tile, px, vec4(v, 0.5 * lump(p, 6, 10u) + 0.3 * lump(p, 14, 11u) + 0.2 * lump(p, 31, 12u), 0.0, 0.0));
+}

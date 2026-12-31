@@ -55,6 +55,28 @@ The waves are Geoforge's, so what rides them is, too (its `docs/files/Sea.md`). 
 **A boat in a trough** lies under the flat sea the scene holds. An eye over all crests met that first and the boat was gone: a first ray that has an entity behind the flat sea now goes on to it and leaves a note (`BEHIND_T` below -1),
 and `sea.comp` puts the wave before it if there is one. Only the first rays know this: in mirrors and behind water such a boat still stands under the flat sea.
 
+## Step 4: foam and spray
+Only where the sea may have waves (`limits` above 0): none on lakes, rivers or at shores (user). It follows **Waves**; Flat has none. Plan: Geoforge's `2026-12-31-water-4-foam.md`.
+
+| Part | Job |
+|---|---|
+| `wave_map.comp`, `SUM` | besides height and shift: how far the surface folds at a point, in standard deviations of the sea there (`raw.w`) |
+| `foam.glsl`, `foamFrom` | from where on it breaks. The share beyond is the same in every sea, so this alone sets how much is white: 1 % at a wind of 10, 7 % at 18, 22 % at 25 (Monahan and O'Muircheartaigh 1980; tried with Geoforge's trains) |
+| `wave_map.comp`, `FOAM` | the history, two images by turns, the same four squares. x: foam on the water's own points, so waves carry it to and fro and nothing blurs it; a third is left after 4.5 s; drawn out along the wind. y: spray in the air, carried by the wind, 1.2 s |
+| `Foam` | which point of the last frame each one was, whole points only; drift (3 % of the wind); where the pattern lies |
+| `foam_lace.comp`, `foamCovers` | the pattern foam takes apart in, made once, two looks 16 and 43 blocks wide. Its values are spread evenly, so foam left = share covered: solid, holes, threads; too fine for a pixel: the share |
+| `foamAt` (sea.comp) | foam in a pixel, handed on in `seaHit`. Beyond the squares, and where a pixel holds many crests: the wind's mean |
+| `foamLit` (water.glsl) | a dull white layer in sun (the traced shadow of all water) and sky: `water_glow.comp` near, `farSea` far; from below it hides light. Lamps do not light it |
+| `Hulls.speeds` | boats leave foam as wide as they are, from 1 to 6 blocks a second; not where the sea is held calm |
+| `spray.comp`, `WavePass.spray` | from a wind of 8 at the eye: walks the air up to 4 blocks over the crests, 160 blocks far, at half size; laid over the picture before haze and fog |
+
+`foamUnder` (water.glsl) is the turquoise water full of bubbles under and around foam: `seaHit.w` carries the pixel's share of foam and how much is left of it there, 8 bits each.
+Foam is looked at in up to 4 places along a pixel's length, as the small waves are; with one look it lost its pattern 100 blocks off.
+
+**Known:** in a gale small dark shapes with sharp edges lie on the water close by: wave sides that mirror the dark strip of cloud over the horizon. In rain the curtains hide that strip from the eye, but mirrored rays have no curtains.
+
+**Gotcha:** the server puts the client's clock right every second, often a tick back. That is no jump in time: treated as one, it wiped the foam every second and nothing ever got old.
+
 ## Behind glass
 Plain and stained glass is no surface for the first rays (`primary.comp`, up to 8 panes): what is behind it is lit, denoised and gets its waves, haze, fog and clouds as without it. The image `PANE` keeps the tint, the first pane's distance and side;
 `shade.comp` (`GLASS_PASS`) traces what that pane mirrors, one ray lit by the radiance cache; `GlassPass` / `glass_lay.comp` lay both over the picture after the clouds. The solid texels of a glass block are plain ground.
@@ -86,6 +108,7 @@ The raster draws them over the finished picture up to the first water or ice (`f
 - **Near water had no shadows in the user's game** while every test had them: they play with the radiance cache off, the bench turns it on. Look at `run/config/halcyon.json` and run the scenes with the user's settings too (`scene@cache=false`).
 - **A whole pool went wavy when the eye stood under a hole in its roof** (user, 2026-12-30): how open the sky is *at the eye* (`fp.lens.z`) stood for shelter. Whatever belongs to a place must be asked for at that place, never at the eye.
 - **Bright water with a staircase edge under clouds** (user, 2026-12-30): where `water_glow.comp` lets go of the grid it took the sun for free of clouds. It takes `cloudShade` there, as far land does.
+- **The same edge again with the wide sun glow** (2026-12-31): near water dimmed the glow by the clouds its mirror shows, far water by those before the sun. Both take the sun's own shade now.
 - The dark patch under a build at sea is its mirror image, the brighter strip above it the side under water: both right.
 - A mirror ray under the horizon hits the flat far sea: dark slits along crests. `waterMirrored` never goes lower than level.
 - **The bed was as bright as in shallow water** (user, 2026-12-30, hundreds of blocks down). A slanted ray to the sun or the sky leaves the loaded chunks through the side when the sea is deep and meets no surface: no water,

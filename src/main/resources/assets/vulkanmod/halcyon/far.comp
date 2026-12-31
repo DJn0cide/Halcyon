@@ -39,6 +39,7 @@ layout(push_constant) uniform FarPush { FarParams fp; WaveParams wp; int signals
 #define FOG_AROUND
 #include "fog.glsl"
 #include "weathermap.glsl"
+#include "gusts.glsl"
 #include "smallwaves.glsl"
 #define WATER_MAP
 #include "water.glsl"
@@ -98,12 +99,14 @@ void main() {
     farPlantN = farFaces(met.y >> 28 & 1u, d);
     if (fp.sea.w > 0.0 && !farCave) {          // a wave before it, or where the land's columns have the flat sea; or a lake with its small waves
         uvec4 wave = texelFetch(seaHit, px, 0);
-        float t = uintBitsToFloat(wave.x), k = fp.bend.x * dot(d.xz, d.xz), y = h.t * (d.y + k * h.t), rough = 0.0, fine = 0.0;          // over the eye
+        float t = uintBitsToFloat(wave.x), k = fp.bend.x * dot(d.xz, d.xz), y = h.t * (d.y + k * h.t), rough = 0.0, fine = 0.0;
+        vec2 foam = vec2(0.0);          // over the eye
         bool water = h.t >= 0.0 && (fp.colours.v[h.colour] >> 24 & FAR_WATER) != 0u, flat_ = water && abs(y - fp.sea.x) < (h.side == 0u ? 0.6 : 1.2);      // a side: of the first column beyond the loaded chunks, whose water stands a ninth of a block higher
         vec3 n = vec3(0.0);
         if (t > 0.0 && (flat_ || (h.t < 0.0 || t < h.t) && unpackHalf2x16(wave.z).x > 0.02)) {
             n = octDecode(unpackSnorm2x16(wave.y));
             rough = unpackHalf2x16(wave.z).y;
+            foam = vec2(wave.w & 255u, wave.w >> 8 & 255u) / 255.0;
             fine = unpackHalf2x16(wave.w).y;
         } else if (water && d.y < 0.0 && (h.side == 0u || h.side >= 2u && h.deep < 1.0)) {
             t = h.t;
@@ -114,7 +117,7 @@ void main() {
         }
         if (n != vec3(0.0)) {
             float bed = water && t >= h.t - 1.0 || flat_ ? max(fp.eye.w + t * (d.y + k * t) - float(farUnder & 4095u) - fp.bend.z, 0.0) : -1.0;
-            vec3 sum = farSea(d, t, n, rough, fine, bed, farUnder >> 12 & 0xFFFFu);
+            vec3 sum = farSea(d, t, n, rough, fine, bed, farUnder >> 12 & 0xFFFFu, foam);
             vec4 a = airTo(d, uv, hazed(t));
             imageStore(colour, px, vec4(sum * a.a + a.rgb, 1.0));
             imageStore(gHitT, px, vec4(t));

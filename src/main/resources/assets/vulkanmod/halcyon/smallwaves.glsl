@@ -1,13 +1,6 @@
-// The small waves at a place (docs/plans/V2/water.md, "Waves"): as strong as the wind there, not at the eye. The including shader has farparams.glsl, waves.glsl, weathermap.glsl, fp, wp and smallMap.
-uint smallHash(ivec2 c) {
-    uint h = uint(c.x) * 0x9E3779B1u ^ uint(c.y) * 0x85EBCA77u;
-    h = (h ^ h >> 15) * 0x2C1B3C6Du;
-    h = (h ^ h >> 12) * 0x297A2D39u;
-    return h ^ h >> 15;
-}
+// The small waves at a place (docs/plans/V2/water.md, "Waves"): as strong as the wind there, not at the eye. The including shader has gusts.glsl and declares smallMap.
 // How wide a pixel lies on the water, its length counted in: the long waves blur by that
 float smallLong(float down) { return pow(max(abs(down), 0.02), -0.75); }
-vec2 smallPart(uint h) { return vec2(h & 65535u, h >> 16) / 65536.0; }
 
 // Slopes out of a tile without its repeating: the plane is cut into triangles, each corner takes the tile from somewhere else and turned a little, for the same few directions everywhere weave
 // a mesh one sees from high up. Between the corners they blend so that the waves stay as steep. rel: from the corner, in tiles
@@ -29,19 +22,6 @@ vec4 smallTileAt(int i, vec2 v) {
 }
 vec4 smallTile(int i, vec2 p) { return smallTileAt(i, wp.smallAt[i].xy + p * wp.smallAt[i].z); }
 
-// Gusts: patches of stronger and weaker wind that drift with it and never come again; about -1 to 1
-float gustNoise(int i, vec2 p, float size) {
-    vec2 v = wp.gust[i].xy + p / size, f = fract(v), u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    ivec2 c = ivec2(floor(v)) + ivec2(wp.gust[i].zw);
-    vec4 g;
-    for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); g[k] = dot(smallPart(smallHash(c + o & 65535)) * 2.0 - 1.0, f - vec2(o)); }
-    return 1.6 * mix(mix(g.x, g.y, u.x), mix(g.z, g.w, u.x), u.y);
-}
-float gustAt(vec2 p, float wide) {
-    float g = 0.45 * gustNoise(0, p, 620.0) + 0.75 * gustNoise(1, p, 130.0);
-    return wide < 20.0 ? g + 0.45 * (1.0 - smoothstep(10.0, 20.0, wide)) * gustNoise(2, p, 37.0) : g;
-}
-
 // How much of the wind reaches water at p, y blocks over the eye, and log2 of the blocks it came over water. sea: far out where nobody has looked it is wide.
 vec2 shelterAt(vec2 p, float y, bool sea) {
     vec2 open_ = vec2(1.0, sea ? 11.5 : 8.0), q = wp.shelterAt.xy + p * wp.shelterAt.z, f = fract(q), e = min(q, float(SHELTER - 1) - q);
@@ -61,7 +41,6 @@ vec2 shelterAt(vec2 p, float y, bool sea) {
     sum.y /= max(known, 1e-3);
     return mix(open_, sum, in_);
 }
-vec3 windAt(vec2 p) { return fp.weatherOn.y > 0.0 ? weatherAt(p, 7).xyz : wp.wind.xyz; }
 
 // Slopes of the small waves at p (from the eye; y blocks over it), z: the variance of those no pixel shows, w: of all. Every wave keeps its true size however far it is: longer ones in place of
 // those too fine to see looked like another lake from high up (user, 2026-12-30). d: the ray, wide: a pixel across it. On the water a pixel is long and narrow, so its length is looked at in

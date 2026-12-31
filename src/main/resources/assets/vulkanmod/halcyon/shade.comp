@@ -1340,9 +1340,14 @@ void splitWalk(vec3 o, vec3 d, bool inM, float tFirst) {
                 if ((wave || runs) && !inM && i == 1u) {      // the sun: as sharp as a pixel can show the waves, for a disc alone would be single white dots far out
                     vec3 sl = sunLight(), ml = moonLight();
 #ifdef SUN_WATER
-                    if (lum(sl) >= lum(ml)) sl *= sunKnown(); else ml *= sunKnown();        // none in a tree's shade
+                    vec3 shade = sunKnown();        // none in a tree's shade
+#else
+                    vec3 shade = vec3(farSun(at));
 #endif
-                    s += gSkyClear * (sl * waterGlitter(d, fn, sky.sunDir.xyz, rough, fine) + ml * waterGlitter(d, fn, sky.moonDir.xyz, rough, fine)) / max(share, 0.02);
+                    // what stands before the sun counts, not the clouds the mirror shows (gSkyClear): with those the glow ended where the loaded chunks do
+                    bool day = lum(sl) >= lum(ml);
+                    sl *= day ? shade : vec3(gSkyClear); ml *= day ? vec3(gSkyClear) : shade;
+                    s += (sl * waterGlitter(d, fn, sky.sunDir.xyz, rough, fine) + ml * waterGlitter(d, fn, sky.moonDir.xyz, rough, fine)) / max(share, 0.02);
                 } else s += gSkyClear * celestial(way, s, straight(way, d));
                 vec4 a = airOn(at, way, e[i].seen, 1e5, true);
                 e[i].light = s * a.a + a.rgb;

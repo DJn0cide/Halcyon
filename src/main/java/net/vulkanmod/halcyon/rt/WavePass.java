@@ -28,8 +28,8 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
  */
 final class WavePass {
     static final int PARAM_BYTES = 16;       // sea in farparams.glsl
-    private static final int SMALL = SmallWaves.WAVES, SMALL_POINTS = 256;
-    private static final int SQUARES = 4, HEAD = 16 + 16 * SQUARES + 16 + 32 + 16 * (3 + 1 + 3 + 1 + 3 * SMALL) + 16 * SeaState.TRAINS + Hulls.BYTES, BYTES = HEAD + 4 * (SeaState.PLACES * SeaState.PLACES * SeaState.TRAINS + SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR + 2 * SeaState.PLACES * SeaState.PLACES + Shelter.SIZE * Shelter.SIZE);
+    private static final int SMALL = SmallWaves.WAVES, SMALL_POINTS = 256, LACE_POINTS = 512, FOAM_BYTES = 7 * 16;
+    private static final int SQUARES = 4, HEAD = 16 + 16 * SQUARES + 16 + 32 + 16 * (3 + 1 + 3 + 1 + 3 * SMALL) + 16 * SeaState.TRAINS + Hulls.BYTES + 4 * Hulls.MOST + FOAM_BYTES, BYTES = HEAD + 4 * (SeaState.PLACES * SeaState.PLACES * SeaState.TRAINS + SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR + 2 * SeaState.PLACES * SeaState.PLACES + Shelter.SIZE * Shelter.SIZE);
     private static final float[] STEP = {0.25f, 1, 4, 16};
     /** Steeper than this waves hardly are: how far a ray may go without a look. */
     private static final float SLOPE = 0.6f;
@@ -53,8 +53,13 @@ final class WavePass {
     private static double now;
 
     private static long[] buffer, alloc, ptr;
-    private static ImageStage sum, shape, tiles, walk;
-    private static long[] raw, map, smallMap, hits;
+    private static ImageStage weave, sum, foam, shape, tiles, walk;
+    private static long[] raw, map, smallMap, hits, lace, thin;
+    private static final long[][] foams = new long[2][];        // of this frame and the last, by turns
+    private static final Foam history = new Foam();
+    private static int turn, thinWide, thinHigh;
+    private static boolean laced, foamNew;
+    private static ShaderAhead.Stage spray, sprayLay;
     private static int wide, high;
     private static WaterQuality.Waves quality;       // the maps are laid out for
     private static boolean fresh, failed, on;
@@ -173,6 +178,8 @@ final class WavePass {
         b.putFloat((float) (x / SeaState.NEAR_STEP - state.nearX - 0.5)).putFloat((float) (z / SeaState.NEAR_STEP - state.nearZ - 0.5)).putFloat(1f / SeaState.NEAR_STEP).putFloat(quality.steps);
         boolean far = !Double.isNaN(state.farX);
         b.putFloat(far ? (float) ((x - state.farX) / SeaState.FAR_STEP) : 0).putFloat(far ? (float) ((z - state.farZ) / SeaState.FAR_STEP) : 0).putFloat(1f / SeaState.FAR_STEP).putFloat((float) (now - 1536 * Math.floor(now / 1536)));      // whole turns of runningwater.glsl
+        history.put(b, x, z, now, STEP, quality.spacing, quality.points, small.windX(), small.windZ(), foamNew);
+        foamNew = false;
         boolean flat = quality == WaterQuality.Waves.FLAT;
         small.put(b, x, z);
         state.shelter.put(b, x, y, z);
@@ -183,6 +190,7 @@ final class WavePass {
         }
         Hulls.put(b, b.position());
         b.position(b.position() + Hulls.BYTES);
+        Hulls.speeds(b, x, z, history.dt());
         var f = b.asFloatBuffer();
         f.put(state.strong).put(flat ? new float[state.limits.length] : state.limits);
         if (flat) f.put(new float[2 * SeaState.PLACES * SeaState.PLACES]); else state.steep(kx, kz, f);
@@ -199,9 +207,17 @@ final class WavePass {
             buffer[i] = b[0]; alloc[i] = b[1]; ptr[i] = b[2];
         }
         sum = new ImageStage("wave_map.comp", "wave trains", 0, 1, false, 8, 1, "SUM");
-        shape = new ImageStage("wave_map.comp", "wave shape", 1, 1, false, 8, 1).linear(0);
+        foam = new ImageStage("wave_map.comp", "foam", 5, 1, false, 16, 1, "FOAM").linear(0, 1, 2, 3).repeating(4);
+        shape = new ImageStage("wave_map.comp", "wave shape", 2, 1, false, 8, 1).linear(0, 1);
         tiles = new ImageStage("wave_small.comp", "small waves", 0, 1, false, 8, 1);
-        walk = new ImageStage("sea.comp", "sea walk", 4, 7, false, 16, 1).linear(0, 2, 3).repeating(1);
+        walk = new ImageStage("sea.comp", "sea walk", 6, 7, false, 16, 1).linear(0, 2, 3, 5).repeating(1, 4);
+        spray = new ShaderAhead.Stage("spray", () -> new ImageStage("spray.comp", "spray", 8, 1, true, 20, 1).linear(1, 2, 4, 5, 6, 7).repeating(3));
+        sprayLay = new ShaderAhead.Stage("spray over the picture", () -> new ImageStage("spray.comp", "spray over the picture", 1, 1, false, 0, 1, "LAY").linear(0));
+        spray.ahead();
+        sprayLay.ahead();
+        weave = new ImageStage("foam_lace.comp", "foam pattern", 0, 1, false, 0, 1);
+        lace = FarPass.table(LACE_POINTS, LACE_POINTS, VK_FORMAT_R16G16_SFLOAT);
+        laced = false;
         smallMap = FarPass.table(SMALL_POINTS, SMALL_POINTS, 3, VK_FORMAT_R16G16B16A16_SFLOAT);
     }
 
@@ -211,11 +227,12 @@ final class WavePass {
     private static void layOut() {
         WaterQuality.Waves q = WaterQuality.waves;
         if (q == quality && map != null) return;
-        if (map != null) { Vulkan.waitIdle(); drop(raw); drop(map); }
+        if (map != null) { Vulkan.waitIdle(); drop(raw); drop(map); drop(foams[0]); drop(foams[1]); }
         quality = q;
         raw = FarPass.table(q.points, q.points, SQUARES, VK_FORMAT_R16G16B16A16_SFLOAT);
         map = FarPass.table(q.points, q.points, SQUARES, VK_FORMAT_R16G16B16A16_SFLOAT);
-        fresh = true;
+        for (int i = 0; i < 2; i++) foams[i] = FarPass.table(q.points, q.points, SQUARES, VK_FORMAT_R16G16_SFLOAT);
+        fresh = foamNew = true;
     }
 
     /** After the first rays, before the shading. */
@@ -228,21 +245,54 @@ final class WavePass {
                 hits = FarPass.table(wide = g.width, high = g.height, VK_FORMAT_R32G32B32A32_UINT);
                 CloudPass.toGeneral(cb, stack, hits);
             }
-            if (fresh) CloudPass.toGeneral(cb, stack, raw, map, smallMap);
+            if (fresh) CloudPass.toGeneral(cb, stack, raw, map, smallMap, foams[0], foams[1]);
             fresh = false;
+            if (!laced) {
+                CloudPass.toGeneral(cb, stack, lace);
+                weave.record(cb, slot, 0, stack, new long[0], new long[]{lace[2]}, 0, 0, LACE_POINTS, LACE_POINTS, null);
+                laced = true;
+            }
             long own = address(slot);
             CloudPass.barrier(cb, stack);
             sum.record(cb, slot, 0, stack, new long[0], new long[]{raw[2]}, 0, 0, quality.points, quality.points * SQUARES, stack.malloc(8).putLong(0, own));
             tiles.record(cb, slot, 0, stack, new long[0], new long[]{smallMap[2]}, 0, 0, SMALL_POINTS, SMALL_POINTS * 3, stack.malloc(8).putLong(0, own));
             CloudPass.barrier(cb, stack);
-            shape.record(cb, slot, 0, stack, new long[]{raw[2]}, new long[]{map[2]}, 0, 0, quality.points, quality.points * SQUARES, stack.malloc(8).putLong(0, own));
+            turn ^= 1;
+            foam.record(cb, slot, 0, stack, new long[]{raw[2], foams[turn ^ 1][2], FarPass.weatherView(0), FarPass.weatherView(1), lace[2]}, new long[]{foams[turn][2]}, 0, 0, quality.points, quality.points * SQUARES,
+                    stack.malloc(16).putLong(0, own).putLong(8, FarPass.paramsAddress(slot)));
             CloudPass.barrier(cb, stack);
-            walk.record(cb, slot, 0, stack, new long[]{map[2], smallMap[2], FarPass.weatherView(0), FarPass.weatherView(1)}, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.NORMAL], g.view[GBuffer.IDS], g.view[GBuffer.MOTION], g.view[GBuffer.SHADE_NORMAL], hits[2]},
+            shape.record(cb, slot, 0, stack, new long[]{raw[2], foams[turn][2]}, new long[]{map[2]}, 0, 0, quality.points, quality.points * SQUARES, stack.malloc(8).putLong(0, own));
+            CloudPass.barrier(cb, stack);
+            walk.record(cb, slot, 0, stack, new long[]{map[2], smallMap[2], FarPass.weatherView(0), FarPass.weatherView(1), lace[2], raw[2]}, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.NORMAL], g.view[GBuffer.IDS], g.view[GBuffer.MOTION], g.view[GBuffer.SHADE_NORMAL], hits[2]},
                     0, 0, g.width, g.height, stack.malloc(16).putLong(0, FarPass.paramsAddress(slot)).putLong(8, own));
             CloudPass.barrier(cb, stack);
         } catch (Throwable t) {
             failed = true;
             on = false;
+            Initializer.LOGGER.error("Halcyon: the sea stays flat from now on", t);
+        }
+    }
+
+    /** Spray over the picture, once all water in it is drawn. Only in a wind that tears it off. */
+    static void spray(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView) {
+        if (!on || failed || among == 3 || highest() < 1 || Math.hypot(small.windX(), small.windZ()) < 8) return;
+        try (MemoryStack stack = outer.push()) {
+            net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "spray");
+            int w = (g.width + 1) / 2, h = (g.height + 1) / 2;
+            if (thin == null || w != thinWide || h != thinHigh) {
+                if (thin != null) { Vulkan.waitIdle(); drop(thin); }
+                thin = FarPass.table(thinWide = w, thinHigh = h, VK_FORMAT_R16G16B16A16_SFLOAT);
+                CloudPass.toGeneral(cb, stack, thin);
+            }
+            long rays = NearAir.raysView();
+            CloudPass.barrier(cb, stack);
+            spray.get().record(cb, slot, 0, stack, new long[]{g.view[GBuffer.HIT_T], map[2], foams[turn][2], lace[2], SkyPass.transView(), FarPass.airView(), rays != 0 ? rays : FarPass.airView(), FarPass.cloudLight()},
+                    new long[]{thin[2]}, SkyPass.ubo(slot), 64, w, h, stack.malloc(20).putLong(0, FarPass.paramsAddress(slot)).putLong(8, address(slot)).putInt(16, rays != 0 ? 1 : 0));
+            CloudPass.barrier(cb, stack);
+            sprayLay.get().record(cb, slot, 0, stack, new long[]{thin[2]}, new long[]{colourView}, 0, 0, g.width, g.height, null);
+            CloudPass.barrier(cb, stack);
+        } catch (Throwable t) {
+            failed = true;
             Initializer.LOGGER.error("Halcyon: the sea stays flat from now on", t);
         }
     }
@@ -256,10 +306,13 @@ final class WavePass {
     static void close() {
         if (worker != null) worker.shutdownNow();
         worker = null;
-        for (ImageStage s : new ImageStage[]{sum, shape, tiles, walk}) if (s != null) s.close();
-        sum = shape = tiles = walk = null;
-        for (long[] t : new long[][]{raw, map, smallMap, hits}) drop(t);
-        raw = map = smallMap = hits = null;
+        for (ImageStage s : new ImageStage[]{weave, sum, foam, shape, tiles, walk}) if (s != null) s.close();
+        for (ShaderAhead.Stage s : new ShaderAhead.Stage[]{spray, sprayLay}) if (s != null) s.close();
+        spray = sprayLay = null;
+        weave = sum = foam = shape = tiles = walk = null;
+        for (long[] t : new long[][]{raw, map, smallMap, hits, lace, thin, foams[0], foams[1]}) drop(t);
+        raw = map = smallMap = hits = lace = thin = foams[0] = foams[1] = null;
+        history.forget();
         if (buffer != null) for (int i = 0; i < buffer.length; i++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), buffer[i], alloc[i]);
         buffer = null;
         of = null;

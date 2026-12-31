@@ -22,6 +22,10 @@ final class Hulls {
     private static final float[] rows = new float[12 * MOST];
     private static final Matrix4f toWorld = new Matrix4f();
     private static int count;
+    /** Where the hulls were in the world and how fast they went, blocks a second along the ground. */
+    private static final double[] before = new double[2 * MOST];
+    private static final float[] fast = new float[MOST];
+    private static int known;
 
     private Hulls() {}
 
@@ -68,6 +72,35 @@ final class Hulls {
             out[at + 4 * i + 3] = -mid.dot(axis[i]) / half[i];
         }
         return true;
+    }
+
+    /** The middle of a box from the camera, out of its rows. */
+    static double middle(float[] rows, int at, int axis) {
+        double m = 0;
+        for (int i = 0; i < 3; i++) {
+            float x = rows[at + 4 * i], y = rows[at + 4 * i + 1], z = rows[at + 4 * i + 2];
+            m -= rows[at + 4 * i + 3] * rows[at + 4 * i + axis] / (x * x + y * y + z * z);
+        }
+        return m;
+    }
+
+    /** Once a frame: how fast each goes, from where the nearest one was. x, z: what the rows count from; dt: seconds since the last call. */
+    static void speeds(ByteBuffer b, double x, double z, double dt) {
+        double[] at = new double[2 * MOST];
+        float[] now = new float[MOST];
+        for (int i = 0; i < count; i++) {
+            double px = at[2 * i] = x + middle(rows, 12 * i, 0), pz = at[2 * i + 1] = z + middle(rows, 12 * i, 2), near = 3;
+            for (int k = 0; k < known; k++) {
+                double way = Math.hypot(px - before[2 * k], pz - before[2 * k + 1]);
+                if (way >= near) continue;
+                near = way;
+                now[i] = dt < 1e-4 ? fast[k] : fast[k] + (float) ((Math.min(way / dt, 30) - fast[k]) * (1 - Math.exp(-dt / 0.2)));
+            }
+        }
+        known = count;
+        System.arraycopy(at, 0, before, 0, at.length);
+        System.arraycopy(now, 0, fast, 0, now.length);
+        for (float f : now) b.putFloat(f);
     }
 
     /** How many, then the rows of each. */

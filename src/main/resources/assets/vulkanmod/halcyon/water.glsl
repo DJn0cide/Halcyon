@@ -58,6 +58,12 @@ vec3 waterSum(vec3 rate, vec3 see, float depth, float down, float len) {
     return exp(-rate * depth) * whole;
 }
 
+// Foam: a white, dull layer. n: of the water; dir, full, up as in waterGlow. It is a froth, light gets into it from all sides: no hard shadow line
+vec3 foamLit(vec3 n, vec3 dir, vec3 full, vec3 up) { return vec3(0.72, 0.75, 0.77) * (up + full * max(0.2 * dir.y + 0.8 * dot(n, dir), 0.15 * max(dir.y, 0.0))); }
+
+// The bubbles a breaking wave leaves in the water, under its foam and around it: turquoise. left: of the foam there (foam.glsl)
+vec3 foamUnder(float left, vec3 dir, vec3 full, vec3 up) { return vec3(0.012, 0.115, 0.115) * (left * (up + full * max(dir.y, 0.0))); }
+
 // Particles in water send light on mostly forward; what has met several of them goes anywhere. c: cosine between the ray and the way to the light.
 float waterPhase(float c) { const float g = 0.7; return 0.35 * (1.0 - g * g) / (12.566371 * pow(1.0 + g * g - 2.0 * g * c, 1.5)) + 0.65 / 12.566371; }
 
