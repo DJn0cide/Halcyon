@@ -11,6 +11,8 @@ public class MixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
+        // LWJGL puts the list of the card's extensions on its stack of 64 KB a thread; NVIDIA's (292 on an RTX 4060) takes 76. Must be set before LWJGL's first use.
+        if (System.getProperty("org.lwjgl.system.stackSize") == null) System.setProperty("org.lwjgl.system.stackSize", "512");
     }
 
     @Override

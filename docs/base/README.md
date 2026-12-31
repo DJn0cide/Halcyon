@@ -117,6 +117,7 @@ At render distance 12: about 18,000 meshed sections instead of 250 to 1,000, and
 Clean since M2 step 2.0 (`-PhalcyonValidation=true`). Keep it that way: any message is a bug.
 
 ## Gotchas
+- **LWJGL's stack** holds 64 KB a thread, and `VkInstance` lists every extension of the card on it: 76 KB on NVIDIA (RTX 4060, driver 621.47), so the game ended with "Out of stack space". `MixinPlugin.onLoad` asks for 512 KB.
 - A minimised window never finishes loading.
 - Opening an existing Geoforge world asks to confirm "experimental settings"; the bench answers it.
 - A second launch while one is running fights over `run/`.

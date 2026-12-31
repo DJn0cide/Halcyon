@@ -27,7 +27,8 @@ NVIDIA's files are not shipped, not downloaded and not in the repo. From the Str
 |---|---|
 | Without the files: pictures, validation (0 from our code) | checked, 2026-12-24 |
 | Guide shader compiles; struct sizes against the SDK's headers | checked |
-| Loading the DLLs, the refusal on an AMD card | not yet: files not here |
+| Loading the DLLs (Streamline 2.14.16, RTX 4060, driver 621.47) | checked, 2026-12-31 |
+| The refusal on an AMD card | not yet |
 | Any DLSS or Ray Reconstruction picture | **not checked**, needs an RTX card |
 
 A tool that runs DLSS on AMD cards ("DLSS-NR on AMD" 0.9) is DirectX 12 only today; its Vulkan version may work here one day, as we ask Streamline instead of the card's name.
