@@ -22,6 +22,9 @@ layout(push_constant) uniform SeaPush { FarParams fp; WaveParams wp; };
 #include "weathermap.glsl"
 #include "smallwaves.glsl"
 #include "runningwater.glsl"
+#define HULLS wp.hulls
+#define HULL(i) wp.hull[i]
+#include "hulls.glsl"
 
 float pow2(float v) { return v * v; }
 vec2 octEncode(vec3 n) {
@@ -88,6 +91,7 @@ float meet(vec3 d, float eye, float most, out vec4 s, out int steps) {
         gapBefore = gap;
         t += max(max(gap / max(flat_ * wp.sea.w - down, 0.02), freeWay(gap, dot(s.yz, d.xz) - down)), 0.001 * t + 0.02);
     }
+    if (most < 4000.0 && t >= most) return -1.0;        // something stands before all water: a boat in a trough got the flat level laid over it
     float q = d.y * d.y - 4.0 * k * eye;
     if ((d.y >= 0.0 || q <= 0.0) && most >= 4000.0) {
         // Such a ray passes over a flat sea and is out of steps among crests, or beyond the farthest look. One rule for all of them, how low it gets, or sky and sea take turns by the row under the horizon
@@ -151,12 +155,18 @@ void main() {
     // Is what was met the top of water, and is that the sea? Then the wave there may stand behind it, down to its bed
     bool top = t >= 0.0 && (ids & 255u) == 2u && abs(n.y) > 0.999, flat_ = top && abs(d.y * t + eye) < 0.02 + 1e-4 * t, among = fp.sea.w > 1.5, wet = fp.sea.w > 2.5, under = d.y > 0.0;
     if (among) { top = top && !flat_; flat_ = false; }
-    float behind = flat_ ? imageLoad(gBehind, px).r : t, m = -1.0;
+    // below -1: something floating is there, and the flat sea before it was left out (primary.comp)
+    float stored = imageLoad(gBehind, px).r, passed = (ids & 255u) != 2u && stored < -1.5 ? -2.0 - stored : -1.0, behind = flat_ ? stored : t, m = -1.0;
     vec4 s;
     int steps = 0;
     if (wet) m = leave(d, eye, behind >= 0.0 ? behind : 4000.0, s, steps);
     else if (!(under && top)) m = meet(d, eye, behind >= 0.0 ? behind : 4000.0, s, steps);
-    bool wave = m >= 0.0 && (among || flat_ || t < 0.0 || s.x > 0.02);      // no crest: there the scene would have shown the flat sea, so it is none
+    if (m >= 0.0 && inHull(fp.eye.xyz + d * m)) m = -1.0;
+    else if (m < 0.0 && passed >= 0.0) {        // it swims there, and the look for the surface over it ran out of steps
+        vec4 q = seaAt(d.xz * t);
+        if (eye + d.y * t < q.x - 0.1) { m = passed; s = seaAt(d.xz * m); }
+    }
+    bool wave = m >= 0.0 && (among || flat_ || passed >= 0.0 || t < 0.0 || s.x > 0.02);      // no crest: there the scene would have shown the flat sea, so it is none
     if (!wave) {
         if (!top) {
             if (t < 0.0 || (ids & 255u) != 2u || (ids >> 8 & 0xFFFFu) != uint(wp.sea.z)) return;

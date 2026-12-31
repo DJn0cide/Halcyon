@@ -29,7 +29,7 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 final class WavePass {
     static final int PARAM_BYTES = 16;       // sea in farparams.glsl
     private static final int SMALL = SmallWaves.WAVES, SMALL_POINTS = 256;
-    private static final int SQUARES = 4, HEAD = 16 + 16 * SQUARES + 16 + 32 + 16 * (3 + 1 + 3 + 1 + 3 * SMALL) + 16 * SeaState.TRAINS, BYTES = HEAD + 4 * (SeaState.PLACES * SeaState.PLACES * SeaState.TRAINS + SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR + 2 * SeaState.PLACES * SeaState.PLACES + Shelter.SIZE * Shelter.SIZE);
+    private static final int SQUARES = 4, HEAD = 16 + 16 * SQUARES + 16 + 32 + 16 * (3 + 1 + 3 + 1 + 3 * SMALL) + 16 * SeaState.TRAINS + Hulls.BYTES, BYTES = HEAD + 4 * (SeaState.PLACES * SeaState.PLACES * SeaState.TRAINS + SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR + 2 * SeaState.PLACES * SeaState.PLACES + Shelter.SIZE * Shelter.SIZE);
     private static final float[] STEP = {0.25f, 1, 4, 16};
     /** Steeper than this waves hardly are: how far a ray may go without a look. */
     private static final float SLOPE = 0.6f;
@@ -92,6 +92,8 @@ final class WavePass {
     static Boolean wet() { return among == 0 ? null : (Boolean) (among == 3); }
     /** How high the surface stands over the flat level at the eye. */
     static double over() { return among == 0 ? 0 : over; }
+    /** Are there waves, and the eye is over the flat level? Then what floats in a trough may lie below it. */
+    static boolean over(double y) { return on && !failed && !OFF && state != null && from != null && highest() > 0.1f && y > from.level(); }
     static double level() { return from == null ? Double.NaN : from.level(); }
 
     /** Before anything of a frame is recorded: where the eye is in the waves. inWater: what the game says. */
@@ -108,15 +110,16 @@ final class WavePass {
         else if (y < level) among = 2;
     }
 
-    /** With far land's numbers: where the sea is, for all shaders (sea in farparams.glsl), and the waves' own buffer. x, y, z: the eye. */
-    static void prepare(int slot, double x, double y, double z, ByteBuffer b) {
+    /** With far land's numbers: where the sea is, for all shaders (sea in farparams.glsl), and the waves' own buffer. x, y, z: the eye. far: there is far land; without its tables the sea is
+     * flat, and nobody may ask the source for its calm places: it takes that for a sign that waves are seen. */
+    static void prepare(int slot, double x, double y, double z, ByteBuffer b, boolean far) {
         boolean known = on;
         on = false;
         if (!known) among = 0;
         int at = b.position();
         for (int i = 0; i < 4; i++) b.putFloat(0);
         ClientLevel level = Minecraft.getInstance().level;
-        if (OFF || failed || level == null || !level.dimensionType().hasSkyLight() || level.dimensionType().ultraWarm()) return;
+        if (OFF || failed || !far || level == null || !level.dimensionType().hasSkyLight() || level.dimensionType().ultraWarm()) return;
         try {
             WaterSource s = source(level);
             if (level != of || s != from) {
@@ -131,6 +134,7 @@ final class WavePass {
             if (!asked) now = STILL >= 0 ? STILL : s.seconds();       // else as eye() had it: one moment for the whole frame
             asked = false;
             last = n;
+            state.drawn = quality != WaterQuality.Waves.FLAT;
             state.update(level, s, worker, x, z, dt, HazeAir.fixedWind());
             small.update(dt, now);
             state.shelter.update(worker, x, z, dt, small.windX(), small.windZ(), s.level());
@@ -177,6 +181,8 @@ final class WavePass {
             double p = kx[i] * x + kz[i] * z - omega[i] * now + phase[i];
             b.putFloat((float) kx[i]).putFloat((float) kz[i]).putFloat((float) (p - 2 * Math.PI * Math.floor(p / (2 * Math.PI)))).putFloat((float) (2 * Math.PI / Math.hypot(kx[i], kz[i])));
         }
+        Hulls.put(b, b.position());
+        b.position(b.position() + Hulls.BYTES);
         var f = b.asFloatBuffer();
         f.put(state.strong).put(flat ? new float[state.limits.length] : state.limits);
         if (flat) f.put(new float[2 * SeaState.PLACES * SeaState.PLACES]); else state.steep(kx, kz, f);

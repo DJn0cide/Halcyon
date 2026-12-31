@@ -12,6 +12,7 @@ layout(buffer_reference, std430) readonly buffer WaveParams {
     vec4 shelterAt;           // xy the eye in the cells of shelter, z cells a block, w the eye's world height
     vec4 small_[192];          // wave_small.comp
     vec4 train[64];           // kx, kz, phase now at the eye, blocks from crest to crest
+    vec4 hulls, hull[24];     // hulls.glsl
     float strong[64 * SEA_PLACES * SEA_PLACES];
     float limits[SEA_NEAR * SEA_NEAR + SEA_FAR * SEA_FAR];
     vec2 steep[SEA_PLACES * SEA_PLACES];     // of the trains at each place: variance of their slopes, their height, where nothing limits them

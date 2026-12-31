@@ -166,6 +166,7 @@ public final class EntityCapture implements AccelSource {
         textures.clear();
         members = 0;
         OffViewMobs.beginFrame();
+        Hulls.clear();
         prevCamX = camX; prevCamY = camY; prevCamZ = camZ;
         cameraSet = false;
         phase = PHASE_NONE;

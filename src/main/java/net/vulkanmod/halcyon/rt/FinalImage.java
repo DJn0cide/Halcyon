@@ -64,6 +64,7 @@ public final class FinalImage {
         if (fate == Overlay.Fate.DRAW) return false;
         try (mesh) {
             if (fate == Overlay.Fate.RAYS) EntityCapture.capture(mesh);
+            else if (fate == Overlay.Fate.DROP && phase == EntityCapture.PHASE_WORLD && shader.getName().contains("water_mask")) Hulls.add(mesh);
             else if (fate == Overlay.Fate.KEEP) {
                 if (Overlay.particles(d.format(), d.mode())) EntityCapture.particles(mesh);
                 Overlay.keep(mesh, shader);

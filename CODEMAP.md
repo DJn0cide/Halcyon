@@ -215,6 +215,7 @@ For mods that know the waves of the sea: trains, their strengths by place, limit
 - L31 `strengths(windX, windZ, rough, out, from)` — The same for a wind, blocks a second; rough: 0 steady, 1 from everywhere.
 - L34 `limits(x0, z0, step, across, out)` — How high waves may get, trough to crest: across x across points from x0, z0 on, x first, step blocks apart;...
 - L37 `limit(depth)` — The same for a place with so many blocks of water.
+- L43 `calm(x, z, across, out)` — How high waves may get in cells of 8 blocks, across x across from cell (x, z) on, x first, with what stands...
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/api/WeatherSource.java`
@@ -961,32 +962,32 @@ Entities, block entities and the held item as ray tracing geometry: draw-time ca
 - L141 `offView(on)` — While on, meshes are taken for the rays only: #captureOnly takes them before the draw.
 - L144 `captureOnly(mesh)` — True when the mesh was one for the rays only (taken and freed): the draw must not happen.
 - L153 `beginFrame()` — Start of a frame: forget last frame's capture.
-- L175 `capture(mesh)` — Called by the draw hook with the mesh about to be drawn (render thread).
-- L183 `particles(mesh)` — Particles, which the raster draws itself up to the first water: what the rays see of them through its surfa...
-- L187 `captureImpl(mesh, particle)`
-- L296 `inward(v, opposite)` — 16 bits, rounded towards the opposite corner and one step further: rounded outwards, an edge shows texels o...
-- L302 `glow(block, format)` — How much a vertex glows, from its block light: fully bright (15) is only ever asked for, other levels come ...
-- L307 `textureNumber(image, map)` — The number of a texture in this frame's list (from 1); 0 when there is none or the list is full.
-- L317 `writeTextures(w, set, binding, stack)` — This frame's texture list as descriptors for binding binding of a compute pass; unused places hold plain wh...
-- L331 `follow(d)` — Finds last frame's vertices of a mesh, for motion vectors.
-- L347 `link(now, was, quad, prevQuad, prevStart)`
-- L357 `note(why)`
-- L363 — build (end of frame)
-- L366 `recordLate(cb, slot)` — Uploads the capture into the slot and records the builds.
-- L455 `ensure(b, n)` — (Re)allocates a kind's buffers for n vertices; a regrowth frees the old ones (this slot's last use has fini...
-- L499 `free(b)`
-- L510 `bytes()` — Video memory held by the entity buffers, structures and scratch (all slots, bytes).
-- L518 `resetStats()`
-- L527 `close()`
-- L543 — AccelSource
-- L544 — history for motion vectors (M4 4.3b, docs/plans/M4/motion.md)
-- L550 `historyAddress(kind)` — Device address of last frame's vertices of a kind (allocated on first use; positions relative to last frame...
-- L562 `historyMatches()` — Bit k set when last frame's vertices of kind k are there (each vertex names its own, #follow).
-- L572 `prevCount(kind)`
-- L579 `recordHistory(cb, stack)` — After the pass that reads the history: keeps this frame's vertices for the next one.
-- L599 `name()`
-- L602 `dynamic()`
-- L605 `collect(out, rx, ry, rz)`
+- L176 `capture(mesh)` — Called by the draw hook with the mesh about to be drawn (render thread).
+- L184 `particles(mesh)` — Particles, which the raster draws itself up to the first water: what the rays see of them through its surfa...
+- L188 `captureImpl(mesh, particle)`
+- L297 `inward(v, opposite)` — 16 bits, rounded towards the opposite corner and one step further: rounded outwards, an edge shows texels o...
+- L303 `glow(block, format)` — How much a vertex glows, from its block light: fully bright (15) is only ever asked for, other levels come ...
+- L308 `textureNumber(image, map)` — The number of a texture in this frame's list (from 1); 0 when there is none or the list is full.
+- L318 `writeTextures(w, set, binding, stack)` — This frame's texture list as descriptors for binding binding of a compute pass; unused places hold plain wh...
+- L332 `follow(d)` — Finds last frame's vertices of a mesh, for motion vectors.
+- L348 `link(now, was, quad, prevQuad, prevStart)`
+- L358 `note(why)`
+- L364 — build (end of frame)
+- L367 `recordLate(cb, slot)` — Uploads the capture into the slot and records the builds.
+- L456 `ensure(b, n)` — (Re)allocates a kind's buffers for n vertices; a regrowth frees the old ones (this slot's last use has fini...
+- L500 `free(b)`
+- L511 `bytes()` — Video memory held by the entity buffers, structures and scratch (all slots, bytes).
+- L519 `resetStats()`
+- L528 `close()`
+- L544 — AccelSource
+- L545 — history for motion vectors (M4 4.3b, docs/plans/M4/motion.md)
+- L551 `historyAddress(kind)` — Device address of last frame's vertices of a kind (allocated on first use; positions relative to last frame...
+- L563 `historyMatches()` — Bit k set when last frame's vertices of kind k are there (each vertex names its own, #follow).
+- L573 `prevCount(kind)`
+- L580 `recordHistory(cb, stack)` — After the pass that reads the history: keeps this frame's vertices for the next one.
+- L600 `name()`
+- L603 `dynamic()`
+- L606 `collect(out, rx, ry, rz)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/EntryPlaces.java`
@@ -1275,13 +1276,13 @@ Traces and shows the picture between the world and the interface, writes its dep
 - L44 `worldBegins()` — A world render starts.
 - L51 `sky(on)` — The game draws its sky or its clouds: ours are in the picture already.
 - L54 `taken(mesh)` — True when the raster must not draw this mesh: the rays have it, or it waits for the picture to be drawn over.
-- L76 `afterWorld()` — The world and the hand are drawn, the interface is not yet.
-- L99 `over(cb, r, swap, particles)`
-- L113 `ranThisFrame()` — At the end of the frame: whether the rays have run already.
-- L119 — the picture's depth into the game's depth buffer
-- L121 `init()`
-- L165 `depth(cb, frame, swap, stack, front)` — front: water and the like count where their surface is, not what is behind them.
-- L220 `shutdown()`
+- L77 `afterWorld()` — The world and the hand are drawn, the interface is not yet.
+- L100 `over(cb, r, swap, particles)`
+- L114 `ranThisFrame()` — At the end of the frame: whether the rays have run already.
+- L120 — the picture's depth into the game's depth buffer
+- L122 `init()`
+- L166 `depth(cb, frame, swap, stack, front)` — front: water and the like count where their surface is, not what is behind them.
+- L221 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FogMap.java`
@@ -1492,6 +1493,17 @@ Glowing items in hands: finds the nearest eight each frame, where they are and t
 - L109 `write(p)` — Place and light level, then colour.
 - L117 `writeAir(b, eye, power, reach)` — For the air close by (fog, near_air.comp): place from the eye and how far it shines, then the light it send...
 - L128 `recolour()` — Resource packs changed.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/Hulls.java`
+The insides of boats, from the unseen box the game draws there against its own water; the rays let no water in.
+<!-- auto -->
+- L16 class `Hulls` — Where a boat keeps the water out (docs/plans/V2/water.md, "Waves to feel").
+- L26 `Hulls()`
+- L28 `clear()`
+- L31 `add(mesh)` — The mesh of a water mask: boxes of 24 corners.
+- L48 `box(v, out, at)` — Three rows that take a point (from the camera) to the box's own measures, each within -1 to 1 inside.
+- L74 `put(b, at)` — How many, then the rows of each.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ImageStage.java`
@@ -1773,38 +1785,38 @@ One primary ray per pixel against the live top level: writes the G-buffer, compa
 - L195 `init()`
 - L268 `record(cb, slot, scene)` — Records the pass into the frame's command buffer, after the top level is built and before the present trans...
 - L289 — per frame data: camera, materials, where each chunk area's vertex buffer is now
-- L354 — descriptors
-- L381 — commands
-- L485 `farSettled()` — Far land is loaded in full, or there is none (the bench waits for it).
-- L488 `waves()` — Bench scenes: FarPass.mode.
-- L491 `waterRow()` — The first material row that is water.
-- L492 `farMode(mode)`
-- L494 `clouds(mode)` — Bench scenes: the same air everywhere, as "damp:0.95;wind:3" (HazeAir.parse); empty: as the world says.
-- L496 `rainTop()` — The height at which the game's rain and snow end (RainBelowCloudsM).
-- L497 `fixWeather(text)`
-- L499 `texturesChanged()` — The block textures changed: far land takes its colours from them.
-- L502 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
-- L505 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
-- L511 `coversTerrain()` — The traced picture will cover this frame's raster one, so terrain need not be drawn twice.
-- L521 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
-- L527 `reliefPipeline()` — primary.comp with parallax (relief.glsl), built when first wanted.
-- L535 `glassReady(relief)`
-- L541 `variant(define)`
-- L559 `captureDepth()`
-- L619 `atlasSampler(atlas)` — The rays' own sampler for the block atlas: sharp texels, all mip levels.
-- L623 `atlas()`
-- L629 `sampledAtlas(w, set, binding, stack)`
-- L637 `buffer(w, set, binding, type, buf, range, stack)`
-- L642 `sampled(w, set, binding, view, samp, stack)`
-- L650 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
-- L656 `storageImage(w, set, binding, view, stack)`
-- L661 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
-- L672 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
-- L685 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
-- L689 `readCounters(slot)`
-- L702 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
-- L781 `byKind(c, base, frames)`
-- L787 `shutdown()`
+- L355 — descriptors
+- L382 — commands
+- L486 `farSettled()` — Far land is loaded in full, or there is none (the bench waits for it).
+- L489 `waves()` — Bench scenes: FarPass.mode.
+- L492 `waterRow()` — The first material row that is water.
+- L493 `farMode(mode)`
+- L495 `clouds(mode)` — Bench scenes: the same air everywhere, as "damp:0.95;wind:3" (HazeAir.parse); empty: as the world says.
+- L497 `rainTop()` — The height at which the game's rain and snow end (RainBelowCloudsM).
+- L498 `fixWeather(text)`
+- L500 `texturesChanged()` — The block textures changed: far land takes its colours from them.
+- L503 `newFrame()` — A new world render starts: the next captureDepth() may copy again.
+- L506 `depthWanted()` — -Dhalcyon.rt.depthCheck, or a view that shows the comparison (depthdiff, rasterz): copy the raster depth an...
+- L512 `coversTerrain()` — The traced picture will cover this frame's raster one, so terrain need not be drawn twice.
+- L522 `checkPipeline()` — primary.comp with the comparison against the raster depth and its counters, built when first wanted.
+- L528 `reliefPipeline()` — primary.comp with parallax (relief.glsl), built when first wanted.
+- L536 `glassReady(relief)`
+- L542 `variant(define)`
+- L560 `captureDepth()`
+- L620 `atlasSampler(atlas)` — The rays' own sampler for the block atlas: sharp texels, all mip levels.
+- L624 `atlas()`
+- L630 `sampledAtlas(w, set, binding, stack)`
+- L638 `buffer(w, set, binding, type, buf, range, stack)`
+- L643 `sampled(w, set, binding, view, samp, stack)`
+- L651 `sampledGeneral(w, set, binding, view, samp, stack)` — A sampled image that stays in GENERAL (the sky tables are written and sampled by compute passes).
+- L657 `storageImage(w, set, binding, view, stack)`
+- L662 `depthBarrier(cb, depth, from, to, srcStage, srcAccess)`
+- L673 `blitDebug(cb, swap, src, sw, sh, w, h, stack)` — Copies the debug image over the swapchain image (blit converts the format) and leaves it ready for presenting.
+- L686 `vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, col...)`
+- L690 `readCounters(slot)`
+- L703 `report()` — The depth comparison in the bench report: pixels by class, differences by size, mismatches and extras by kind.
+- L782 `byKind(c, base, frames)`
+- L788 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RadianceCache.java`
@@ -1946,25 +1958,25 @@ How strong the waves are around the camera and how high they may get: by depth, 
 <!-- auto -->
 - L16 class `SeaState` — What the sea around the camera is like (docs/plans/V2/water.md, "Waves"): how high each wave train is on pl...
 - L31 record `Slot`
-- L46 `SeaState()`
-- L52 `update(level, source, worker, x, z, dt, wind)` — Once a frame.
-- L57 `strengths(source, worker, x, z, dt, wind)`
-- L104 `ask(source, slot, shift, px, pz)`
-- L110 `limits(level, source, worker, x, z, dt)`
-- L156 `widen(g)` — What stands in the water may reach the edge of its cell: the cells beside it are calm, too.
-- L165 `calm(g)` — A limit rises from what is calm no faster than RISE a block: twice over the grid, once from each corner.
-- L190 `limitAt(x, z)` — The limit at a place, as limitAt in wave_map.comp.
-- L199 `heightAt(x, z, kx, kz, omega, phase, now)` — How high the surface stands over the flat level at a place, as wave_map.comp makes it: the water's points h...
-- L210 `sum(x, z, kx, kz, omega, phase, now, out)`
-- L226 `height()` — Middle of the highest third of the waves around the camera, and the limit there.
-- L227 `limit()`
-- L229 `steep(kx, kz, out)` — steep in waves.glsl: of each place the variance of the slopes of all trains, and the middle of the highest ...
-- L237 `far(x, z)`
-- L245 `at(i, j)`
-- L246 `chunkAt(cx, cz)`
-- L247 `key(cx, cz)`
-- L250 `scan(level, source, x, z)` — Some loaded chunks a frame, each again every few seconds, those nobody has looked at first.
-- L264 `look(c, source, sea)`
+- L49 `SeaState()`
+- L55 `update(level, source, worker, x, z, dt, wind)` — Once a frame.
+- L60 `strengths(source, worker, x, z, dt, wind)`
+- L107 `ask(source, slot, shift, px, pz)`
+- L113 `limits(level, source, worker, x, z, dt)`
+- L169 `widen(g)` — What stands in the water may reach the edge of its cell: the cells beside it are calm, too.
+- L178 `calm(g)` — A limit rises from what is calm no faster than RISE a block: twice over the grid, once from each corner.
+- L203 `limitAt(x, z)` — The limit at a place, as limitAt in wave_map.comp.
+- L212 `heightAt(x, z, kx, kz, omega, phase, now)` — How high the surface stands over the flat level at a place, as wave_map.comp makes it: the water's points h...
+- L223 `sum(x, z, kx, kz, omega, phase, now, out)`
+- L239 `height()` — Middle of the highest third of the waves around the camera, and the limit there.
+- L240 `limit()`
+- L242 `steep(kx, kz, out)` — steep in waves.glsl: of each place the variance of the slopes of all trains, and the middle of the highest ...
+- L250 `far(x, z)`
+- L258 `at(i, j)`
+- L259 `chunkAt(cx, cz)`
+- L260 `key(cx, cz)`
+- L263 `scan(level, source, x, z)` — Some loaded chunks a frame, each again every few seconds, those nobody has looked at first.
+- L277 `look(c, source, sea)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShadePass.java`
@@ -2456,17 +2468,18 @@ The waves of the sea on the card: numbers, maps, small waves, the walk of the fi
 - L74 `source(level)`
 - L92 `wet()` — Is there water around the eye?
 - L94 `over()` — How high the surface stands over the flat level at the eye.
-- L95 `level()`
-- L98 `eye(x, y, z, inWater)` — Before anything of a frame is recorded: where the eye is in the waves.
-- L112 `prepare(slot, x, y, z, b)` — With far land's numbers: where the sea is, for all shaders (sea in farparams.glsl), and the waves' own buffer.
-- L150 `around(x, z)` — For a test scene's place: the highest and the lowest water within 200 blocks.
-- L160 `write(slot, x, y, z, level)`
-- L188 `init()`
-- L202 `highest()`
-- L205 `layOut()` — The maps, for the player's choice.
-- L216 `record(cb, slot, outer, g)` — After the first rays, before the shading.
-- L244 `drop(t)`
-- L250 `close()`
+- L96 `over(y)` — Are there waves, and the eye is over the flat level?
+- L97 `level()`
+- L100 `eye(x, y, z, inWater)` — Before anything of a frame is recorded: where the eye is in the waves.
+- L115 `prepare(slot, x, y, z, b, far)` — With far land's numbers: where the sea is, for all shaders (sea in farparams.glsl), and the waves' own buffer.
+- L154 `around(x, z)` — For a test scene's place: the highest and the lowest water within 200 blocks.
+- L164 `write(slot, x, y, z, level)`
+- L194 `init()`
+- L208 `highest()`
+- L211 `layOut()` — The maps, for the player's choice.
+- L222 `record(cb, slot, outer, g)` — After the first rays, before the shading.
+- L250 `drop(t)`
+- L256 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/WeatherGrid.java`
@@ -5649,6 +5662,12 @@ How much sun or moon reaches a place in the air past the land (table of `far_sun
 - L3 `shadowed(p, y)` — Shadows of the land in the air (HazeSun.java, far_sun.comp), for the haze and the clouds.
 <!-- /auto -->
 
+### `src/main/resources/assets/vulkanmod/halcyon/hulls.glsl`
+`inHull`: is a place inside a boat, where no water is.
+<!-- auto -->
+- L2 `inHull(p)` — Is a place (from the camera) inside a boat's hull, where no water is (Hulls.java)?
+<!-- /auto -->
+
 ### `src/main/resources/assets/vulkanmod/halcyon/lightcells.comp`
 Fills the light list of every cell from the tree (at most 24 entries).
 <!-- auto -->
@@ -5759,39 +5778,40 @@ Primary pass compute shader: ray query per pixel, alpha test, vertex fetch throu
 <!-- auto -->
 - L17 binding 0: accelerationStructureEXT `tlas`
 - L18 binding 1: uniform `Frame`
-- L35 binding 2: buffer `Table`
-- L36 binding 3: sampler2D `atlasTex`
-- L37 binding 4: sampler2D `rasterDepth`
-- L38 binding 5: image2D `gHitT`
-- L39 binding 6: image2D `gBehind`
-- L40 binding 7: image2D `gAlbedo`
-- L41 binding 8: image2D `gNormal`
-- L42 binding 9: image2D `gMaterial`
-- L43 binding 10: uimage2D `gIds`
-- L44 binding 11: image2D `gMotion`
-- L45 binding 12: buffer `Cnt`
-- L46 binding 13: buffer `Mats`
-- L47 binding 14: image2D `gDebug`
-- L48 binding 17: sampler2D `packMaterial`
-- L49 binding 18: sampler2D `packNormal`
-- L50 binding 19: image2D `gShadeNormal`
-- L51 binding 20: uimage2D `gRelief`
-- L53 binding 21: uimage2D `gPane`
-- L55 binding 15: buffer `Areas`
-- L58 include rtcommon.glsl
-- L59 include sway.glsl
-- L60 include soak.glsl
-- L63 include relief.glsl
-- L68 `reliefEnter(at, d, size, scale, least, edges, rec...)` — Follows the camera's ray through a face's relief.
-- L99 `openEdge(p, away, n)` — Whether a face ends at p (a point of its edge) with nothing beside it: neither the next block's face nor a ...
-- L108 `swayWeight(instId, geom, prim, b)` — x how much of the sway the hit point has: the sway bits of its vertices and how open they lie, interpolated...
-- L123 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
-- L148 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
-- L168 `octEncode(n)`
-- L175 `hash3(x)`
-- L180 `ramp(v)`
-- L189 `shade(id)`
-- L504 `main()`
+- L36 binding 2: buffer `Table`
+- L37 binding 3: sampler2D `atlasTex`
+- L38 binding 4: sampler2D `rasterDepth`
+- L39 binding 5: image2D `gHitT`
+- L40 binding 6: image2D `gBehind`
+- L41 binding 7: image2D `gAlbedo`
+- L42 binding 8: image2D `gNormal`
+- L43 binding 9: image2D `gMaterial`
+- L44 binding 10: uimage2D `gIds`
+- L45 binding 11: image2D `gMotion`
+- L46 binding 12: buffer `Cnt`
+- L47 binding 13: buffer `Mats`
+- L48 binding 14: image2D `gDebug`
+- L49 binding 17: sampler2D `packMaterial`
+- L50 binding 18: sampler2D `packNormal`
+- L51 binding 19: image2D `gShadeNormal`
+- L52 binding 20: uimage2D `gRelief`
+- L54 binding 21: uimage2D `gPane`
+- L56 binding 15: buffer `Areas`
+- L59 include rtcommon.glsl
+- L60 include sway.glsl
+- L61 include soak.glsl
+- L64 include relief.glsl
+- L69 `reliefEnter(at, d, size, scale, least, edges, rec...)` — Follows the camera's ray through a face's relief.
+- L100 `openEdge(p, away, n)` — Whether a face ends at p (a point of its edge) with nothing beside it: neither the next block's face nor a ...
+- L109 `swayWeight(instId, geom, prim, b)` — x how much of the sway the hit point has: the sway bits of its vertices and how open they lie, interpolated...
+- L124 `alphaPass(rq)` — Only cutout geometry (not flagged opaque) comes here as a candidate; water, glass and entities are always k...
+- L148 include hulls.glsl
+- L153 `trace(o, d, mask, tmin, inst, geom, prim, bary)` — Closest hit of the given instance masks; t < 0 when none.
+- L173 `octEncode(n)`
+- L180 `hash3(x)`
+- L185 `ramp(v)`
+- L194 `shade(id)`
+- L519 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/radcache.glsl`
@@ -5866,14 +5886,15 @@ After the first rays: moves what they met on the flat sea onto the waves, with t
 - L22 include weathermap.glsl
 - L23 include smallwaves.glsl
 - L24 include runningwater.glsl
-- L27 `octEncode(n)`
-- L31 `chunkShown(c)`
-- L36 `octDecode(e)`
-- L42 `limitOf(first, across, at)` — The long waves at p, of the wind there, as far as the depth lets them: variance of their slopes, how high t...
-- L47 `longAt(p)`
-- L60 `meet(d, eye, most, s, steps)` — The first place where a ray from above comes down through the surface; below 0: none before most.
-- L110 `leave(d, eye, most, s, steps)` — The first place where a ray that began in the water comes out of it; below 0: none before most
-- L141 `main()`
+- L27 include hulls.glsl
+- L30 `octEncode(n)`
+- L34 `chunkShown(c)`
+- L39 `octDecode(e)`
+- L45 `limitOf(first, across, at)` — The long waves at p, of the wind there, as far as the depth lets them: variance of their slopes, how high t...
+- L50 `longAt(p)`
+- L63 `meet(d, eye, most, s, steps)` — The first place where a ray from above comes down through the surface; below 0: none before most.
+- L114 `leave(d, eye, most, s, steps)` — The first place where a ray that began in the water comes out of it; below 0: none before most
+- L145 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/seamap.glsl`
@@ -7721,6 +7742,14 @@ Where the wide sun table lies and when it is filled.
 - L10 `squares()`
 - L11 `assertEquals(128, HazeSun.wideSpot(65_536)`
 - L13 `assertEquals(16, HazeSun.wideSpot(1_000)`
+<!-- /auto -->
+
+### `src/test/java/net/vulkanmod/halcyon/rt/HullsTest.java`
+A turned and leaning hull keeps water out from its floor to a little over the rim, nowhere else.
+<!-- auto -->
+- L9 class `HullsTest`
+- L12 `keepsWaterOutOfALeaningHull()` — The game's box, 28 x 3 x 16 pixels, somewhere, turned and leaning.
+- L31 `in(r, m, x, y, z)`
 <!-- /auto -->
 
 ### `src/test/java/net/vulkanmod/halcyon/rt/JitterMotionTest.java`

@@ -40,6 +40,9 @@ final class SeaState {
     private final float[] own = new float[NEAR * NEAR];
     private final long[] ownOf = new long[NEAR * NEAR / 4];
     private final float[] goal = new float[NEAR * NEAR];
+    private float[] feel;
+    /** Off while the player wants a flat sea. */
+    boolean drawn = true;
     private int cursor;
     final Shelter shelter = new Shelter();
 
@@ -128,6 +131,16 @@ final class SeaState {
             });
         }
         scan(level, source, x, z);
+        if (feel == null) feel = new float[NEAR * NEAR];
+        int fx = Math.floorDiv((int) Math.floor(x), NEAR_STEP) - NEAR / 2, fz = Math.floorDiv((int) Math.floor(z), NEAR_STEP) - NEAR / 2;
+        if (drawn && source.calm(fx, fz, NEAR, feel)) {       // things float on these waves: exactly those are drawn
+            System.arraycopy(feel, 0, limits, 0, feel.length);
+            nearX = fx;
+            nearZ = fz;
+            highest = 0;
+            for (float v : limits) highest = Math.max(highest, v);
+            return;
+        }
         int nx = Math.floorDiv((int) Math.floor(x), NEAR_STEP) - NEAR / 2, nz = Math.floorDiv((int) Math.floor(z), NEAR_STEP) - NEAR / 2;
         boolean jumped = Math.abs(nx - nearX) > NEAR / 2 || Math.abs(nz - nearZ) > NEAR / 2;
         int dx = nx - nearX, dz = nz - nearZ;

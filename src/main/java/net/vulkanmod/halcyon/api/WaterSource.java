@@ -35,4 +35,10 @@ public interface WaterSource {
 
     /** The same for a place with so many blocks of water. */
     double limit(double depth);
+
+    /**
+     * How high waves may get in cells of 8 blocks, across x across from cell (x, z) on, x first, with what stands in the loaded water: whoever floats things on the waves knows it, and the picture must
+     * not know better. Only asked while waves are drawn: things ride only then. False: not known, Halcyon looks for itself. Render thread, once a frame.
+     */
+    default boolean calm(int x, int z, int across, float[] out) { return false; }
 }

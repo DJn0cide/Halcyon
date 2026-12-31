@@ -57,7 +57,7 @@ public final class PrimaryPass {
     private static int jitterFrame;
     private static float jitterX, jitterY, prevJitterX, prevJitterY;
     private static final int COUNTERS = 64;
-    private static final int UBO_BYTES = 432;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter, entity history, wet ground (at 400)
+    private static final int UBO_BYTES = 432 + Hulls.BYTES;   // the frame block: matrices, camera, dims, atlas, eye offset, jitter, entity history, wet ground (at 400), hulls (at 432)
 
     /** Debug camera: x, y, z, yaw, pitch (degrees, the game's convention); null uses the player's camera. */
     private static volatile double[] camera;
@@ -319,7 +319,8 @@ public final class PrimaryPass {
             boolean panes = !depthWanted() && !ShadePass.cameraInWater() && GlassPass.on(drawnView()) && GlassNear.any() && glassReady(relief);      // from under water glass is a surface like any
             ShadePass.panes = panes;
             boolean noFlatSea = WavePass.wet() != null;
-            bb.putFloat(256, eye.x).putFloat(260, eye.y).putFloat(264, eye.z).putFloat(268, noFlatSea ? (float) (WavePass.level() - cam[1] - eye.y) : 0f);
+            bb.putFloat(256, eye.x).putFloat(260, eye.y).putFloat(264, eye.z).putFloat(268, noFlatSea || WavePass.over(cam[1] + eye.y) ? (float) (WavePass.level() - cam[1] - eye.y) : 0f);
+            Hulls.put(bb, 432);
             prevJitterX = jitterX;
             prevJitterY = jitterY;
             int phases = JITTER ? JITTER_PHASES : UpscalePass.jitterPhases(dw);   // an upscaler that needs jitter turns it on by itself
@@ -335,7 +336,7 @@ public final class PrimaryPass {
             int histMask = camera == null && hasPrev[0] ? ents.historyMatches() : 0;
             long ha = ents.historyAddress(EntityCapture.ENTITY), hh = ents.historyAddress(EntityCapture.HAND);
             bb.putInt(288, (int) ha).putInt(292, (int) (ha >>> 32)).putInt(296, (int) hh).putInt(300, (int) (hh >>> 32));
-            bb.putInt(304, histMask).putInt(308, (ShadePass.cameraInWater() ? 1 : 0) | (noFlatSea ? 2 : 0) | (panes ? 4 : 0)).putInt(312, !PbrAtlas.active() ? 0 : 1 | (relief ? 2 : 0) | (relief && TraceQuality.parallax > 1 ? 4 : 0)).putFloat(316, TraceQuality.relief);
+            bb.putInt(304, histMask).putInt(308, (ShadePass.cameraInWater() ? 1 : 0) | (noFlatSea ? 2 : 0) | (panes ? 4 : 0) | (!noFlatSea && WavePass.over(cam[1] + eye.y) ? 8 : 0)).putInt(312, !PbrAtlas.active() ? 0 : 1 | (relief ? 2 : 0) | (relief && TraceQuality.parallax > 1 ? 4 : 0)).putFloat(316, TraceQuality.relief);
             bb.putFloat(320, SwayClock.wrap[0]).putFloat(324, SwayClock.wrap[1]).putFloat(328, SwayClock.wrap[2]).putFloat(332, SwayClock.radius);
             for (int i = 0; i < SwayWind.VALUES; i++) bb.putFloat(336 + 4 * i, SwayClock.now[i]).putFloat(368 + 4 * i, SwayClock.previous[i]);
             RainPass.soak(bb, slot, cam[0], cam[1], cam[2], ShadePass.cameraInWater() || SkyPass.airless());

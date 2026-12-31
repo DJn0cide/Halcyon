@@ -43,6 +43,18 @@ game says of its flat sea, and dry in a trough under that level. `sea.w` is then
 
 **The sun's glow**: ripples shorter than the finest tile (0.06 of the slopes' variance, `smallFine`) spread the sun and the moon only, the mirrored sky does not know them. Without them the path is single white dots. A fifth of it spreads six times as wide (steep ripples are more frequent than a bell curve has them): a soft glow around the path. **Close by water is a clean mirror** (user, 2026-12-30: the sun was blurred): the disc spreads only by how far the normal turns within a pixel (`smallFine`), with a narrow glare around it (`halo`); ripples no tile has, and the wide glow, come in with the pixel's width. A wide glow on ripples one can see is blurred patches again.
 
+## Step 3: waves to feel
+The waves are Geoforge's, so what rides them is, too (its `docs/files/Sea.md`). Halcyon's part:
+
+| Part | Job |
+|---|---|
+| `WaterSource.calm` | the source says how high waves may get close by (cells of 8 blocks); picture and physics use one grid. A source without it: `SeaState` looks for itself as before. It is asked only while waves are drawn, so the source knows by it whether this player sees any |
+| `SeaState.feel` | takes that grid |
+| `Hulls`, `hulls.glsl` | no water inside a boat: the box the game draws unseen into each hull ("water mask", so also boats of other mods), leaning with it, down to the floor and a little over the rim; the first 8 a frame. `primary.comp` lets rays through water there, `sea.comp` through waves |
+
+**A boat in a trough** lies under the flat sea the scene holds. An eye over all crests met that first and the boat was gone: a first ray that has an entity behind the flat sea now goes on to it and leaves a note (`BEHIND_T` below -1),
+and `sea.comp` puts the wave before it if there is one. Only the first rays know this: in mirrors and behind water such a boat still stands under the flat sea.
+
 ## Behind glass
 Plain and stained glass is no surface for the first rays (`primary.comp`, up to 8 panes): what is behind it is lit, denoised and gets its waves, haze, fog and clouds as without it. The image `PANE` keeps the tint, the first pane's distance and side;
 `shade.comp` (`GLASS_PASS`) traces what that pane mirrors, one ray lit by the radiance cache; `GlassPass` / `glass_lay.comp` lay both over the picture after the clouds. The solid texels of a glass block are plain ground.
@@ -56,6 +68,8 @@ Nothing comes from the picture. `far_air.comp` with `AROUND` keeps the haze for 
 The raster draws them over the finished picture up to the first water or ice (`final_depth.comp`, `size.w`). Beyond it, and in mirrors, the rays see them: a third kind in `EntityCapture`, mask `MASK_PARTICLE`, only for rays that have met a surface. Outlines and writing are still drawn through water.
 
 ## Gotchas
+- **A film of water over a boat in a trough** (2026-12-31): `meet` answered with the flat level when something stood before all water. It says none now.
+- **Waves need far land's tables:** in a world on another machine there is no far land (Farfield), so no haze, clouds or waves; the source is not asked for calm places then, and bodies stay on the flat sea.
 - **A black band where a wave rose over the eye** (user, 2026-12-30): a ray that looks up was taken for one from under water and the crest's normal turned round. Up or down says nothing among waves; only whether the eye is wet does.
 - **Water had another colour indoors** (user, 2026-12-30): a block more than 24 over the eye counted as rock overhead (`FarLand.deep`), and the sun and sky were taken from the whole sea. Any light of the sky at the eye rules a cave out now.
 - **A line of sky along a near crest, water above it**: rays that skim it ran out of looks. `freeWay` (sea.comp) steps by the wave's own slope and the most a wave can bend (`BEND`): no gap, and the walk costs a seventh less.

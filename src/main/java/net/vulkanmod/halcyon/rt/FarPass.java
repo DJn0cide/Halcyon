@@ -206,7 +206,7 @@ final class FarPass {
             RainPass.air(b, x, y, z);
             b.position(WATER_AT);
             WaterHere.prepare(x, y, z, b);
-            WavePass.prepare(slot, x, y, z, b);
+            WavePass.prepare(slot, x, y, z, b, any);
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), paramAlloc[slot], 0, PARAM_BYTES);
 
             var mem = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT)
