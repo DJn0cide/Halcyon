@@ -215,7 +215,7 @@ For mods that know the waves of the sea: trains, their strengths by place, limit
 - L31 `strengths(windX, windZ, rough, out, from)` — The same for a wind, blocks a second; rough: 0 steady, 1 from everywhere.
 - L34 `limits(x0, z0, step, across, out)` — How high waves may get, trough to crest: across x across points from x0, z0 on, x first, step blocks apart;...
 - L37 `limit(depth)` — The same for a place with so many blocks of water.
-- L43 `calm(x, z, across, out)` — How high waves may get in cells of 8 blocks, across x across from cell (x, z) on, x first, with what stands...
+- L44 `calm(x, z, across, out)` — How high waves may get in cells of 8 blocks, across x across from cell (x, z) on, x first, with what stands...
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/api/WeatherSource.java`
@@ -337,9 +337,9 @@ Scene file fields and loading.
 ### `src/main/java/net/vulkanmod/halcyon/bench/SceneSettings.java`
 Per-scene runtime settings, so variants compare inside one game instance.
 <!-- auto -->
-- L18 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
-- L49 `SceneSettings()`
-- L51 `apply(Map<String, settings)`
+- L19 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
+- L50 `SceneSettings()`
+- L52 `apply(Map<String, settings)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
@@ -1206,17 +1206,20 @@ The far land pass (after the denoiser, before the upscaler) and its parameters; 
 - L109 `regrid()` — Another haze quality: the grid anew.
 - L121 `table(w, h, format)`
 - L123 `table(w, h, layers, format)` — {image, allocation, view}; with more than one layer a 3D image.
-- L144 `prepare(cb, slot, outer, g, invViewProj, prev...)` — Before the shading: new tiles, the parameters, the tables of the air and of the sun behind far land.
-- L251 `airBefore()` — Far land is ready, and the haze before it is not only that of a cave deep below ground.
-- L253 `ready()` — Far land's numbers are written, so the air close by can be worked out, whatever is in it.
-- L254 `weatherView(i)`
-- L256 `nearAir(slot, near, clouds, eyeInScene)` — What the air close by needs that is only known once the lamps are: fogWaves.zw and held (farparams.glsl).
-- L263 `cloudLight()`
-- L265 `shadows(cb, slot, stack, every, turn)`
-- L271 `besideShading(cb, slot, outer)` — A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right.
-- L279 `record(cb, slot, outer, g, colourView, signals)` — Far land behind the loaded chunks, after the denoiser.
-- L316 `drop(t)`
-- L322 `close()`
+- L125 `sheets(w, h, layers, format)` — Flat layers beside each other, not a volume: nothing is filtered between them, which costs half.
+- L126 `table(w, h, layers, format, flat)`
+- L147 `prepare(cb, slot, outer, g, invViewProj, prev...)` — Before the shading: new tiles, the parameters, the tables of the air and of the sun behind far land.
+- L254 `airBefore()` — Far land is ready, and the haze before it is not only that of a cave deep below ground.
+- L256 `ready()` — Far land's numbers are written, so the air close by can be worked out, whatever is in it.
+- L257 `weatherView(i)`
+- L259 `nearAir(slot, near, clouds, eyeInScene)` — What the air close by needs that is only known once the lamps are: fogWaves.zw and held (farparams.glsl).
+- L266 `cloudLight()`
+- L268 `shadows(cb, slot, stack, every, turn)`
+- L274 `besideShading(cb, slot, outer)` — A quarter of the sun's table, beside the shading that reads it: a spot is a frame old or new, both are right.
+- L282 `record(cb, slot, outer, g, colourView, signals)` — Far land behind the loaded chunks, after the denoiser.
+- L321 `noSheets(cb, stack)` — Where a shader wants sheets and there are none.
+- L326 `drop(t)`
+- L332 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FarQuality.java`
@@ -1289,11 +1292,12 @@ Traces and shows the picture between the world and the interface, writes its dep
 Clock, drift and boat speeds the foam history needs each frame; decides when the history starts anew.
 <!-- auto -->
 - L9 class `Foam` — Where the foam of the last frame lies in the squares of this one (docs/plans/V2/water.md, "Foam and spray";...
-- L16 `dt()` — Seconds between the last two frames, 0 when time stands still or has jumped.
-- L17 `forget()`
-- L20 `first(eye, drift, step, points)` — The point of a square its first one is, counted from where the foam was when it began to drift.
-- L21 `tile(v)`
-- L23 `put(b, x, z, now, steps, spacing, points,...)`
+- L17 `dt()` — Seconds between the last two frames, 0 when time stands still or has jumped.
+- L18 `forget()`
+- L21 `first(eye, drift, step, points)` — The point of a square its first one is, counted from where the foam was when it began to drift.
+- L22 `tile(v)`
+- L24 `put(b, x, z, now, steps, spacing, points,...)`
+- L26 `put(b, x, z, now, steps, spacing, points,...)` — make: the maps are made anew this frame, from square first on; else the time that goes by counts when they ...
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FogMap.java`
@@ -1898,19 +1902,20 @@ What moves through water around the eye, and which columns hold open water, for 
 - L23 class `Ripples` — What the ripples around the eye are made of (docs/plans/V2/water.md, "Ripples and wakes"; ripples.comp): wh...
 - L37 interface `Waves`
 - L39 class `Body`
-- L51 `steps()` — The runs of ripples.comp this frame wants; 0: there is no water close by, or time stands still.
-- L52 `forget()`
-- L54 `code(height, open)`
-- L55 `height(code)`
-- L57 `stepsFor(dt, apart)` — Steps for so many seconds on points so far apart.
-- L60 `put(b, level, x, y, z, dt, points, reach,...)` — Once a frame.
-- L88 `index(x, z)`
-- L95 `look(level, cx, cz, side, y)` — Columns new in the square at once, the others by turns: blocks are placed and broken.
-- L117 `set(level, x, z, y)`
-- L125 `water(c, x, z, eye)` — The water the sky sees, through leaves, too; under a roof the first that lies open below the eye's height.
-- L144 `deep(surface, feet, high)` — How deep a body stands in the water: the part in its upper block, nothing once it has gone far under.
-- L149 `gather(level, x, y, z, reach, least, dt, waves)`
-- L171 `body(id, x, y, z, high, length, wide, yaw,...)`
+- L56 `steps()` — The runs of ripples.comp this frame wants; 0: there is no water close by, or time stands still.
+- L57 `forget()`
+- L58 `lost()`
+- L60 `code(height, open)`
+- L61 `height(code)`
+- L63 `stepsFor(dt, apart)` — Steps for so many seconds on points so far apart.
+- L66 `put(b, slot, level, x, y, z, dt, points, ...)` — Once a frame.
+- L100 `index(x, z)`
+- L107 `look(level, cx, cz, side, y)` — Columns new in the square at once, the others by turns: blocks are placed and broken.
+- L129 `set(level, x, z, y)`
+- L138 `water(c, x, z, eye)` — The water the sky sees, through leaves, too; under a roof the first that lies open below the eye's height.
+- L157 `deep(surface, feet, high)` — How deep a body stands in the water: the part in its upper block, nothing once it has gone far under.
+- L162 `gather(level, x, y, z, reach, least, dt, waves)`
+- L184 `body(id, x, y, z, high, length, wide, yaw,...)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RtSupport.java`
@@ -1992,26 +1997,28 @@ Scene entry point: sources register, rebuild() gathers instances into one world-
 How strong the waves are around the camera and how high they may get: by depth, by what stands in the water, eased in time.
 <!-- auto -->
 - L16 class `SeaState` — What the sea around the camera is like (docs/plans/V2/water.md, "Waves"): how high each wave train is on pl...
-- L31 record `Slot`
-- L49 `SeaState()`
-- L55 `update(level, source, worker, x, z, dt, wind)` — Once a frame.
-- L60 `strengths(source, worker, x, z, dt, wind)`
-- L107 `ask(source, slot, shift, px, pz)`
-- L113 `limits(level, source, worker, x, z, dt)`
-- L169 `widen(g)` — What stands in the water may reach the edge of its cell: the cells beside it are calm, too.
-- L178 `calm(g)` — A limit rises from what is calm no faster than RISE a block: twice over the grid, once from each corner.
-- L203 `limitAt(x, z)` — The limit at a place, as limitAt in wave_map.comp.
-- L212 `heightAt(x, z, kx, kz, omega, phase, now)` — How high the surface stands over the flat level at a place, as wave_map.comp makes it: the water's points h...
-- L223 `sum(x, z, kx, kz, omega, phase, now, out)`
-- L239 `height()` — Middle of the highest third of the waves around the camera, and the limit there.
-- L240 `limit()`
-- L242 `steep(kx, kz, out)` — steep in waves.glsl: of each place the variance of the slopes of all trains, and the middle of the highest ...
-- L250 `far(x, z)`
-- L258 `at(i, j)`
-- L259 `chunkAt(cx, cz)`
-- L260 `key(cx, cz)`
-- L263 `scan(level, source, x, z)` — Some loaded chunks a frame, each again every few seconds, those nobody has looked at first.
-- L277 `look(c, source, sea)`
+- L36 record `Slot`
+- L56 `SeaState()`
+- L62 `update(level, source, worker, x, z, dt, wind)` — Once a frame.
+- L72 `strengths(source, worker, x, z, dt, wind)`
+- L121 `ask(source, slot, shift, px, pz)`
+- L127 `limits(level, source, worker, x, z, dt)`
+- L189 `changed()`
+- L196 `highest(x, z, reach)` — The highest limit within so many blocks of a place, seen on the grids: never too low.
+- L209 `widen(g)` — What stands in the water may reach the edge of its cell: the cells beside it are calm, too.
+- L218 `calm(g)` — A limit rises from what is calm no faster than RISE a block: twice over the grid, once from each corner.
+- L243 `limitAt(x, z)` — The limit at a place, as limitAt in wave_map.comp.
+- L252 `heightAt(x, z, kx, kz, omega, phase, now)` — How high the surface stands over the flat level at a place, as wave_map.comp makes it: the water's points h...
+- L263 `sum(x, z, kx, kz, omega, phase, now, out)`
+- L279 `height()` — Middle of the highest third of the waves around the camera, and the limit there.
+- L280 `limit()`
+- L282 `steep(kx, kz)` — steep in waves.glsl: of each place the variance of the slopes of all trains, and the middle of the highest ...
+- L297 `far(x, z)`
+- L305 `at(i, j)`
+- L306 `chunkAt(cx, cz)`
+- L307 `key(cx, cz)`
+- L310 `scan(level, source, x, z)` — Some loaded chunks a frame, each again every few seconds, those nobody has looked at first.
+- L325 `look(c, source, sea)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShadePass.java`
@@ -2039,16 +2046,19 @@ The shading pass (M3 3.1, docs/plans/M3/shading.md): lights the G-buffer with su
 - L176 `ahead(first, defines)`
 - L182 `build(first, defines)` — Another build of the shade shader, compiled the first time it is needed: SIGNALS (per-lobe targets), + DENO...
 - L187 `build(defines)`
-- L194 `ahead(defines)` — Will be needed: built on another thread.
-- L198 `make(name, defines)`
-- L220 `glassReady()` — Is the build that traces what glass mirrors there?
-- L226 `paneLight()`
-- L231 `sunView()` — What of the sun's light reaches each surface seen, water's too (SUN_PASS); 0: not traced in this frame.
-- L235 `freeRest()`
-- L245 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
-- L272 `freeAccum()`
-- L282 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
-- L498 `shutdown()`
+- L192 `opaque(kind, under, cache, relief)` — The builds that share the screen: what stands in air or water, what light goes through, and the sun's rays ...
+- L193 `clear(kind, under)`
+- L194 `sunPass(land, under, cache, relief)`
+- L200 `ahead(defines)` — Will be needed: built on another thread.
+- L204 `make(name, defines)`
+- L226 `glassReady()` — Is the build that traces what glass mirrors there?
+- L232 `paneLight()`
+- L237 `sunView()` — What of the sun's light reaches each surface seen, water's too (SUN_PASS); 0: not traced in this frame.
+- L241 `freeRest()`
+- L251 `ensureAccum(w, h)` — The float image the reference accumulates into; created when first needed (59 MB at 2560x1440) and on resiz...
+- L278 `freeAccum()`
+- L288 `record(cb, slot, scene, g, view, invViewProj...)` — Records the pass; the caller has just dispatched the primary pass.
+- L504 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/ShaderAhead.java`
@@ -2086,17 +2096,18 @@ How much of the wind reaches the open water of the loaded chunks and how far it 
 <!-- auto -->
 - L15 class `Shelter` — How much of the wind reaches the open water of the loaded chunks (docs/plans/V2/water.md, "Waves"), in cell...
 - L32 record `Map`
-- L41 `Shelter()`
-- L44 `look(c, top, at)` — What a chunk has: 4 x 4 cells.
-- L67 `update(worker, x, z, dt, windX, windZ, sea)` — Once a frame.
-- L114 `measure(level, high, wx, wz, sea, wind, way)` — level, high: as above, row by row.
-- L151 `log2(v)`
-- L154 `put(b, x, y, z)` — shelterAt in waves.glsl.
-- L160 `cells()` — shelter in waves.glsl.
-- L166 `here()` — At the middle of the map, for the overlay; below 0: no open water.
-- L168 `at(i, j)`
-- L169 `chunkAt(cx, cz)`
-- L170 `key(cx, cz)`
+- L42 `version()`
+- L45 `Shelter()`
+- L48 `look(c, top, at)` — What a chunk has: 4 x 4 cells.
+- L71 `update(worker, x, z, dt, windX, windZ, sea)` — Once a frame.
+- L129 `measure(level, high, wx, wz, sea, wind, way)` — level, high: as above, row by row.
+- L166 `log2(v)`
+- L169 `put(b, x, y, z)` — shelterAt in waves.glsl.
+- L175 `cells()` — shelter in waves.glsl.
+- L184 `here()` — At the middle of the map, for the overlay; below 0: no open water.
+- L186 `at(i, j)`
+- L187 `chunkAt(cx, cz)`
+- L188 `key(cx, cz)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SignalTargets.java`
@@ -2214,16 +2225,16 @@ Loads NVIDIA's Streamline from the player's files and holds every call into it; 
 Waves of 0.15 to 12 blocks, only drawn: three repeating tiles, steepness by the wind here, gusts.
 <!-- auto -->
 - L10 class `SmallWaves` — Waves of 0.15 to 12 blocks (docs/plans/V2/water.md, "Waves"): only drawn, never felt.
-- L22 `SmallWaves()`
-- L36 `update(dt, now)`
-- L47 `wind()`
-- L48 `text()`
-- L49 `windX()`
-- L50 `windZ()`
-- L53 `put(b, ex, ez)` — As in waves.glsl, from smallAt to gust.
-- L63 `waves(b)` — small_ of waves.glsl.
-- L81 `within(v, n)`
-- L82 `part(v)`
+- L23 `SmallWaves()`
+- L38 `update(dt, now)`
+- L49 `wind()`
+- L50 `text()`
+- L51 `windX()`
+- L52 `windZ()`
+- L55 `put(b, ex, ez)` — As in waves.glsl, from smallAt to gust.
+- L65 `waves(b)` — small_ of waves.glsl.
+- L82 `within(v, n)`
+- L83 `part(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/StableArea.java`
@@ -2499,34 +2510,36 @@ Debug test: is water a closed volume? Rays down each section column vs the block
 ### `src/main/java/net/vulkanmod/halcyon/rt/WavePass.java`
 The waves of the sea on the card: numbers, maps, small waves, the walk of the first rays onto them (docs/plans/V2/water.md, step 2).
 <!-- auto -->
-- L29 class `WavePass` — The waves of the sea (docs/plans/V2/water.md, "Waves"): a map of its height around the eye, made anew each ...
-- L73 `WavePass()`
-- L76 `on()` — There are waves in this frame's picture.
-- L77 `mapView()`
-- L78 `smallView()`
-- L80 `shineView()` — 0: none this frame.
-- L82 `seconds()` — Seconds the waves have run.
-- L83 `hitsView()`
-- L84 `address(slot)`
-- L87 `text()` — For the overlay: the middle of the highest third of the waves here, and how high they may get.
-- L89 `source(level)`
-- L107 `wet()` — Is there water around the eye?
-- L109 `over()` — How high the surface stands over the flat level at the eye.
-- L111 `over(y)` — Are there waves, and the eye is over the flat level?
-- L112 `level()`
-- L115 `eye(x, y, z, inWater)` — Before anything of a frame is recorded: where the eye is in the waves.
-- L130 `prepare(slot, x, y, z, b, far)` — With far land's numbers: where the sea is, for all shaders (sea in farparams.glsl), and the waves' own buffer.
-- L170 `around(x, z)` — For a test scene's place: the highest and the lowest water within 200 blocks.
-- L180 `write(slot, x, y, z, level)`
-- L216 `init()`
-- L240 `highest()`
-- L243 `layOut()` — The maps, for the player's choice.
-- L255 `record(cb, slot, outer, g)` — After the first rays, before the shading.
-- L294 `shine(cb, slot, stack, own)`
-- L301 `ripples(cb, slot, stack, own)`
-- L321 `spray(cb, slot, outer, g, colourView)` — Spray over the picture, once all water in it is drawn.
-- L344 `drop(t)`
-- L350 `close()`
+- L30 class `WavePass` — The waves of the sea (docs/plans/V2/water.md, "Waves"): a map of its height around the eye, made anew each ...
+- L94 `WavePass()`
+- L97 `on()` — There are waves in this frame's picture.
+- L98 `mapView()`
+- L99 `smallView()`
+- L101 `shineView()` — 0: none this frame.
+- L103 `seconds()` — Seconds the waves have run.
+- L104 `hitsView()`
+- L105 `address(slot)`
+- L108 `text()` — For the overlay: the middle of the highest third of the waves here, and how high they may get.
+- L110 `source(level)`
+- L128 `wet()` — Is there water around the eye?
+- L130 `over()` — How high the surface stands over the flat level at the eye.
+- L132 `over(y)` — Are there waves, and the eye is over the flat level?
+- L133 `level()`
+- L136 `eye(x, y, z, inWater)` — Before anything of a frame is recorded: where the eye is in the waves.
+- L151 `prepare(slot, x, y, z, b, far)` — With far land's numbers: where the sea is, for all shaders (sea in farparams.glsl), and the waves' own buffer.
+- L207 `around(x, z)` — For a test scene's place: the highest and the lowest water within 200 blocks.
+- L217 `write(slot, x, y, z, level)`
+- L263 `needed(slot, x, z)` — What this frame makes anew, from what the last one the card is done with has met.
+- L291 `stale()` — All maps and buffers from the beginning.
+- L298 `init()`
+- L328 `highest()`
+- L331 `layOut()` — The maps, for the player's choice.
+- L344 `record(cb, slot, outer, g)` — After the first rays, before the shading.
+- L388 `shine(cb, slot, stack, own)`
+- L398 `ripples(cb, slot, stack, own)`
+- L418 `spray(cb, slot, outer, g, colourView)` — Spray over the picture, once all water in it is drawn.
+- L441 `drop(t)`
+- L447 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/WeatherGrid.java`
@@ -5500,7 +5513,7 @@ Far land behind the loaded chunks: hit, sun shadow up to a quarter of the reach,
 - L20 binding 12: sampler2D `weather0`
 - L21 binding 13: sampler2D `weather1`
 - L22 binding 14: usampler2D `seaHit`
-- L23 binding 15: sampler3D `smallMap`
+- L23 binding 15: sampler2DArray `smallMap`
 - L24 binding 16: sampler3D `airRound`
 - L25 binding 17: image2D `gHitT`
 - L26 binding 18: image2D `gMotion`
@@ -5967,42 +5980,42 @@ Waves on water that runs: carried down slopes in two layers that take turns, dra
 ### `src/main/resources/assets/vulkanmod/halcyon/sea.comp`
 After the first rays: moves what they met on the flat sea onto the waves, with the small waves in its normal; far land's sea in an image of its own.
 <!-- auto -->
-- L7 binding 0: sampler3D `seaMap`
-- L8 binding 1: sampler3D `smallMap`
-- L9 binding 2: sampler2D `weather0`
-- L10 binding 3: sampler2D `weather1`
-- L11 binding 4: sampler2D `lace`
-- L12 binding 5: sampler3D `raw`
-- L13 binding 6: sampler2D `ripples`
-- L14 binding 7: image2D `gHitT`
-- L15 binding 8: image2D `gBehind`
-- L16 binding 9: image2D `gNormal`
-- L17 binding 10: uimage2D `gIds`
-- L18 binding 11: image2D `gMotion`
-- L19 binding 12: image2D `gRough`
-- L20 binding 13: uimage2D `seaHit`
-- L21 include farparams.glsl
-- L22 include waves.glsl
-- L23 push constants
-- L24 include seamap.glsl
-- L25 include weathermap.glsl
-- L26 include gusts.glsl
-- L27 include smallwaves.glsl
-- L28 include ripplemap.glsl
-- L29 include runningwater.glsl
-- L31 include foam.glsl
-- L34 include hulls.glsl
-- L37 include waterpacked.glsl
-- L38 `limitOf(first, across, at)`
-- L45 `foamRides(ride, d)` — Foam lies on the ripples, not on a flat sea (user, 2026-12-31: it seemed to float over the water): it swims...
-- L51 `foamAt(x, left, across, long_, ride)` — How much of a pixel at x (from the eye) foam covers.
-- L74 `octEncode(n)`
-- L78 `chunkShown(c)`
-- L83 `octDecode(e)`
-- L89 `longAt(p)` — The long waves at p, of the wind there, as far as the depth lets them: variance of their slopes, how high t...
-- L102 `meet(d, eye, most, s, steps)` — The first place where a ray from above comes down through the surface; below 0: none before most.
-- L153 `leave(d, eye, most, s, steps)` — The first place where a ray that began in the water comes out of it; below 0: none before most
-- L184 `main()`
+- L8 binding 0: sampler2DArray `seaMap`
+- L9 binding 1: sampler2DArray `smallMap`
+- L10 binding 2: sampler2D `weather0`
+- L11 binding 3: sampler2D `weather1`
+- L12 binding 4: sampler2D `lace`
+- L13 binding 5: sampler2DArray `raw`
+- L14 binding 6: sampler2D `ripples`
+- L15 binding 7: image2D `gHitT`
+- L16 binding 8: image2D `gBehind`
+- L17 binding 9: image2D `gNormal`
+- L18 binding 10: uimage2D `gIds`
+- L19 binding 11: image2D `gMotion`
+- L20 binding 12: image2D `gRough`
+- L21 binding 13: uimage2D `seaHit`
+- L22 include farparams.glsl
+- L23 include waves.glsl
+- L25 push constants
+- L26 include seamap.glsl
+- L27 include weathermap.glsl
+- L28 include gusts.glsl
+- L29 include smallwaves.glsl
+- L30 include ripplemap.glsl
+- L31 include runningwater.glsl
+- L33 include foam.glsl
+- L36 include hulls.glsl
+- L39 include waterpacked.glsl
+- L40 `limitOf(first, across, at)`
+- L47 `foamRides(ride, d)` — Foam lies on the ripples, not on a flat sea (user, 2026-12-31: it seemed to float over the water): it swims...
+- L53 `foamAt(x, left, across, long_, ride)` — How much of a pixel at x (from the eye) foam covers.
+- L76 `octEncode(n)`
+- L80 `chunkShown(c)`
+- L85 `octDecode(e)`
+- L91 `longAt(p)` — The long waves at p, of the wind there, as far as the depth lets them: variance of their slopes, how high t...
+- L104 `meet(d, eye, most, s, steps)` — The first place where a ray from above comes down through the surface; below 0: none before most.
+- L155 `leave(d, eye, most, s, steps)` — The first place where a ray that began in the water comes out of it; below 0: none before most
+- L189 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/seamap.glsl`
@@ -6089,45 +6102,45 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L213 `pcg(v)`
 - L223 `basis(n, t, b)`
 - L232 include radcache.glsl
-- L276 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
-- L284 `lightWeight(v, h, n, level, power)`
-- L296 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
-- L312 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L322 `viewKey(area, e)` — Most far lamps are behind rock.
-- L327 `viewShare(area, e)`
-- L348 `blockLight(o, n)`
-- L426 `heldLight(o, n, seen, beside)` — Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi.
-- L452 `groundTop(e)` — Does a ray that found nothing end in the open?
-- L481 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
-- L489 `openSky(o, d, len)`
-- L514 `traceHit(o, d, mask, tmax, h)`
-- L620 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L628 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L641 — water and glass (docs/plans/M4/water.md)
-- L646 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L673 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
-- L699 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L728 `waterDepth(o)` — Blocks of water straight over a place, below 0: it is not in water, or something else than water lies on it.
-- L753 `waterShine(p, n, deep, got, over, seen)` — The pattern of the waves in the sun's light on what the eye sees in water (watershine.glsl).
-- L770 `sunWide(o)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
-- L777 `sunRay(lightDir, wide, L, Lw)`
-- L789 binding 21: uimage2D `gSun`
-- L796 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L887 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
-- L898 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L1054 `flatSea(h)` — Is it the flat sea of the scene, while the eye is in its waves?
-- L1061 `transparentWalk(o, d, inM)`
-- L1185 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L1194 `splitWalk(o, d, inM, tFirst)`
-- L1440 `farWeight(e, o, n)`
-- L1447 `farLamp(o, n, level)`
-- L1491 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
-- L1495 `main()`
-- L1650 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
-- L1701 `main()`
-- L1780 `main()` — What the first pane of glass before a pixel mirrors: one ray, lit by what the radiance cache knows, so it n...
-- L1859 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L1930 `main()`
+- L279 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
+- L287 `lightWeight(v, h, n, level, power)`
+- L299 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
+- L315 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L325 `viewKey(area, e)` — Most far lamps are behind rock.
+- L330 `viewShare(area, e)`
+- L351 `blockLight(o, n)`
+- L429 `heldLight(o, n, seen, beside)` — Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi.
+- L455 `groundTop(e)` — Does a ray that found nothing end in the open?
+- L484 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
+- L492 `openSky(o, d, len)`
+- L517 `traceHit(o, d, mask, tmax, h)`
+- L623 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L631 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L644 — water and glass (docs/plans/M4/water.md)
+- L649 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L676 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
+- L702 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L731 `waterDepth(o)` — Blocks of water straight over a place, below 0: it is not in water, or something else than water lies on it.
+- L757 `waterShine(p, n, deep, got, over, seen)` — The pattern of the waves in the sun's light on what the eye sees in water (watershine.glsl).
+- L774 `sunWide(o)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
+- L781 `sunRay(lightDir, wide, L, Lw)`
+- L793 binding 21: uimage2D `gSun`
+- L800 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L891 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
+- L902 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L1058 `flatSea(h)` — Is it the flat sea of the scene, while the eye is in its waves?
+- L1065 `transparentWalk(o, d, inM)`
+- L1189 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L1198 `splitWalk(o, d, inM, tFirst)`
+- L1444 `farWeight(e, o, n)`
+- L1451 `farLamp(o, n, level)`
+- L1495 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
+- L1499 `main()`
+- L1654 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
+- L1705 `main()`
+- L1784 `main()` — What the first pane of glass before a pixel mirrors: one ray, lit by what the radiance cache knows, so it n...
+- L1863 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
+- L1946 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -6243,9 +6256,9 @@ The ripples at a place, for sea.comp and far.comp: wind there, shelter, drifting
 <!-- auto -->
 - L7 `smallPatch(i, c, rel)` — Slopes out of a tile without its repeating: the plane is cut into triangles, each corner takes the tile fro...
 - L14 `smallTileAt(i, v)`
-- L27 `shelterAt(p, y, sea)` — How much of the wind reaches water at p, y blocks over the eye, and log2 of the blocks it came over water.
-- L55 `smallAt(p, y, d, wide, sea)`
-- L88 `waveLeaned(n, d, rough, all_)` — A side that faces away is hidden behind one that does not: what one sees there leans toward the eye as much.
+- L29 `shelterAt(p, y, sea)` — How much of the wind reaches water at p, y blocks over the eye, and log2 of the blocks it came over water.
+- L57 `smallAt(p, y, d, wide, sea)`
+- L90 `waveLeaned(n, d, rough, all_)` — A side that faces away is hidden behind one that does not: what one sees there leans toward the eye as much.
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/soak.glsl`
@@ -6263,8 +6276,8 @@ Spray torn off breaking crests: half-size march near the eye; LAY puts it over t
 - L8 binding 1: image2D `colour`
 - L9 `main()`
 - L18 binding 0: sampler2D `gHitT`
-- L19 binding 1: sampler3D `seaMap`
-- L20 binding 2: sampler3D `foam`
+- L19 binding 1: sampler2DArray `seaMap`
+- L20 binding 2: sampler2DArray `foam`
 - L21 binding 3: sampler2D `lace`
 - L22 binding 4: sampler2D `transLut`
 - L23 binding 5: sampler3D `air`
@@ -6431,15 +6444,15 @@ Adds the light water itself scatters to the eye, from above and from inside, sha
 - L34 include neargrid.glsl
 - L35 include waterfog.glsl
 - L37 `octDecode(e)`
-- L43 `reaches(v)` — How much of the sun (x) and of the sky (y) a place from the eye gets; where the grid does not reach, as at ...
+- L44 `reaches(v, cloud)` — How much of the sun (x) and of the sky (y) a place from the eye gets; where the grid does not reach, as at ...
 - L54 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/water_light.comp`
 Map of how much waves and ripples gather the sun's light under the water, two layers.
 <!-- auto -->
-- L7 binding 0: sampler3D `seaMap`
-- L8 binding 1: sampler3D `smallMap`
+- L7 binding 0: sampler2DArray `seaMap`
+- L8 binding 1: sampler2DArray `smallMap`
 - L9 binding 2: sampler2D `weather0`
 - L10 binding 3: sampler2D `weather1`
 - L11 binding 4: sampler2D `ripples`
@@ -6500,8 +6513,8 @@ Packs the small waves' variance and height into one number for the shading norma
 ### `src/main/resources/assets/vulkanmod/halcyon/watershine.glsl`
 TODO: summary.
 <!-- auto -->
-- L5 `shineLook(p, wide, much, layer)`
-- L9 `shineAt(v, deep, lit, l, wide)` — v: from the eye, deep: blocks of water over it, lit: what light loses there, l: to the sun or the moon over...
+- L6 `shineLook(p, wide, much, layer)` — The map stays where it is in the world and goes on at its other side: what was made a frame or two ago stil...
+- L10 `shineAt(v, deep, lit, l, wide)` — v: from the eye, deep: blocks of water over it, lit: what light loses there, l: to the sun or the moon over...
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/wave_map.comp`
@@ -6509,21 +6522,21 @@ Four maps of the sea's height around the eye, from 64 wave trains (SUM), then sl
 <!-- auto -->
 - L6 include waves.glsl
 - L9 push constants
-- L10 binding 0: image3D `raw`
+- L10 binding 0: image2DArray `raw`
 - L13 `main()`
-- L41 binding 0: sampler3D `raw`
-- L43 binding 1: sampler3D `old`
+- L41 binding 0: sampler2DArray `raw`
+- L43 binding 1: sampler2DArray `old`
 - L44 binding 2: sampler2D `weather0`
 - L45 binding 3: sampler2D `weather1`
 - L46 binding 4: sampler2D `lace`
-- L47 binding 5: image3D `map`
+- L47 binding 5: image2DArray `map`
 - L48 include farparams.glsl
 - L49 push constants
 - L50 include weathermap.glsl
 - L51 include gusts.glsl
 - L52 include foam.glsl
-- L54 binding 1: sampler3D `foam`
-- L55 binding 2: image3D `map`
+- L54 binding 1: sampler2DArray `foam`
+- L55 binding 2: image2DArray `map`
 - L56 push constants
 - L59 `grid(first, across, at)`
 - L64 `limitAt(p)`
@@ -6534,7 +6547,7 @@ Four maps of the sea's height around the eye, from 64 wave trains (SUM), then sl
 ### `src/main/resources/assets/vulkanmod/halcyon/wave_small.comp`
 Three repeating tiles of small waves' slopes.
 <!-- auto -->
-- L7 binding 0: image3D `tiles`
+- L7 binding 0: image2DArray `tiles`
 - L8 include waves.glsl
 - L9 push constants
 - L11 `main()`

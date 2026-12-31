@@ -38,7 +38,8 @@ public interface WaterSource {
 
     /**
      * How high waves may get in cells of 8 blocks, across x across from cell (x, z) on, x first, with what stands in the loaded water: whoever floats things on the waves knows it, and the picture must
-     * not know better. Only asked while waves are drawn: things ride only then. False: not known, Halcyon looks for itself. Render thread, once a frame.
+     * not know better. Only asked while waves are drawn: things ride only then. False: not known, Halcyon looks for itself. Render thread, once a frame, always
+     * with the same array: it still holds the last answer, and only what has changed need be written.
      */
     default boolean calm(int x, int z, int across, float[] out) { return false; }
 }

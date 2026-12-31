@@ -188,6 +188,12 @@ final class ShadePass {
         String name = String.join(" ", defines);
         return builds.computeIfAbsent(name, n -> new ShaderAhead.Job<>(() -> make(n, defines))).get("shade " + name);
     }
+    /** The builds that share the screen: what stands in air or water, what light goes through, and the sun's rays before them. under: the eye is in water. */
+    private static String opaque(String kind, boolean under, boolean cache, String relief) { return (kind + " OPAQUE" + (under ? " UNDER" : "") + (cache ? " SUN_SPLIT" : "") + relief).trim(); }
+    private static String[] clear(String kind, boolean under) { return (kind + (under ? " CLEAR UNDER" : " CLEAR SUN_WATER")).trim().split(" "); }
+    private static String[] sunPass(String[] land, boolean under, boolean cache, boolean relief) {
+        return (String.join(" ", land) + " OPAQUE SUN_PASS" + (under ? " UNDER" : "") + (!cache ? " ONLY_WATER" : relief ? " RELIEF" : "")).trim().split(" ");
+    }
     /** Which build the others were asked for by. */
     private static String aheadOf;
     /** Will be needed: built on another thread. */
@@ -322,8 +328,9 @@ final class ShadePass {
             frame++;
 
             boolean cache = TraceQuality.radianceCache && !reference && !FURNACE;
-            boolean split = (denoise || up) && !cameraInWater();   // two shaders that share the screen
-            boolean sunPass = split;                               // and the sun's rays before them (SUN_PASS in shade.comp); without the cache only water's
+            boolean under = cameraInWater();
+            boolean split = (denoise || up) && !(under && Boolean.getBoolean("halcyon.oldUnder"));                         // two shaders that share the screen
+            boolean sunPass = split && (cache || !under);                               // and the sun's rays before them (SUN_PASS in shade.comp); without the cache only water's
             if (sunPass) {
                 if (sun == null || sun.width != g.width || sun.height != g.height) {
                     if (sun != null) sun.close();
@@ -397,7 +404,7 @@ final class ShadePass {
                 PrimaryPass.storageImage(writes.get(at + 1), set, 48, pane.view[0], stack);
             }
             vkUpdateDescriptorSets(dev, writes, null);
-            if (far && (split || cameraInWater())) NearAir.prepare(cb, stack, set);
+            if (far && (split || under)) NearAir.prepare(cb, stack, set);
             if (sig) signals.recordInit(cb, stack);
             if (sunPass) sun.recordInit(cb, stack);
             if (panes) pane.recordInit(cb, stack);
@@ -422,7 +429,7 @@ final class ShadePass {
             if (far) kind = "FARLAND " + kind;
             String[] land = far ? new String[]{"FARLAND"} : new String[0];
             String relief = g.relief ? " RELIEF" : "";   // parallax: builds of their own
-            String opaque = ((split ? kind + " OPAQUE" + (sunPass && cache ? " SUN_SPLIT" : "") : kind) + relief).trim();
+            String opaque = split ? opaque(kind, under, cache, relief) : (kind + relief).trim();
             long first = opaque.isEmpty() ? pipeline : build(opaque.split(" "));
             if (far) FarPass.besideShading(cb, slot, stack);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, stack.longs(set), null);
@@ -433,7 +440,7 @@ final class ShadePass {
             pc.putLong(56, far ? FarPass.paramsAddress(slot) : 0);
             vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pc);
             if (sunPass) {   // the cache's bookkeeping that follows waits for it anyway
-                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, !cache ? build(land, "OPAQUE", "SUN_PASS", "ONLY_WATER") : g.relief ? build(land, "OPAQUE", "SUN_PASS", "RELIEF") : build(land, "OPAQUE", "SUN_PASS"));
+                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, build(sunPass(land, under, cache, g.relief)));
                 vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
                 if (!cache) vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             }
@@ -459,7 +466,7 @@ final class ShadePass {
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, first);
             vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
             if (split) {   // each writes its own pixels: no barrier
-                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, build((kind + " CLEAR" + (sunPass ? " SUN_WATER" : "")).split(" ")));
+                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, build(clear(kind, under)));
                 vkCmdDispatch(cb, (g.width + GROUP_X - 1) / GROUP_X, (g.height + GROUP_Y - 1) / GROUP_Y, 1);
             }
             glassBuild = String.join(" ", land) + (cache ? " RADCACHE GLASS_PASS" : " GLASS_PASS");
@@ -470,11 +477,10 @@ final class ShadePass {
             if (far) CloudPass.ahead();
             if ((denoise || up) && !opaque.equals(aheadOf)) {       // what the eye needs on the other side of a water's surface
                 aheadOf = opaque;
-                if (split) ahead((kind + relief).trim().split(" "));
-                else {
-                    ahead((kind + " OPAQUE" + (cache ? " SUN_SPLIT" : "") + relief).trim().split(" "));
-                    ahead((kind + " CLEAR SUN_WATER").split(" "));
-                    if (!cache) ahead(land, "OPAQUE", "SUN_PASS", "ONLY_WATER"); else if (g.relief) ahead(land, "OPAQUE", "SUN_PASS", "RELIEF"); else ahead(land, "OPAQUE", "SUN_PASS");
+                if (split) {
+                    ahead(opaque(kind, !under, cache, relief).split(" "));
+                    ahead(clear(kind, !under));
+                    if (cache || under) ahead(sunPass(land, !under, cache, g.relief));
                 }
             }
             if (far) { NearAir.ahead(); RainPass.ahead(); WaterPass.ahead(); }

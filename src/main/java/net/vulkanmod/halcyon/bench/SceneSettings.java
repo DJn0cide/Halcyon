@@ -8,6 +8,7 @@ import net.vulkanmod.halcyon.rt.SkyQuality;
 import net.vulkanmod.halcyon.rt.OffViewMobs;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
+import net.vulkanmod.halcyon.rt.WaterQuality;
 
 import java.util.Map;
 
@@ -82,6 +83,10 @@ final class SceneSettings {
         SkyQuality.fog = SkyQuality.Fog.parse(System.getProperty("halcyon.fog"));
         SkyQuality.wetGround = Boolean.parseBoolean(System.getProperty("halcyon.wetGround", "true"));
         SkyQuality.precipitation = SkyQuality.Precipitation.parse(System.getProperty("halcyon.precipitation"));
+        WaterQuality.waves = WaterQuality.Waves.parse(System.getProperty("halcyon.waves"));
+        WaterQuality.ripples = WaterQuality.Ripples.parse(System.getProperty("halcyon.ripples"));
+        WaterQuality.light = !"false".equals(System.getProperty("halcyon.waterLight"));
+        WaterQuality.shafts = !"false".equals(System.getProperty("halcyon.waterShafts"));
         boolean packs = TraceQuality.pbrPacks;
         TraceQuality.pbrPacks = pbr;
         TraceQuality.relief = relief;
@@ -138,6 +143,10 @@ final class SceneSettings {
                 case "wetGround" -> SkyQuality.wetGround = Boolean.parseBoolean(value);
                 case "precipitation" -> SkyQuality.precipitation = SkyQuality.Precipitation.parse(value);
                 case "clouds" -> net.vulkanmod.halcyon.rt.PrimaryPass.clouds(Integer.parseInt(value));
+                case "waves" -> WaterQuality.waves = WaterQuality.Waves.parse(value);
+                case "ripples" -> WaterQuality.ripples = WaterQuality.Ripples.parse(value);
+                case "waterLight" -> WaterQuality.light = Boolean.parseBoolean(value);
+                case "waterShafts" -> WaterQuality.shafts = Boolean.parseBoolean(value);
                 case "still" -> still = Boolean.parseBoolean(value);
                 case "moving" -> moving = Boolean.parseBoolean(value);
                 case "late" -> late = Integer.parseInt(value);

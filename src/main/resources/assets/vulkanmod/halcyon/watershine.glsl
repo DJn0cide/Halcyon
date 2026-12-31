@@ -2,8 +2,9 @@
 // water.glsl and declares shineMap.
 const int SHINE_POINTS = 512;
 const float SHINE_NEAR = 64.0, SHINE_WIDE = 256.0;      // blocks across the map's two layers
+// The map stays where it is in the world and goes on at its other side: what was made a frame or two ago still lies right
 float shineLook(vec2 p, float wide, vec2 much, float layer) {
-    return dot(textureLod(shineMap, vec3((p + fp.shine.xy) / wide + 0.5, layer), 0.0).xy, much);
+    return dot(textureLod(shineMap, vec3(fract((p + fp.shine.xy) / wide), layer), 0.0).xy, much);
 }
 // v: from the eye, deep: blocks of water over it, lit: what light loses there, l: to the sun or the moon over the water, wide: blocks a pixel or a cell takes in. 1 on average, never 0.
 float shineAt(vec3 v, float deep, vec3 lit, vec3 l, float wide) {

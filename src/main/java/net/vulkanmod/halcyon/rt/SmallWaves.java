@@ -16,7 +16,8 @@ final class SmallWaves {
     /** Blocks across a cell of gusts (gustAt), how fast each kind goes with the wind: they pass through each other, so no patch stays the same. */
     private static final double[] GUSTS = {620, 130, 37}, PACE = {1.1, 0.95, 0.75};
     private static final int TILES = 256, CELLS = 65536;
-    private final double[] x = new double[3 * WAVES], z = new double[3 * WAVES], omega = new double[3 * WAVES], start = new double[3 * WAVES];
+    private final double[] x = new double[3 * WAVES], z = new double[3 * WAVES], omega = new double[3 * WAVES], start = new double[3 * WAVES], length = new double[3 * WAVES];
+    private final double[] much = new double[WAVES], sum = new double[2];         // of each half: wave_small.comp keeps them apart
     private double windX = 3, windZ = 1, turbulence, now, blownX, blownZ;
 
     SmallWaves() {
@@ -27,7 +28,8 @@ final class SmallWaves {
             x[o] = Math.rint(n * Math.cos(a));
             z[o] = Math.rint(n * Math.sin(a));
             if (x[o] == 0 && z[o] == 0) x[o] = 1;
-            double k = 2 * Math.PI * Math.hypot(x[o], z[o]) / TILE[t];
+            this.length[o] = Math.hypot(x[o], z[o]);
+            double k = 2 * Math.PI * this.length[o] / TILE[t];
             omega[o] = Math.sqrt(G * k + FILM * k * k * k);
             start[o] = 2 * Math.PI * r.nextDouble();
         }
@@ -63,11 +65,10 @@ final class SmallWaves {
     void waves(ByteBuffer b) {
         double wind = Math.max(wind(), 1e-3), wx = windX / wind, wz = windZ / wind;
         for (int t = 0; t < 3; t++) {
-            double[] much = new double[WAVES];
-            double[] sum = new double[2];         // of each half: wave_small.comp keeps them apart
+            sum[0] = sum[1] = 0;
             for (int i = 0; i < WAVES; i++) {
                 int o = t * WAVES + i;
-                double c = 0.5 + 0.5 * (x[o] * wx + z[o] * wz) / Math.hypot(x[o], z[o]);
+                double c = 0.5 + 0.5 * (x[o] * wx + z[o] * wz) / length[o];
                 sum[2 * i / WAVES] += much[i] = 0.05 + c * c * c;
             }
             for (int i = 0; i < WAVES; i++) {

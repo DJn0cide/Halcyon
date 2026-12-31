@@ -120,18 +120,21 @@ final class FarPass {
 
     static long[] table(int w, int h, int format) { return table(w, h, 1, format); }
     /** {image, allocation, view}; with more than one layer a 3D image. */
-    static long[] table(int w, int h, int layers, int format) {
+    static long[] table(int w, int h, int layers, int format) { return table(w, h, layers, format, false); }
+    /** Flat layers beside each other, not a volume: nothing is filtered between them, which costs half. */
+    static long[] sheets(int w, int h, int layers, int format) { return table(w, h, layers, format, true); }
+    private static long[] table(int w, int h, int layers, int format, boolean flat) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            var ii = VkImageCreateInfo.calloc(stack).sType$Default().imageType(layers > 1 ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D).format(format)
-                    .extent(e -> e.width(w).height(h).depth(layers)).mipLevels(1).arrayLayers(1).samples(VK_SAMPLE_COUNT_1_BIT)
+            var ii = VkImageCreateInfo.calloc(stack).sType$Default().imageType(layers > 1 && !flat ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D).format(format)
+                    .extent(e -> e.width(w).height(h).depth(flat ? 1 : layers)).mipLevels(1).arrayLayers(flat ? layers : 1).samples(VK_SAMPLE_COUNT_1_BIT)
                     .tiling(VK_IMAGE_TILING_OPTIMAL).usage(VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)
                     .sharingMode(VK_SHARING_MODE_EXCLUSIVE).initialLayout(VK_IMAGE_LAYOUT_UNDEFINED);
             LongBuffer p = stack.mallocLong(1);
             PointerBuffer pa = stack.mallocPointer(1);
             check(Vma.vmaCreateImage(Vulkan.getAllocator(), ii, VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE), p, pa, null), "far table");
             long image = p.get(0);
-            var vi = VkImageViewCreateInfo.calloc(stack).sType$Default().image(image).viewType(layers > 1 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D).format(format);
-            vi.subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1);
+            var vi = VkImageViewCreateInfo.calloc(stack).sType$Default().image(image).viewType(flat ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : layers > 1 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D).format(format);
+            vi.subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(flat ? layers : 1);
             check(vkCreateImageView(Vulkan.getVkDevice(), vi, null, p), "far table view");
             return new long[]{image, pa.get(0), p.get(0)};
         }
@@ -302,7 +305,7 @@ final class FarPass {
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             // groups of 8 x 4, one wave of 32: twice the rows ImageStage counts with
             land.record(cb, slot, 0, stack, new long[]{SkyPass.skyViewView(), SkyPass.transView(), airTable[2], none, g.view[GBuffer.NORMAL],
-                            signals == null ? none : signals.view[SignalTargets.DIRECT], signals == null ? none : signals.view[SignalTargets.EXTRA], cloudLight(), CloudPass.picture(), FogMap.view(), hits[2], 0, hazeAir.view(0), hazeAir.view(1), WavePass.on() ? WavePass.hitsView() : none, WavePass.on() ? WavePass.smallView() : airTable[2], roundTable[2]},
+                            signals == null ? none : signals.view[SignalTargets.DIRECT], signals == null ? none : signals.view[SignalTargets.EXTRA], cloudLight(), CloudPass.picture(), FogMap.view(), hits[2], 0, hazeAir.view(0), hazeAir.view(1), WavePass.on() ? WavePass.hitsView() : none, WavePass.on() ? WavePass.smallView() : noSheets(cb, stack), roundTable[2]},
                     new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.MOTION], colourView}, SkyPass.ubo(slot), 64, g.width, g.height * 2, push);
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
             AccelFrame.stamp(cb, slot, AccelFrame.FAR + 1);
@@ -311,6 +314,13 @@ final class FarPass {
             failed = true;
             t.printStackTrace();
         }
+    }
+
+    private static long[] empty;
+    /** Where a shader wants sheets and there are none. */
+    private static long noSheets(VkCommandBuffer cb, MemoryStack stack) {
+        if (empty == null) CloudPass.toGeneral(cb, stack, empty = sheets(1, 1, 2, VK_FORMAT_R16G16B16A16_SFLOAT));
+        return empty[2];
     }
 
     private static void drop(long[] t) {
@@ -322,8 +332,8 @@ final class FarPass {
     static void close() {
         if (land != null) {
             land.close(); walk.close(); bareWalk.close(); beam.close(); air.close(); round.close(); shadows.close(); hazeSun.close(); hazeAir.close();
-            for (long[] t : new long[][]{airTable, roundTable, sunTable, beams, hits}) drop(t);
-            hits = null;
+            for (long[] t : new long[][]{airTable, roundTable, sunTable, beams, hits, empty}) drop(t);
+            hits = empty = null;
             for (int i = 0; i < params.length; i++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), params[i], paramAlloc[i]);
             land = null;
             params = null;

@@ -16,8 +16,8 @@ void main() {
 }
 #else
 layout(set = 0, binding = 0) uniform sampler2D gHitT;
-layout(set = 0, binding = 1) uniform sampler3D seaMap;
-layout(set = 0, binding = 2) uniform sampler3D foam;
+layout(set = 0, binding = 1) uniform sampler2DArray seaMap;
+layout(set = 0, binding = 2) uniform sampler2DArray foam;
 layout(set = 0, binding = 3) uniform sampler2D lace;
 layout(set = 0, binding = 4) uniform sampler2D transLut;
 layout(set = 0, binding = 5) uniform sampler3D air;
@@ -43,7 +43,7 @@ const int LOOKS = 16;
 float sprayAt(vec2 p) {
     float r = max(abs(p.x), abs(p.y));
     int c = r < 0.45 / wp.square[0].w ? 0 : 1;
-    return textureLod(foam, vec3((p + wp.square[c].xy - mod(wp.foamBy.xy, wp.square[c].z)) * wp.square[c].w, (float(c) + 0.5) / float(SEA_SQUARES)), 0.0).g;
+    return textureLod(foam, vec3((p + wp.square[c].xy - mod(wp.foamBy.xy, wp.square[c].z)) * wp.square[c].w, float(c)), 0.0).g;
 }
 
 void main() {

@@ -116,6 +116,17 @@ lattice for every pixel was 0.3). The game's own dark `UNDERWATER` particles sta
 **Colours apart** (`seenThrough` in `denoise_filter.comp`, the last pass). Red and blue of what is seen through water are read a little beside green, twice the natural width, 10 pixels at most. What the
 surface mirrors stays as it is.
 
+## What is only done when needed (optimised 2026-12-31)
+- **Is water in view?** `sea.comp` reports what it saw (`SeenWater`: any water, the sea's waves, water close by); the CPU reads it two or three frames later (`WavePass`). The wave maps, foam, spray, ripple tiles and the light map
+  are made only then, else every 30 to 36 frames, so that nothing starts from nothing when the eye turns.
+- **The sea walk** ends at once for pixels that look from over all crests at something over them, and where far land hides the sea (`limitOf` 0 there). `seaHit` is written only where the top bits of `IDS` are 1.
+- **An eye in water** is shaded in parts like one in air (`UNDER` in `shade.comp`: OPAQUE, CLEAR, SUN_PASS): what stands in the water starts from the first rays' hit. It used to be traced a second time, through all the kelp.
+  `ShaderAhead` builds the other side's shaders. `-Dhalcyon.oldUnder=true`: the old way, to compare.
+- **Light map**: fixed to the world, wraps every 256 blocks; the wide layer is made in two halves by turns.
+- **Ripples** rest after 20 s without anything that moves in the water, and without rain.
+- **CPU**: limits, shelter and columns are sent only when their `version` changed. Geoforge's `CalmGrid.area` looks at every eighth row while all is at rest.
+- Tried, not kept: only the wave trains that count, packed side by side in `wave_map.comp` (`SUM`): slower in a storm, no faster in a calm.
+
 ## Behind glass
 Plain and stained glass is no surface for the first rays (`primary.comp`, up to 8 panes): what is behind it is lit, denoised and gets its waves, haze, fog and clouds as without it. The image `PANE` keeps the tint, the first pane's distance and side;
 `shade.comp` (`GLASS_PASS`) traces what that pane mirrors, one ray lit by the radiance cache; `GlassPass` / `glass_lay.comp` lay both over the picture after the clouds. The solid texels of a glass block are plain ground.
@@ -159,6 +170,7 @@ The raster draws them over the finished picture up to the first water or ice (`f
 - **Loaded water stands a ninth of a block lower than far land's.** At the edge a ray over it hits the far column's side, and so did the mirror's ray: a bright line one pixel high. `farLight` takes such a side for the top, `farBeyond` lifts the mirror's ray.
 - The edge also showed because far land used a shorter formula for how much water mirrors (`waterMirror` is the full one, for both) and counted light thrown back by the ground.
 - Rays slip through between the water faces of two sections now and then: bright dots of bed on dark water. The faces overlap by 1/1024 block at the sections' edges (`FluidRenderer`).
+- **`-Dhalcyon.waveLog=true` makes a frame of 40 to 60 ms every 5 s** (it looks for the highest point of the sea): never judge the longest frame with it on. `seaWind` and a scene's `weather:` also cost CPU the game does not have.
 - When you look for the cause of a wrong pixel in water: colour the suspects (far land's side, top, `len`) and look. Two guesses were wrong before that.
 
 ## Not done

@@ -7,7 +7,7 @@ float smallLong(float down) { return pow(max(abs(down), 0.02), -0.75); }
 vec4 smallPatch(int i, ivec2 c, vec2 rel) {
     uint h = smallHash(c & 127);
     float a = 0.9 * (float(h >> 8 & 255u) / 255.0 - 0.5), si = sin(a), co = cos(a);
-    vec4 g = textureLod(smallMap, vec3(vec2(co * rel.x - si * rel.y, si * rel.x + co * rel.y) + smallPart(h), (float(i) + 0.5) / 6.0), 0.0);
+    vec4 g = textureLod(smallMap, vec3(vec2(co * rel.x - si * rel.y, si * rel.x + co * rel.y) + smallPart(h), float(i)), 0.0);
     if (i > 2) return g;             // heights
     return vec4(co * g.x + si * g.y, co * g.y - si * g.x, co * g.z + si * g.w, co * g.w - si * g.z);
 }
@@ -16,9 +16,11 @@ vec4 smallTileAt(int i, vec2 v) {
     ivec2 c = ivec2(floor(s));
     bool upper = f.x + f.y >= 1.0;
     vec3 w = upper ? vec3(f.x + f.y - 1.0, 1.0 - f.x, 1.0 - f.y) : vec3(1.0 - f.x - f.y, f.y, f.x);
-    w *= w;
-    vec4 sum = w.x * (upper ? smallPatch(i, c + 1, r - vec2(1.5, 1.0)) : smallPatch(i, c, r))
-             + w.y * smallPatch(i, c + ivec2(0, 1), r - vec2(0.5, 1.0)) + w.z * smallPatch(i, c + ivec2(1, 0), r - vec2(1.0, 0.0));
+    w = max(w * w - 0.01, 0.0);          // a corner that gives next to nothing is not looked at: every fifth
+    vec4 sum = vec4(0.0);
+    if (w.x > 0.0) sum += w.x * smallPatch(i, upper ? c + 1 : c, upper ? r - vec2(1.5, 1.0) : r);
+    if (w.y > 0.0) sum += w.y * smallPatch(i, c + ivec2(0, 1), r - vec2(0.5, 1.0));
+    if (w.z > 0.0) sum += w.z * smallPatch(i, c + ivec2(1, 0), r - vec2(1.0, 0.0));
     return sum / length(w);
 }
 vec4 smallTile(int i, vec2 p) { int t = i % 3; return smallTileAt(i, wp.smallAt[t].xy + p * wp.smallAt[t].z); }

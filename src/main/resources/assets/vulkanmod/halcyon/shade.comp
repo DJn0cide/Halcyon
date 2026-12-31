@@ -253,7 +253,10 @@ const uint DEEP_WALK = 2u;
 // (docs/plans/M4/water.md); a deeper stack is passed straight through.
 // With the camera in the air the pass runs as two shaders (ShadePass): OPAQUE for all but water and glass, CLEAR for those. In one, every pixel pays for the
 // registers of the walk through water: 206 vector registers and some spilled to memory.
-#ifdef OPAQUE
+// UNDER: the eye is in water. What stands in it is shaded as in air, from the first rays' hit, with the water's share taken off (they once were traced anew here, through all the kelp).
+#ifdef UNDER
+bool camWater() { return true; }
+#elif defined(OPAQUE)
 bool camWater() { return false; }
 #else
 bool camWater() { return (pc.flags & 2u) != 0u; }
@@ -341,7 +344,7 @@ float entryWeight(LightEntry e, vec3 o, vec3 n) { float w = lightWeight(wrapped(
 float entryWeight(LightEntry e, vec3 o, vec3 n) { return lightWeight(wrapped(e.centre - lights.origin.xyz - o), e.h, n, e.level, e.power); }
 #endif
 
-#if defined(AIR_RAYS) || !defined(OPAQUE)
+#if defined(AIR_RAYS) || !defined(OPAQUE) || defined(UNDER)
 #define LAMP_FAR
 float gLampFar;      // how far off the lamp was that blockLight picked
 #endif
@@ -747,7 +750,8 @@ vec3 waterSun(vec3 o, float deep, float sine) { return 0.98 * exp(-waterAt(o).li
 vec3 waterSky(vec3 o, float deep) { return deep < 0.0 ? vec3(1.0) : 0.95 * exp(-waterAt(o).lit * (deep * WATER_SKY)); }
 // Where the eye's ray gives up because water has swallowed nearly all, nothing may end at an edge.
 float waterFade(float t, float reach) { return 1.0 - smoothstep(0.6, 1.0, t / reach); }
-#if defined(FARLAND) && defined(SIGNALS) && !defined(OPAQUE)
+#if defined(FARLAND) && defined(SIGNALS) && (!defined(OPAQUE) || defined(UNDER))
+#define WATER_SHINE
 // The pattern of the waves in the sun's light on what the eye sees in water (watershine.glsl). It goes into the colour the denoiser leaves alone, not into the light it averages over many frames:
 // it moves too fast for that. deep: blocks of water over the place, got: what arrives there of the sun, over: that is said of the surface above, not of the place; seen: blocks from the eye
 float waterShine(vec3 p, vec3 n, float deep, float got, bool over, float seen) {
@@ -806,7 +810,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
     gFlatLeaf = !gSeen;
     // block light first: its one result waits for the sun's ray, not the sun's many for the lamp's (registers, see blockLight)
     vec3 blk = (skip & 1u) == 0u ? diffuse * (blockLight(o, n) + heldLight(o, n, gSeen, 0.0)) : vec3(0.0);
-#ifndef OPAQUE
+#if !defined(OPAQUE) || defined(UNDER)
     if (gMedium) blk *= exp(-gSigma * gLampFar);      // a lamp under water does not shine far
 #endif
 #ifdef SIGNALS
@@ -839,7 +843,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
         if (nl > 0.0 && (!gSeen || dot(gFace, L) >= 0.0)) {   // a bump may face the part of the sun that is below the surface itself: north and south walls, where it only grazes
 #ifdef SUN_SPLIT
             // a bounce that landed where the cache knows nothing yet (a few frames in a new place) gets a plain ray: the leaves' and the water's part would cost the whole shader
-            vec3 T = gSeen ? sunKnown() : sunk * visibility(o, L, F.atlas.w);
+            vec3 T = gSeen ? sunk * sunKnown() : sunk * visibility(o, L, F.atlas.w);
 #else
             bool wet;
             vec3 used;
@@ -865,7 +869,7 @@ vec3 directLight(vec3 o, vec3 n, vec3 v, Surf s, uint skip) {
             // leaves and plants: light that reaches the back, tinted by the surface, from a ray that starts behind it (o stands
             // gPad in front, so twice that back; water and glass on the way count, or kelp would get the full sun)
 #ifdef SUN_SPLIT
-            vec3 T = sunKnown();
+            vec3 T = sunk * sunKnown();
 #else
             vec3 behind = o - n * (gPad * (2.0 + max(dot(n, v), 0.0)));   // o stands gPad * (1 + n.v) off the surface (standOff), so this is gPad behind it
             bool wet;
@@ -898,7 +902,7 @@ vec3 wholeAlbedo(Surf s, float nv) {
 vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
     vec3 sum = vec3(0.0);
     bool specPrev = false;
-#ifndef OPAQUE
+#if !defined(OPAQUE) || defined(UNDER)
     gDeep = gMedium && !furnace() && gTop > NO_WATER ? max(gTop - vo.y, 0.0) : -1.0;
     float drowned = gDeep;
 #endif
@@ -992,7 +996,7 @@ vec3 shadePath(vec3 vo, vec3 vn, vec3 V, Surf cur, vec3 throughput) {
         if (!bounceHit) {
             if (furnace()) sum += throughput * weight;
             else if (openSky(vo, S, bounceLength())) {
-#ifndef OPAQUE
+#if !defined(OPAQUE) || defined(UNDER)
                 if (b == 0u) weight *= waterSky(vo, drowned);
 #endif
                 sum += throughput * weight * skyFrom(vo, S, SOFT_SKY);
@@ -1867,6 +1871,12 @@ void main() {
 #endif
     vec3 sl = sunLight(), ml = moonLight(), T = vec3(0.0);
     bool useSun = lum(sl) >= lum(ml);
+#ifdef UNDER
+    if (kind == KIND_WATER) return;        // from below nobody asks
+    float top = kind == KIND_HAND ? NO_WATER : eyeTop(F.camPos.xyz);
+    gNoCull = true;
+    if (kind != KIND_HAND && t >= lightReach(vec3(1.0), waterAt(F.camPos.xyz).see)) return;
+#endif
     if (kind == KIND_WATER) {      // for the light water itself sends out and the sun's glow on it (water_glow.comp, splitWalk): no denoiser follows there, so by the middle of the disc, sharp as on far water
         vec3 mid = useSun ? sky.sunDir.xyz : sky.moonDir.xyz;
         if (lum(useSun ? sl : ml) > 1e-5 && mid.y > 0.0) {
@@ -1907,6 +1917,9 @@ void main() {
         vec3 o = F.camPos.xyz + dir * t + (n - dir) * gPad;
         if (through) o -= n * (gPad * (2.0 + max(-dot(n, dir), 0.0)));
         float open = farSun(o);
+#ifdef UNDER
+        if (top > NO_WATER && lum(max(sl, ml) * waterSun(o, max(top - o.y, 0.0), (useSun ? sky.sunDir.y : sky.moonDir.y))) <= 1e-5) open = 0.0;       // in the dark of the deep no ray looks for the sun
+#endif
         if (open <= 0.0 || rockAbove(o, L)) { imageStore(gSun, px, uvec4(0u)); return; }
 #ifdef RELIEF
         // the side of a column turned away from the sun, or a place behind another column; the denoiser must know both, it only sees the face's normal.
@@ -1920,6 +1933,9 @@ void main() {
         bool wet;
         vec3 used;
         T = sunVisibility(o, L, Lw, F.atlas.w, distance(o, F.camPos.xyz) > 48.0 ? 0.0 : pc.leafLight, through, wet, used);
+#ifdef UNDER
+        if (top <= NO_WATER)       // else directLight takes off what the water over it swallows: 11 bits are too few for the dark
+#endif
         if (wet && lum(T) > 0.0) T *= waterTransmit(o, used, F.atlas.w, false, vec3(0.0));
         T *= open;
     }
@@ -1942,6 +1958,9 @@ void main() {
     uint kind = imageLoad(gIds, px).r & 255u;
 #if defined(OPAQUE) || defined(CLEAR)
     bool clear = t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS);
+#ifdef UNDER
+    clear = clear || t < 0.0;      // water without an end
+#endif
 #ifdef OPAQUE
     if (clear) return;
 #else
@@ -1963,6 +1982,24 @@ void main() {
         gSplit = true;
         rad = vec3(0.0);   // the denoiser writes the picture
 #endif
+#if defined(UNDER) && !defined(OPAQUE)
+#ifndef SPLIT_WALK
+    } else if (t >= 0.0) {
+        rad = transparentWalk(F.camPos.xyz, dir, true);
+#endif
+    } else {       // the first rays met nothing: what is left is far land under water, or the dark
+        rad = furnace() ? vec3(1.0) : vec3(0.0);
+#ifdef FARLAND
+        vec3 sig = waterAt(F.camPos.xyz).see, land;
+        float far_, way;
+        if (!furnace() && farBeyond(F.camPos.xyz, dir, true, 0.0, lightReach(vec3(1.0), sig), land, far_, way)) rad = land * exp(-sig * way);
+#endif
+#ifdef SIGNALS
+        gModD = gModS = vec3(0.0);
+        gSigX = rad;
+#endif
+    }
+#else
 #ifndef OPAQUE
     } else if (camWater() && kind != KIND_HAND || (t >= 0.0 && (kind == KIND_WATER || kind == KIND_GLASS))) {
         rad = transparentWalk(F.camPos.xyz, dir, camWater());   // the G-buffer's first hit is not used: the walk traces its own
@@ -1988,14 +2025,37 @@ void main() {
             gFace = n;
         }
         gMedium = false;
-        vec3 sum = shadePath(o, n, -dir, cur, vec3(1.0));
-        gBump = gFace = vec3(0.0);
         vec3 glow = albedo * (EMIT_RADIANCE * (imageLoad(gMaterial, px).b * imageLoad(gMaterial, px).b));   // a glowing block seen directly
+#ifdef UNDER
+        vec3 left = vec3(1.0), sum = vec3(0.0);
+        if (kind != KIND_HAND) {
+            Water w = waterAt(F.camPos.xyz);
+            float reach = lightReach(left, w.see);
+            left = furnace() ? left : exp(-w.see * t) * waterFade(t, reach);
+            gMedium = true; gSigma = waterAt(o).lit; gTop = eyeTop(F.camPos.xyz);
+        }
+        glow *= left;
+        if (lum(left) > 0.0) {      // else the water has swallowed it
+            sum = left * shadePath(o, n, -dir, cur, vec3(1.0));
+#ifdef SIGNALS
+            gDC *= left; gSC *= left;
+#ifdef WATER_SHINE
+            if (kind != KIND_HAND && gTop > NO_WATER) gDC *= waterShine(o, n, gTop - o.y, gSigVis, false, t);
+#endif
+        } else {
+            gDC = gSC = vec3(0.0);
+#endif
+        }
+#else
+        vec3 sum = shadePath(o, n, -dir, cur, vec3(1.0));
+#endif
+        gBump = gFace = vec3(0.0);
         rad = furnace() ? sum : sum + glow;
 #ifdef SIGNALS
         gModD = gDC; gModS = gSC; gSigX = furnace() ? vec3(0.0) : glow;
 #endif
     }
+#endif
 
     if (reference) {
         vec3 prev = imageLoad(accum, px).rgb;

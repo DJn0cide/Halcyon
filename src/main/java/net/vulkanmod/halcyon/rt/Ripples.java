@@ -29,7 +29,7 @@ final class Ripples {
     /** How much of the water a body takes the place of shows as a wave. */
     private static final double PUSH = 0.4;
     /** Blocks looked at in a frame, about. */
-    private static final int LOOKS = 2500;
+    private static final int LOOKS = 1000;
     static final int OPEN = 1 << 20;
     /** Dev: a boat and a swimmer that are not there go round before the eye. */
     private static final boolean TEST = Boolean.getBoolean("halcyon.rippleTest");
@@ -43,13 +43,19 @@ final class Ripples {
     private final float[] rows = new float[12 * MOST];
     private int count, frame, cursor, cornerX, cornerZ, wet;
     private boolean anew = true, known;
+    private int version;             // goes up when a column changes or the square moves
+    private int[] written = new int[0];       // which one each frame in flight has
     private long clock;
     private int steps;
     private double turned;
+    /** Seconds since something last moved the water: after REST of them the last wave has run out (still in ripples.comp), and nothing is worked out or looked up until the next. */
+    private double quiet = REST;
+    private static final double REST = 20;
 
     /** The runs of ripples.comp this frame wants; 0: there is no water close by, or time stands still. */
     int steps() { return steps; }
-    void forget() { anew = true; known = false; bodies.clear(); java.util.Arrays.fill(column, 0); wet = 0; }
+    void forget() { quiet = REST; anew = true; known = false; bodies.clear(); java.util.Arrays.fill(column, 0); wet = 0; version++; }
+    void lost() { java.util.Arrays.fill(written, -1); }
 
     static int code(double height, boolean open) { return Math.clamp(Math.round((height + 1024) * 64), 1, OPEN - 1) | (open ? OPEN : 0); }
     static double height(int code) { return (code & OPEN - 1) / 64.0 - 1024; }
@@ -57,29 +63,35 @@ final class Ripples {
     static int stepsFor(double dt, double apart) { return dt <= 0 ? 0 : (int) Math.clamp(Math.ceil(FAST * dt / (STRIDE * apart)), 1, STEPS); }
 
     /** Once a frame. dt: seconds since the last; points, reach: the player's choice. */
-    void put(ByteBuffer b, ClientLevel level, double x, double y, double z, double dt, int points, int reach, float rain, Waves waves) {
+    void put(ByteBuffer b, int slot, ClientLevel level, double x, double y, double z, double dt, int points, int reach, float rain, Waves waves) {
         int start = b.position(), side = 2 * reach, cx = Mth.floor(x) - reach, cz = Mth.floor(z) - reach, dx = cx - cornerX, dz = cz - cornerZ;
         if (TEST) { long n = System.nanoTime(); dt = clock == 0 ? 0 : Math.min((n - clock) * 1e-9, 0.25); clock = n; }
         if (points == 0) { steps = 0; forget(); b.position(start + BYTES); b.putFloat(start + 8, 0); return; }
         if (Math.abs(dx) >= side || Math.abs(dz) >= side) forget();
         look(level, cx, cz, side, y);
+        if (dx != 0 || dz != 0) version++;
         cornerX = cx;
         cornerZ = cz;
+        if (written.length <= slot) { int was = written.length; written = java.util.Arrays.copyOf(written, slot + 1); java.util.Arrays.fill(written, was, slot + 1, -1); }
         double apart = (double) side / points;
         gather(level, x, y, z, reach, Math.max(1.5 * apart, 0.15), dt, waves);
-        steps = wet == 0 ? 0 : stepsFor(dt, apart);
+        quiet = count > 0 || rain > 0 ? 0 : quiet + dt;
+        boolean rests = wet == 0 || quiet >= REST;
+        steps = rests ? 0 : stepsFor(dt, apart);
+        if (rests) anew = true;
         double step = steps == 0 ? 0 : Math.min(dt / steps, STRIDE * apart / FAST);
-        b.putFloat((float) (x - cx)).putFloat((float) (z - cz)).putFloat((float) apart).putFloat(1f / side);
+        b.putFloat((float) (x - cx)).putFloat((float) (z - cz)).putFloat(rests ? 0 : (float) apart).putFloat(1f / side);
         b.putFloat((float) step).putFloat(rain).putFloat(count).putFloat(frame & 0xFFFF);
         int per = points / side;           // the square goes on by whole blocks, so by whole points
         b.putInt(dx * per).putInt(dz * per).putInt(anew ? 1 : 0).putInt(points);
         b.putInt(0).putInt(0).putInt(0).putInt(0);
         for (int i = 0; i < 12 * count; i++) b.putFloat(rows[i]);
         b.position(start + BYTES - 4 * COLUMNS * COLUMNS);
-        for (int j = 0; j < side; j++) {
+        if (written[slot] != version) for (int j = 0; j < side; j++) {
             int at = b.position() + 4 * j * COLUMNS;
             for (int i = 0; i < side; i++) b.putInt(at + 4 * i, column[index(cx + i, cz + j)]);
         }
+        written[slot] = version;
         b.position(start + BYTES);
         if (steps > 0) anew = false;
         frame++;
@@ -117,7 +129,8 @@ final class Ripples {
     private void set(ClientLevel level, int x, int z, double y) {
         if (chunk == null || chunk.getPos().x != x >> 4 || chunk.getPos().z != z >> 4 || chunk.getLevel() != level) chunk = level.getChunkSource().getChunk(x >> 4, z >> 4, ChunkStatus.FULL, false);
         looked += 2;
-        column[index(x, z)] = chunk == null ? 0 : water(chunk, x, z, Mth.floor(y));
+        int c = chunk == null ? 0 : water(chunk, x, z, Mth.floor(y)), at = index(x, z);
+        if (column[at] != c) { column[at] = c; version++; }
         if (chunk != null && chunk.isEmpty()) chunk = null;
     }
 

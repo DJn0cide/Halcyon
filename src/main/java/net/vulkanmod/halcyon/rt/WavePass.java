@@ -11,6 +11,7 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.util.vma.Vma;
 import org.lwjgl.vulkan.VkCommandBuffer;
+import org.lwjgl.vulkan.VkMemoryBarrier;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -28,8 +29,9 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
  */
 final class WavePass {
     static final int PARAM_BYTES = 32;       // sea and shine in farparams.glsl
+    private static final int SQUARES = 4;
     private static final int SMALL = SmallWaves.WAVES, SMALL_POINTS = 256, LACE_POINTS = 512, SHINE_POINTS = 512, FOAM_BYTES = 7 * 16;
-    private static final int SQUARES = 4, HEAD = 16 + 16 * SQUARES + 16 + 32 + 16 * (3 + 1 + 3 + 1 + 3 * SMALL) + 16 * SeaState.TRAINS + Hulls.BYTES + 4 * Hulls.MOST + FOAM_BYTES, BYTES = HEAD + 4 * (SeaState.PLACES * SeaState.PLACES * SeaState.TRAINS + SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR + 2 * SeaState.PLACES * SeaState.PLACES + Shelter.SIZE * Shelter.SIZE) + Ripples.BYTES;
+    private static final int HEAD = 16 + 16 * SQUARES + 16 + 32 + 16 * (3 + 1 + 3 + 1 + 3 * SMALL) + 16 * SeaState.TRAINS + Hulls.BYTES + 4 * Hulls.MOST + FOAM_BYTES, BYTES = HEAD + 4 * (SeaState.PLACES * SeaState.PLACES * SeaState.TRAINS + SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR + 2 * SeaState.PLACES * SeaState.PLACES + Shelter.SIZE * Shelter.SIZE) + Ripples.BYTES;
     private static final float[] STEP = {0.25f, 1, 4, 16};
     /** Steeper than this waves hardly are: how far a ray may go without a look. */
     private static final float SLOPE = 0.6f;
@@ -58,6 +60,25 @@ final class WavePass {
     private static final long[][] foams = new long[2][];        // of this frame and the last, by turns
     private static final Foam history = new Foam();
     private static final Ripples near = new Ripples();
+    private static final long[] spent = new long[4];     // for the log: time on the render thread, in ns, and the frames it is of
+    private static long spentRipples;
+    /** What sea.comp met in a frame, for each in flight: any water, the sea's waves, water close by. Maps nobody sees stand still but for a look now and then; when water comes into the picture they
+     * are old for the two or three frames the card is behind, and nobody can have seen that they stood. */
+    private static long[] seen;
+    private static final int SEEN = 16, REST = 30;
+    private static boolean needSea, needTiles, needShine;
+    private static boolean shineAnew;
+    private static int shineTurn;
+    private static int restSea, restTiles, restShine;
+    /** World places of the squares' corners when their map was made; the first of the four that has waves in it, and of the last frames: two runs over a calm square leave it empty. */
+    private static final double[] cornerX = new double[SQUARES], cornerZ = new double[SQUARES];
+    private static final int[] firstWas = new int[4];
+    private static int first, firstOf = -1;
+    private static final int[] highOf = new int[2];
+    /** Of each frame in flight: which limits and which shelter its buffer holds. */
+    private static int[] limitsOf, shelterOf;
+    private static float[] none;
+    private static final double[] lengths = new double[SeaState.TRAINS];
     private static ImageStage ripple;
     private static long[][] skin;         // the ripples of this step and the last, by turns
     private static int skinOf, skinTurn;
@@ -142,6 +163,8 @@ final class WavePass {
                 from = s;
                 state = new SeaState();
                 s.trains(kx, kz, omega, phase);
+                for (int i = 0; i < lengths.length; i++) lengths[i] = 2 * Math.PI / Math.hypot(kx[i], kz[i]);
+                stale();
             }
             if (worker == null) worker = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "Halcyon waves"); t.setDaemon(true); t.setPriority(Thread.MIN_PRIORITY); return t; });
             long n = System.nanoTime();
@@ -149,17 +172,31 @@ final class WavePass {
             if (!asked) now = STILL >= 0 ? STILL : s.seconds();       // else as eye() had it: one moment for the whole frame
             asked = false;
             last = n;
+            spent[0] -= n;
             state.drawn = quality != WaterQuality.Waves.FLAT;
             state.update(level, s, worker, x, z, dt, HazeAir.fixedWind());
             small.update(dt, now);
+            long n1 = System.nanoTime();
             state.shelter.update(worker, x, z, dt, small.windX(), small.windZ(), s.level());
+            long n2 = System.nanoTime();
             if (buffer == null) init();
             layOut();
+            needed(slot, x, z);
             write(slot, x, y, z, s.level());
             b.putFloat(at, (float) (s.level() - y)).putFloat(at + 4, highest() / 2).putFloat(at + 8, PrimaryPass.waterRow()).putFloat(at + 12, among == 0 ? 1 : among);
-            b.putFloat(at + 16, (float) (x - Math.floor(2 * x) / 2)).putFloat(at + 20, (float) (z - Math.floor(2 * z) / 2)).putFloat(at + 24, WaterQuality.light ? 1 : 0);
+            b.putFloat(at + 16, (float) (x - 256 * Math.floor(x / 256))).putFloat(at + 20, (float) (z - 256 * Math.floor(z / 256))).putFloat(at + 24, WaterQuality.light ? 1 : 0);
             on = true;
-            if (LOG && n - logged > 5_000_000_000L) { logged = n; Initializer.LOGGER.info("Halcyon: waves {}, {}", text(), around(x, z)); }
+            long n3 = System.nanoTime();
+            spent[0] += n1; spent[1] += n2 - n1; spent[2] += n3 - n2; spent[3]++;
+            if (LOG && n - logged > 5_000_000_000L) {
+                logged = n;
+                Initializer.LOGGER.info("Halcyon: waves cost a frame {} us for the sea, {} for the shelter, {} to write, {} of it ripples", spent[0] / 1000 / spent[3], spent[1] / 1000 / spent[3], spent[2] / 1000 / spent[3], spentRipples / 1000 / spent[3]);
+                long count = spent[3];
+                java.util.Arrays.fill(spent, 0);
+                spentRipples = 0;
+                Initializer.LOGGER.info("Halcyon: of the sea's time {} us the strengths, {} the limits, {} of it chunks looked at", state.spentStrengths / 1000 / count, state.spentLimits / 1000 / count, state.spentScan / 1000 / count);
+                state.spentStrengths = state.spentLimits = state.spentScan = 0;
+                Initializer.LOGGER.info("Halcyon: waves {}, {}", text(), around(x, z)); }
         } catch (Throwable t) {
             failed = true;
             Initializer.LOGGER.error("Halcyon: the sea stays flat from now on", t);
@@ -180,61 +217,112 @@ final class WavePass {
     private static void write(int slot, double x, double y, double z, double level) {
         ByteBuffer b = MemoryUtil.memByteBuffer(ptr[slot], BYTES).order(ByteOrder.nativeOrder());
         b.putFloat((float) (level - y)).putFloat(highest() / 2 + 0.01f).putFloat(PrimaryPass.waterRow()).putFloat(SLOPE);
-        for (float s : STEP) {
-            float step = s * quality.spacing;
-            double cx = (Math.floor(x / step) - quality.points / 2.0) * step, cz = (Math.floor(z / step) - quality.points / 2.0) * step;      // whole points: they stay where they are in the world
-            b.putFloat((float) (x - cx)).putFloat((float) (z - cz)).putFloat(step).putFloat(1 / (step * quality.points));
+        for (int c = 0; c < SQUARES; c++) {
+            float step = STEP[c] * quality.spacing;
+            if (needSea || c < first) {
+                cornerX[c] = (Math.floor(x / step) - quality.points / 2.0) * step;      // whole points: they stay where they are in the world
+                cornerZ[c] = (Math.floor(z / step) - quality.points / 2.0) * step;
+            }
+            b.putFloat((float) (x - cornerX[c])).putFloat((float) (z - cornerZ[c])).putFloat(step).putFloat(1 / (step * quality.points));
         }
         b.putFloat((float) (x / WaterSource.PLACE - state.placeX)).putFloat((float) (z / WaterSource.PLACE - state.placeZ)).putFloat((float) (1 / WaterSource.PLACE)).putFloat(quality.points);
         b.putFloat((float) (x / SeaState.NEAR_STEP - state.nearX - 0.5)).putFloat((float) (z / SeaState.NEAR_STEP - state.nearZ - 0.5)).putFloat(1f / SeaState.NEAR_STEP).putFloat(quality.steps);
         boolean far = !Double.isNaN(state.farX);
         b.putFloat(far ? (float) ((x - state.farX) / SeaState.FAR_STEP) : 0).putFloat(far ? (float) ((z - state.farZ) / SeaState.FAR_STEP) : 0).putFloat(1f / SeaState.FAR_STEP).putFloat((float) (now - 1536 * Math.floor(now / 1536)));      // whole turns of runningwater.glsl
-        history.put(b, x, z, now, STEP, quality.spacing, quality.points, small.windX(), small.windZ(), foamNew);
-        foamNew = false;
+        history.put(b, x, z, now, STEP, quality.spacing, quality.points, small.windX(), small.windZ(), foamNew, needSea && first < SQUARES, first);
+        if (needSea && first < SQUARES) foamNew = false;
         boolean flat = quality == WaterQuality.Waves.FLAT;
         small.put(b, x, z);
         state.shelter.put(b, x, y, z);
-        small.waves(b);
+        if (needTiles) small.waves(b); else b.position(b.position() + 3 * 16 * SMALL);
         for (int i = 0; i < SeaState.TRAINS; i++) {
             double p = kx[i] * x + kz[i] * z - omega[i] * now + phase[i];
-            b.putFloat((float) kx[i]).putFloat((float) kz[i]).putFloat((float) (p - 2 * Math.PI * Math.floor(p / (2 * Math.PI)))).putFloat((float) (2 * Math.PI / Math.hypot(kx[i], kz[i])));
+            b.putFloat((float) kx[i]).putFloat((float) kz[i]).putFloat((float) (p - 2 * Math.PI * Math.floor(p / (2 * Math.PI)))).putFloat((float) lengths[i]);
         }
         Hulls.put(b, b.position());
         b.position(b.position() + Hulls.BYTES);
         Hulls.speeds(b, x, z, history.dt());
         var f = b.asFloatBuffer();
-        f.put(state.strong).put(flat ? new float[state.limits.length] : state.limits);
-        if (flat) f.put(new float[2 * SeaState.PLACES * SeaState.PLACES]); else state.steep(kx, kz, f);
+        f.put(state.strong);
+        if (limitsOf[slot] != state.version) f.put(flat ? none : state.limits); else f.position(f.position() + state.limits.length);
+        limitsOf[slot] = state.version;
+        f.put(flat ? none : state.steep(kx, kz), 0, 2 * SeaState.PLACES * SeaState.PLACES);
         b.position(b.position() + 4 * f.position());
-        b.asIntBuffer().put(state.shelter.cells());
+        int shelter = state.shelter.version();
+        if (shelterOf[slot] != shelter) b.asIntBuffer().put(state.shelter.cells);
+        shelterOf[slot] = shelter;
         b.position(b.position() + 4 * Shelter.SIZE * Shelter.SIZE);
-        near.put(b, of, x, y, z, history.dt(), WaterQuality.ripples.points, WaterQuality.rippleDistance, RainPass.ringing(),
+        long before = System.nanoTime();
+        near.put(b, slot, of, x, y, z, history.dt(), WaterQuality.ripples.points, WaterQuality.rippleDistance, RainPass.ringing(),
                 (px, pz, at) -> flat || Math.abs(at - level) > 0.2 ? 0 : state.heightAt(px, pz, kx, kz, omega, phase, now));
+        spentRipples += System.nanoTime() - before;
         Vma.vmaFlushAllocation(Vulkan.getAllocator(), alloc[slot], 0, BYTES);
+    }
+
+    /** What this frame makes anew, from what the last one the card is done with has met. */
+    private static void needed(int slot, double x, double z) {
+        ByteBuffer b = MemoryUtil.memByteBuffer(seen[2] + (long) SEEN * slot, SEEN).order(ByteOrder.nativeOrder());
+        Vma.vmaInvalidateAllocation(Vulkan.getAllocator(), seen[1], (long) SEEN * slot, SEEN);
+        boolean in = among != 0 || ShadePass.cameraInWater(), any = in || b.getInt(0) != 0, sea = in || b.getInt(4) != 0, close = in || b.getInt(8) != 0;
+        b.putInt(0, 0).putInt(4, 0).putInt(8, 0);
+        Vma.vmaFlushAllocation(Vulkan.getAllocator(), seen[1], (long) SEEN * slot, SEEN);
+        needSea = fresh || sea || ++restSea >= REST;
+        needTiles = fresh || any || ++restTiles >= REST + 3;
+        needShine = fresh || close || ++restShine >= REST + 6;
+        if (needSea) restSea = 0;
+        if (needTiles) restTiles = 0;
+        if (needShine) { shineAnew |= restShine > 1; restShine = 0; }
+        if (!needSea) return;
+        int now = firstWas[0];
+        if (firstOf != state.version || highOf[0] != (int) Math.floor(x / 8) || highOf[1] != (int) Math.floor(z / 8)) {
+            now = quality == WaterQuality.Waves.FLAT ? SQUARES : 0;
+            while (now < SQUARES && state.highest(x, z, STEP[now] * quality.spacing * quality.points / 2.0) < 0.01f) now++;
+            firstOf = state.version;
+            highOf[0] = (int) Math.floor(x / 8);
+            highOf[1] = (int) Math.floor(z / 8);
+        }
+        System.arraycopy(firstWas, 0, firstWas, 1, firstWas.length - 1);
+        firstWas[0] = now;
+        first = SQUARES;
+        for (int f : firstWas) first = Math.min(first, f);
+    }
+
+    /** All maps and buffers from the beginning. */
+    private static void stale() {
+        java.util.Arrays.fill(firstWas, 0);
+        firstOf = -1;
+        if (limitsOf != null) { java.util.Arrays.fill(limitsOf, -1); java.util.Arrays.fill(shelterOf, -1); }
+        near.lost();
     }
 
     private static void init() {
         int frames = Math.max(1, Renderer.getFramesNum());
+        seen = AccelUtil.createBuffer(Vulkan.getAllocator(), (long) SEEN * frames, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
+        MemoryUtil.memSet(seen[2], 0, (long) SEEN * frames);
+        limitsOf = new int[frames];
+        shelterOf = new int[frames];
+        none = new float[SeaState.NEAR * SeaState.NEAR + SeaState.FAR * SeaState.FAR];
+        stale();
         buffer = new long[frames]; alloc = new long[frames]; ptr = new long[frames];
         for (int i = 0; i < frames; i++) {
             long[] b = AccelUtil.createBuffer(Vulkan.getAllocator(), BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true);
             buffer[i] = b[0]; alloc[i] = b[1]; ptr[i] = b[2];
         }
-        sum = new ImageStage("wave_map.comp", "wave trains", 0, 1, false, 8, 1, "SUM");
-        foam = new ImageStage("wave_map.comp", "foam", 5, 1, false, 16, 1, "FOAM").linear(0, 1, 2, 3).repeating(4);
-        shape = new ImageStage("wave_map.comp", "wave shape", 2, 1, false, 8, 1).linear(0, 1);
+        sum = new ImageStage("wave_map.comp", "wave trains", 0, 1, false, 12, 1, "SUM");
+        foam = new ImageStage("wave_map.comp", "foam", 5, 1, false, 20, 1, "FOAM").linear(0, 1, 2, 3).repeating(4);
+        shape = new ImageStage("wave_map.comp", "wave shape", 2, 1, false, 12, 1).linear(0, 1);
         tiles = new ImageStage("wave_small.comp", "small waves", 0, 1, false, 8, 1);
-        walk = new ImageStage("sea.comp", "sea walk", 7, 7, false, 16, 1).linear(0, 2, 3, 5, 6).repeating(1, 4);
+        walk = new ImageStage("sea.comp", "sea walk", 7, 7, false, 24, 1).linear(0, 2, 3, 5, 6).repeating(1, 4);
         spray = new ShaderAhead.Stage("spray", () -> new ImageStage("spray.comp", "spray", 8, 1, true, 20, 1).linear(1, 2, 4, 5, 6, 7).repeating(3));
         sprayLay = new ShaderAhead.Stage("spray over the picture", () -> new ImageStage("spray.comp", "spray over the picture", 1, 1, false, 0, 1, "LAY").linear(0));
         spray.ahead();
         sprayLay.ahead();
-        light = new ImageStage("water_light.comp", "light through waves", 5, 1, true, 16, 1).linear(0, 2, 3, 4).repeating(1);
+        light = new ImageStage("water_light.comp", "light through waves", 5, 1, true, 20, 1).linear(0, 2, 3, 4).repeating(1);
         ripple = new ImageStage("ripples.comp", "ripples", 1, 1, false, 12, Ripples.STEPS);
         weave = new ImageStage("foam_lace.comp", "foam pattern", 0, 1, false, 0, 1);
         lace = FarPass.table(LACE_POINTS, LACE_POINTS, VK_FORMAT_R16G16_SFLOAT);
         laced = false;
-        smallMap = FarPass.table(SMALL_POINTS, SMALL_POINTS, 6, VK_FORMAT_R16G16B16A16_SFLOAT);
+        smallMap = FarPass.sheets(SMALL_POINTS, SMALL_POINTS, 6, VK_FORMAT_R16G16B16A16_SFLOAT);
     }
 
     private static float highest() { return quality == WaterQuality.Waves.FLAT ? 0 : state.highest; }
@@ -245,10 +333,11 @@ final class WavePass {
         if (q == quality && map != null) return;
         if (map != null) { Vulkan.waitIdle(); drop(raw); drop(map); drop(foams[0]); drop(foams[1]); }
         quality = q;
-        raw = FarPass.table(q.points, q.points, SQUARES, VK_FORMAT_R16G16B16A16_SFLOAT);
-        map = FarPass.table(q.points, q.points, SQUARES, VK_FORMAT_R16G16B16A16_SFLOAT);
-        for (int i = 0; i < 2; i++) foams[i] = FarPass.table(q.points, q.points, SQUARES, VK_FORMAT_R16G16_SFLOAT);
+        raw = FarPass.sheets(q.points, q.points, SQUARES, VK_FORMAT_R16G16B16A16_SFLOAT);
+        map = FarPass.sheets(q.points, q.points, SQUARES, VK_FORMAT_R16G16B16A16_SFLOAT);
+        for (int i = 0; i < 2; i++) foams[i] = FarPass.sheets(q.points, q.points, SQUARES, VK_FORMAT_R16G16_SFLOAT);
         fresh = foamNew = true;
+        stale();
     }
 
     /** After the first rays, before the shading. */
@@ -270,20 +359,25 @@ final class WavePass {
             }
             long own = address(slot);
             CloudPass.barrier(cb, stack);
-            sum.record(cb, slot, 0, stack, new long[0], new long[]{raw[2]}, 0, 0, quality.points, quality.points * SQUARES, stack.malloc(8).putLong(0, own));
-            tiles.record(cb, slot, 0, stack, new long[0], new long[]{smallMap[2]}, 0, 0, SMALL_POINTS, SMALL_POINTS * 3, stack.malloc(8).putLong(0, own));
+            boolean sea = needSea && first < SQUARES;
+            int rows = quality.points * (SQUARES - first);
+            if (sea) sum.record(cb, slot, 0, stack, new long[0], new long[]{raw[2]}, 0, 0, quality.points, rows, stack.malloc(12).putLong(0, own).putInt(8, first));
+            if (needTiles) tiles.record(cb, slot, 0, stack, new long[0], new long[]{smallMap[2]}, 0, 0, SMALL_POINTS, SMALL_POINTS * 3, stack.malloc(8).putLong(0, own));
+            if (sea) {
             CloudPass.barrier(cb, stack);
             turn ^= 1;
-            foam.record(cb, slot, 0, stack, new long[]{raw[2], foams[turn ^ 1][2], FarPass.weatherView(0), FarPass.weatherView(1), lace[2]}, new long[]{foams[turn][2]}, 0, 0, quality.points, quality.points * SQUARES,
-                    stack.malloc(16).putLong(0, own).putLong(8, FarPass.paramsAddress(slot)));
+            foam.record(cb, slot, 0, stack, new long[]{raw[2], foams[turn ^ 1][2], FarPass.weatherView(0), FarPass.weatherView(1), lace[2]}, new long[]{foams[turn][2]}, 0, 0, quality.points, rows,
+                    stack.malloc(20).putLong(0, own).putLong(8, FarPass.paramsAddress(slot)).putInt(16, first));
             CloudPass.barrier(cb, stack);
-            shape.record(cb, slot, 0, stack, new long[]{raw[2], foams[turn][2]}, new long[]{map[2]}, 0, 0, quality.points, quality.points * SQUARES, stack.malloc(8).putLong(0, own));
-            CloudPass.barrier(cb, stack);
+            shape.record(cb, slot, 0, stack, new long[]{raw[2], foams[turn][2]}, new long[]{map[2]}, 0, 0, quality.points, rows, stack.malloc(12).putLong(0, own).putInt(8, first));
+            }
+            if (sea || needTiles) CloudPass.barrier(cb, stack);
             ripples(cb, slot, stack, own);
             walk.record(cb, slot, 0, stack, new long[]{map[2], smallMap[2], FarPass.weatherView(0), FarPass.weatherView(1), lace[2], raw[2], skin == null ? lace[2] : skin[skinTurn][2]}, new long[]{g.view[GBuffer.HIT_T], g.view[GBuffer.BEHIND_T], g.view[GBuffer.NORMAL], g.view[GBuffer.IDS], g.view[GBuffer.MOTION], g.view[GBuffer.SHADE_NORMAL], hits[2]},
-                    0, 0, g.width, g.height, stack.malloc(16).putLong(0, FarPass.paramsAddress(slot)).putLong(8, own));
-            CloudPass.barrier(cb, stack);
-            if (WaterQuality.light) shine(cb, slot, stack, own);
+                    0, 0, g.width, g.height, stack.malloc(24).putLong(0, FarPass.paramsAddress(slot)).putLong(8, own).putLong(16, AccelUtil.bufferAddress(Vulkan.getVkDevice(), seen[0]) + (long) SEEN * slot));
+            var told = VkMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(VK_ACCESS_SHADER_WRITE_BIT).dstAccessMask(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_HOST_READ_BIT);
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_HOST_BIT, 0, told, null, null);
+            if (WaterQuality.light && (needShine || shine == null)) shine(cb, slot, stack, own);
         } catch (Throwable t) {
             failed = true;
             on = false;
@@ -292,9 +386,12 @@ final class WavePass {
     }
 
     private static void shine(VkCommandBuffer cb, int slot, MemoryStack stack, long own) {
+        boolean whole = shine == null || shineAnew;
+        shineAnew = false;
+        shineTurn ^= 1;
         if (shine == null) CloudPass.toGeneral(cb, stack, shine = FarPass.table(SHINE_POINTS, SHINE_POINTS, 2, VK_FORMAT_R16G16_SFLOAT));
         light.record(cb, slot, 0, stack, new long[]{map[2], smallMap[2], FarPass.weatherView(0), FarPass.weatherView(1), skin == null ? lace[2] : skin[skinTurn][2]}, new long[]{shine[2]}, SkyPass.ubo(slot), 64,
-                SHINE_POINTS, SHINE_POINTS * 2, stack.malloc(16).putLong(0, FarPass.paramsAddress(slot)).putLong(8, own));
+                SHINE_POINTS, whole ? SHINE_POINTS * 2 : SHINE_POINTS * 3 / 2, stack.malloc(20).putLong(0, FarPass.paramsAddress(slot)).putLong(8, own).putInt(16, whole ? 2 : shineTurn));
         CloudPass.barrier(cb, stack);
     }
 
@@ -319,7 +416,7 @@ final class WavePass {
 
     /** Spray over the picture, once all water in it is drawn. Only in a wind that tears it off. */
     static void spray(VkCommandBuffer cb, int slot, MemoryStack outer, GBuffer g, long colourView) {
-        if (!on || failed || among == 3 || highest() < 1 || Math.hypot(small.windX(), small.windZ()) < 8) return;
+        if (!on || failed || !needSea || among == 3 || highest() < 1 || Math.hypot(small.windX(), small.windZ()) < 8) return;
         try (MemoryStack stack = outer.push()) {
             net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "spray");
             int w = (g.width + 1) / 2, h = (g.height + 1) / 2;
@@ -363,6 +460,8 @@ final class WavePass {
         history.forget();
         if (buffer != null) for (int i = 0; i < buffer.length; i++) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), buffer[i], alloc[i]);
         buffer = null;
+        if (seen != null) Vma.vmaDestroyBuffer(Vulkan.getAllocator(), seen[0], seen[1]);
+        seen = null;
         of = null;
         from = null;
         state = null;

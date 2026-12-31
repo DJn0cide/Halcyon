@@ -6,12 +6,12 @@ layout(local_size_x = 8, local_size_y = 8) in;
 #include "waves.glsl"
 
 #ifdef SUM
-layout(push_constant) uniform WavePush { WaveParams wp; };
-layout(set = 0, binding = 0, rgba16f) uniform writeonly image3D raw;
-shared vec3 much[64];        // of each train in the middle of the group, and how it changes a block along x and z
+layout(push_constant) uniform WavePush { WaveParams wp; int first; };
+layout(set = 0, binding = 0, rgba16f) uniform writeonly image2DArray raw;
+shared vec3 much[64];        // of each train in the middle of the group, and how it changes a block along x and z. (Only those that count, side by side: slower in a storm, no faster in a calm)
 
 void main() {
-    int c = int(gl_GlobalInvocationID.y) / int(wp.strongAt.w);
+    int c = first + int(gl_GlobalInvocationID.y) / int(wp.strongAt.w);
     ivec2 px = ivec2(gl_GlobalInvocationID.x, int(gl_GlobalInvocationID.y) % int(wp.strongAt.w));
     vec4 sq = wp.square[c];
     vec2 mid = vec2((px >> 3) * 8 + 4) * sq.z - sq.xy, p = (vec2(px) + 0.5) * sq.z - sq.xy;
@@ -38,22 +38,22 @@ void main() {
     imageStore(raw, ivec3(px, c), vec4(sum, all_ > 1e-5 ? (1.0 - pull.x * pull.y + pull.z * pull.z) * inversesqrt(all_) : 0.0));
 }
 #else
-layout(set = 0, binding = 0) uniform sampler3D raw;
+layout(set = 0, binding = 0) uniform sampler2DArray raw;
 #ifdef FOAM
-layout(set = 0, binding = 1) uniform sampler3D old;
+layout(set = 0, binding = 1) uniform sampler2DArray old;
 layout(set = 0, binding = 2) uniform sampler2D weather0;
 layout(set = 0, binding = 3) uniform sampler2D weather1;
 layout(set = 0, binding = 4) uniform sampler2D lace;
-layout(set = 0, binding = 5, rg16f) uniform writeonly image3D map;      // x foam, 0 to 1, on the water's own points (they move, and it with them), y spray in the air
+layout(set = 0, binding = 5, rg16f) uniform writeonly image2DArray map;      // x foam, 0 to 1, on the water's own points (they move, and it with them), y spray in the air
 #include "farparams.glsl"
-layout(push_constant) uniform WavePush { WaveParams wp; FarParams fp; };
+layout(push_constant) uniform WavePush { WaveParams wp; FarParams fp; int first; };
 #include "weathermap.glsl"
 #include "gusts.glsl"
 #include "foam.glsl"
 #else
-layout(set = 0, binding = 1) uniform sampler3D foam;
-layout(set = 0, binding = 2, rgba16f) uniform writeonly image3D map;
-layout(push_constant) uniform WavePush { WaveParams wp; };
+layout(set = 0, binding = 1) uniform sampler2DArray foam;
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2DArray map;
+layout(push_constant) uniform WavePush { WaveParams wp; int first; };
 #endif
 
 float grid(int first, int across, vec2 at) {
@@ -71,7 +71,7 @@ float limitAt(vec2 p) {
 shared vec3 winds[4];         // at the corners of the group: blocks a second, and how strong its gust is
 
 void main() {
-    int n = int(wp.strongAt.w), c = int(gl_GlobalInvocationID.y) / n;
+    int n = int(wp.strongAt.w), c = first + int(gl_GlobalInvocationID.y) / n;
     ivec2 px = ivec2(gl_GlobalInvocationID.x, int(gl_GlobalInvocationID.y) % n);
     vec4 sq = wp.square[c];
     uint i = gl_LocalInvocationIndex;
@@ -82,7 +82,7 @@ void main() {
     }
     barrier();
     vec2 part = (vec2(px & 7) + 0.5) / 8.0, p = (vec2(px) + 0.5) * sq.z + mod(wp.foamBy.xy, sq.z) - sq.xy;        // where the point rests, from the eye
-    float z = (float(c) + 0.5) / float(SEA_SQUARES), dt = wp.foamBy.z, limit = limitAt(p);
+    float z = float(c), dt = wp.foamBy.z, limit = limitAt(p);
     if (limit < 0.01) { imageStore(map, ivec3(px, c), vec4(0.0)); return; }
     vec3 wind = mix(mix(winds[0], winds[1], part.x), mix(winds[2], winds[3], part.x), part.y);
     float u = length(wind.xy);
@@ -102,7 +102,7 @@ void main() {
         } else if (c + 1 < SEA_SQUARES) {          // new in this square: the next one knew it
             vec4 q = wp.square[c + 1];
             vec2 uv = ((p + q.xy - mod(wp.foamBy.xy, q.z)) / q.z + vec2(wp.foamMoved[c + 1].xy)) / float(n);
-            if (all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) was = textureLod(old, vec3(uv, z + 1.0 / float(SEA_SQUARES)), 0.0).rg;
+            if (all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) was = textureLod(old, vec3(uv, z + 1.0), 0.0).rg;
         }
     }
     was *= exp(-dt / vec2(FOAM_LASTS, 1.2));
@@ -126,11 +126,11 @@ void main() {
 }
 #else
 void main() {
-    int c = int(gl_GlobalInvocationID.y) / int(wp.strongAt.w);
+    int c = first + int(gl_GlobalInvocationID.y) / int(wp.strongAt.w);
     ivec2 px = ivec2(gl_GlobalInvocationID.x, int(gl_GlobalInvocationID.y) % int(wp.strongAt.w));
     vec4 sq = wp.square[c];
     vec2 x = (vec2(px) + 0.5) / float(int(wp.strongAt.w));          // all in shares of the square
-    float limit = limitAt(x / sq.w - sq.xy), z = (float(c) + 0.5) / float(SEA_SQUARES);
+    float limit = limitAt(x / sq.w - sq.xy), z = float(c);
     if (limit < 0.01) { imageStore(map, ivec3(px, c), vec4(0.0)); return; }
     vec2 q = x - textureLod(raw, vec3(x, z), 0.0).yz * sq.w;
     for (int i = 0; i < 2; i++) q = x - textureLod(raw, vec3(q, z), 0.0).yz * sq.w;

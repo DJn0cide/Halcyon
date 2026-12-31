@@ -4,8 +4,8 @@
 // Two layers of 512 x 512 points: 64 blocks wide, 256 blocks wide. Half the square of the exponent's spread is taken off, so the light is as bright as under flat water on average.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
-layout(set = 0, binding = 0) uniform sampler3D seaMap;
-layout(set = 0, binding = 1) uniform sampler3D smallMap;
+layout(set = 0, binding = 0) uniform sampler2DArray seaMap;
+layout(set = 0, binding = 1) uniform sampler2DArray smallMap;
 layout(set = 0, binding = 2) uniform sampler2D weather0;
 layout(set = 0, binding = 3) uniform sampler2D weather1;
 layout(set = 0, binding = 4) uniform sampler2D ripples;
@@ -13,7 +13,7 @@ layout(set = 0, binding = 5, rg16f) uniform writeonly image3D shine;
 layout(set = 0, binding = 6, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 #include "farparams.glsl"
 #include "waves.glsl"
-layout(push_constant) uniform LightPush { FarParams fp; WaveParams wp; };
+layout(push_constant) uniform LightPush { FarParams fp; WaveParams wp; int turn; };         // the wide layer is made in two halves, 0 and 1, a frame each; 2: all of it
 #include "seamap.glsl"
 #include "weathermap.glsl"
 #include "gusts.glsl"
@@ -39,10 +39,11 @@ vec2 bulge(vec2 g, float h, float var, float k) {
 }
 
 void main() {
-    int c = int(gl_GlobalInvocationID.y) / POINTS;
-    ivec2 px = ivec2(gl_GlobalInvocationID.x, int(gl_GlobalInvocationID.y) % POINTS);
+    int row = int(gl_GlobalInvocationID.y), c = row / POINTS;
+    if (c > 0 && turn == 1) row += POINTS / 2;
+    ivec2 px = ivec2(gl_GlobalInvocationID.x, row % POINTS);
     float wide = c == 0 ? 64.0 : 256.0, step_ = wide / float(POINTS), y;
-    vec2 p = (vec2(px) + 0.5) * step_ - 0.5 * wide - fp.shine.xy;
+    vec2 p = mod((vec2(px) + 0.5) * step_ - fp.shine.xy + 0.5 * wide, wide) - 0.5 * wide;
     vec3 l = sky.sunDir.y > -0.02 ? sky.sunDir.xyz : sky.moonDir.xyz;
     float low = length(l.xz);
     gLow = vec3(l.xz / max(low, 1e-3), low);

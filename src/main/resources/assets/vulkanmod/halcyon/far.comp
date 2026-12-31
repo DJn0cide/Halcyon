@@ -20,7 +20,7 @@ layout(set = 0, binding = 11) uniform sampler2D blockAtlas;
 layout(set = 0, binding = 12) uniform sampler2D weather0;
 layout(set = 0, binding = 13) uniform sampler2D weather1;
 layout(set = 0, binding = 14) uniform usampler2D seaHit;      // sea.comp
-layout(set = 0, binding = 15) uniform sampler3D smallMap;
+layout(set = 0, binding = 15) uniform sampler2DArray smallMap;
 layout(set = 0, binding = 16) uniform sampler3D airRound;
 layout(set = 0, binding = 17, r32f) uniform image2D gHitT;
 layout(set = 0, binding = 18, rg16f) uniform writeonly image2D gMotion;
@@ -98,8 +98,9 @@ void main() {
     farPlantUv = unpackUnorm2x16(met.w);
     farPlantN = farFaces(met.y >> 28 & 1u, d);
     if (fp.sea.w > 0.0 && !farCave) {          // a wave before it, or where the land's columns have the flat sea; or a lake with its small waves
-        uvec4 wave = texelFetch(seaHit, px, 0);
-        float t = uintBitsToFloat(wave.x), k = fp.bend.x * dot(d.xz, d.xz), y = h.t * (d.y + k * h.t), rough = 0.0, fine = 0.0, high = 0.0;
+        bool told = texelFetch(gIds, px, 0).r >> 30u == 1u;
+        uvec4 wave = told ? texelFetch(seaHit, px, 0) : uvec4(0u);
+        float t = told ? uintBitsToFloat(wave.x) : -1.0, k = fp.bend.x * dot(d.xz, d.xz), y = h.t * (d.y + k * h.t), rough = 0.0, fine = 0.0, high = 0.0;
         vec2 foam = vec2(0.0);          // over the eye
         bool water = h.t >= 0.0 && (fp.colours.v[h.colour] >> 24 & FAR_WATER) != 0u, flat_ = water && abs(y - fp.sea.x) < (h.side == 0u ? 0.6 : 1.2);      // a side: of the first column beyond the loaded chunks, whose water stands a ninth of a block higher
         vec3 n = vec3(0.0);

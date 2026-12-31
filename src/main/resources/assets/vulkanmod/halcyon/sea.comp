@@ -3,13 +3,14 @@
 // or puts a wave before what stood behind it. An eye among the waves (fp.sea.w: 2 dry in a trough under the flat level, 3 in the water) meets none of the flat sea: the first rays left it out, and
 // the surface is wherever this pass finds it, seen from inside when the eye is wet. It writes the first hit (highest two bits of IDS: 1 this water is a wave, 2 it lies flat and has small waves only, 3 it runs down a slope or falls), and for far land its own image.
 #extension GL_EXT_buffer_reference : require
+#extension GL_KHR_shader_subgroup_basic : require
 layout(local_size_x = 8, local_size_y = 8) in;
-layout(set = 0, binding = 0) uniform sampler3D seaMap;
-layout(set = 0, binding = 1) uniform sampler3D smallMap;
+layout(set = 0, binding = 0) uniform sampler2DArray seaMap;
+layout(set = 0, binding = 1) uniform sampler2DArray smallMap;
 layout(set = 0, binding = 2) uniform sampler2D weather0;
 layout(set = 0, binding = 3) uniform sampler2D weather1;
 layout(set = 0, binding = 4) uniform sampler2D lace;
-layout(set = 0, binding = 5) uniform sampler3D raw;           // wave_map.comp, SUM: where the water's points have gone
+layout(set = 0, binding = 5) uniform sampler2DArray raw;           // wave_map.comp, SUM: where the water's points have gone
 layout(set = 0, binding = 6) uniform sampler2D ripples;       // ripples.comp
 layout(set = 0, binding = 7, r32f) uniform image2D gHitT;
 layout(set = 0, binding = 8, r32f) uniform image2D gBehind;
@@ -17,10 +18,11 @@ layout(set = 0, binding = 9, rg16_snorm) uniform image2D gNormal;
 layout(set = 0, binding = 10, r32ui) uniform uimage2D gIds;
 layout(set = 0, binding = 11, rg16f) uniform writeonly image2D gMotion;
 layout(set = 0, binding = 12, rg16_snorm) uniform image2D gRough;      // comes with the smooth normal of running water (primary.comp), goes with x how steep the waves are that no pixel shows, y (waterPacked) those only the sun's glow knows (smallFine)
-layout(set = 0, binding = 13, rgba32ui) uniform writeonly uimage2D seaHit;       // x distance (below 0: none), y normal, z how high the small waves stand, 8 more where the wave stands over the flat level, and variance of the slopes not in the normal, w foam's share of the pixel, 8 bits, how much is left of it there, 8, and smallFine
+layout(set = 0, binding = 13, rgba32ui) uniform writeonly uimage2D seaHit;       // only where the highest bits of IDS are 1: x distance, y normal, z how high the small waves stand, 8 more where the wave stands over the flat level, and variance of the slopes not in the normal, w foam's share of the pixel, 8 bits, how much is left of it there, 8, and smallFine
 #include "farparams.glsl"
 #include "waves.glsl"
-layout(push_constant) uniform SeaPush { FarParams fp; WaveParams wp; };
+layout(buffer_reference, std430) writeonly buffer SeenWater { uint any, sea, close; };       // WavePass.java reads it when the frame is done: is there water in the picture, the sea's waves, water close by?
+layout(push_constant) uniform SeaPush { FarParams fp; WaveParams wp; SeenWater seen; };
 #include "seamap.glsl"
 #include "weathermap.glsl"
 #include "gusts.glsl"
@@ -63,7 +65,7 @@ float foamAt(vec2 x, inout float left, float across, float long_, vec2 ride) {
         float r = max(abs(x.x), abs(x.y));
         int c = 0;
         while (c < SEA_SQUARES - 1 && r > 0.45 / wp.square[c].w) c++;
-        for (int i = 0; i < 3; i++) at = x - textureLod(raw, vec3((at + wp.square[c].xy) * wp.square[c].w, (float(c) + 0.5) / float(SEA_SQUARES)), 0.0).yz;
+        for (int i = 0; i < 3; i++) at = x - textureLod(raw, vec3((at + wp.square[c].xy) * wp.square[c].w, float(c)), 0.0).yz;
     }
     at -= ride;
     vec2 way = x * (long_ / max(length(x), 1e-3));
@@ -181,15 +183,20 @@ float leave(vec3 d, float eye, float most, out vec4 s, out int steps) {
     return t;
 }
 
+void sawSea() { if (subgroupElect()) seen.sea = 1u; }
+void sawWater(float t) { if (subgroupElect()) seen.any = 1u; if (t < 160.0) { if (subgroupElect()) seen.close = 1u; } }
+
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(px, fp.dims.xy))) return;
-    imageStore(seaHit, px, uvec4(floatBitsToUint(-1.0), 0u, 0u, 0u));
     float t = imageLoad(gHitT, px).r, eye = -wp.sea.x;
     vec2 uv = (vec2(px) + 0.5 + fp.jitter.xy) / vec2(fp.dims.xy), ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     vec4 far = fp.invViewProj * vec4(ndc, 0.5, 1.0);
     vec3 d = normalize(far.xyz / far.w - fp.eye.xyz);
     uint ids = imageLoad(gIds, px).r;
+    // from over all crests to something over them, or into the sky: there is no sea on the way
+    bool over = eye > wp.sea.y + 0.02 && (t < 0.0 ? d.y >= 0.0 : eye + d.y * t > wp.sea.y + 0.02);
+    if (over && (t < 0.0 || (ids & 255u) != 2u)) return;
     vec3 n = octDecode(imageLoad(gNormal, px).rg);
     // Is what was met the top of water, and is that the sea? Then the wave there may stand behind it, down to its bed
     bool top = t >= 0.0 && (ids & 255u) == 2u && abs(n.y) > 0.999, flat_ = top && abs(d.y * t + eye) < 0.02 + 1e-4 * t, among = fp.sea.w > 1.5, wet = fp.sea.w > 2.5, under = d.y > 0.0;
@@ -199,16 +206,21 @@ void main() {
     vec4 s;
     int steps = 0;
     if (wet) m = leave(d, eye, behind >= 0.0 ? behind : 4000.0, s, steps);
-    else if (!(under && top)) m = meet(d, eye, behind >= 0.0 ? behind : 4000.0, s, steps);
+    else if (!over && !(under && top)) m = meet(d, eye, behind >= 0.0 ? behind : 4000.0, s, steps);
     if (m >= 0.0 && inHull(fp.eye.xyz + d * m)) m = -1.0;
     else if (m < 0.0 && passed >= 0.0) {        // it swims there, and the look for the surface over it ran out of steps
         vec4 q = seaAt(d.xz * t);
         if (eye + d.y * t < q.x - 0.1) { m = passed; s = seaAt(d.xz * m); }
     }
+    if (m >= 0.0 && t < 0.0 && !among) {       // under far land, or where its water has no waves: far.comp's alone. The grid knows it from 64 blocks to the next
+        vec2 at = wp.limitAt[1].xy + d.xz * m * wp.limitAt[1].z;
+        if (all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(float(SEA_FAR - 1)))) && limitOf(SEA_NEAR * SEA_NEAR, SEA_FAR, at) <= 0.0 && s.x == 0.0) return;
+    }
     bool wave = m >= 0.0 && (among || flat_ || passed >= 0.0 || t < 0.0 || s.x > 0.02);      // no crest: there the scene would have shown the flat sea, so it is none
     if (!wave) {
         if (!top) {
             if (t < 0.0 || (ids & 255u) != 2u || (ids >> 8 & 0xFFFFu) != uint(wp.sea.z)) return;
+            sawWater(t);
             vec3 N = octDecode(imageLoad(gRough, px).rg);
             vec4 run = (ids >> 29 & 1u) != 0u ? vec4(0.0) : runsAt(d * t, N, d, t * fp.lens.x);
             if (N.y > 0.7) { vec3 rings = ripplesAt(d.xz * t, wp.shelterAt.w + t * d.y, d, t * fp.lens.x); run += vec4(-rings.x, 0.0, -rings.y, rings.z); }
@@ -222,6 +234,8 @@ void main() {
         behind = imageLoad(gBehind, px).r;
         s = flat_ ? seaAt(d.xz * t) : vec4(0.0);
     }
+    sawWater(m);
+    if (wave || flat_) sawSea();
     // what a pixel is wide on the surface: longer along the ray
     float wide = m * fp.lens.x * smallLong(d.y), shown = 1.0 - smoothstep(0.2, 0.8, wide / 40.0);
     vec4 small_ = smallAt(d.xz * m, flat_ || wave ? wp.sea.x : m * d.y, d, m * fp.lens.x, flat_ || wave);
@@ -248,7 +262,10 @@ void main() {
         uint both = packHalf2x16(vec2(0.0, smallFine)) | uint(clamp(foam, 0.0, 1.0) * 255.0 + 0.5) | uint(clamp(s.w, 0.0, 1.0) * 255.0 + 0.5) << 8;
         imageStore(seaHit, px, uvec4(floatBitsToUint(m), packSnorm2x16(oct), packHalf2x16(vec2(smallHigh + (s.x > 0.02 ? 8.0 : 0.0), rough)), both));
         vec2 c = floor((fp.jitter.zw + d.xz * m) / 16.0);
-        if (!flat_ && !wet && !(chunkShown(fp.near.xy + ivec2(c)) && max(abs(c.x), abs(c.y)) <= float(fp.near.z))) return;     // over far land: far.comp's
+        if (!flat_ && !wet && !(chunkShown(fp.near.xy + ivec2(c)) && max(abs(c.x), abs(c.y)) <= float(fp.near.z))) {      // over far land: far.comp's, which knows it by the bit
+            if (t < 0.0) imageStore(gIds, px, uvec4(1u << 30, 0u, 0u, 0u));
+            return;
+        }
         imageStore(gHitT, px, vec4(m));
         imageStore(gBehind, px, vec4(behind));
         vec4 pc = fp.prevViewProj * vec4(fp.eye.xyz + d * m + fp.camDelta.xyz, 1.0);

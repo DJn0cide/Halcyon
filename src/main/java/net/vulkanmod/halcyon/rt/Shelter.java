@@ -35,7 +35,11 @@ final class Shelter {
     private Map to;
     private final float[] wind = new float[SIZE * SIZE], way = new float[SIZE * SIZE];
     private int atX, atZ;
-    private boolean changed = true;
+    private boolean changed = true, easing, anew;
+    private int age;
+    /** Goes up when cells() has something new. */
+    private int version;
+    int version() { cells(); return version; }
     private double since, askedX, askedZ;
 
     Shelter() { java.util.Arrays.fill(level, (char) UNKNOWN); java.util.Arrays.fill(ownerOf, Long.MIN_VALUE); }
@@ -102,12 +106,23 @@ final class Shelter {
                 way[p] = had ? v[q] : m.way[p];
             }
             to = m;
+            easing = anew = true;
             atX = m.x;
             atZ = m.z;
         }
-        if (to == null) return;
-        float k = (float) (1 - Math.exp(-dt / EASE));
-        for (int p = 0; p < wind.length; p++) { wind[p] += (to.wind[p] - wind[p]) * k; way[p] += (to.way[p] - way[p]) * k; }
+        if (to == null || !easing) return;
+        float k = (float) (1 - Math.exp(-dt / EASE)), most = 0;
+        for (int p = 0; p < wind.length; p++) {
+            float a = to.wind[p] - wind[p], b = to.way[p] - way[p];
+            wind[p] += a * k;
+            way[p] += b * k;
+            most = Math.max(most, Math.max(Math.abs(a), Math.abs(b)));
+        }
+        if (most > 0.002f) return;
+        System.arraycopy(to.wind, 0, wind, 0, wind.length);
+        System.arraycopy(to.way, 0, way, 0, way.length);
+        easing = false;
+        anew = true;
     }
 
     /** level, high: as above, row by row. wx, wz: the way the wind blows. wind: 0 to 1, way: log2 of blocks. */
@@ -155,9 +170,12 @@ final class Shelter {
         b.putFloat(to == null ? -1e6f : (float) (x / STEP - atX - 0.5)).putFloat((float) (z / STEP - atZ - 0.5)).putFloat(1f / STEP).putFloat((float) y);
     }
 
-    private final int[] cells = new int[SIZE * SIZE];
+    final int[] cells = new int[SIZE * SIZE];
     /** shelter in waves.glsl. */
     int[] cells() {
+        if (version > 0 && !anew && !(easing && (++age & 3) == 0)) return cells;
+        anew = false;
+        version++;
         for (int p = 0; p < cells.length; p++) cells[p] = to == null ? UNKNOWN << 16 : to.level[p] << 16 | Math.round(Math.clamp(way[p], 0, 12) * 21) << 8 | Math.round(Math.clamp(wind[p], 0, 1) * 255);
         return cells;
     }

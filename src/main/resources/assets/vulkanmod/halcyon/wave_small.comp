@@ -4,7 +4,7 @@
 // xy the slopes of its shorter half, zw of its longer one, for the shorter must go sooner with the distance. Each has the variance 0.5; how strong they are where is up to smallwaves.glsl.
 #extension GL_EXT_buffer_reference : require
 layout(local_size_x = 8, local_size_y = 8) in;
-layout(set = 0, binding = 0, rgba16f) uniform writeonly image3D tiles;
+layout(set = 0, binding = 0, rgba16f) uniform writeonly image2DArray tiles;
 #include "waves.glsl"
 layout(push_constant) uniform WavePush { WaveParams wp; };
 
