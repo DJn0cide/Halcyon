@@ -13,4 +13,5 @@ vec3 airRoundWay(ivec2 at) {
     if (d.y < 0.0) d.xz = (1.0 - abs(d.zx)) * vec2(d.x >= 0.0 ? 1.0 : -1.0, d.z >= 0.0 ? 1.0 : -1.0);
     return normalize(d);
 }
+const int AIR_ROUND_LAYERS = 65;       // FarPass.java: as many slices, and behind them what the place's haze and the shadows change in the sky's own colour, as AIR_SKY
 const int AIR_SIDES = 64, AIR_SKY = 65, AIR_LAYERS = 66;

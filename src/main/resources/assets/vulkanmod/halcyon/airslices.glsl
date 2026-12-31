@@ -5,7 +5,9 @@ const float AIR_GROUND = 40.0;
 vec3 airWay(vec3 d) {       // x where the air begins, y where the ground is, z the share of the slices before that
     float t0 = airStart(d), k = fp.bend.x * dot(d.xz, d.xz), h = max(fp.eye.w - AIR_GROUND, 0.0), t = 0.0;
     if (d.y < 0.0) { float q = d.y * d.y - 4.0 * k * h; t = q >= 0.0 ? 2.0 * h / (sqrt(q) - d.y) : -0.5 * d.y / k; }
-    t = clamp(t, t0, 0.9 * fp.bend.w);
+    // Only from high up. Close to the land the way to the ground jumps by kilometres from one row of the table to the next at eye level, and between two rows that divide the way differently nothing
+    // fits: a line across everything on the horizon (user, 2026-12-31)
+    t = mix(t0, clamp(t, t0, 0.9 * fp.bend.w), smoothstep(400.0, 1500.0, fp.eye.w));
     return vec3(t0, t, 0.75 * (t - t0) / (t - t0 + 2000.0));
 }
 float airSliceEnd(vec3 way, float s) {

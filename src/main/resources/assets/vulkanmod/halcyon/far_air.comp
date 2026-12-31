@@ -27,6 +27,11 @@ layout(push_constant) uniform FarPush { FarParams fp; int shadowSteps; int every
 #include "hazeshadow.glsl"
 #include "skypicture.glsl"
 const int SIDES = 128;
+#ifdef AROUND
+const int SKY_LAYER = AIR_ROUND_LAYERS - 1;
+#else
+const int SKY_LAYER = AIR_SKY;
+#endif
 
 // Mean of the sky a surface facing n sees, weighted as a matt one takes it.
 vec3 around(vec3 n, bool clouds) {       // clouds: as the picture has them
@@ -65,9 +70,7 @@ void main() {
 #endif
     if (space()) {          // no air: nothing is lost, nothing is added
         for (int i = 0; i < AIR_GRID.z; i++) imageStore(outAir, ivec3(id, i), vec4(0.0, 0.0, 0.0, 1.0));
-#ifndef AROUND
-        imageStore(outAir, ivec3(id, AIR_SKY), vec4(0.0, 0.0, 0.0, 1.0));
-#endif
+        imageStore(outAir, ivec3(id, SKY_LAYER), vec4(0.0, 0.0, 0.0, 1.0));
         return;
     }
 #ifdef AROUND
@@ -133,9 +136,7 @@ void main() {
         before = t;
         imageStore(outAir, ivec3(id, i), vec4(L * sky.geo.y, dot(thr, vec3(1.0 / 3.0))));
     }
-#ifndef AROUND
     // the sky's own table holds plain air all the way: what lies behind the land's reach stays as it is
     float left = dot(thr, vec3(1.0)) / max(dot(plainThr, vec3(1.0)), 1e-6);
-    imageStore(outAir, ivec3(id, AIR_SKY), vec4((L - plainL * left) * sky.geo.y, left));
-#endif
+    imageStore(outAir, ivec3(id, SKY_LAYER), vec4((L - plainL * left) * sky.geo.y, left));
 }

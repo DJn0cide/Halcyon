@@ -1,10 +1,23 @@
 #version 460
 // Plain glass over the finished picture (docs/plans/V2/water.md, "Behind glass"): the first rays went straight through it, so all that lies behind was lit, denoised and got its waves,
-// haze and clouds as if there were none. Here come its tint and what its first pane mirrors (shade.comp, GLASS_PASS).
+// haze and clouds as if there were none. Here come the bend of the view, its tint and what its first pane mirrors (shade.comp, GLASS_PASS). Two runs: a pixel is taken from a place that is
+// glass, too, so with BENT all of them are gathered first and laid over the picture after that.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform usampler2D panes;       // primary.comp: x the tint of all panes (square roots), y how far off the first is and its normal; 0: none
+#ifdef BENT
+layout(set = 0, binding = 1) uniform sampler2D colour;
+layout(set = 0, binding = 2, rgba16f) uniform image2D bent;  // paneBends in shade.comp: a below 0: the picture, rg pixels aside; else the light itself
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy), size = textureSize(panes, 0);
+    if (any(greaterThanEqual(px, size)) || texelFetch(panes, px, 0).g == 0u) return;
+    vec4 b = imageLoad(bent, px);
+    if (b.a < 0.0) imageStore(bent, px, vec4(textureLod(colour, (vec2(px) + 0.5 + b.rg) / vec2(size), 0.0).rgb, 1.0));
+}
+#else
 layout(set = 0, binding = 1) uniform sampler2D mirrored;     // rgb what is added, a the share that is mirrored
-layout(set = 0, binding = 2, rgba16f) uniform image2D colour;
+layout(set = 0, binding = 2) uniform sampler2D bent;
+layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D colour;
 
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
@@ -13,5 +26,6 @@ void main() {
     if (pane.y == 0u) return;
     vec3 tint = unpackUnorm4x8(pane.x).rgb;
     vec4 m = texelFetch(mirrored, px, 0);
-    imageStore(colour, px, vec4(imageLoad(colour, px).rgb * tint * tint * (1.0 - m.a) + m.rgb, 1.0));
+    imageStore(colour, px, vec4(texelFetch(bent, px, 0).rgb * tint * tint * (1.0 - m.a) + m.rgb, 1.0));
 }
+#endif

@@ -23,9 +23,11 @@ float farLit(vec3 x, vec3 l) { FarHit h; return farWalk(x, l, 0.0, fp.bend.w, h)
 // The air on t blocks along any direction in the world. Never read from the picture's table: what a mirror shows may lie behind the eye.
 vec4 airAlong(vec3 d, float t) {
     float s = airSlice(d, t) * float(AIR_GRID.z);
-    vec4 a = textureLod(airRound, vec3(airRoundAt(d), clamp(s - 0.5, 0.5, float(AIR_GRID.z) - 0.5) / float(AIR_GRID.z)), 0.0);
+    vec4 a = textureLod(airRound, vec3(airRoundAt(d), clamp(s - 0.5, 0.5, float(AIR_GRID.z) - 0.5) / float(AIR_ROUND_LAYERS)), 0.0);
     return mix(vec4(0, 0, 0, 1), a, min(s, 1.0));
 }
+// The same as airSky for any direction: a mirrored sky lies behind the same haze as the one above it (user, 2026-12-31: only mirrored land had any).
+vec4 airSkyRound(vec3 d) { return textureLod(airRound, vec3(airRoundAt(d), 1.0), 0.0); }
 // How much air counts at t blocks from the eye: little close by, so what is around you stays clear. The same for loaded chunks and far land.
 float hazed(float t) { return t * t / (t + float(fp.near.z) * 16.0); }
 // The air between a and b blocks along a way that began at the eye: far.comp puts that up to a over the surface itself.
@@ -225,7 +227,7 @@ vec3 farSea(vec3 d, float t, vec3 n, float rough, float fine, float bed, uint gr
     vec3 up = farAround(0u, x.y), sum = waterGlow(w, in_, s.dir, s.full * lit * waterThrough(d, n, s.dir, w, t * fp.lens.x, rough) * smoothstep(-0.02, 0.05, s.dir.y), up, 0.0, bed < 0.0 ? 1e4 : bed / max(-in_.y, 0.05)) * WATER_OUT;
     if (bed >= 0.0 && ground != 0u) sum += farColour(ground) * exp(-w.see * (bed / max(-in_.y, 0.05)))
         * (up * exp(-w.lit * (bed * WATER_SKY)) + s.full * (lit * max(s.dir.y, 0.0)) * exp(-w.lit * (bed * waterSlant(s.dir.y))));
-    vec3 seen = skyOver(r, x.y, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb, skyPicture).rgb;
+    vec3 seen = skyOver(r, x.y, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb, skyPicture, airSkyRound(r)).rgb;
     float clear = 1e5;
 #ifndef FAR_SKY_MIRROR
     FarHit m;
@@ -327,7 +329,7 @@ vec3 farLight(vec3 o, vec3 d, FarHit h, float from) {
             + waterGlow(w, waterBent(d), s.dir, s.full * lit * smoothstep(-0.02, 0.05, s.dir.y), farAround(0u, x.y), 0.0, seen);       // as water_glow.comp, or the edge shows
     }
     if (water || (kind & FAR_SHINY) != 0u && top) {
-        vec3 r = normalize(vec3(d.x, max(-slope, 0.004), d.z)), seen = skyOver(normalize(vec3(d.x, max(-d.y, 0.02), d.z)), x.y, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb, skyPicture).rgb;
+        vec3 r = normalize(vec3(d.x, max(-slope, 0.004), d.z)), up_ = normalize(vec3(d.x, max(-d.y, 0.02), d.z)), seen = skyOver(up_, x.y, texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb, skyPicture, airSkyRound(up_)).rgb;
 #ifndef FAR_SKY_MIRROR
         FarHit m;
         if (water && farWalk(x, r, 0.0, fp.bend.w, m)) {

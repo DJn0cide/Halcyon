@@ -98,7 +98,7 @@ final class FarPass {
         shadows = new ImageStage("far_sun.comp", "far sun", 2, 1, true, 16, 1).linear(0, 1);
         airFor = SkyQuality.haze;
         airTable = table(airFor.wide, airFor.high, AIR_LAYERS, VK_FORMAT_R16G16B16A16_SFLOAT);
-        roundTable = table(ROUND, ROUND, 64, VK_FORMAT_R16G16B16A16_SFLOAT);
+        roundTable = table(ROUND, ROUND, 65, VK_FORMAT_R16G16B16A16_SFLOAT);
         hazeSun = new HazeSun();
         hazeAir = new HazeAir();
         sunTable = table(SUN, SUN, VK_FORMAT_R16G16_SFLOAT);

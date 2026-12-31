@@ -12,8 +12,9 @@ vec3 skyPicWay(vec2 uv) {
 // How much of a place's height (y in the world) lies under the clouds.
 float skyUnder(float y) { return 1.0 - smoothstep(0.0, 1.0, (y - fp.cloudGrey.z) * fp.cloudGrey.w); }
 // The sky seen from a place on the land or among the clouds; grey: a covered sky's light on level ground, for a place under clouds the picture is seen from above of. a: what passes of the sun, the moon and the stars.
-vec4 skyOver(vec3 d, float y, vec3 grey, sampler2D picture) {
-    vec3 l = skyLight(d);
+// haze: what the air of the place does to the sky's own colour, before the clouds, as in far.comp (airSkyRound; 0, 0, 0, 1: nothing).
+vec4 skyOver(vec3 d, float y, vec3 grey, sampler2D picture, vec4 haze) {
+    vec3 l = max(skyLight(d) * haze.a + haze.rgb, 0.0);
     if (fp.cloudLife.w <= 0.0) return vec4(l, 1.0);
     float under = skyUnder(y);
     if (fp.skyAt.y <= 0.0) return vec4(mix(l, grey * cloudFrom(d.y), fp.cloudGrey.x * under), 1.0 - under * fp.cloudGrey.x);

@@ -110,6 +110,7 @@ vec3 gSigD, gSigS, gSigB, gSigX, gModD = vec3(1.0), gModS = vec3(1.0); float gSi
 #ifdef GLASS_PASS
 layout(set = 0, binding = 47, rg32ui) uniform readonly uimage2D gPane;     // primary.comp
 layout(set = 0, binding = 48, rgba16f) uniform writeonly image2D paneLight; // glass_lay.comp
+layout(set = 0, binding = 50, rgba16f) uniform writeonly image2D paneBent;  // glass_lay.comp
 #endif
 #ifdef FARLAND
 // Land beyond the loaded chunks (docs/plans/M7/far-light.md)
@@ -472,8 +473,13 @@ vec3 skyFrom(vec3 o, vec3 d, bool soft) {       // soft: for light from everywhe
 #ifdef FARLAND
     float y = o.y - F.camPos.y + fp.eye.w;
     vec3 grey = texelFetch(air, ivec3(6, 0, AIR_SIDES), 0).rgb;
-    vec4 l = soft ? skyOver(d, y, grey, skySoft) : skyOver(d, y, grey, skyPicture);
-    gSkyClear = l.a;
+#ifdef OPAQUE
+    const vec4 haze = vec4(0.0, 0.0, 0.0, 1.0);        // nothing here mirrors
+#else
+    vec4 haze = soft ? vec4(0.0, 0.0, 0.0, 1.0) : airSkyRound(d);
+#endif
+    vec4 l = soft ? skyOver(d, y, grey, skySoft, haze) : skyOver(d, y, grey, skyPicture, haze);
+    gSkyClear = l.a * haze.a;
     return l.rgb;
 #else
     return skyLight(d);
@@ -1781,21 +1787,10 @@ void main() {
     imageStore(openNow, id, vec4(mix(more.x, sees, mix_), min(n, 32.0), 0.0, 0.0));
 }
 #elif defined(GLASS_PASS)
-// What the first pane of glass before a pixel mirrors: one ray, lit by what the radiance cache knows, so it needs no denoiser (docs/plans/V2/water.md, "Behind glass").
-void main() {
-    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
-    if (gl_GlobalInvocationID.x >= F.dims.x || gl_GlobalInvocationID.y >= F.dims.y) return;
-    uvec2 pane = imageLoad(gPane, px).rg;
-    if (pane.y == 0u) return;
-    vec2 ndc = (vec2(px) + 0.5 + F.jitter.xy) / vec2(F.dims.xy) * 2.0 - 1.0;
-    vec4 end = F.invViewProj * vec4(ndc.x, -ndc.y, 0.5, 1.0);
-    vec3 dir = normalize(end.xyz / end.w - F.eye.xyz), n = octDecode(unpackSnorm4x8(pane.y).zw), tint = unpackUnorm4x8(pane.x).rgb;
-    float t = unpackHalf2x16(pane.y).x, share = fresnelDielectric(abs(dot(n, dir)), 1.0 / GLASS_IOR);
-    share = 2.0 * share / (1.0 + share);         // its back mirrors as much
-    rngState = pcg(uint(px.x) + pcg(uint(px.y) + pcg(pc.frame ^ pc.seed ^ 0x474C5353u)));
-    gSeen = false;
-    vec3 o = F.camPos.xyz + dir * t + n * 0.004, d = reflect(dir, n), light = vec3(0.0), thr = vec3(1.0), sig = vec3(0.0);
-    float way = t;
+// Plain glass before a pixel (docs/plans/V2/water.md, "Behind glass"): what its first pane mirrors, and where the view that is bent in it ends.
+// What a ray finds, way blocks after it left the eye; lit by what the radiance cache knows, so it needs no denoiser. tints: glass on its way colours it
+vec3 paneSees(vec3 o, vec3 d, float way, bool tints) {
+    vec3 light = vec3(0.0), thr = vec3(1.0), sig = vec3(0.0);
     bool wet = false;
     for (uint i = 0u; i < 8u; i++) {
         Hit h;
@@ -1832,7 +1827,7 @@ void main() {
             continue;
         }
         if ((h.mask == MASK_WATER || h.mask == MASK_SOLID && clearSolid(h.row)) && !glassFrame(h.row, h.mask, h.alpha)) {
-            if (h.front) thr *= mix(vec3(1.0), h.albedo, h.alpha);
+            if (tints && h.front) thr *= mix(vec3(1.0), h.albedo, h.alpha);
             o = h.p + d * 0.002;
             continue;
         }
@@ -1852,6 +1847,109 @@ void main() {
         light += thr * (lit + s.albedo * (EMIT_RADIANCE * s.emis * s.emis));
         break;
     }
+    return light;
+}
+// Where the picture without glass shows a point (to, from the eye; sky: a direction), if it does: how many pixels aside, else a 1. What lies far off counts as shown when something at about its distance is:
+// a stepped hillside seen from half a block aside shows other steps, and lit here such pixels were dark specks (no clouds lie over what is lit here).
+vec4 paneShown(mat4 viewProj, vec3 to, bool sky, bool water) {
+    vec4 c = viewProj * vec4(F.eye.xyz + to, 1.0);
+    if (c.w > 0.0) {
+        vec2 at = (vec2(c.x, -c.y) / c.w * 0.5 + 0.5) * vec2(F.dims.xy) - F.jitter.xy;
+        if (all(greaterThanEqual(at, vec2(0.5))) && all(lessThan(at, vec2(F.dims.xy) - 0.5))) {
+            ivec2 q = ivec2(at);
+            float there = imageLoad(gHitT, q).r, far = length(to);
+            uint kind = imageLoad(gIds, q).r & 255u;
+            bool open = there < 0.0 || kind == KIND_FAR || there > pc.groundReach;
+            if (sky ? open : far > 48.0 && open || there >= 0.0 && kind != KIND_HAND && (far > 48.0 || (kind == KIND_WATER) == water) && abs(there - far) < 0.05 + far * mix(0.02, 0.25, smoothstep(8.0, 48.0, far)) + (water ? 3.0 : 0.0))
+                return vec4(at - vec2(ivec2(gl_GlobalInvocationID.xy)) - 0.5, 0.0, -1.0);
+        }
+    }
+    return vec4(0.0, 0.0, 0.0, 1.0);
+}
+// The view through glass bends at each of its faces (user, 2026-12-31: since what lies behind it is lit as if there were none, it went straight through). The ray is traced to where it really ends. The
+// picture without glass mostly shows that very place, a little aside: then it is taken from there, with its waves, haze and lamps (rg: how many pixels aside, a -1). What it does not show is lit here (a 1).
+bool paneOf(Hit h) { return ((mats.rows[h.row].x >> 24) & 255u) == 2u && (h.mask == MASK_WATER || h.mask == MASK_SOLID); }
+// Whether other glass begins right behind a way out of glass.
+bool paneFollows(Hit h, vec3 d) {
+    Hit b;
+    gDielectric = true;
+    bool any_ = traceHit(h.p - h.n * 0.002, d, MASK_SOLID | MASK_WATER, 2.0, b);
+    gDielectric = false;
+    return any_ && !b.front && paneOf(b);
+}
+// Where two kinds of glass touch, two faces lie in one place and either may be met first: in glass, a face that leads into glass is passed straight, and a way out that turns out to have led into the next
+// glass is taken back; what would mirror or show a frame there looks first whether glass follows (the view was all noise there). Frames between two kinds are not seen.
+vec4 paneBends(vec3 dir, vec3 n, float t) {
+    float way = t;
+    bool gone = true, water = false, inside = t < 32.0, left = false;
+    // the first face is known (t is kept in 16 bits: from far off it is looked for again)
+    if (!inside) way = 0.998 * t - 0.01;
+    vec3 o = F.camPos.xyz + dir * way, d = dir, before = dir, face = vec3(0.0);
+    if (inside) { d = onSide(refract(dir, n, 1.0 / GLASS_IOR), -n); o -= n * 0.002; }
+    mat4 viewProj = inverse(F.invViewProj);
+    Hit h;
+    for (uint i = 0u; i < 12u; i++) {
+        const uint all_ = MASK_SOLID | MASK_FAR | MASK_ENTITY | MASK_WATER;
+        gDielectric = true; gConeDist = way;
+        gone = true;
+        bool same = left && dot(d, dir) > 0.99999;       // out of a flat pane the view goes on as before, a little aside: with nothing close by, the picture's own distance tells where it ends
+        if (same) gone = !traceHit(o, d, all_, 16.0, h);
+        if (gone && same) {
+            ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+            float there = imageLoad(gHitT, px).r;
+            uint kind = imageLoad(gIds, px).r & 255u;
+            bool open = there < 0.0 || kind == KIND_FAR || there > pc.groundReach;
+            if (open || kind != KIND_HAND && there > way) {
+                vec4 shown = paneShown(viewProj, open ? d * 1e4 : o + d * (there - way) - F.camPos.xyz, open, kind == KIND_WATER);
+                if (shown.a < 0.0) { gDielectric = false; gConeDist = -1.0; return shown; }
+            }
+        }
+        if (gone) gone = !traceHit(o, d, all_, F.atlas.w, h);
+        gDielectric = false; gConeDist = -1.0;
+        if (gone) break;
+        bool glass = paneOf(h), frame = glass && glassFrame(h.row, h.mask, h.alpha);
+        water = h.mask == MASK_WATER && isWaterRow(h.row);
+        way += h.t;
+        if (!glass) break;
+        if (h.front == inside && (inside || left)) {
+            if (!inside) { d = before; h.p = face; way -= h.t; }
+            o = h.p + d * 0.004;
+            inside = true; left = false;
+            continue;
+        }
+        vec3 bent = refract(d, gClearN, h.front ? 1.0 / GLASS_IOR : GLASS_IOR);
+        bool back = bent == vec3(0.0);        // it cannot leave at so flat an angle
+        if (inside && (frame || back) && paneFollows(h, d)) { o = h.p + d * 0.004; continue; }
+        if (frame) break;
+        before = d; face = h.p;
+        left = !h.front && !back;
+        inside = !left;
+        d = back ? onSide(reflect(d, gClearN), h.n) : onSide(bent, -h.n);
+        o = h.p + h.n * (back ? 0.002 : -0.002);
+    }
+    vec4 shown = paneShown(viewProj, gone ? d * 1e4 : h.p - F.camPos.xyz, gone, water);
+    if (shown.a < 0.0) return shown;
+    vec3 light = paneSees(gone ? o : h.p - d * min(0.05, h.t * 0.5), d, way, false);
+#ifdef FARLAND
+    vec4 a = airOn(F.camPos.xyz, dir, 0.0, way, false);
+    light = light * a.a + a.rgb;
+#endif
+    return vec4(all(lessThan(light, vec3(60000.0))) ? light : vec3(0.0), 1.0);
+}
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (gl_GlobalInvocationID.x >= F.dims.x || gl_GlobalInvocationID.y >= F.dims.y) return;
+    uvec2 pane = imageLoad(gPane, px).rg;
+    if (pane.y == 0u) return;
+    vec2 ndc = (vec2(px) + 0.5 + F.jitter.xy) / vec2(F.dims.xy) * 2.0 - 1.0;
+    vec4 end = F.invViewProj * vec4(ndc.x, -ndc.y, 0.5, 1.0);
+    vec3 dir = normalize(end.xyz / end.w - F.eye.xyz), n = octDecode(unpackSnorm4x8(pane.y).zw), tint = unpackUnorm4x8(pane.x).rgb;
+    float t = unpackHalf2x16(pane.y).x, share = fresnelDielectric(abs(dot(n, dir)), 1.0 / GLASS_IOR);
+    share = 2.0 * share / (1.0 + share);         // its back mirrors as much
+    rngState = pcg(uint(px.x) + pcg(uint(px.y) + pcg(pc.frame ^ pc.seed ^ 0x474C5353u)));
+    gSeen = false;
+    imageStore(paneBent, px, paneBends(dir, n, t));
+    vec3 light = paneSees(F.camPos.xyz + dir * t + n * 0.004, reflect(dir, n), t, true);
     light *= share;
 #ifdef FARLAND
     vec4 a = airOn(F.camPos.xyz, dir, 0.0, t, false);        // the air before the glass: the picture's own has been dimmed with it
