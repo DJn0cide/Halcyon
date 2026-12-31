@@ -5,6 +5,15 @@
 bool space() { return sky.geo.x > 1e5; }
 vec3 throughAir(float r, float mu) { return space() ? vec3(1.0) : transmittanceTo(r, mu); }
 
+// The planet below the End (earth.comp, EarthPass.java): its picture lies where the tables of the sky would, for there is no air. sky.misc.z: how much of it is there (0: none, and in the Nether).
+const float EARTH_HALF = 1.3264502, EARTH_LIMB = -0.4226183;      // half the picture's angle; the sine under which the planet hides what is behind it
+const float EARTH_SOFT = 7.0;       // the small copy that light from everywhere is taken from, some six degrees a place
+vec3 earthAt(vec3 d, float lod) {
+    if (sky.misc.z <= 0.0 || d.y > -0.2) return vec3(0.0);
+    float flat_ = length(d.xz);
+    return textureLod(skyViewLut, 0.5 + d.xz * (atan(flat_, -d.y) / (max(flat_, 1e-6) * 2.0 * EARTH_HALF)), lod).rgb * (sky.geo.y * sky.misc.z);
+}
+
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 // Atmosphere radiance seen along world direction d (a ray that leaves the world), from the camera's sky view LUT.
@@ -34,12 +43,12 @@ vec3 skyOf(vec3 d, float r, float table) {
 }
 // The air's own faint glow at night (2.5e-4 cd/m2), and what reaches the land of it and of all the stars, some thirty times stronger than real, or the land would be wholly black without a moon: about 2 of 255 on grass
 const vec3 AIRGLOW = vec3(2.2e-4, 2.5e-4, 2.7e-4), STARLIGHT = vec3(7.2e-3, 8.4e-3, 10.4e-3);
-vec3 skyRadiance(vec3 d) { return skyOf(d, sky.geo.x, 0.0) + (sky.geo.x < TOP ? AIRGLOW * sky.misc.y : vec3(0.0)); }      // from the eye
-vec3 skyLight(vec3 d) { return skyOf(d, min(sky.geo.x, LIGHT_TOP), sky.geo.w) + STARLIGHT * sky.misc.y; }        // from the land
+vec3 skyRadiance(vec3 d) { return space() ? earthAt(d, 0.0) : skyOf(d, sky.geo.x, 0.0) + (sky.geo.x < TOP ? AIRGLOW * sky.misc.y : vec3(0.0)); }      // from the eye
+vec3 skyLight(vec3 d) { return space() ? earthAt(d, EARTH_SOFT) + STARLIGHT * sky.misc.y : skyOf(d, min(sky.geo.x, LIGHT_TOP), sky.geo.w) + STARLIGHT * sky.misc.y; }        // from the land
 
 // 1 when a direction with elevation sine mu is above the planet's horizon seen from the camera, else 0.
 float aboveHorizon(float mu, float r) {
-    if (space()) return 1.0;
+    if (space()) return sky.misc.z > 0.0 && mu < EARTH_LIMB ? 0.0 : 1.0;
     float cosBeta = sqrt(max(0.0, r * r - BOTTOM * BOTTOM)) / r;
     return mu > -cosBeta ? 1.0 : 0.0;
 }

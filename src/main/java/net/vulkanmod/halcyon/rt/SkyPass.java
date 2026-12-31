@@ -55,7 +55,9 @@ final class SkyPass {
 
     private SkyPass() {}
 
-    static long skyViewView() { return imgView[2]; }
+    /** The tables of the sky; in the End the planet below it (skylookup.glsl: earthAt), read with a sampler of its own. */
+    static long skyViewView() { return EarthPass.shown() ? EarthPass.view() : imgView[2]; }
+    static long skyViewSampler() { return EarthPass.shown() ? EarthPass.sampler() : sampler; }
     static long transView() { return imgView[0]; }
     static long scatterView() { return imgView[1]; }
     static long sampler() { return sampler; }
@@ -175,6 +177,7 @@ final class SkyPass {
             astronomy.sunSeen = astronomy.moonLight = 1;
             return astronomy;
         }
+        if (around(level) == Around.SPACE) return EarthPass.sky(astronomy);
         double days = level.getDayTime() / 24000.0;
         return astronomy.at(Astronomy.sunDays(days), Astronomy.moonDays(days), hour, PlanetModel.latitude(FrameCamera.z));
     }
@@ -232,6 +235,7 @@ final class SkyPass {
             night = Math.max(night, 1f - Math.min(left * 5f, 1f));
             if (!high) night = 1f;
             Around around = around(level);
+            EarthPass.record(cb, slot, stack, level, around == Around.SPACE);
             if (around != Around.AIR) {         // skylookup.glsl: space()
                 camR = 1e6;
                 high = true;
@@ -247,8 +251,8 @@ final class SkyPass {
             put(p, sun.x, sun.y, sun.z, a.sunRadius);
             put(p + 16, camR, strength * left, PlanetModel.blockKm(), high ? 1 : 0);
             put(p + 32, moon.x, moon.y, moon.z, moonlight / left);
-            put(p + 48, left, around == Around.NOTHING ? 0 : NIGHT * Math.max(night, 1f / 740f), moonSky ? 1 : 0, around != Around.AIR ? 0 : Math.min(MOON_DISC, MOON_SHOWN / ExposurePass.exposure()));
-            for (int i = 0; i < 3; i++) put(p + 64 + 16 * i, a.stars[i][0], a.stars[i][1], a.stars[i][2], i == 0 ? around == Around.AIR ? a.moonRadius : -1 : i == 1 ? around == Around.AIR ? a.sunSeen : 1 : eyes);
+            put(p + 48, left, around == Around.NOTHING ? 0 : NIGHT * Math.max(night, 1f / 740f), around == Around.SPACE ? EarthPass.strength() : moonSky ? 1 : 0, around == Around.NOTHING ? 0 : Math.min(MOON_DISC, MOON_SHOWN / ExposurePass.exposure()));
+            for (int i = 0; i < 3; i++) put(p + 64 + 16 * i, a.stars[i][0], a.stars[i][1], a.stars[i][2], i == 0 ? around != Around.NOTHING ? a.moonRadius : -1 : i == 1 ? around == Around.AIR ? a.sunSeen : 1 : eyes);
             put(p + 112, a.moonNorth[0], a.moonNorth[1], a.moonNorth[2], Astronomy.UMBRA);
             for (int i = 0; i < 5; i++) put(p + 128 + 16 * i, a.planets[i][0], a.planets[i][1], a.planets[i][2], 2.54e-6 * Math.pow(10, -0.4 * a.planets[i][3]));
             Vma.vmaFlushAllocation(Vulkan.getAllocator(), uboAlloc[slot], 0, UBO);
@@ -304,6 +308,7 @@ final class SkyPass {
 
     static void shutdown() {
         StarSky.shutdown();
+        EarthPass.close();
         if (!initialized) return;
         VkDevice dev = Vulkan.getVkDevice();
         vkDeviceWaitIdle(dev);

@@ -37,6 +37,8 @@ final class FarPass {
     static final int WATER_AT = RAIN_AT + RainPass.AIR_BYTES, SMOKE_AT = WATER_AT + WaterHere.PARAM_BYTES + WavePass.PARAM_BYTES, PARAM_BYTES = SMOKE_AT + Smoke.PARAM_BYTES, AIR_LAYERS = 66, SUN = 128;      // the grid: airgrid.glsl
     private static ImageStage land, walk, bareWalk, beam, air, round, shadows;
     private static HazeSun hazeSun;
+    private static double still = -1;
+    private static int stillFor;
     private static HazeAir hazeAir;
     private static long[] params, paramAlloc, paramPtr;
     /** {image, allocation, view}: haze (far_air.comp), and from which height the sun clears far land (far_sun.comp). */
@@ -228,7 +230,11 @@ final class FarPass {
                 vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, null, null, i);
                 tablesReady = true;
             }
-            if (any) {
+            // without air the tables say nothing but how light comes from around, and that changes only while the planet below the End comes up
+            double now = SkyPass.airless() ? SkyPass.inSpace() ? 1 + EarthPass.strength() : 0 : -1;
+            stillFor = now >= 0 && now == still ? stillFor + 1 : 0;
+            still = now;
+            if (any && stillFor < 8) {
                 vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
                 air.record(cb, slot, 0, stack, new long[]{SkyPass.transView(), SkyPass.scatterView(), SkyPass.skyViewView(), hazeSun.view(), hazeAir.view(0), hazeAir.view(1), cloudLight(), CloudPass.soft()}, new long[]{airTable[2]}, SkyPass.ubo(slot), 64, airFor.wide, airFor.high, stack.calloc(24).putLong(0, paramsAddress(slot)).putInt(8, airFor.looks));
                 // a quarter of its rows a frame; all of them for a new place
@@ -238,6 +244,8 @@ final class FarPass {
                 roundLeft = 0;
                 round.record(cb, slot, 0, stack, new long[]{SkyPass.transView(), SkyPass.scatterView(), SkyPass.skyViewView(), hazeSun.view(), hazeAir.view(0), hazeAir.view(1), cloudLight(), CloudPass.soft()}, new long[]{roundTable[2]}, SkyPass.ubo(slot), 64, ROUND, ROUND / every,
                         stack.calloc(24).putLong(0, paramsAddress(slot)).putInt(8, airFor.looks).putInt(12, every).putInt(16, every == 1 ? 0 : roundTurn++ & 3));
+            }
+            if (any) {
                 if (whole) shadows(cb, slot, stack, 1, 0);
                 else rowsLeft = true;
             }

@@ -489,6 +489,7 @@ bool straight(vec3 d, vec3 looks) { return distance(d, looks) < 1e-3; }      // 
 float gSkyClear = 1.0;       // what the clouds let through of the sun, the moon and the stars there (celestial)
 vec3 skyFrom(vec3 o, vec3 d, bool soft) {       // soft: for light from everywhere, not for mirrors
     gSkyClear = 1.0;
+    if (space()) return soft ? skyLight(d) : skyRadiance(d);
     if ((o.y + pc.groundY - 63.0) * sky.geo.z > 40.0) return skyRadiance(d);
 #ifdef FARLAND
     float y = o.y - F.camPos.y + fp.eye.w;
@@ -517,6 +518,7 @@ bool rockAbove(vec3 o, vec3 d) {
 }
 #endif
 bool openSky(vec3 o, vec3 d, float len) {
+    if (d.y < 0.0 && space()) return true;        // islands have no ground below them: the planet shines up at their undersides
     vec2 v = (o.xz - F.camPos.xz) * sign(d.xz);
     vec2 edge = (vec2(pc.groundReach) - v) / max(abs(d.xz), vec2(1e-6));
     vec3 e = o + d * max(min(len, min(edge.x, edge.y)), 0.0);

@@ -39,7 +39,7 @@ vec3 around(vec3 n, bool clouds) {       // clouds: as the picture has them
     for (int i = 0; i < SIDES; i++) {
         float r = sqrt((float(i) + 0.5) / float(SIDES)), w = float(i) * 2.399963;
         vec3 d = normalize(n * sqrt(max(0.0, 1.0 - r * r)) + (a * cos(w) + b * sin(w)) * r);
-        if (d.y <= 0.0) continue;
+        if (d.y <= 0.0 && !space()) continue;
         vec3 l = skyLight(d);
         if (clouds) { vec4 p = textureLod(skySoft, skyPicAt(d), 0.0); l = l * p.a + p.rgb; }
         sum += l;

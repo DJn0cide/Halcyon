@@ -1,5 +1,5 @@
 # The Nether and the End
-The user's words and the whole design: `docs/superpowers/specs/2026-12-31-nether-and-end-design.md` in the Geoforge repo. Step 1 (smoke, lava) is here; the End's sky is step 2.
+The user's words and the whole design: `docs/superpowers/specs/2026-12-31-nether-and-end-design.md` in the Geoforge repo. Step 1: smoke, lava. Step 2: the End.
 
 ## Smoke
 A world without skylight and with a ceiling is full of smoke: thick over the sea of lava (32 blocks over the world's floor), thin under the roof, none above it.
@@ -19,6 +19,16 @@ A world without skylight and with a ceiling is full of smoke: thick over the sea
 `LavaPass` lays `lava_fog.comp` over the picture last before the upscaler, in any world, with or without far land. One sees a block, or five with Fire Resistance, in creative mode and as a spectator.
 The glow swirls slowly; things in it are lit by it. What it hides is not shaded (`lavaHides` in `shade.comp`), and neither smoke nor the near grid is worked out.
 
+## The End
+No air, no haze; everything stands still. Dev: `-Dhalcyon.endSun=<height>,<from west to south>` (degrees).
+- **Sun** 12 degrees over the horizon in the south-west, **moon** opposite, 25 up, three times as wide as in the Overworld, nine tenths lit, sending no light (`EarthPass.sky`).
+- **The planet** fills 130 degrees below. Whoever made the world gives its ground (`api/PlanetPicture`, entry point `halcyon:planet`; asked in every world, so the picture is ready before the first visit);
+  without one `earth.comp` makes a planet up from the seed.
+- **Lit once:** `earth.comp`, 96 rows a frame, then all smaller sizes: 3072 x 3072, evenly by angle from straight down, 50 MB, only while in the End. Radiance for a sun of 1.
+- **Its air** is ours, four times as high and as much thinner. That is our air around a planet a quarter as large (`SMALL_PLANET` in `skycommon.glsl`), so the sky's own formulas serve.
+- **Reading it:** `earthAt` in `skylookup.glsl`. It is bound where the sky's table would be, so no pass has a new binding. Eye and mirrors read size 0, light from everywhere size 7 (`EARTH_SOFT`).
+- **Paid for by** what the End does not need: the haze's sun table stands still, and the tables of the air (`far_air.comp`) only run until the planet has come up. The same holds in the Nether.
+
 ## Traps
 - Cells of the near grid that began in the dark stayed dark: the guard against one lucky ray compares with what was there and the sky, and here there is no sky. It has a floor now for smoke.
 - One ray at a time in a cell shows as a weave when smoke fills the whole picture: a mean of nine places and a longer memory.
@@ -27,3 +37,4 @@ The glow swirls slowly; things in it are lit by it. What it hides is not shaded 
 - A function all variants of `shade.comp` need must stand outside the `UNDER`/`OPAQUE` branches: a variant that does not compile gives a black picture and no error in the summary.
 - Test scenes: `nwoods`, `nsoul` stand on open ground. `nforest`, `nbasalt` have the eye in rock and are good for cost only.
 - The smoke does not dim the light that lava throws on rock, near or far: only one of the two would have shown a seam.
+- `openSky` asks whether a ray ends above the ground: never true below a floating island, so its underside stayed black. In a world without air, down is always open.

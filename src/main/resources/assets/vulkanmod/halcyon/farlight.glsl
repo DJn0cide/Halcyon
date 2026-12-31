@@ -116,7 +116,7 @@ void farFalls(vec3 n, uint side, uint kind, vec3 c, float y, FarLamp s, out vec3
     sun = s.full * cosL;
     // what the land around throws back: taken to look like this block, half of what a wall sees and little of what lies open
     vec3 land = mix(c, vec3(0.2), 0.5) * (farAround(0u, y) + s.full * max(s.dir.y, 0.0)), above = farAround(side, y);
-    open = above + land * (side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);
+    open = above + land * (space() ? 0.1 : side == 0u ? 0.1 : side == 1u ? 0.7 : 0.45);        // in the End no land lies below: what comes from there is the planet's, and in above
     if ((kind & FAR_LEAF) != 0u) open *= LEAF_OPEN;                     // twigs shade each other
 }
 // Plants on the ground, too far off to be drawn: crossed pictures, of which fill is no hole. How much of the ground they hide from a ray along d.

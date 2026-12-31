@@ -1,0 +1,114 @@
+#version 460
+// The planet below the End, lit once and kept (docs/plans/V2/nether.md): the lower part of the sky as a picture, evenly by angle from straight down (earthAt in skylookup.glsl).
+// Radiance for a sun of illuminance 1. The ground comes from who made the world (PlanetPicture), or is made up from its seed.
+// SMALL_PLANET: air four times as high and as much thinner than ours is the same as our air around a planet a quarter as large, which asks for no other formula.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D ground;
+layout(set = 0, binding = 1) uniform sampler2D transLut;
+layout(set = 0, binding = 2) uniform sampler2D msLut;
+layout(set = 0, binding = 3, r11f_g11f_b10f) uniform writeonly image2D outEarth;
+layout(push_constant) uniform Push { vec4 sun; vec4 view; ivec4 at; } pc;      // to the sun, latitude below the eye; the eye's distance in radii, half the angle of ground and picture; first row, ground there, seed, size
+#include "skycommon.glsl"
+#include "skyintegrate.glsl"
+
+float hash3(ivec3 p) {
+    uint h = uint(p.x) * 0x8da6b343u ^ uint(p.y) * 0xd8163841u ^ uint(p.z) * 0xcb1ab31fu ^ uint(pc.at.z);
+    h = (h ^ h >> 13u) * 0x85ebca6bu;
+    return float((h ^ h >> 16u) >> 8u & 0xffffu) / 65535.0;
+}
+float noise(vec3 p) {
+    vec3 f = floor(p), t = p - f;
+    ivec3 i = ivec3(f);
+    t = t * t * (3.0 - 2.0 * t);
+    vec4 a = mix(vec4(hash3(i), hash3(i + ivec3(0, 1, 0)), hash3(i + ivec3(0, 0, 1)), hash3(i + ivec3(0, 1, 1))),
+            vec4(hash3(i + ivec3(1, 0, 0)), hash3(i + ivec3(1, 1, 0)), hash3(i + ivec3(1, 0, 1)), hash3(i + ivec3(1, 1, 1))), t.x);
+    return mix(mix(a.x, a.y, t.y), mix(a.z, a.w, t.y), t.z);
+}
+float fbm(vec3 p, int octaves, float less) {
+    float sum = 0.0, a = 0.5, all = 0.0;
+    for (int i = 0; i < octaves; i++) {
+        sum += a * noise(p);
+        all += a;
+        a *= less;
+        p = vec3(p.x * 1.6 + p.z * 1.2 + 3.1, p.y * 2.03 + 1.7, p.z * 1.6 - p.x * 1.2 + 5.3);
+    }
+    return sum / all;
+}
+
+// Clouds over a place of the globe (y: north): belts by latitude, fronts wound up by turbulence, fields of small heaps.
+float clouds(vec3 e) {
+    vec3 w = vec3(fbm(e * vec3(3, 4, 3) + vec3(7, 0, 0), 5, 0.55), fbm(e * vec3(3, 4, 3) + vec3(0, 9, 5), 5, 0.55), fbm(e * vec3(3, 4, 3) + vec3(3, 0, 8), 5, 0.55)) - 0.5;
+    float deg = degrees(asin(clamp(e.y, -1.0, 1.0)));
+    float belt = 0.12 + 0.42 * exp(-pow((deg - 5.0) / 9.0, 2.0)) + 0.45 * exp(-pow((abs(deg) - 52.0) / 15.0, 2.0));
+    float big = smoothstep(0.0, 0.36, belt + fbm(e * vec3(6, 11, 6) + w * 6.0, 11, 0.57) * 1.9 - 1.44);
+    float lump = fbm(e * 170.0 + vec3(w.x, 0.0, w.z) * 20.0, 5, 0.6);
+    float heaps = 0.8 * smoothstep(0.52, 0.7, lump) * smoothstep(0.46, 0.66, fbm(e * vec3(9, 12, 9) + vec3(2, 0, 4), 4, 0.5)) * (1.0 - big);
+    return 1.0 - (1.0 - 0.93 * big * (0.8 + 0.4 * (lump - 0.5))) * (1.0 - heaps);
+}
+
+// A planet nobody knows: seas, warm and cold land. rgb: colour, a: open water.
+float madeUp(vec3 e) { return fbm(e * 2.6 + 11.0, 12, 0.56) - 0.52; }
+vec4 made(vec3 e, vec3 toSun) {
+    float h = madeUp(e), t = 27.0 - 46.0 * abs(e.y) * abs(e.y) - 90.0 * max(h, 0.0) + 14.0 * (fbm(e * 9.0 + 4.0, 5, 0.55) - 0.5);
+    if (h < 0.0) return mix(vec4(mix(vec3(0.010, 0.055, 0.075), vec3(0.003, 0.013, 0.038), smoothstep(0.0, 0.05, -h)), 1.0), vec4(0.62, 0.68, 0.74, 0.0), smoothstep(-9.0, -12.0, t));
+    float damp = smoothstep(0.44, 0.54, fbm(e * 5.0 + 21.0, 8, 0.6));
+    vec3 c = mix(mix(vec3(0.19, 0.165, 0.105), vec3(0.40, 0.285, 0.165), smoothstep(8.0, 24.0, t)), mix(vec3(0.055, 0.075, 0.035), vec3(0.022, 0.055, 0.015), smoothstep(4.0, 24.0, t)), damp);
+    c = mix(c, vec3(0.75, 0.79, 0.84), smoothstep(-3.0, -8.0, t));
+    return vec4(c * clamp(1.0 + 26.0 * (h - madeUp(normalize(e + toSun * 0.0025))), 0.35, 1.7), 0.0);
+}
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy) + ivec2(0, pc.at.x);
+    if (any(greaterThanEqual(id, ivec2(pc.at.w)))) return;
+    vec2 p = (vec2(id) + 0.5) / float(pc.at.w) * 2.0 - 1.0;
+    float r = length(p), a = r * pc.view.z;
+    if (r > 1.0) { imageStore(outEarth, id, vec4(0.0)); return; }
+    vec2 way = p / max(r, 1e-6) * sin(a);
+    vec3 d = vec3(way.x, -cos(a), way.y), eye = vec3(0.0, pc.view.x * BOTTOM, 0.0), S = pc.sun.xyz, light = vec3(0.0);
+    // The way through the air first: what of the ground comes up through it, and its own light
+    float enter = raySphere(eye, d, TOP);
+    if (enter < 0.0) { imageStore(outEarth, id, vec4(0.0)); return; }
+    float hit = raySphere(eye, d, BOTTOM);
+    vec3 from = eye + d * enter;
+    from *= (TOP - 0.001) / length(from);
+    float end = hit >= 0.0 ? hit - enter : max(raySphere(from + d * 0.01, d, TOP), 0.0);
+    const int STEPS = 48;
+    float c = dot(d, S), rayP = rayleighPhase(c), mieP = miePhase(c, MIE_G), dt = end / float(STEPS);
+    vec3 thr = vec3(1.0);
+    for (int i = 0; i < STEPS; i++) {
+        vec3 q = from + d * (dt * (float(i) + 0.5));
+        float R = length(q), sunCos = dot(q, S) / R;
+        Med m = medium(R - BOTTOM);
+        vec3 st = exp(-dt * m.ext);
+        float lit = raySphere(q + q / R * PLANET_OFFSET, S, BOTTOM) >= 0.0 ? 0.0 : 1.0;
+        vec3 s = lit * transmittanceTo(R, sunCos) * (m.scatM * mieP + m.scatR * rayP) + msLookup(sunCos, R) * m.scat;
+        light += thr * (s - s * st) / max(m.ext, vec3(1e-9));
+        thr *= st;
+    }
+    if (hit >= 0.0) {
+        vec3 P = (eye + d * hit) / BOTTOM;
+        float sl = sin(pc.sun.w), cl = cos(pc.sun.w), sd = dot(P, S);
+        // by the globe: x out at the middle's meridian, y north, z east
+        vec3 e = vec3(P.y * cl + P.z * sl, P.y * sl - P.z * cl, P.x), u = vec3(S.y * cl + S.z * sl, S.y * sl - S.z * cl, S.x);
+        vec4 g;
+        if (pc.at.y != 0) {
+            g = textureLod(ground, 0.5 + 0.5 * p * pc.view.z / pc.view.y, 0.0);
+            g.rgb = max(mix(vec3(dot(g.rgb, vec3(0.2126, 0.7152, 0.0722))), g.rgb, 1.3) * 1.35, vec3(0.0));      // the air between takes much of its colour
+        } else g = made(e, u);
+        float over = clouds(e), before = clouds(normalize(e + u * (0.0022 / max(sd, 0.2))));     // the clouds the sunlight came through
+        float T_r = BOTTOM + 0.5;
+        vec3 direct = raySphere(P * (BOTTOM + PLANET_OFFSET), S, BOTTOM) >= 0.0 ? vec3(0.0) : transmittanceTo(T_r, sd), round = msLookup(sd, T_r) * PI;
+        vec3 col = g.rgb * (direct * (max(sd, 0.0) * (1.0 - 0.75 * before)) + round) / PI;
+        // the sea mirrors the sun, broken by its waves
+        vec3 h = normalize(S - d);
+        float nh = max(dot(P, h), 1e-3), nh2 = nh * nh, s2 = 0.02, nv = max(dot(P, -d), 0.08);
+        float shine = exp((nh2 - 1.0) / (nh2 * s2)) / (PI * s2 * nh2 * nh2) * (0.02 + 0.98 * pow(1.0 - max(dot(h, S), 0.0), 5.0)) / (4.0 * nv);
+        col += direct * (g.a * shine * (1.0 - 0.9 * before) * smoothstep(-0.02, 0.05, sd));
+        // clouds shade themselves where thicker ones stand towards the sun
+        vec3 white = 0.75 * (direct * (max(sd, 0.0) * clamp(1.05 + 0.9 * (over - before) - 0.25 * before, 0.35, 1.4)) + round) / PI;
+        light += thr * mix(col, white, over);
+    }
+    // so coarse a format shows steps in a smooth sky: half a step of noise
+    float grain = hash3(ivec3(id, 7)) - 0.5;
+    imageStore(outEarth, id, vec4(max(light * (1.0 + grain * vec3(0.016, 0.016, 0.031)), 0.0), 1.0));
+}

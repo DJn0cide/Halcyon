@@ -371,7 +371,7 @@ final class ShadePass {
             PrimaryPass.storageImage(writes.get(11), set, 11, accumView, stack);
             PrimaryPass.storageImage(writes.get(12), set, 12, up ? upscaleView : g.view[GBuffer.DEBUG], stack);
             PrimaryPass.buffer(writes.get(13), set, 13, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SkyPass.ubo(slot), SkyPass.UBO, stack);
-            PrimaryPass.sampledGeneral(writes.get(14), set, 14, SkyPass.skyViewView(), SkyPass.sampler(), stack);
+            PrimaryPass.sampledGeneral(writes.get(14), set, 14, SkyPass.skyViewView(), SkyPass.skyViewSampler(), stack);
             PrimaryPass.sampledGeneral(writes.get(15), set, 15, SkyPass.transView(), SkyPass.sampler(), stack);
             var mc = net.minecraft.client.Minecraft.getInstance();
             int distance = mc.options.getEffectiveRenderDistance();

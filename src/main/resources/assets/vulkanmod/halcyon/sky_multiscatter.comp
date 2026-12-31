@@ -2,10 +2,16 @@
 // Sky step 2: the multiple scattering LUT (32 x 32): per (sun zenith, height) the luminance of all orders above the
 // first, from 64 directions averaged by one workgroup. Updated per frame (the sun moves, the camera climbs).
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 64) in;
+#ifdef SMALL_PLANET      // EarthPass
+layout(set = 0, binding = 0) uniform sampler2D transLut;
+layout(set = 0, binding = 1) uniform sampler2D msLut;
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D outMs;
+#else
 layout(set = 0, binding = 0, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 layout(set = 0, binding = 1) uniform sampler2D transLut;
 layout(set = 0, binding = 2) uniform sampler2D msLut;
 layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D outMs;
+#endif
 #include "skycommon.glsl"
 #include "skyintegrate.glsl"
 

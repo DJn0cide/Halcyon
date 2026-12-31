@@ -1,10 +1,15 @@
 #version 460
 // Sky step 1 (docs/plans/M3/sky.md): the transmittance LUT, once per planet. 256 x 64 RGBA16F.
 layout(local_size_x = 8, local_size_y = 8) in;
+#ifdef SMALL_PLANET      // EarthPass
+layout(set = 0, binding = 0) uniform sampler2D transLut;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D outTrans;
+#else
 layout(set = 0, binding = 0, std140) uniform SkyParams { vec4 sunDir; vec4 geo; vec4 moonDir; vec4 misc; } sky;
 layout(set = 0, binding = 1) uniform sampler2D transLut;
 layout(set = 0, binding = 2) uniform sampler2D msLut;
 layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D outTrans;
+#endif
 #include "skycommon.glsl"
 
 void main() {

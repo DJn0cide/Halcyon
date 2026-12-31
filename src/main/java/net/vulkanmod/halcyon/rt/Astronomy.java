@@ -20,7 +20,7 @@ public final class Astronomy {
     /** Discs are drawn, and cover each other, this much larger than real, so they read against the stars. */
     static final double DISC = 1.5, MOON_DISC = 1.8;      // the moon a fifth more than the sun, or it would hardly ever cover it whole
     private static final double EPOCH = 78.697, SYNODIC = 29.530588, TROPICAL = 365.2422;      // days since J2000; days from new moon to new moon; days of a year
-    private static final double TILT = Math.toRadians(23.4393), SUN_RADIUS = Math.toRadians(0.2666), MOON_RADIUS = Math.toRadians(0.2590), MOON_MEAN = 385000.6;
+    static final double TILT = Math.toRadians(23.4393), SUN_RADIUS = Math.toRadians(0.2666), MOON_RADIUS = Math.toRadians(0.2590), MOON_MEAN = 385000.6;
     /** Radius of the Earth's shadow and half shadow at the moon's distance, as large as the discs are drawn. */
     static final double UMBRA = Math.toRadians(0.70) * DISC, PENUMBRA = Math.toRadians(1.24) * DISC;
     /** Light left in a total eclipse of the sun: the corona and the bright sky around the shadow. */

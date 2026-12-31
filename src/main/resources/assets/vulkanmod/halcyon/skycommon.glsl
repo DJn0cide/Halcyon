@@ -3,7 +3,11 @@
 // (SkyPass: one block is blockKm of these kilometres, set from the planet radius), so the published coefficients stay valid.
 // The including shader declares sampler2D transLut first. Docs: docs/plans/M3/sky.md.
 const float PI = 3.14159265358979;
+#ifdef SMALL_PLANET
+const float BOTTOM = 1590.0, TOP = 1690.0;      // earth.comp
+#else
 const float BOTTOM = 6360.0, TOP = 6460.0;
+#endif
 const vec3 RAY_SCAT = vec3(0.005802, 0.013558, 0.033100);   // per km at sea level
 const float RAY_H = 8.0, MIE_H = 1.2;
 const float MIE_SCAT = 0.003996, MIE_ABS = 0.000444, MIE_G = 0.8;     // 0.00444 is scattering and absorption together (dust sends on 90 % of the light)

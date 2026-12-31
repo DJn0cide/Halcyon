@@ -60,6 +60,7 @@ final class HazeSun {
             }
             fresh = false;
         }
+        if (SkyPass.airless() && lies[shown] != null) return;      // no haze to throw shadows into
         int wide = wideSpot(reachBlocks), back = 1 - shown;
         double[] now = {corner(x, NEAR), corner(z, NEAR), NEAR, corner(x, wide), corner(z, wide), wide, Math.floor(y / 128) * 128, sun.x, sun.y, sun.z}, old = lies[shown];
         if (row == SPOTS) {                 // finished in the last frame
@@ -86,7 +87,7 @@ final class HazeSun {
     private static boolean far(double[] l, double x, double z) { return Math.max(Math.abs(corner(x, NEAR) - l[0]), Math.abs(corner(z, NEAR) - l[1])) > NEAR * SPOTS / 4; }
 
     /** The next rows of the image nobody reads. */
-    void besideShading(VkCommandBuffer cb, int slot, MemoryStack outer, long params, double x, double z) { rows(cb, slot, 1, outer, params, x, z, ROWS); }
+    void besideShading(VkCommandBuffer cb, int slot, MemoryStack outer, long params, double x, double z) { if (!SkyPass.airless()) rows(cb, slot, 1, outer, params, x, z, ROWS); }
 
     private void rows(VkCommandBuffer cb, int slot, int run, MemoryStack outer, long params, double x, double z, int count) {
         try (MemoryStack stack = outer.push()) {

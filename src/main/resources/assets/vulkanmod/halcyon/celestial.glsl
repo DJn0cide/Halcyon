@@ -66,7 +66,7 @@ vec3 celestial(vec3 d, vec3 skyLum, bool eye) {
         c *= 1.0 - hidden;
     }
     if (hidden > 0.0) {
-        if (!eye) return c + moonAt(sky.geo.x) / (mR * mR) * 0.15 * hidden;       // glitter on water: the light it really sends
+        if (!eye && !space()) return c + moonAt(sky.geo.x) / (mR * mR) * 0.15 * hidden;       // glitter on water: the light it really sends
         vec3 up = sky.moonUp.xyz, right = cross(md, up);
         vec2 p = vec2(dot(d, right), dot(d, up)) / mR;
         float z = sqrt(max(1.0 - dot(p, p), 0.0));
