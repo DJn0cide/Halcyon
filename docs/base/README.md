@@ -7,6 +7,7 @@ Mod id stays `vulkanmod`.
 ## Edits to upstream files (keep this list complete)
 | File | Edit |
 |---|---|
+| `mixin/render/frame/MinecraftMixin.java` | a world opened from inside a frame (quick play) starts a new frame after loading: C2ME's OpenCL text drew into the one already sent and crashed |
 | `mixin/texture/MTextureUtil.java` | priority 900 and `prepareImage` binds through the game's own `bind`: owo lib (needed by Deeper and Darker) hooks that call and crashed the start |
 | `vulkan/Renderer.java` | `GpuTimers.frameBegin` before `mainPass.begin`, `frameEnd` before `mainPass.end`, `destroy` in `cleanUpResources` (the profiler is always on). The ray tracing calls are no longer here: `RendererM` (below) |
 | `vulkan/Vulkan.java` | validation layers follow `-Dhalcyon.validation`; frees leftovers at exit; allocator gives device addresses |
