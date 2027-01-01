@@ -27,7 +27,7 @@ import java.util.List;
  * captures do not depend on what was last clicked. The Debug page is not saved.
  */
 public final class HalcyonSettings {
-    private static final String UPSCALER = "upscaler", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser", PBR = "pbrPacks", RELIEF = "relief", PARALLAX = "parallax",
+    private static final String UPSCALER = "upscaler", FRAME_GEN = "frameGeneration", FRAME_GEN_MULTIPLIER = "frameGenerationMultiplier", QUALITY = "quality", MANUAL = "exposureManual", COMPENSATION = "exposureCompensation", SWAY = "swayDistance", PROFILER = "profiler", SHORT_BOUNCE = "shortBounce", FAR_LEAVES = "solidFarLeaves", LEAF_LIGHT = "leafLight", LAMP_REACH = "lampReach", CACHE = "radianceCache", MOBS = "offViewMobs", DENOISER = "denoiser", PBR = "pbrPacks", RELIEF = "relief", PARALLAX = "parallax",
             FAR_DISTANCE = "farDistance", FAR_DETAIL = "farDetail", FAR_CAVES = "farCaves", FAR_THREADS = "farThreads", FAR_AHEAD = "farAhead", FAR_TEXTURES = "farTextures", FAR_HALVED = "farTextureHalved", CLOUDS = "cloudQuality", CLOUD_RES = "cloudResolution", HAZE = "hazeQuality", FOG = "fogQuality", WET = "wetGround",
             PRECIPITATION = "precipitationQuality", NETHER_SMOKE = "netherSmoke", WAVES = "waves", RIPPLES = "ripples", WATER_RELIEF = "waterRelief", RIPPLE_DISTANCE = "rippleDistance", WATER_LIGHT = "waterLight", WATER_SHAFTS = "waterShafts";
     private static final List<String> PARALLAX_NAMES = List.of("off", "on", "silhouettes");
@@ -41,6 +41,8 @@ public final class HalcyonSettings {
     private static boolean overridden(String key) {
         return switch (key) {
             case UPSCALER -> System.getProperty("halcyon.upscaler") != null;
+            case FRAME_GEN -> System.getProperty("halcyon.frameGen") != null;
+            case FRAME_GEN_MULTIPLIER -> System.getProperty("halcyon.frameGen.multiplier") != null;
             case QUALITY -> System.getProperty("halcyon.quality") != null;
             case DENOISER -> System.getProperty("halcyon.denoiser") != null;
             case SWAY -> System.getProperty("halcyon.sway") != null;
@@ -139,6 +141,8 @@ public final class HalcyonSettings {
     static JsonObject current() {
         JsonObject o = new JsonObject();
         o.addProperty(UPSCALER, UpscalePass.kind.name());
+        o.addProperty(FRAME_GEN, net.vulkanmod.halcyon.rt.FrameGen.kind.name());
+        o.addProperty(FRAME_GEN_MULTIPLIER, net.vulkanmod.halcyon.rt.FrameGen.multiplier);
         o.addProperty(QUALITY, UpscalePass.quality.name());
         o.addProperty(DENOISER, DenoisePass.kind.name());
         o.addProperty(MANUAL, ExposurePass.manual);
@@ -181,6 +185,9 @@ public final class HalcyonSettings {
     static void apply(JsonObject o) {
         upscalerChosen |= isString(o, UPSCALER);
         if (!overridden(UPSCALER) && isString(o, UPSCALER)) UpscalePass.kind = UpscalePass.Kind.parse(o.get(UPSCALER).getAsString());
+        if (!overridden(FRAME_GEN) && isString(o, FRAME_GEN)) net.vulkanmod.halcyon.rt.FrameGen.kind = net.vulkanmod.halcyon.rt.FrameGen.Kind.parse(o.get(FRAME_GEN).getAsString());
+        if (!overridden(FRAME_GEN_MULTIPLIER) && o.has(FRAME_GEN_MULTIPLIER) && o.get(FRAME_GEN_MULTIPLIER).isJsonPrimitive() && o.getAsJsonPrimitive(FRAME_GEN_MULTIPLIER).isNumber())
+            net.vulkanmod.halcyon.rt.FrameGen.multiplier = Math.max(2, Math.min(6, o.get(FRAME_GEN_MULTIPLIER).getAsInt()));
         if (!overridden(QUALITY) && isString(o, QUALITY)) UpscalePass.quality = UpscaleQuality.parse(o.get(QUALITY).getAsString());
         if (!overridden(DENOISER) && isString(o, DENOISER)) DenoisePass.kind = DenoisePass.Kind.parse(o.get(DENOISER).getAsString());
         if (!overridden(SWAY) && o.has(SWAY) && o.get(SWAY).isJsonPrimitive() && o.getAsJsonPrimitive(SWAY).isNumber())

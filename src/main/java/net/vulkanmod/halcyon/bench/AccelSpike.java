@@ -107,7 +107,7 @@ final class AccelSpike {
         steady = inFlight = peak = 0;
 
         SectionCensus.run();
-        vkDeviceWaitIdle(dev);
+        Vulkan.waitIdle();
         long driverBefore = driverBytes();
         long t0 = System.nanoTime();
 
@@ -424,7 +424,7 @@ final class AccelSpike {
 
         // 5. Free everything: the spike keeps nothing
         long free0 = System.nanoTime();
-        vkDeviceWaitIdle(dev);
+        Vulkan.waitIdle();
         scene.close();
         far.close();
         for (Item item : items) {

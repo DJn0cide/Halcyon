@@ -50,14 +50,13 @@ uint waterWord(vec3 p) { ivec2 c = (ivec2(floor(p.xz + eyeIn.xz)) + ivec2(column
 #define COLUMN_Y eyeIn.y
 #include "watercolumn.glsl"
 // What the water around a room under it leaves of sky and far land (waterOn in shade.comp). A ray that finds no face of it got here as through air: a grey strip where the ceiling meets the wall.
-// The mouth of a cave on the beach has no water where its ray comes up.
+// The mouth of a cave on the beach has no water where its ray comes up, nor has the air around a pool overhead: room is how thick the water is, its surface can be much higher.
+// A level ray and one going down: is there water where they leave the loaded chunks?
 vec3 roomLeft(vec3 d) {
     if (room <= 0.0) return vec3(1.0);
-    if (d.y > 0.0) {
-        vec2 way = d.xz * (room / max(d.y, 1e-3)), edge = vec2(float(fp.near.z) * 16.0) / max(abs(way), vec2(1e-6));
-        vec3 e = vec3(way * min(min(edge.x, edge.y), 1.0), room).xzy;
-        if (waterWord(e) != 0xFFFFFFFFu && waterColumn(e).x <= room - 1.5) return vec3(1.0);
-    }
+    float top = max(waterColumn(vec3(0.0)).x, room);
+    vec2 way = d.xz * (top / max(d.y, 1e-3)), edge = vec2(float(fp.near.z) * 16.0) / max(abs(way), vec2(1e-6));
+    if (!waterMet(vec3(0.0), way * min(min(edge.x, edge.y), 1.0), top, 5, true)) return vec3(1.0);
     return exp(-waterOf(fp.waterHere.xyz).see * (room / max(d.y, 0.05)));
 }
 #include "packlight.glsl"

@@ -353,7 +353,7 @@ public final class TraceProbe {
         }
         out.put("primary", primary);
 
-        vkDeviceWaitIdle(dev);
+        Vulkan.waitIdle();
         vkDestroyQueryPool(dev, queryPool, null);
         vkDestroyDescriptorPool(dev, pool, null);
         vkDestroyPipeline(dev, pipeline, null);

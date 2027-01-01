@@ -143,6 +143,7 @@ public class Vulkan {
 
         DeviceManager.init(instance);
         net.vulkanmod.halcyon.rt.SlRuntime.deviceReady(instance, DeviceManager.vkDevice, getQueueFamilies().graphicsFamily, getQueueFamilies().computeFamily);
+        surface = net.vulkanmod.halcyon.rt.SlRuntime.surface(instance, window, surface);
 
         createVma();
         MemoryTypes.createMemoryTypes();
@@ -171,12 +172,14 @@ public class Vulkan {
         DEFAULT_DEPTH_FORMAT = DeviceManager.findDepthFormat(use24BitsDepthFormat);
     }
 
+    /** The only way to wait for the whole device: a presenter that shows frames from its own thread is let finish first (docs/plans/frame-generation.md). */
     public static void waitIdle() {
-        vkDeviceWaitIdle(DeviceManager.vkDevice);
+        net.vulkanmod.halcyon.rt.FfxFrameGen.drain();
+        net.vulkanmod.halcyon.rt.SlRuntime.waitIdle(DeviceManager.vkDevice);
     }
 
     public static void cleanUp() {
-        vkDeviceWaitIdle(DeviceManager.vkDevice);
+        waitIdle();
         vkDestroyCommandPool(DeviceManager.vkDevice, commandPool, null);
         vkDestroyFence(DeviceManager.vkDevice, immediateFence, null);
 

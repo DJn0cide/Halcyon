@@ -376,7 +376,7 @@ public final class SceneAccel implements AutoCloseable {
         if (tlas != null) tlas.close();
         tlas = null;
         if (ring != null) {
-            vkDeviceWaitIdle(Vulkan.getVkDevice());
+            Vulkan.waitIdle();
             for (Slot s : ring) if (s != null && s.as != 0) free(s);
             ring = null;
             live = null;

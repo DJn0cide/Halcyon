@@ -22,7 +22,7 @@ NVIDIA's files are not shipped, not downloaded and not in the repo. From the Str
 - `DlssUpscaler`: feature 0 (DLSS) or 1001 (Ray Reconstruction); tags colour, depth, motion (already uv units: scale 1), output and exposure = auto. Jitter sign: `-PhalcyonDlssJitterSign=1` flips it, the first thing to try if the
   picture shakes on a real card. `-PhalcyonDlssVerbose` prints Streamline's log.
 - `RayReconstruction` + `dlss_guides.comp`: the noisy picture put together from the signals, colours of the two lobes, shading normal + roughness (Halcyon's roughness squared is alpha, NVIDIA's convention), distance of the reflected ray.
-- Not in: frame generation (needs Reflex and a hooked present; cannot be tested here).
+- Frame generation: `../frame-generation.md`.
 
 ## Checked / not checked
 | | |

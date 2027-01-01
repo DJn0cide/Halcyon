@@ -15,7 +15,7 @@ import java.nio.file.Path;
  * The structs are written by {@link FsrUpscaler} from the layouts of the SDK headers (ffx_api.h, vk/ffx_api_vk.h, ffx_upscale.h).
  */
 final class FfxRuntime {
-    static final String LOADER = "amd_fidelityfx_loader_vk.dll", UPSCALER = "amd_fidelityfx_upscaler_vk.dll";
+    static final String LOADER = "amd_fidelityfx_loader_vk.dll", UPSCALER = "amd_fidelityfx_upscaler_vk.dll", FRAMEGEN = "amd_fidelityfx_framegeneration_vk.dll";
     /** Descriptor type ids (ffx_api.h, ffx_upscale.h, vk/ffx_api_vk.h). */
     static final long T_QUERY_GET_VERSIONS = 4, T_OVERRIDE_VERSION = 5,
             T_CREATE_UPSCALE = 0x00010000L, T_DISPATCH_UPSCALE = 0x00010001L, T_CREATE_UPSCALE_VERSION = 0x0001000bL,
@@ -26,7 +26,7 @@ final class FfxRuntime {
     private static boolean tried, ok;
     private static String problem = "not loaded";
     private static String where = "";
-    private static SharedLibrary loader, upscaler;
+    private static SharedLibrary loader, upscaler, frameGen;   // the last one only for frame generation; absent: the rest works as always
     private static long fnCreate, fnDestroy, fnConfigure, fnQuery, fnDispatch;
 
     private FfxRuntime() {}
@@ -39,6 +39,15 @@ final class FfxRuntime {
 
     /** Where the files should go, for the tooltip. */
     static String hint() { return searchDirs()[searchDirs().length - 1] + " (" + LOADER + ", " + UPSCALER + ")"; }
+
+    static String frameGenHint() { return searchDirs()[searchDirs().length - 1] + " (" + LOADER + ", " + UPSCALER + ", " + FRAMEGEN + ")"; }
+
+    /** Whether all files for frame generation lie there; asked before the device is made, which then gets queues for it. */
+    static boolean frameGenFiles() {
+        for (Path dir : searchDirs()) if (Files.isRegularFile(dir.resolve(LOADER)) && Files.isRegularFile(dir.resolve(UPSCALER))) return Files.isRegularFile(dir.resolve(FRAMEGEN));
+        return false;
+    }
+    static boolean frameGenLoaded() { return frameGen != null; }
 
     static String problem() { return ok ? null : problem; }
     static String loadedFrom() { return where; }
@@ -53,6 +62,7 @@ final class FfxRuntime {
             try {
                 if (!System.getProperty("os.name", "").toLowerCase().contains("win")) { problem = "the FSR runtime is a Windows DLL"; return false; }
                 upscaler = new WindowsLibrary(u.toString());   // first: the loader then finds it already in the process by name
+                if (Files.isRegularFile(dir.resolve(FRAMEGEN))) frameGen = new WindowsLibrary(dir.resolve(FRAMEGEN).toString());
                 loader = new WindowsLibrary(l.toString());
                 fnCreate = loader.getFunctionAddress("ffxCreateContext");
                 fnDestroy = loader.getFunctionAddress("ffxDestroyContext");
@@ -76,5 +86,6 @@ final class FfxRuntime {
     static int createContext(long ctxSlot, long desc) { return JNI.callPPPI(ctxSlot, desc, 0L, fnCreate); }
     static int destroyContext(long ctxSlot) { return JNI.callPPI(ctxSlot, 0L, fnDestroy); }
     static int query(long ctxSlotOrNull, long desc) { return JNI.callPPI(ctxSlotOrNull, desc, fnQuery); }
+    static int configure(long ctxSlot, long desc) { return JNI.callPPI(ctxSlot, desc, fnConfigure); }
     static int dispatch(long ctxSlot, long desc) { return JNI.callPPI(ctxSlot, desc, fnDispatch); }
 }

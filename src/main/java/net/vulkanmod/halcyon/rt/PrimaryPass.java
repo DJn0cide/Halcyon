@@ -798,7 +798,7 @@ public final class PrimaryPass {
         if (gbuffer != null) gbuffer.close();
         gbuffer = null;
         if (sets == null) return;
-        vkDeviceWaitIdle(dev);
+        Vulkan.waitIdle();
         long allocator = Vulkan.getAllocator();
         for (int s = 0; s < sets.length; s++) {
             Vma.vmaDestroyBuffer(allocator, uboBuf[s], uboAlloc[s]);

@@ -269,8 +269,8 @@ Writes one run as JSON (docs/profiler).
 <!-- auto -->
 - L17 class `BenchReport` — Writes one run as JSON; read by tools/bench.py.
 - L18 `write(scene, frames, Map<String, gpu)`
-- L68 `stats(s)`
-- L76 `round(v)`
+- L69 `stats(s)`
+- L77 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/BenchRunner.java`
@@ -283,19 +283,19 @@ Unattended scene run: join, set up, settle, warm up, record, quit.
 - L88 `load(i)`
 - L100 `next(mc)` — The next scene of the list in the same world, everything a scene left behind put back.
 - L123 `frame()` — Once per frame, at the top of Minecraft.runTick.
-- L163 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
-- L175 `setUp(mc)`
-- L210 `ready(mc, now)` — Everything meshed and in the ray tracing structures for READY_FRAMES in a row: a picture taken earlier can ...
-- L223 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
-- L247 `ping(mc, now)`
-- L258 `sampleCpu()`
-- L267 `startRecording()`
-- L279 `remesh()`
-- L291 `fly(mc, t)`
-- L297 `finish(mc)`
-- L314 `run(mc, command)`
-- L319 `enter(next)`
-- L325 `fail(why)`
+- L164 `confirmWarnings(mc)` — Our worlds use a custom preset, so the game asks "experimental settings, are you sure?": answer it.
+- L176 `setUp(mc)`
+- L211 `ready(mc, now)` — Everything meshed and in the ray tracing structures for READY_FRAMES in a row: a picture taken earlier can ...
+- L224 `settle(mc, now)` — Wait until no chunk has arrived or been re-meshed for a few seconds.
+- L248 `ping(mc, now)`
+- L259 `sampleCpu()`
+- L268 `startRecording()`
+- L281 `remesh()`
+- L293 `fly(mc, t)`
+- L299 `finish(mc)`
+- L317 `run(mc, command)`
+- L322 `enter(next)`
+- L328 `fail(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/EditProbe.java`
@@ -313,17 +313,17 @@ Bench: toggles blocks near the camera and times the remesh.
 ### `src/main/java/net/vulkanmod/halcyon/bench/LiveAccelProbe.java`
 Bench driver for the live scheduler: waits for idle, probes the live top level (far tile, forced rebase), cools down, writes the accelLive report.
 <!-- auto -->
-- L23 class `LiveAccelProbe` — Bench driver for the live scheduler (-PhalcyonAccel): at the end of warm-up it waits until the scheduler ha...
-- L24 enum `Phase`
-- L33 `LiveAccelProbe()`
-- L36 `reset()` — Returns true when all steps are done.
-- L48 `poll()`
-- L138 `collectBoxes(mc)` — What the game says is near the camera: entities (not the player) and blocks with a block entity.
-- L163 `result()`
-- L166 `report()` — Statistics of the recording window plus memory by role.
-- L204 `windowMap(sch, scene)` — Scheduler statistics since the last reset (the whole run for "fill", the recording window for "window").
-- L265 `mb(b)`
-- L266 `round(v)`
+- L22 class `LiveAccelProbe` — Bench driver for the live scheduler (-PhalcyonAccel): at the end of warm-up it waits until the scheduler ha...
+- L23 enum `Phase`
+- L32 `LiveAccelProbe()`
+- L35 `reset()` — Returns true when all steps are done.
+- L47 `poll()`
+- L137 `collectBoxes(mc)` — What the game says is near the camera: entities (not the player) and blocks with a block entity.
+- L162 `result()`
+- L165 `report()` — Statistics of the recording window plus memory by role.
+- L203 `windowMap(sch, scene)` — Scheduler statistics since the last reset (the whole run for "fill", the recording window for "window").
+- L264 `mb(b)`
+- L265 `round(v)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/MemoryProbe.java`
@@ -348,8 +348,8 @@ Scene file fields and loading.
 Per-scene runtime settings, so variants compare inside one game instance.
 <!-- auto -->
 - L19 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
-- L50 `SceneSettings()`
-- L52 `apply(Map<String, settings)`
+- L52 `SceneSettings()`
+- L54 `apply(Map<String, settings)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
@@ -906,25 +906,25 @@ A full-screen compute pass of one sampled image in and one storage image out, on
 ### `src/main/java/net/vulkanmod/halcyon/rt/DenoisePass.java`
 Chooses the denoiser (Off, Halcyon, FSR Ray Regeneration when it can run), falls back to ours, times it. `docs/plans/M5/denoiser.md`.
 <!-- auto -->
-- L13 class `DenoisePass` — Picks and runs the denoiser (docs/plans/M5/denoiser.md).
-- L14 enum `Kind`
-- L17 `Kind(label)`
-- L19 `parse(s)`
-- L25 `problem()` — Why this choice cannot be used, or null.
-- L33 `create()`
-- L47 `DenoisePass()`
-- L50 `wanted(view)` — Only the shaded view is denoised; the reference and the debug views show what they always did.
-- L52 `ranLastRecord()`
-- L53 `newRecord()`
-- L54 `addGpuMs(ms)`
-- L55 `resetStats()`
-- L56 `gpuMsPerFrame()`
-- L58 `passStamps()` — Whether the denoiser in use wrote a timestamp after each of its passes.
-- L59 `passMsPerFrame()`
-- L60 `bytes()`
-- L62 `record(cb, slot, stack, in)`
-- L84 `reconstructionGuides()` — What Ray Reconstruction reads this frame, or null when another denoiser did the work.
-- L87 `close()` — Frees the denoiser in use (switched, turned off or shut down).
+- L12 class `DenoisePass` — Picks and runs the denoiser (docs/plans/M5/denoiser.md).
+- L13 enum `Kind`
+- L16 `Kind(label)`
+- L18 `parse(s)`
+- L24 `problem()` — Why this choice cannot be used, or null.
+- L32 `create()`
+- L46 `DenoisePass()`
+- L49 `wanted(view)` — Only the shaded view is denoised; the reference and the debug views show what they always did.
+- L51 `ranLastRecord()`
+- L52 `newRecord()`
+- L53 `addGpuMs(ms)`
+- L54 `resetStats()`
+- L55 `gpuMsPerFrame()`
+- L57 `passStamps()` — Whether the denoiser in use wrote a timestamp after each of its passes.
+- L58 `passMsPerFrame()`
+- L59 `bytes()`
+- L61 `record(cb, slot, stack, in)`
+- L83 `reconstructionGuides()` — What Ray Reconstruction reads this frame, or null when another denoiser did the work.
+- L86 `close()` — Frees the denoiser in use (switched, turned off or shut down).
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/Denoiser.java`
@@ -939,21 +939,58 @@ The interface every denoiser implements, with its inputs (signals, guides, camer
 - L31 record `Frame` — The camera of the frame.
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/DlssFrameGen.java`
+DLSS frame generation through Streamline: options, state, Reflex sleep and markers, the frame token, tags. Never run on an RTX card yet; `docs/plans/frame-generation.md`.
+<!-- auto -->
+- L21 class `DlssFrameGen` — DLSS frame generation through NVIDIA's Streamline (SlRuntime): docs/plans/frame-generation.md.
+- L32 `DlssFrameGen()`
+- L34 `problem()`
+- L35 `failed()`
+- L36 `attached()`
+- L37 `generating()`
+- L39 `highestMultiplier()` — The highest multiplier this card offers; 2 until it is known.
+- L41 `fail(what)`
+- L46 — the swapchain: loaded before it is made, unloaded before the next one that does not want it (SwapChain destroys the old one first, FrameGen.changesHands)
+- L48 `beforeCreate()`
+- L63 `functions()`
+- L70 `learn()` — What the card offers, for the setting, before frame generation was ever on.
+- L78 `created(result, imageFormat)`
+- L93 `beforeDestroy()`
+- L106 — Reflex and the frame's token; also while frame generation is off, as long as Reflex's file is loaded
+- L112 `token()` — The running frame's token, or 0 when nobody paces the frames: the upscaler then takes its own.
+- L113 `number()`
+- L115 `marker(which)`
+- L120 `pacing()`
+- L127 `nextFrame()` — After a frame was shown and before the mouse is read for the next: the next one's token, and Reflex holds t...
+- L139 `renderStarts()` — Commands are recorded from here on.
+- L149 `presentStarts()` — The frame's commands are with the card, its picture goes next.
+- L157 `presentEnds()`
+- L168 `describe(status)`
+- L173 — a frame's input
+- L181 `shown()` — Pictures put on the screen while it was attached, real and generated.
+- L184 `prepare(cb, stack, in, on)` — The frame's depth and motion, after the upscaler; on: no menu is open.
+- L206 `keepPicture(cb, stack, swap)` — Copies the picture before the interface is drawn into it.
+- L218 `decide(stack)` — On or off and how many, for the present that follows.
+- L225 `options(stack, on, n, flagsWhenOff)`
+- L237 `state(stack)` — Asks how it goes: counts the pictures shown since the last time, returns its status (0: fine).
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/DlssUpscaler.java`
 DLSS 4.5 as an upscaler, with or without Ray Reconstruction; errors fall back to Bilinear.
 <!-- auto -->
 - L18 class `DlssUpscaler` — DLSS Super Resolution, and Ray Reconstruction when DenoisePass has it chosen, through NVIDIA's Streamline (...
-- L30 `name()`
-- L31 `needsMotionAndDepth()`
-- L34 `jitterPhases(renderWidth, displayWidth)` — NVIDIA's rule is FSR's: 8 x (display / render)^2 phases.
-- L39 `mode(q)`
-- L43 `viewport(stack)`
-- L45 `options(stack, viewport, in)`
-- L51 `optionsRr(stack, viewport, in)`
-- L60 `constants(c, in)`
-- L78 `tag(stack, tags, i, type, image, view, fo...)` — Writes tag i: a whole image in GENERAL layout, valid until DLSS has run.
-- L86 `record(cb, slot, stack, in)`
-- L123 `close()` — The device is idle or about to be destroyed.
+- L33 `name()`
+- L34 `needsMotionAndDepth()`
+- L37 `jitterPhases(renderWidth, displayWidth)` — NVIDIA's rule is FSR's: 8 x (display / render)^2 phases.
+- L42 `mode(q)`
+- L46 `viewport(stack)`
+- L48 `options(stack, viewport, in)`
+- L54 `optionsRr(stack, viewport, in)`
+- L63 `constants(c, in)`
+- L89 `frame(stack, viewport, in)` — This frame's token, with its camera data given to Streamline: once a frame, by the upscaler or by frame gen...
+- L101 `tag(stack, tags, i, type, image, view, fo...)` — Writes tag i: a whole image in GENERAL layout.
+- L109 `record(cb, slot, stack, in)`
+- L143 `close()` — The device is idle or about to be destroyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/EarthPass.java`
@@ -1292,6 +1329,49 @@ The grid of what the season does to plants of far land, as the shader reads it.
 - L21 `grid(world, x0, z0, step, y0, yStep)` — Words for the card: 1 (0: no seasons), corner x, z, blocks between points, lowest height, blocks between he...
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/FfxFrameGen.java`
+AMD's frame generation (3.1, ML): queues, presenter in the swapchain's place, generator, per-frame configure and prepare, callback: summary.
+<!-- auto -->
+- L30 class `FfxFrameGen` — AMD's frame generation, 3.1 and the ML one, through the player's runtime (FfxRuntime): docs/plans/frame-gen...
+- L39 — queues, chosen before the device is made
+- L44 `hasQueues()`
+- L47 `chooseQueues(device, surface, graphics, families, ...)` — Adds to more how many more queues each of families should be made with.
+- L72 `index(families, family)`
+- L74 `take(families, left, more, wishes)`
+- L81 `queue(q)`
+- L89 — what this card can run
+- L94 `problem(ml)` — Why this version cannot run here, or null.
+- L102 `listProviders()`
+- L125 `backend(stack)` — ffxCreateBackendVKDesc: the device, the card, and how to find Vulkan's functions.
+- L130 — the presenter in the swapchain's place
+- L137 `failed()`
+- L138 `attached()`
+- L139 `attachedKind()`
+- L140 `fail(what)`
+- L146 `create(device, info, out)` — Makes AMD's presenter for this surface when frames are to be generated.
+- L182 `destroy(device, chain)`
+- L194 `images(device, chain, count, images)`
+- L195 `acquire(device, chain, timeout, semaphore, fe...)`
+- L197 `present(queue, info)`
+- L204 `drain()` — Lets AMD's thread show what it holds, so that nobody else uses a queue while we wait for the device.
+- L211 `shown()` — Pictures put on the screen by the presenter since the game started, real and generated.
+- L213 — the generator
+- L221 `generating()`
+- L222 `memoryMB()`
+- L225 class `Generate` — AMD's presenter wants a frame between the last two: ffxReturnCode_t (ffxDispatchDescFrameGeneration*, void*).
+- L227 `Generate()`
+- L228 `getCallInterface()`
+- L229 `address()`
+- L230 `callback(ret, args)`
+- L243 `createGenerator(stack, rw, rh, dw, dh)`
+- L272 `destroyGenerator()`
+- L284 `resource(b, off, image, fmt, w, h)`
+- L289 `configure(stack, on)`
+- L300 `prepare(cb, stack, in, on)` — One real frame's depth and motion, at render size; into its command buffer, after the upscaler.
+- L329 `keepPicture(cb, stack, swap)` — Copies the picture before the interface is drawn into it.
+- L336 `beforePresent()` — Without this frame's depth, motion and picture (a menu, the title screen, a loading screen) nothing is gene...
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/FfxRuntime.java`
 Loads AMD's FidelityFX runtime from files the player supplies (never shipped) and calls its five exported C functions.
 <!-- auto -->
@@ -1299,13 +1379,17 @@ Loads AMD's FidelityFX runtime from files the player supplies (never shipped) an
 - L32 `FfxRuntime()`
 - L34 `searchDirs()`
 - L41 `hint()` — Where the files should go, for the tooltip.
-- L43 `problem()`
-- L44 `loadedFrom()`
-- L47 `load()` — Loads the runtime once; false (with #problem()) when the files are missing or do not load.
-- L76 `createContext(ctxSlot, desc)`
-- L77 `destroyContext(ctxSlot)`
-- L78 `query(ctxSlotOrNull, desc)`
-- L79 `dispatch(ctxSlot, desc)`
+- L43 `frameGenHint()`
+- L46 `frameGenFiles()` — Whether all files for frame generation lie there; asked before the device is made, which then gets queues f...
+- L50 `frameGenLoaded()`
+- L52 `problem()`
+- L53 `loadedFrom()`
+- L56 `load()` — Loads the runtime once; false (with #problem()) when the files are missing or do not load.
+- L86 `createContext(ctxSlot, desc)`
+- L87 `destroyContext(ctxSlot)`
+- L88 `query(ctxSlotOrNull, desc)`
+- L89 `configure(ctxSlot, desc)`
+- L90 `dispatch(ctxSlot, desc)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FinalImage.java`
@@ -1317,12 +1401,14 @@ Traces and shows the picture between the world and the interface, writes its dep
 - L51 `sky(on)` — The game draws its sky or its clouds: ours are in the picture already.
 - L54 `taken(mesh)` — True when the raster must not draw this mesh: the rays have it, or it waits for the picture to be drawn over.
 - L77 `afterWorld()` — The world and the hand are drawn, the interface is not yet.
-- L100 `over(cb, r, swap, particles)`
-- L114 `ranThisFrame()` — At the end of the frame: whether the rays have run already.
-- L120 — the picture's depth into the game's depth buffer
-- L122 `init()`
-- L166 `depth(cb, frame, swap, stack, front)` — front: water and the like count where their surface is, not what is behind them.
-- L221 `shutdown()`
+- L102 `beforeInterface()` — Frame generation wants the picture without hotbar and chat, which a generated frame must not bend.
+- L111 `over(cb, r, swap, particles)`
+- L122 `target(cb, r, swap)` — The game draws into its picture again.
+- L132 `ranThisFrame()` — At the end of the frame: whether the rays have run already.
+- L138 — the picture's depth into the game's depth buffer
+- L140 `init()`
+- L184 `depth(cb, frame, swap, stack, front)` — front: water and the like count where their surface is, not what is behind them.
+- L239 `shutdown()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/Foam.java`
@@ -1388,6 +1474,56 @@ View and projection matrices and camera position of this and the previous frame,
 - L12 class `FrameCamera` — The world camera of the frame being drawn, as the raster pass uses it (docs/plans/M2, 2.6): the view matrix...
 - L19 `FrameCamera()`
 - L22 `capture(camera, viewMatrix, projMatrix)` — Called at the start of each world render.
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FrameGen.java`
+the frame generation setting, what the renderer calls each frame, real and shown frame counts for F3 and the bench: summary.
+<!-- auto -->
+- L12 class `FrameGen` — Frame generation: pictures made between the real ones (docs/plans/frame-generation.md).
+- L13 enum `Kind`
+- L16 `Kind(label)`
+- L17 `parse(s)`
+- L22 `amd()`
+- L25 `problem()` — Why this choice cannot be used, or null.
+- L46 `FrameGen()`
+- L49 `hint()` — Where the player puts the file (for the tooltip).
+- L52 `wanted()` — The choice, when it can run here; asked every frame, so the answer is kept.
+- L64 `on()` — True while the frames' depth and motion are wanted.
+- L67 `attached()` — Whose presenter the swapchain has now.
+- L70 `target()` — What the next swapchain should be made for: the choice, unless it broke.
+- L76 `changesHands()` — The old swapchain must be gone before the new one is made: a presenter is there, or comes.
+- L79 `needsVsyncOff()` — DLSS frame generation cannot wait for the screen under Vulkan.
+- L81 `generating()`
+- L82 `shown()`
+- L85 `swapchainIsWrong()` — Before a frame: whether the swapchain is not the one the setting asks for, so it must be made again.
+- L88 `frame(cb, stack, in)` — After the upscaler, with what it was given.
+- L96 `withoutInterface(cb, stack)` — The world and the hand are in the picture, the interface is not.
+- L103 `beforePresent()` — Right before the finished frame is handed over.
+- L118 `afterPresent()`
+- L121 `debugLine()` — The F3 line, or null while it is off.
+- L129 `report()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FrameGenDump.java`
+dev: generated frames as pictures: summary.
+<!-- auto -->
+- L20 class `FrameGenDump` — Dev: -Dhalcyon.frameGen.dump=&lt;folder&gt; writes some generated frames and the real one after each as pic...
+- L27 `FrameGenDump()`
+- L29 `ask(prefix)`
+- L32 `record(params, width, height)` — Inside AMD's callback: the two pictures into memory, in the command buffer AMD gave us (params: ffxDispatch...
+- L48 `copy(cb, stack, image, layout, slot, all, any)`
+- L58 `save()` — Writes what was taken; on the render thread, outside AMD's callback.
+- L73 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FramePicture.java`
+The picture before the interface, copied from the swapchain for AMD's and NVIDIA's frame generation.
+<!-- auto -->
+- L17 class `FramePicture` — The frame's picture as it is before the interface is drawn into it, for frame generation (FfxFrameGen, Dlss...
+- L23 `FramePicture(stack, w, h, format)`
+- L38 `copy(cb, stack, swap)` — Copies the swapchain's picture as it is now.
+- L50 `barrier(cb, stack, image, from, to, srcStage,...)`
+- L58 `close()` — The card must be done with it.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FsrUpscaler.java`
@@ -1989,7 +2125,7 @@ Can the card ray trace; extensions, features, buffer usage; fallback reason.
 - L102 `fsrProblem()` — Why FSR cannot run on this device, or null.
 - L104 `check(device)`
 - L182 `addFeatures(createInfo, extensions, stack)` — Puts the features in front of the create info's chain.
-- L212 `off(why)`
+- L213 `off(why)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/RunPool.java`
@@ -2239,45 +2375,54 @@ The player's quality of clouds and haze: steps, rays, grid of the haze (page Sky
 Loads NVIDIA's Streamline from the player's files and holds every call into it; without the files nothing changes.
 <!-- auto -->
 - L23 class `SlRuntime` — NVIDIA's Streamline, the way to DLSS (docs/plans/M4/dlss.md), loaded from files the PLAYER supplies: Halcyo...
-- L50 `SlRuntime()`
-- L52 `searchDirs()`
-- L59 `makeFolders()` — At startup: the folders for AMD's and NVIDIA's files, empty, so that players see where the files go.
-- L69 `hint()` — Where the files should go, for the tooltip.
-- L72 `problem(feature)` — Why this feature cannot run, or null.
-- L78 `active()`
-- L80 `describe(result)`
-- L82 — structs
-- L85 `struct(stack, bytes, version, d1, d2, d3, d4)` — A zeroed struct with its header: the GUID as {data1, data2 << 16 | data3 (as Windows writes them), the last...
-- L92 — start: before the Vulkan instance
-- L95 `start()` — Starts Streamline when the player supplied its files.
-- L137 class `LogCallback`
-- L141 `LogCallback()`
-- L142 `getCallInterface()`
-- L143 `address()`
-- L145 `callback(ret, args)`
-- L153 `instanceExtensions(wanted)` — Asks what the features want of Vulkan; adds the instance extensions to wanted when the driver has them.
-- L181 `why(rc, r)`
-- L186 `names(r, count, list)`
-- L193 `fail(t)`
-- L199 — the device
-- L205 `addToDevice(available, has, extensions, core12)` — Adds what DLSS wants to the device about to be made (extensions, and core12, the struct already in its chai...
-- L224 `deviceReady(instance, device, graphicsFamily, com...)` — Hands the finished device over and asks which features run on it.
-- L256 `proxy(stack, device, get, name)`
-- L262 — the swapchain calls: Streamline's when DLSS is available, plain Vulkan otherwise
-- L264 `present(queue, info)`
-- L268 `acquire(device, swapchain, timeout, semaphore...)`
-- L273 `createSwapchain(device, info, out)`
-- L278 `destroySwapchain(device, swapchain)`
-- L283 `swapchainImages(device, swapchain, count, images)`
-- L289 `shutdown()` — Before the device goes.
-- L296 — a frame
-- L298 `newFrame(stack)`
-- L303 `constants(consts, frame, viewport)`
-- L304 `tag(frame, viewport, tags, n, cmd)`
-- L305 `evaluate(feature, frame, inputs, n, cmd)`
-- L306 `free(feature, viewport)`
-- L309 `function(feature, name)` — A function only the feature's own file has (slDLSSSetOptions...).
-- L317 `check(rc, what)`
+- L48 class `Needs` — What a feature wants of the device.
+- L64 `SlRuntime()`
+- L66 `searchDirs()`
+- L73 `makeFolders()` — At startup: the folders for AMD's and NVIDIA's files, empty, so that players see where the files go.
+- L83 `hint()` — Where the files should go, for the tooltip.
+- L86 `problem(feature)` — Why this feature cannot run, or null.
+- L93 `hopeful()` — True while a feature may still run.
+- L99 `active()`
+- L101 `describe(result)`
+- L103 — structs
+- L106 `struct(stack, bytes, version, d1, d2, d3, d4)` — A zeroed struct with its header: the GUID as {data1, data2 << 16 | data3 (as Windows writes them), the last...
+- L113 — start: before the Vulkan instance
+- L116 `start()` — Starts Streamline when the player supplied its files.
+- L165 class `LogCallback`
+- L169 `LogCallback()`
+- L170 `getCallInterface()`
+- L171 `address()`
+- L173 `callback(ret, args)`
+- L181 `instanceExtensions(wanted)` — Asks what the features want of Vulkan; adds the instance extensions to wanted when the driver has them.
+- L220 `why(rc, r)`
+- L225 `names(r, count, list)`
+- L232 `fail(t)`
+- L238 — the device
+- L244 `chooseQueues(device, graphics, compute, families, ...)` — The queues frame generation wants for itself, next to Halcyon's one in each family (more: by family, how ma...
+- L269 `addToDevice(card, available, has, extensions, cor...)` — Adds what the features want to the device about to be made (extensions, and core12, the struct already in i...
+- L309 `deviceReady(instance, device, graphicsFamily, com...)` — Hands the finished device over and asks which features run on it.
+- L346 `say(feature)`
+- L348 `rehearsing()`
+- L349 `searchHas(files)`
+- L355 `surface(instance, window, surface)` — The window's surface once more, made through Streamline: that is how frame generation learns which window i...
+- L374 `load(feature, on)` — Puts a feature's hooks in or takes them out.
+- L379 `waitIdle(device)`
+- L384 `proxy(stack, device, get, name)`
+- L390 — the swapchain calls: AMD's presenter while it generates frames, Streamline's when DLSS is available, plain Vulkan otherwise
+- L392 `present(queue, info)`
+- L397 `acquire(device, swapchain, timeout, semaphore...)`
+- L403 `createSwapchain(device, info, out)`
+- L412 `destroySwapchain(device, swapchain)`
+- L419 `swapchainImages(device, swapchain, count, images)`
+- L426 `shutdown()` — Before the device goes.
+- L433 — a frame
+- L435 `newFrame(stack)`
+- L440 `constants(consts, frame, viewport)`
+- L441 `tag(frame, viewport, tags, n, cmd)`
+- L442 `evaluate(feature, frame, inputs, n, cmd)`
+- L443 `free(feature, viewport)`
+- L446 `function(feature, name)` — A function only the feature's own file has (slDLSSSetOptions...).
+- L454 `check(rc, what)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SmallWaves.java`
@@ -2463,20 +2608,19 @@ Upscaling state (kind, quality), the render/display images, the built-in bilinea
 - L124 `ensure(renderW, renderH, displayW, displayH)` — Makes the images for this render and display size (before the shading pass writes into them).
 - L152 `create(i, w, h, format, usage)`
 - L171 `free()`
-- L174 `vkDeviceWaitIdle(dev)`
 - L185 `recordInit(cb, stack)` — Moves the images to GENERAL, once per (re)creation; PrimaryPass calls it before the shading pass.
 - L200 `record(cb, slot, stack, g, frame)` — The upscale and the tonemap, after the shading pass.
-- L242 `shutdown()`
-- L255 class `Native` — No upscaling (render size = display size): the tone curve reads the scene colour itself.
-- L256 `name()`
-- L257 `jitterPhases(renderWidth, displayWidth)`
-- L258 `record(cb, slot, stack, in)`
-- L259 `close()`
-- L263 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
-- L266 `name()`
-- L267 `jitterPhases(renderWidth, displayWidth)`
-- L269 `record(cb, slot, stack, in)`
-- L273 `close()`
+- L244 `shutdown()`
+- L257 class `Native` — No upscaling (render size = display size): the tone curve reads the scene colour itself.
+- L258 `name()`
+- L259 `jitterPhases(renderWidth, displayWidth)`
+- L260 `record(cb, slot, stack, in)`
+- L261 `close()`
+- L265 class `Bilinear` — The built-in spatial upscaler: one bilinear fetch per output pixel.
+- L268 `name()`
+- L269 `jitterPhases(renderWidth, displayWidth)`
+- L271 `record(cb, slot, stack, in)`
+- L275 `close()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/UpscaleQuality.java`
@@ -2685,21 +2829,23 @@ Cost levels (Negligible..Extreme) from measured ms, with colour and the written-
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPages.java`
 The pages of the Halcyon settings screen (Debug only at the end of M2), measured-cost tooltips, greying from the driver.
 <!-- auto -->
-- L38 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
-- L80 `HalcyonPages()`
-- L83 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
-- L87 `pages()`
-- L100 `available()`
-- L104 `upscaling()`
-- L151 `post()`
-- L168 `world()`
-- L204 `farLand()`
-- L253 `sky()`
-- L292 `water()`
-- L320 `performance()`
-- L364 `debug()`
-- L382 `grey(option, reason)`
-- L387 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L39 class `HalcyonPages` — The pages of Halcyon's settings screen, one per category.
+- L83 `HalcyonPages()`
+- L86 `unavailable()` — Why the ray tracing options cannot be used, or null when they can.
+- L90 `pages()`
+- L103 `available()`
+- L107 `upscaling()`
+- L155 `multiplier(frameGeneration)` — Only where DLSS frame generation runs: no other kind makes more than one picture between two.
+- L168 `frameGeneration()`
+- L190 `post()`
+- L207 `world()`
+- L243 `farLand()`
+- L292 `sky()`
+- L331 `water()`
+- L359 `performance()`
+- L403 `debug()`
+- L421 `grey(option, reason)`
+- L426 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -2722,14 +2868,14 @@ Loads and saves the player's Halcyon settings in config/halcyon.json; dev proper
 - L39 `bench()`
 - L40 `file()`
 - L41 `overridden(key)`
-- L82 `load()` — At client start.
-- L95 `chooseUpscaler()` — The upscaler of a player who never chose one: AMD's best that really runs here (its files are the player's ...
-- L107 `save()` — After a setting changed.
-- L120 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L130 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L139 `current()`
-- L181 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L241 `isString(o, key)`
+- L84 `load()` — At client start.
+- L97 `chooseUpscaler()` — The upscaler of a player who never chose one: AMD's best that really runs here (its files are the player's ...
+- L109 `save()` — After a setting changed.
+- L122 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L132 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L141 `current()`
+- L185 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L248 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -2925,7 +3071,7 @@ Upstream VulkanMod.
 ### `src/main/java/net/vulkanmod/mixin/debug/DebugScreenOverlayM.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L25 class `DebugScreenOverlayM`
+- L27 class `DebugScreenOverlayM`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/mixin/debug/GlDebugInfoM.java`
@@ -2994,6 +3140,13 @@ Keeps the packs' material and normal maps out of the game's own atlases.
 <!-- auto -->
 - L17 class `DirectoryListerM` — Keeps the material and normal maps of resource packs out of the game's own atlases (PbrAtlas reads them its...
 - L20 `halcyon$noMaps(files, packs)`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/mixin/halcyon/FrameGenGuiM.java`
+takes the picture for frame generation after the camera overlays, before the hotbar: summary.
+<!-- auto -->
+- L14 class `FrameGenGuiM` — The darkened edges, a pumpkin or frost lie over the whole picture: for frame generation they belong to the ...
+- L16 `pictureIsDone(graphics, delta, ci)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/mixin/halcyon/RainBelowCloudsM.java`
@@ -4241,52 +4394,52 @@ Upstream VulkanMod.
 - L165 `createSyncObjects()`
 - L206 `preInitFrame()`
 - L225 `beginFrame()`
-- L291 `beginRenderPass(stack)`
-- L311 `endFrame()`
-- L337 `submitFrame()` — Also when the window changed meanwhile (events are read just before this): the swapchain is made again in b...
-- L383 `flushCmds()` — Called in case draw results are needed before the end of the frame
-- L415 `endRenderPass()`
-- L419 `endRenderPass(commandBuffer)`
-- L434 `beginRendering(renderPass, framebuffer)`
-- L450 `addUsedPipeline(pipeline)`
-- L454 `removeUsedPipeline(pipeline)`
-- L458 `waitFences()`
-- L465 `resetDescriptors()`
-- L475 `waitForSwapChain()`
-- L492 `recreateSwapChain()`
-- L529 `cleanUpResources()`
-- L543 `destroySyncObjects()`
-- L551 `addOnResizeCallback(runnable)`
-- L555 `bindGraphicsPipeline(pipeline)`
-- L571 `uploadAndBindUBOs(pipeline)`
-- L576 `pushConstants(pipeline)`
-- L591 `getBoundPipeline()`
-- L595 `setBoundFramebuffer(framebuffer)`
-- L599 `getBoundFramebuffer()`
-- L603 `setBoundRenderPass(boundRenderPass)`
-- L607 `getBoundRenderPass()`
-- L611 `setMainPass(mainPass)`
-- L615 `getMainPass()`
-- L619 `getSwapChain()`
-- L624 `forgetPipeline()` — Other work was recorded between two render passes (docs/base): the next draw binds its pipeline again.
-- L630 `resetDynamicState(commandBuffer)`
-- L636 `setDepthBias(constant, slope)`
-- L642 `clearAttachments(v)`
-- L650 `clearAttachments(v, width, height)`
-- L709 `setInvertedViewport(x, y, width, height)`
-- L713 `resetViewport()`
-- L720 `setViewportState(x, y, width, height)`
-- L724 `setViewport(x, y, width, height)`
-- L730 `setViewport(x, y, width, height, stack)`
-- L745 `setScissor(x, y, width, height)`
-- L762 `resetScissor()`
-- L772 `pushDebugSection(s)`
-- L786 `popDebugSection()`
-- L794 `popPushDebugSection(s)`
-- L799 `getFramesNum()`
-- L803 `getCommandBuffer()`
-- L807 `isRecording()`
-- L811 `scheduleSwapChainUpdate()`
+- L292 `beginRenderPass(stack)`
+- L313 `endFrame()`
+- L340 `submitFrame()` — Also when the window changed meanwhile (events are read just before this): the swapchain is made again in b...
+- L388 `flushCmds()` — Called in case draw results are needed before the end of the frame
+- L420 `endRenderPass()`
+- L424 `endRenderPass(commandBuffer)`
+- L439 `beginRendering(renderPass, framebuffer)`
+- L455 `addUsedPipeline(pipeline)`
+- L459 `removeUsedPipeline(pipeline)`
+- L463 `waitFences()`
+- L470 `resetDescriptors()`
+- L480 `waitForSwapChain()`
+- L497 `recreateSwapChain()`
+- L534 `cleanUpResources()`
+- L548 `destroySyncObjects()`
+- L556 `addOnResizeCallback(runnable)`
+- L560 `bindGraphicsPipeline(pipeline)`
+- L576 `uploadAndBindUBOs(pipeline)`
+- L581 `pushConstants(pipeline)`
+- L596 `getBoundPipeline()`
+- L600 `setBoundFramebuffer(framebuffer)`
+- L604 `getBoundFramebuffer()`
+- L608 `setBoundRenderPass(boundRenderPass)`
+- L612 `getBoundRenderPass()`
+- L616 `setMainPass(mainPass)`
+- L620 `getMainPass()`
+- L624 `getSwapChain()`
+- L629 `forgetPipeline()` — Other work was recorded between two render passes (docs/base): the next draw binds its pipeline again.
+- L635 `resetDynamicState(commandBuffer)`
+- L641 `setDepthBias(constant, slope)`
+- L647 `clearAttachments(v)`
+- L655 `clearAttachments(v, width, height)`
+- L714 `setInvertedViewport(x, y, width, height)`
+- L718 `resetViewport()`
+- L725 `setViewportState(x, y, width, height)`
+- L729 `setViewport(x, y, width, height)`
+- L735 `setViewport(x, y, width, height, stack)`
+- L750 `setScissor(x, y, width, height)`
+- L767 `resetScissor()`
+- L777 `pushDebugSection(s)`
+- L791 `popDebugSection()`
+- L799 `popPushDebugSection(s)`
+- L804 `getFramesNum()`
+- L808 `getCommandBuffer()`
+- L812 `isRecording()`
+- L816 `scheduleSwapChainUpdate()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/Synchronization.java`
@@ -4377,28 +4530,28 @@ Upstream VulkanMod.
 - L113 `getVkDevice()`
 - L117 `getAllocator()`
 - L138 `initVulkan(window)`
-- L156 `createStagingBuffers()`
-- L170 `setupDepthFormat()`
-- L174 `waitIdle()`
-- L178 `cleanUp()`
-- L207 `freeStagingBuffers()`
-- L211 `createInstance()`
-- L261 `checkValidationLayerSupport()`
-- L281 `populateDebugMessengerCreateInfo(debugCreateInfo)`
-- L290 `setupDebugMessenger()`
-- L311 `setDebugLabel(stack, objectType, handle, label)`
-- L322 `createSurface(handle)`
-- L336 `createVma()`
-- L360 `createCommandPool()`
-- L381 `withDlss(names, stack)` — The game's instance extensions and, with NVIDIA's files there, those DLSS wants.
-- L389 `getRequiredInstanceExtensions()`
-- L409 `checkResult(result, errorMessage)`
-- L415 `setVsync(b)`
-- L423 `getDefaultDepthFormat()`
-- L427 `getSurface()`
-- L431 `getCommandPool()`
-- L435 `getStagingBuffer()`
-- L439 `getDevice()`
+- L157 `createStagingBuffers()`
+- L171 `setupDepthFormat()`
+- L176 `waitIdle()` — The only way to wait for the whole device: a presenter that shows frames from its own thread is let finish ...
+- L181 `cleanUp()`
+- L210 `freeStagingBuffers()`
+- L214 `createInstance()`
+- L264 `checkValidationLayerSupport()`
+- L284 `populateDebugMessengerCreateInfo(debugCreateInfo)`
+- L293 `setupDebugMessenger()`
+- L314 `setDebugLabel(stack, objectType, handle, label)`
+- L325 `createSurface(handle)`
+- L339 `createVma()`
+- L363 `createCommandPool()`
+- L384 `withDlss(names, stack)` — The game's instance extensions and, with NVIDIA's files there, those DLSS wants.
+- L392 `getRequiredInstanceExtensions()`
+- L412 `checkResult(result, errorMessage)`
+- L418 `setVsync(b)`
+- L426 `getDefaultDepthFormat()`
+- L430 `getSurface()`
+- L434 `getCommandPool()`
+- L438 `getStagingBuffer()`
+- L442 `getDevice()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/device/`
@@ -4424,26 +4577,26 @@ Upstream VulkanMod.
 ### `src/main/java/net/vulkanmod/vulkan/device/DeviceManager.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L28 class `DeviceManager`
-- L47 `init(instance)`
-- L58 `getAvailableDevices(instance)`
-- L86 `getSuitableDevices(instance)`
-- L99 `pickPhysicalDevice()`
-- L122 `autoPickDevice()`
-- L155 `createLogicalDevice()`
-- L251 `getRequiredExtensions()`
-- L270 `isDeviceSuitable(device)`
-- L295 `getAvailableExtension(stack, device)`
-- L307 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
-- L318 `findSupportedFormat(tiling, features, formatCandidates)`
-- L339 `getAvailableDevicesInfo()`
-- L369 `destroy()`
-- L377 `getGraphicsQueue()`
-- L381 `getPresentQueue()`
-- L385 `getTransferQueue()`
-- L389 `getComputeQueue()`
-- L393 `querySurfaceProperties(device, stack)`
-- L420 class `SurfaceProperties`
+- L29 class `DeviceManager`
+- L48 `init(instance)`
+- L59 `getAvailableDevices(instance)`
+- L87 `getSuitableDevices(instance)`
+- L100 `pickPhysicalDevice()`
+- L123 `autoPickDevice()`
+- L156 `createLogicalDevice()`
+- L257 `getRequiredExtensions()`
+- L276 `isDeviceSuitable(device)`
+- L301 `getAvailableExtension(stack, device)`
+- L313 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
+- L324 `findSupportedFormat(tiling, features, formatCandidates)`
+- L345 `getAvailableDevicesInfo()`
+- L375 `destroy()`
+- L383 `getGraphicsQueue()`
+- L387 `getPresentQueue()`
+- L391 `getTransferQueue()`
+- L395 `getComputeQueue()`
+- L399 `querySurfaceProperties(device, stack)`
+- L426 class `SurfaceProperties`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/framebuffer/`
@@ -4517,25 +4670,25 @@ Upstream VulkanMod.
 - L43 `SwapChain()`
 - L53 `recreate()`
 - L67 `createSwapChain()`
-- L165 `createFramebuffers(renderPass)`
-- L195 `createDepthResources()`
-- L203 `getFramebufferId(renderPass)`
-- L208 `cleanUp()`
-- L222 `getId()`
-- L226 `getImages()`
-- L230 `getImageId(i)`
-- L234 `getExtent()`
-- L238 `getDepthAttachment()`
-- L242 `getColorAttachment()`
-- L246 `getImageView(i)`
-- L250 `getFormat(availableFormats)`
-- L269 `getPresentMode(availablePresentModes)`
-- L286 `getDisplayModeString(requestedMode)`
-- L295 `getExtent(capabilities)`
-- L318 `checkPresentMode(requestedModes)`
-- L332 `isVsync()`
-- L336 `setVsync(vsync)`
-- L340 `getImagesNum()`
+- L170 `createFramebuffers(renderPass)`
+- L200 `createDepthResources()`
+- L208 `getFramebufferId(renderPass)`
+- L213 `cleanUp()`
+- L227 `getId()`
+- L231 `getImages()`
+- L235 `getImageId(i)`
+- L239 `getExtent()`
+- L243 `getDepthAttachment()`
+- L247 `getColorAttachment()`
+- L251 `getImageView(i)`
+- L255 `getFormat(availableFormats)`
+- L274 `getPresentMode(availablePresentModes)`
+- L291 `getDisplayModeString(requestedMode)`
+- L300 `getExtent(capabilities)`
+- L323 `checkPresentMode(requestedModes)`
+- L337 `isVsync()`
+- L341 `setVsync(vsync)`
+- L345 `getImagesNum()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/memory/`
@@ -5672,12 +5825,12 @@ Far land behind the loaded chunks: hit, sun shadow up to a quarter of the reach,
 - L47 include airslices.glsl
 - L48 include farlight.glsl
 - L51 include watercolumn.glsl
-- L54 `roomLeft(d)` — What the water around a room under it leaves of sky and far land (waterOn in shade.comp).
-- L63 include packlight.glsl
-- L65 `octDecode(e)`
-- L70 `move(px, d, t, ndc)`
-- L75 `throughClear(px, z, d, ndc)` — Water and glass that show mostly far land move on the screen like that land, not like their own surface: th...
-- L88 `main()`
+- L55 `roomLeft(d)` — What the water around a room under it leaves of sky and far land (waterOn in shade.comp).
+- L62 include packlight.glsl
+- L64 `octDecode(e)`
+- L69 `move(px, d, t, ndc)`
+- L74 `throughClear(px, z, d, ndc)` — Water and glass that show mostly far land move on the screen like that land, not like their own surface: th...
+- L87 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/far_air.comp`
@@ -6279,57 +6432,57 @@ Shading compute shader: one sun ray and one cosine sky ray per pixel and frame f
 - L161 include airslices.glsl
 - L162 include farlight.glsl
 - L165 `farBeyond(o, d, inWater, before, most, light, t...)` — A ray that has left the loaded chunks (o, d as for traceHit), before: blocks from the eye to o, most: block...
-- L198 `airOn(o, d, before, len, toSky)` — The haze and the fog on len blocks along d from o, before blocks from the eye: over loaded land, or with sk...
-- L213 include water.glsl
-- L217 `octDecode(e)`
-- L223 `octEncode(n)`
-- L228 `pcg(v)`
-- L238 `basis(n, t, b)`
-- L247 include radcache.glsl
-- L296 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
-- L304 `lightWeight(v, h, n, level, power)`
-- L316 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
-- L332 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
-- L342 `viewKey(area, e)` — Most far lamps are behind rock.
-- L347 `viewShare(area, e)`
-- L370 `blockLight(o, n)`
-- L451 `heldLight(o, n, seen, beside)` — Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi.
-- L477 `groundTop(e)` — Does a ray that found nothing end in the open?
-- L512 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
-- L520 `openSky(o, d, len)`
-- L546 `traceHit(o, d, mask, tmax, h)`
-- L652 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
-- L660 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
-- L673 — water and glass (docs/plans/M4/water.md)
-- L678 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
-- L705 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
-- L734 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
-- L764 `waterBefore(o, d, far)` — What the water between a place and a lamp leaves of its light.
-- L780 `waterOn(o, d)` — Blocks of water over a place that light from the sky along d comes through on its way to it, -1: none.
-- L814 `waterShine(p, n, deep, got, over, seen)` — The pattern of the waves in the sun's light on what the eye sees in water (watershine.glsl).
-- L831 `sunWide(o)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
-- L838 `sunRay(lightDir, wide, L, Lw)`
-- L850 binding 21: uimage2D `gSun`
-- L857 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
-- L950 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
-- L961 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
-- L1119 `flatSea(h)` — Is it the flat sea of the scene, while the eye is in its waves?
-- L1126 `transparentWalk(o, d, inM)`
-- L1253 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
-- L1262 `splitWalk(o, d, inM, tFirst)`
-- L1514 `farWeight(e, o, n)`
-- L1521 `farLamp(o, n, level)`
-- L1565 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
-- L1569 `main()`
-- L1723 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
-- L1774 `main()`
-- L1856 `paneSees(o, d, way, tints)` — Plain glass before a pixel (docs/plans/V2/water.md, "Behind glass"): what its first pane mirrors, and where...
-- L1919 `paneShown(viewProj, to, sky, water)` — Where the picture without glass shows a point (to, from the eye; sky: a direction), if it does: how many pi...
-- L1938 `paneFollows(h, d)` — Whether other glass begins right behind a way out of glass.
-- L1947 `paneBends(dir, n, t)` — Where two kinds of glass touch, two faces lie in one place and either may be met first: in glass, a face th...
-- L2004 `main()`
-- L2027 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
-- L2110 `main()`
+- L199 `airOn(o, d, before, len, toSky)`
+- L214 include water.glsl
+- L218 `octDecode(e)`
+- L224 `octEncode(n)`
+- L229 `pcg(v)`
+- L239 `basis(n, t, b)`
+- L248 include radcache.glsl
+- L297 `inRelief(L)` — The relief of the surface seen keeps light from L off this point.
+- L305 `lightWeight(v, h, n, level, power)`
+- L317 `lightCell(p)` — The word of the cell p (wrapped) lies in (lighttree.glsl); CELL_NONE outside the grids
+- L333 `listEntry(list, k)` — Block light at the point o with normal n, divided by pi (the same factor the sun's light carries).
+- L343 `viewKey(area, e)` — Most far lamps are behind rock.
+- L348 `viewShare(area, e)`
+- L371 `blockLight(o, n)`
+- L452 `heldLight(o, n, seen, beside)` — Light of glowing items in hands (HeldLights.java) at the point o with normal n, divided by pi.
+- L478 `groundTop(e)` — Does a ray that found nothing end in the open?
+- L513 `rockAbove(o, d)` — Below ground nearly every ray to the sun ends at rock.
+- L521 `openSky(o, d, len)`
+- L547 `traceHit(o, d, mask, tmax, h)`
+- L653 `envAB(rough, nv)` — Directional albedo of the single scattering GGX lobe as scale and bias on F0 (Karis' analytic fit of the sp...
+- L661 `sampleVndf(ve, a, u1, u2)` — Visible-normal sampling of GGX (Heitz 2018); ve is the view direction in the tangent frame (z = normal), re...
+- L674 — water and glass (docs/plans/M4/water.md)
+- L679 `fresnelDielectric(cosi, eta)` — Unpolarised Fresnel reflectance of a dielectric; eta = n_incident / n_transmitted.
+- L706 `offClear(d, n, row, pack)` — The way light bounces off the outside of glass or ice: as smooth as the pack's map (or the table) says, a m...
+- L735 `waterTransmit(o, d, tmax, inW, sig)` — Light that survives the water and glass between o and o + d * tmax on a straight ray: absorption while insi...
+- L765 `waterBefore(o, d, far)` — What the water between a place and a lamp leaves of its light.
+- L781 `waterOn(o, d)` — Blocks of water over a place that light from the sky along d comes through on its way to it, -1: none.
+- L813 `waterShine(p, n, deep, got, over, seen)` — The pattern of the waves in the sun's light on what the eye sees in water (watershine.glsl).
+- L830 `sunWide(o)` — A ray to a random point of the sun's (or the moon's) disc, and the second one through leaves: a disc pc.lea...
+- L837 `sunRay(lightDir, wide, L, Lw)`
+- L849 binding 21: uimage2D `gSun`
+- L856 `directLight(o, n, v, s, skip)` — Direct light at a surface point, already multiplied by the surface's response: the sun (or the moon), one s...
+- L949 `wholeAlbedo(s, nv)` — What a rough surface sends on of the light that arrives, both lobes together: for light known without its d...
+- L960 `shadePath(vo, vn, V, cur, throughput)` — Path: at every vertex the direct light (sun/moon + one block light); then one ray, either a GGX reflection ...
+- L1118 `flatSea(h)` — Is it the flat sea of the scene, while the eye is in its waves?
+- L1125 `transparentWalk(o, d, inM)`
+- L1252 `packNormal(n)` — The same for the denoiser (docs/plans/M5/repairs.md, R5): at the first water or glass surface both ways are...
+- L1261 `splitWalk(o, d, inM, tFirst)`
+- L1513 `farWeight(e, o, n)`
+- L1520 `farLamp(o, n, level)`
+- L1564 `rcStep(now, mean, n, about)` — A new sample for a mean of n.
+- L1568 `main()`
+- L1722 `main()` — Lights the bounces of the list: finds the hit again with a ray two centimetres long, and adds what it sends...
+- L1773 `main()`
+- L1855 `paneSees(o, d, way, tints)` — Plain glass before a pixel (docs/plans/V2/water.md, "Behind glass"): what its first pane mirrors, and where...
+- L1918 `paneShown(viewProj, to, sky, water)` — Where the picture without glass shows a point (to, from the eye; sky: a direction), if it does: how many pi...
+- L1937 `paneFollows(h, d)` — Whether other glass begins right behind a way out of glass.
+- L1946 `paneBends(dir, n, t)` — Where two kinds of glass touch, two faces lie in one place and either may be met first: in glass, a face th...
+- L2003 `main()`
+- L2026 `main()` — The sun's (or the moon's) ray of every surface seen, for the shading pass that follows (directLight, SUN_SP...
+- L2109 `main()`
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/sky_multiscatter.comp`
@@ -6716,7 +6869,8 @@ The same columns read in shaders: `waterOver` (blocks of water over a place) and
 <!-- auto -->
 - L5 `waterColumn(p)` — x the surface of the highest water in p's column, y where it ends below, z where the next begins; as p.y is...
 - L13 `waterOver(p, c)` — Blocks of water straight over p, -1: none.
-- L21 `waterTop(p, n)` — The surface over a place just behind p, where a ray came into water through a face with the normal n: p its...
+- L21 `waterMet(o, way, top, tries, unknown)` — Does water stand at the height top where a way from o gets to it?
+- L30 `waterTop(p, n)` — The surface over a place just behind p, where a ray came into water through a face with the normal n: p its...
 <!-- /auto -->
 
 ### `src/main/resources/assets/vulkanmod/halcyon/waterfog.glsl`

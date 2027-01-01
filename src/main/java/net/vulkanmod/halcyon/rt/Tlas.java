@@ -95,7 +95,7 @@ public final class Tlas implements AutoCloseable {
         if (as == 0) return;
         VkDevice dev = Vulkan.getVkDevice();
         long allocator = Vulkan.getAllocator();
-        vkDeviceWaitIdle(dev);
+        Vulkan.waitIdle();
         vkDestroyAccelerationStructureKHR(dev, as, null);
         Vma.vmaDestroyBuffer(allocator, asBuffer, asAllocation);
         Vma.vmaDestroyBuffer(allocator, instBuffer, instAllocation);

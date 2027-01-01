@@ -17,6 +17,15 @@ float waterOver(vec3 p, vec3 c) {
     return c.x - p.y - (c.y - c.z > c.x - c.y ? c.y - c.z : 0.0);
 }
 float waterOver(vec3 p) { return waterOver(p, waterColumn(p)); }
+// Does water stand at the height top where a way from o gets to it? At the edge of the loaded chunks nobody may have looked yet: then a bit nearer, tries times. unknown: what it is if nobody knows.
+bool waterMet(vec3 o, vec2 way, float top, int tries, bool unknown) {
+    for (int i = 0; i < tries; i++) {
+        vec3 e = vec3(o.xz + way, top).xzy;
+        if (waterWord(e) != 0xFFFFFFFFu) return waterColumn(e).x > top - 1.5;
+        way *= 0.7;
+    }
+    return unknown;
+}
 // The surface over a place just behind p, where a ray came into water through a face with the normal n: p itself on open water, whose waves lie lower and higher than the blocks.
 float waterTop(vec3 p, vec3 n) {
     vec3 q = p - n * 0.3, c = waterColumn(q);

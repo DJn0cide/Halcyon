@@ -12,7 +12,9 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
@@ -72,6 +74,13 @@ public abstract class DebugScreenOverlayM {
         Collections.addAll(strings, WorldRenderer.getInstance().getChunkAreaManager().getStats());
 
         return strings;
+    }
+
+    /** Under the frame rate: how many frames are real and how many are shown while frames are generated. */
+    @Inject(method = "getGameInformation", at = @At("RETURN"))
+    private void frameGeneration(CallbackInfoReturnable<List<String>> cir) {
+        String line = net.vulkanmod.halcyon.rt.FrameGen.debugLine();
+        if (line != null) cir.getReturnValue().add(Math.min(2, cir.getReturnValue().size()), line);
     }
 
     private long getOffHeapMemory() {

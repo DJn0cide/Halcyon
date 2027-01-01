@@ -124,6 +124,11 @@ public class SwapChain extends Framebuffer {
             createInfo.presentMode(presentMode);
             createInfo.clipped(true);
 
+            if (this.swapChainId != VK_NULL_HANDLE && net.vulkanmod.halcyon.rt.FrameGen.changesHands()) {   // docs/base: another presenter takes over, or makes itself anew
+                this.swapChainImages.forEach(image -> vkDestroyImageView(device, image.getImageView(), null));
+                net.vulkanmod.halcyon.rt.SlRuntime.destroySwapchain(device, this.swapChainId);
+                this.swapChainId = VK_NULL_HANDLE;
+            }
             createInfo.oldSwapchain(this.swapChainId);
 
             LongBuffer pSwapChain = stack.longs(VK_NULL_HANDLE);
@@ -267,7 +272,7 @@ public class SwapChain extends Framebuffer {
     }
 
     private int getPresentMode(IntBuffer availablePresentModes) {
-        int requestedMode = vsync ? VK_PRESENT_MODE_FIFO_KHR : defUncappedMode;
+        int requestedMode = vsync && !net.vulkanmod.halcyon.rt.FrameGen.needsVsyncOff() ? VK_PRESENT_MODE_FIFO_KHR : defUncappedMode;
 
         // FIFO mode is the only mode that has to be supported
         if (requestedMode == VK_PRESENT_MODE_FIFO_KHR)

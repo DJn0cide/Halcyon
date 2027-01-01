@@ -21,6 +21,7 @@ import net.vulkanmod.halcyon.rt.TraceQuality;
 import net.vulkanmod.halcyon.rt.PrimaryPass;
 import net.vulkanmod.halcyon.rt.RtSupport;
 import net.vulkanmod.halcyon.rt.DenoisePass;
+import net.vulkanmod.halcyon.rt.FrameGen;
 import net.vulkanmod.halcyon.rt.UpscalePass;
 import net.vulkanmod.halcyon.rt.UpscaleQuality;
 
@@ -41,6 +42,8 @@ public final class HalcyonPages {
     static final double VIEW_COST_MS = 2.4;
     /** Bilinear upscale + tonemap pass, GPU time per frame at 1440p output (filled from the 4.5a measurement). */
     static final double UPSCALE_COST_MS = 0.14;
+    /** What a generated frame adds to the real one before it, coast, 1440p (debug/frame-generation/profile.md). */
+    static final double FRAME_GEN_COST_MS = 1.4;
     /** A boat and a swimmer on a marsh, 1440p: the waves themselves 0.01, looking at them 0.03 (docs/plans/V2/water.md, step 5). */
     static final double RIPPLE_COST_MS = 0.05, WATER_RELIEF_COST_MS = 0.5, WATER_LIGHT_COST_MS = 0.1, WATER_SHAFTS_COST_MS = 0.1;
 
@@ -145,7 +148,43 @@ public final class HalcyonPages {
                 + "pixels of the same surface. Halcyon is the built-in one and runs on every ray tracing card. Off shows the raw light, one sample per "
                 + "pixel: very noisy." + (DenoisePass.Kind.RAY_RECONSTRUCTION.problem() == null ? " DLSS Ray Reconstruction denoises and scales up in one go; it needs DLSS as the upscaler, otherwise Halcyon does the work." : "") + rest, DENOISE_COST_MS, "Halcyon against off, forest, FSR Quality, 1440p"));
         grey(denoiser, unavailable());
-        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{denoiser}), new OptionBlock("", new Option<?>[]{upscaler, quality})};
+        return new OptionBlock[]{new OptionBlock("", new Option<?>[]{denoiser}), new OptionBlock("", new Option<?>[]{upscaler, quality}), new OptionBlock("", multiplier(frameGeneration()))};
+    }
+
+    /** Only where DLSS frame generation runs: no other kind makes more than one picture between two. */
+    private static Option<?>[] multiplier(Option<?> frameGeneration) {
+        if (FrameGen.Kind.DLSS.problem() != null) return new Option<?>[]{frameGeneration};
+        String[] steps = new String[net.vulkanmod.halcyon.rt.DlssFrameGen.highestMultiplier() - 1];
+        for (int i = 0; i < steps.length; i++) steps[i] = (i + 2) + "x";
+        CyclingOption<String> o = new CyclingOption<>(Component.literal("Multiplier"), steps,
+                v -> { FrameGen.multiplier = v.charAt(0) - '0'; HalcyonSettings.save(); }, () -> steps[Math.max(0, Math.min(steps.length, FrameGen.multiplier - 1) - 1)]);
+        o.setTranslator(Component::literal);
+        o.setTooltip(tooltip("How many pictures DLSS frame generation shows for each real one: 2x adds one, 4x adds three. Cards from the RTX 50 series offer more than 2x. "
+                + "Go no higher than your screen can show: 60 real frames per second at 4x are 240. The other frame generators always make one.", 0.0, "not measured yet"));
+        grey(o, unavailable());
+        return new Option<?>[]{frameGeneration, o};
+    }
+
+    private static Option<?> frameGeneration() {
+        List<String> usable = new ArrayList<>();
+        StringBuilder rest = new StringBuilder();
+        String last = null;
+        for (FrameGen.Kind k : FrameGen.Kind.values()) {
+            String why = k.problem();
+            if (why == null) usable.add(k.label);
+            else if (!why.equals(last)) rest.append(' ').append(k.label).append(" is unavailable: ").append(why).append('.');
+            last = why;
+        }
+        CyclingOption<String> o = new CyclingOption<>(Component.literal("Frame generation"), usable.toArray(new String[0]),
+                v -> { FrameGen.kind = FrameGen.Kind.parse(v); HalcyonSettings.save(); }, () -> usable.contains(FrameGen.kind.label) ? FrameGen.kind.label : FrameGen.Kind.OFF.label);
+        o.setTranslator(Component::literal);
+        o.setTooltip(tooltip("Shows one made-up picture between every two real ones, so movement looks about twice as smooth. The game itself does not get faster, and the mouse answers "
+                + "a little later than without it: best from 60 real frames per second up, on a fast screen, with VSync off. FSR 3.1 runs on any ray tracing card; FSR 4 ML is the machine-learning one, "
+                + "with cleaner edges (Radeon RX 9000); DLSS needs a GeForce RTX 40 or newer, turns NVIDIA Reflex on and VSync off while it runs, and has not been tested on a card yet. Works with any upscaler or none, and rests in menus. "
+                + "F3 shows real and shown frames. AMD's files are yours to supply: " + FrameGen.hint() + "." + rest,
+                FRAME_GEN_COST_MS, "per real frame, measured, 1440p"));
+        grey(o, unavailable());
+        return o;
     }
 
     private static OptionBlock[] post() {

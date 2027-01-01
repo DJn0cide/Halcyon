@@ -787,7 +787,7 @@ public final class AccelScheduler implements AccelSource {
 
     /** Frees everything. Call with the device idle. */
     public void close() {
-        vkDeviceWaitIdle(dev);
+        Vulkan.waitIdle();
         sway.close();
         for (Blas b : blases.values()) if (b.current != null) destroy(b.current);
         for (int s = 0; s < frames; s++) {

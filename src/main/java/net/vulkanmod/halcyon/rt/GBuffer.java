@@ -118,7 +118,7 @@ public final class GBuffer implements AutoCloseable {
     public void close() {
         VkDevice dev = net.vulkanmod.vulkan.Vulkan.getVkDevice();
         long allocator = net.vulkanmod.vulkan.Vulkan.getAllocator();
-        vkDeviceWaitIdle(dev);
+        net.vulkanmod.vulkan.Vulkan.waitIdle();
         for (int i = 0; i < COUNT; i++) {
             if (view[i] != 0) vkDestroyImageView(dev, view[i], null);
             if (image[i] != 0) Vma.vmaDestroyImage(allocator, image[i], allocation[i]);

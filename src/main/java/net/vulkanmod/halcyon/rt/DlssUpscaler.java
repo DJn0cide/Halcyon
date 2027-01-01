@@ -18,7 +18,10 @@ import static org.lwjgl.vulkan.VK10.*;
 final class DlssUpscaler implements Upscaler {
     /** Which way DLSS wants the sample's offset in the pixel: as FSR, minus ours (docs/plans/M4/upscaler.md). Untested on an NVIDIA card. */
     private static final float JITTER_SIGN = Float.parseFloat(System.getProperty("halcyon.dlss.jitterSign", "-1"));
-    private static final int T_DEPTH = 0, T_MOTION = 1, T_IN = 3, T_OUT = 4, T_ALBEDO = 7, T_SPECULAR = 8, T_NORMAL_ROUGHNESS = 14, T_HIT_DISTANCE = 42;
+    static final int T_DEPTH = 0, T_MOTION = 1;
+    /** How long an image stays as it is: until DLSS has run, or until the frame is presented (frame generation reads it then). */
+    static final int UNTIL_PRESENT = 1, UNTIL_EVALUATED = 2;
+    private static final int T_IN = 3, T_OUT = 4, T_ALBEDO = 7, T_SPECULAR = 8, T_NORMAL_ROUGHNESS = 14, T_HIT_DISTANCE = 42;
     private static final int STORED = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 
     private final long setDlss = SlRuntime.function(SlRuntime.DLSS, "slDLSSSetOptions");
@@ -40,7 +43,7 @@ final class DlssUpscaler implements Upscaler {
         return switch (q) { case NATIVE -> 6; case QUALITY -> 3; case BALANCED -> 2; case PERFORMANCE -> 1; case ULTRA_PERFORMANCE -> 4; };
     }
 
-    private static ByteBuffer viewport(MemoryStack stack) { return SlRuntime.struct(stack, 40, 1, 0x171b6435, 0x9b3c, 0x4fc8, 0x9994fbe52569aaa4L); }
+    static ByteBuffer viewport(MemoryStack stack) { return SlRuntime.struct(stack, 40, 1, 0x171b6435, 0x9b3c, 0x4fc8, 0x9994fbe52569aaa4L); }
 
     private void options(MemoryStack stack, long viewport, Inputs in) {
         ByteBuffer o = SlRuntime.struct(stack, 88, 3, 0x6ac826e4, 0x4c61, 0x4101, 0xa92d638d421057b8L);   // DLSSOptions; presets 0: NVIDIA's pick for each mode
@@ -71,15 +74,35 @@ final class DlssUpscaler implements Upscaler {
         c.putFloat(400, v.m00()).putFloat(404, v.m10()).putFloat(408, v.m20());        // right
         c.putFloat(412, -v.m02()).putFloat(416, -v.m12()).putFloat(420, -v.m22());     // forward
         c.putFloat(424, in.cameraNear()).putFloat(428, in.cameraFar()).putFloat(432, in.fovY()).putFloat(436, (float) in.displayWidth() / in.displayHeight());
+        if (DlssFrameGen.attached()) {   // the eye from a point that stays put for thousands of blocks: a float cannot hold planet-wide positions finely
+            var eye = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            if (origin == null || origin.distanceToSqr(eye) > 4096.0 * 4096.0) origin = eye;
+            c.putFloat(376, (float) (eye.x - origin.x)).putFloat(380, (float) (eye.y - origin.y)).putFloat(384, (float) (eye.z - origin.z));
+        }
         c.putFloat(440, Float.MIN_VALUE).put(445, (byte) 1).put(447, (byte) (in.reset() ? 1 : 0)).putFloat(452, 40f);   // the camera's motion is in the vectors
     }
 
-    /** Writes tag {@code i}: a whole image in GENERAL layout, valid until DLSS has run. */
-    private static void tag(MemoryStack stack, ByteBuffer tags, int i, int type, long image, long view, int format, int w, int h) {
+    private static net.minecraft.world.phys.Vec3 origin;
+    private static long constantsFor = -1;
+
+    /** This frame's token, with its camera data given to Streamline: once a frame, by the upscaler or by frame generation, whichever comes first. */
+    static long frame(MemoryStack stack, long viewport, Inputs in) {
+        long frame = DlssFrameGen.token();
+        if (frame != 0 && constantsFor == DlssFrameGen.number()) return frame;
+        if (frame == 0) frame = SlRuntime.newFrame(stack);
+        else constantsFor = DlssFrameGen.number();
+        ByteBuffer c = SlRuntime.struct(stack, 456, 2, 0xdcd35ad7, 0x4e4a, 0x4bad, 0xa90ce0c49eb23afeL);   // Constants
+        constants(c, in);
+        SlRuntime.constants(memAddress(c), frame, viewport);
+        return frame;
+    }
+
+    /** Writes tag {@code i}: a whole image in GENERAL layout. */
+    static void tag(MemoryStack stack, ByteBuffer tags, int i, int type, long image, long view, int format, int w, int h, int lasts) {
         ByteBuffer r = SlRuntime.struct(stack, 112, 1, 0x3a9d70cf, 0x2418, 0x4b72, 0x839113f8721c7261L);   // Resource
         r.putLong(40, image).putLong(56, view).putInt(64, VK_IMAGE_LAYOUT_GENERAL).putInt(68, w).putInt(72, h).putInt(76, format).putInt(80, 1).putInt(84, 1).putInt(100, STORED);
         ByteBuffer t = SlRuntime.struct(stack, 64, 1, 0x4c6a5aad, 0xb445, 0x496c, 0x87ff1af3845be653L);    // ResourceTag
-        t.putLong(32, memAddress(r)).putInt(40, type).putInt(44, 2).putInt(56, w).putInt(60, h);
+        t.putLong(32, memAddress(r)).putInt(40, type).putInt(44, lasts).putInt(56, w).putInt(60, h);
         for (int b = 0; b < 64; b += 8) tags.putLong(i * 64 + b, t.getLong(b));
     }
 
@@ -92,7 +115,7 @@ final class DlssUpscaler implements Upscaler {
         boolean changed = dw != in.displayWidth() || dh != in.displayHeight() || quality != UpscalePass.quality;
         if (changed || usedRr != rr) {
             if (usedRr != rr && dw != 0) {   // the other network's memory
-                vkDeviceWaitIdle(Vulkan.getVkDevice());
+                Vulkan.waitIdle();
                 SlRuntime.free(rr ? SlRuntime.DLSS : SlRuntime.DLSS_RR, viewport);
             }
             options(stack, viewport, in);
@@ -100,20 +123,17 @@ final class DlssUpscaler implements Upscaler {
         }
         if (rr) optionsRr(stack, viewport, in);   // every frame: it holds the camera
 
-        long frame = SlRuntime.newFrame(stack);
-        ByteBuffer c = SlRuntime.struct(stack, 456, 2, 0xdcd35ad7, 0x4e4a, 0x4bad, 0xa90ce0c49eb23afeL);   // Constants
-        constants(c, in);
-        SlRuntime.constants(memAddress(c), frame, viewport);
-
+        long frame = frame(stack, viewport, in);
+        int shared = DlssFrameGen.attached() ? UNTIL_PRESENT : UNTIL_EVALUATED;
         ByteBuffer tags = stack.calloc(8, 64 * 8);
         int n = 0;
-        tag(stack, tags, n++, T_IN, in.colorImage(), in.colorView(), VK_FORMAT_R16G16B16A16_SFLOAT, rw, rh);
-        tag(stack, tags, n++, T_OUT, in.outImage(), in.outView(), VK_FORMAT_R16G16B16A16_SFLOAT, in.displayWidth(), in.displayHeight());
-        tag(stack, tags, n++, T_DEPTH, in.depthImage(), in.depthView(), VK_FORMAT_R32_SFLOAT, rw, rh);
-        tag(stack, tags, n++, T_MOTION, in.motionImage(), in.motionView(), VK_FORMAT_R16G16_SFLOAT, rw, rh);
+        tag(stack, tags, n++, T_IN, in.colorImage(), in.colorView(), VK_FORMAT_R16G16B16A16_SFLOAT, rw, rh, UNTIL_EVALUATED);
+        tag(stack, tags, n++, T_OUT, in.outImage(), in.outView(), VK_FORMAT_R16G16B16A16_SFLOAT, in.displayWidth(), in.displayHeight(), UNTIL_EVALUATED);
+        tag(stack, tags, n++, T_DEPTH, in.depthImage(), in.depthView(), VK_FORMAT_R32_SFLOAT, rw, rh, shared);
+        tag(stack, tags, n++, T_MOTION, in.motionImage(), in.motionView(), VK_FORMAT_R16G16_SFLOAT, rw, rh, shared);
         if (rr) {
             int[] types = {T_ALBEDO, T_SPECULAR, T_NORMAL_ROUGHNESS, T_HIT_DISTANCE};
-            for (int i = 0; i < types.length; i++) tag(stack, tags, n++, types[i], guides.image[i], guides.view[i], RayReconstruction.FORMATS[i], rw, rh);
+            for (int i = 0; i < types.length; i++) tag(stack, tags, n++, types[i], guides.image[i], guides.view[i], RayReconstruction.FORMATS[i], rw, rh, UNTIL_EVALUATED);
         }
         SlRuntime.tag(frame, viewport, memAddress(tags), n, cb.address());
         SlRuntime.evaluate(rr ? SlRuntime.DLSS_RR : SlRuntime.DLSS, frame, memAddress(stack.pointers(viewport)), 1, cb.address());

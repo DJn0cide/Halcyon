@@ -204,7 +204,8 @@ public final class RtSupport {
             var exec = VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR.calloc(stack).sType$Default().pipelineExecutableInfo(true).pNext(tail);
             tail = exec.address();
         }
-        SlRuntime.addToDevice(cardExtensions, cardFeatures12, extensions, core12);
+        tail = SlRuntime.addToDevice(net.vulkanmod.vulkan.device.DeviceManager.physicalDevice, cardExtensions, cardFeatures12, extensions, core12, tail, stack);
+        if (FfxFrameGen.hasQueues() && cardFeatures12.contains("timelineSemaphore")) core12.timelineSemaphore(true);   // AMD's presenter
         core12.pNext(tail);
         createInfo.pNext(core12.address());
     }
