@@ -8,6 +8,7 @@ Mod id stays `vulkanmod`.
 | File | Edit |
 |---|---|
 | `fabric.mod.json`, `Initializer.java`, `Vulkan.java`, `DebugScreenOverlayM`, `SystemReportM`, `VOptionScreen.java` | name Halcyon, credits, no logo and support link of VulkanMod. The mod id stays `vulkanmod`: other mods ask for it, and both can never be installed together |
+| `Initializer.java` | `SlRuntime.makeFolders`: empty `halcyon/fsr` and `halcyon/dlss` at startup |
 | `mixin/render/frame/MinecraftMixin.java` | a world opened from inside a frame (quick play) starts a new frame after loading: C2ME's OpenCL text drew into the one already sent and crashed |
 | `mixin/texture/MTextureUtil.java` | priority 900 and `prepareImage` binds through the game's own `bind`: owo lib (needed by Deeper and Darker) hooks that call and crashed the start |
 | `vulkan/Renderer.java` | `GpuTimers.frameBegin` before `mainPass.begin`, `frameEnd` before `mainPass.end`, `destroy` in `cleanUpResources` (the profiler is always on). The ray tracing calls are no longer here: `RendererM` (below) |

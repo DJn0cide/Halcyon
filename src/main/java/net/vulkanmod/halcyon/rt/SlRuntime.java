@@ -55,6 +55,16 @@ public final class SlRuntime {
         return p == null || p.isBlank() ? new Path[]{game} : new Path[]{Path.of(p).toAbsolutePath(), game};
     }
 
+    /** At startup: the folders for AMD's and NVIDIA's files, empty, so that players see where the files go. Both are Windows libraries: no folders elsewhere. */
+    public static void makeFolders() {
+        if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return;
+        for (Path[] dirs : new Path[][]{FfxRuntime.searchDirs(), searchDirs()}) {
+            Path dir = dirs[dirs.length - 1];
+            try { Files.createDirectories(dir); }
+            catch (java.io.IOException e) { net.vulkanmod.Initializer.LOGGER.warn("Halcyon: could not make the folder {}: {}", dir, e.toString()); }
+        }
+    }
+
     /** Where the files should go, for the tooltip. */
     static String hint() { return searchDirs()[searchDirs().length - 1].toString(); }
 
