@@ -3403,7 +3403,7 @@ Upstream VulkanMod.
 ### `src/main/java/net/vulkanmod/mixin/texture/MTextureUtil.java`
 Upstream VulkanMod.
 <!-- auto -->
-- L20 class `MTextureUtil`
+- L22 class `MTextureUtil` — Priority below the usual 1000: other mods (owo) hook into prepareImage, which Mixin refuses for a method re...
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/mixin/texture/image/`

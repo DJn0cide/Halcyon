@@ -11,13 +11,18 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
 import static org.lwjgl.vulkan.VK10.VK_FORMAT_R8G8B8A8_UNORM;
 import static org.lwjgl.vulkan.VK10.VK_FORMAT_R8_UNORM;
 
-@Mixin(TextureUtil.class)
+/** Priority below the usual 1000: other mods (owo) hook into prepareImage, which Mixin refuses for a method replaced at their own priority. */
+@Mixin(value = TextureUtil.class, priority = 900)
 public class MTextureUtil {
+
+    @Shadow(remap = false)
+    private static void bind(int id) { throw new AssertionError(); }
 
     /**
      * @author
@@ -34,7 +39,7 @@ public class MTextureUtil {
     @Overwrite(remap = false)
     public static void prepareImage(NativeImage.InternalGlFormat internalGlFormat, int id, int mipLevels, int width, int height) {
         RenderSystem.assertOnRenderThreadOrInit();
-        VkGlTexture.bindTexture(id);
+        bind(id);   // the game's own helper, as in the original: owo hooks this call
         VkGlTexture glTexture = VkGlTexture.getBoundTexture();
         VulkanImage image = glTexture.getVulkanImage();
 
