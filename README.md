@@ -1,5 +1,7 @@
 # Halcyon
 
+![Water under a low sun, with clouds and hills, drawn by Halcyon](docs/images/water.webp)
+
 A hardware ray traced renderer for Minecraft 1.21.1 (Fabric): path traced light, volumetric clouds and fog, real water, and land out to the horizon.
 
 **Halcyon is a modified version of [VulkanMod](https://github.com/xCollateral/VulkanMod)** by xCollateral and contributors, who did the hard work of bringing Vulkan to Minecraft.
