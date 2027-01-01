@@ -29,6 +29,12 @@ public class MinecraftMixin {
         Renderer.getInstance().beginFrame();
     }
 
+    /** Quick play opens the world while the loading picture is being drawn: the frames inside submit that one too, so the rest of it needs a new one. */
+    @Inject(method = "doWorldLoad", at = @At("RETURN"))
+    private void worldLoadEnds(CallbackInfo ci) {
+        Renderer.getInstance().beginFrame();
+    }
+
     @Inject(method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V", at = @At(value = "RETURN"))
     private void beginRender2(CallbackInfo ci) {
         Renderer.getInstance().beginFrame();
