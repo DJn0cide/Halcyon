@@ -5,6 +5,7 @@ Only what is not released yet. At a release this text becomes the release notes,
 ## Added
 - Halcyon creates the folders `halcyon/fsr` and `halcyon/dlss` at startup, so you can see where AMD's and NVIDIA's files go.
 - Frame generation (off by default): FSR 3.1 on any supported card, FSR 4 ML on Radeon RX 9000. It shows one made-up picture between every two real ones for smoother movement. It needs one more file from AMD, `amd_fidelityfx_framegeneration_vk.dll`.
+- DLSS frame generation with NVIDIA Reflex for GeForce RTX 40 and newer, with a Multiplier setting on cards that can show more than one made-up picture. It needs five more files from NVIDIA. Not tested on a card yet.
 
 ## Fixed
 - Crash at startup with owo-lib, which mods such as Deeper and Darker need.

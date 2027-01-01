@@ -23,8 +23,22 @@ Pictures made between the real ones, so motion looks smoother. Asked for by the 
 - **No Anti-Lag:** AMD's Vulkan presenter does not tell it which frames are generated, and it holds the game back up to 200 ms (`debug/frame-generation/profile.md`).
 - **Waiting for the device:** always through `Vulkan.waitIdle()`, which lets AMD's own thread finish first.
 
-## DLSS (after AMD is played)
-Streamline's `sl.dlss_g` with Reflex; multiplier up to what the card says; fixed steps only (the automatic mode and VSync are DirectX 12 only). Untested here: needs an RTX 40 or 50.
+## How it works (DLSS, `DlssFrameGen` and `SlRuntime`)
+**Never run on a card that can do it: needs a GeForce RTX 40 or newer.** What could be tried here was tried with `-PframeGenRehearse` (everything but the generator; Reflex's file loads on any card).
+- **Files** (Streamline 2.14 or newer, next to the DLSS ones): `sl.dlss_g.dll`, `nvngx_dlssg.dll`, `sl.reflex.dll`, `sl.pcl.dll`, `NvLowLatencyVk.dll`. Without them nothing changes for DLSS.
+- **Device:** each feature's wishes are kept apart, so a missing one for frame generation never takes the DLSS upscaler away. Its queues come first in a family (Streamline takes a run of them), AMD's after. The log line
+  "DLSS frame generation wants:" says what the files asked for: first thing to read in a player's log.
+- **Window:** the surface is made a second time through Streamline, which is how it learns the window (`SlRuntime.surface`).
+- **Swapchain:** loaded (`slSetFeatureLoaded`) before a swapchain is made for it, unloaded before the next one that is not. Streamline's hooks then sit in the same swapchain calls the DLSS upscaler already uses. VSync is off: NVIDIA has none for it under Vulkan.
+- **Each frame:** one token for Reflex, the camera, the upscaler and the generator. After present: new token, Reflex sleeps, then the mouse is read. Markers around simulation, recording and present.
+  After the upscaler: camera, depth and motion; before the interface: the picture. They must stay as they are until present.
+- **Menus:** mode off, memory kept. **Switched off:** memory freed with the swapchain.
+- **Multiplier:** 2x up to what the card reports. Fixed steps only, NVIDIA's automatic mode is DirectX 12 only. The setting shows only where DLSS frame generation runs.
+- **Trouble:** Streamline's status is read every frame; 30 bad ones in a row, or any error, turn it off until the game restarts, with the reason in the log.
+
+### To check on an RTX card
+1. The log: "frame generation: available", "up to Nx", no "stopped". 2. F3: shown fps = real fps x multiplier. 3. Picture while turning fast: block edges, hand, water, hotbar and chat. 4. Menus and back, window resized, switched off and on, FSR 3.1 in between.
+5. Real fps with it on and off in the same place. 6. With the DLSS upscaler, Ray Reconstruction and an FSR upscaler. 7. VSync on in the settings: it must still run.
 
 ## Steps
-1. Frame times before. 2. Queues. 3. Presenter and generator. 4. Setting, menus, F3. 5. Both versions in the game: picture, numbers, validation. 6. Docs, changelog; the user plays. 7. DLSS.
+1. Frame times before. 2. Queues. 3. Presenter and generator. 4. Setting, menus, F3. 5. Both versions in the game: picture, numbers, validation. 6. Docs, changelog; the user plays. 7. DLSS: built 2027-01-01, waits for a card.

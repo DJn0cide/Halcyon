@@ -3,7 +3,6 @@ package net.vulkanmod.halcyon.rt;
 import net.vulkanmod.vulkan.Vulkan;
 import net.vulkanmod.vulkan.device.DeviceManager;
 import net.vulkanmod.vulkan.framebuffer.SwapChain;
-import net.vulkanmod.vulkan.texture.VulkanImage;
 import org.joml.Matrix4f;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.APIUtil;
@@ -14,8 +13,6 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.Pointer;
 import org.lwjgl.system.libffi.FFICIF;
 import org.lwjgl.system.libffi.LibFFI;
-import org.lwjgl.util.vma.Vma;
-import org.lwjgl.util.vma.VmaAllocationCreateInfo;
 import org.lwjgl.vulkan.*;
 
 import java.nio.ByteBuffer;
@@ -46,10 +43,9 @@ public final class FfxFrameGen {
 
     static boolean hasQueues() { return presentQ != null && acquireQ != null; }
 
-    /** How many more queues each of {@code families} should be made with. None without AMD's files. */
-    public static int[] chooseQueues(VkPhysicalDevice device, long surface, int graphics, int[] families) {
-        int[] more = new int[families.length];
-        if (!FfxRuntime.frameGenFiles()) return more;
+    /** Adds to {@code more} how many more queues each of {@code families} should be made with. None without AMD's files. */
+    public static void chooseQueues(VkPhysicalDevice device, long surface, int graphics, int[] families, int[] more) {
+        if (!FfxRuntime.frameGenFiles()) return;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             IntBuffer n = stack.ints(0), can = stack.ints(0);
             vkGetPhysicalDeviceQueueFamilyProperties(device, n, null);
@@ -59,7 +55,7 @@ public final class FfxFrameGen {
             boolean[] shows = new boolean[families.length];
             for (int i = 0; i < families.length; i++) {
                 flags[i] = list.get(families[i]).queueFlags();
-                left[i] = list.get(families[i]).queueCount() - 1;
+                left[i] = list.get(families[i]).queueCount() - 1 - more[i];
                 KHRSurface.vkGetPhysicalDeviceSurfaceSupportKHR(device, families[i], surface, can);
                 shows[i] = can.get(0) == VK_TRUE;
             }
@@ -71,7 +67,6 @@ public final class FfxFrameGen {
                 else if (acquireQ == null) { acquireQ = computeQ; computeQ = null; }
             }
         }
-        return more;
     }
 
     private static int index(int[] families, int family) { for (int i = 0; i < families.length; i++) if (families[i] == family) return i; return -1; }
@@ -142,9 +137,6 @@ public final class FfxFrameGen {
     static boolean failed() { return broken != null; }
     public static boolean attached() { return attached != FrameGen.Kind.OFF; }
     static FrameGen.Kind attachedKind() { return attached; }
-    /** The old swapchain must be gone before the new one is made: AMD's presenter is there, or comes. */
-    public static boolean changesHands() { return attached() || broken == null && FrameGen.wanted() != FrameGen.Kind.OFF; }
-
     private static void fail(String what) {
         broken = what;
         System.out.println("[Halcyon] Frame generation stopped: " + what);
@@ -152,7 +144,7 @@ public final class FfxFrameGen {
 
     /** Makes AMD's presenter for this surface when frames are to be generated. False: a plain swapchain is wanted. The old swapchain is gone already. */
     static boolean create(VkDevice device, VkSwapchainCreateInfoKHR info, LongBuffer out) {
-        if (broken != null || FrameGen.wanted() == FrameGen.Kind.OFF) return false;
+        if (!FrameGen.target().amd()) return false;
         long t0 = System.nanoTime();
         try (MemoryStack stack = MemoryStack.stackPush()) {
             ByteBuffer version = stack.calloc(8, 24).putLong(0, T_SWAP_VERSION).putInt(16, SWAP_VERSION);
@@ -223,7 +215,7 @@ public final class FfxFrameGen {
     private static long genSlot, frameId;
     private static int gRw, gRh, gDw, gDh, gFormat, memoryMB;
     private static boolean enabled, prepared, kept;
-    private static long picture, pictureAlloc;        // the frame without the interface
+    private static FramePicture picture;
     private static Generate generate;                 // kept: AMD calls it as long as it is configured
 
     static boolean generating() { return enabled; }
@@ -273,14 +265,7 @@ public final class FfxFrameGen {
         m.putLong(0, T_MEMORY).putLong(8, memAddress(pick2)).putLong(16, memAddress(backend(stack)) + 16).putInt(24, rw).putInt(28, rh).putInt(32, dw).putInt(36, dh).putInt(48, format).putInt(52, format).putLong(56, memAddress(usage));
         memoryMB = FfxRuntime.query(0L, memAddress(m)) == 0 ? (int) (usage.getLong(0) >> 20) : 0;
 
-        var ii = VkImageCreateInfo.calloc(stack).sType$Default().imageType(VK_IMAGE_TYPE_2D).format(format == 14 ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_R8G8B8A8_UNORM)
-                .extent(e -> e.width(dw).height(dh).depth(1)).mipLevels(1).arrayLayers(1).samples(VK_SAMPLE_COUNT_1_BIT).tiling(VK_IMAGE_TILING_OPTIMAL)
-                .usage(VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT).sharingMode(VK_SHARING_MODE_EXCLUSIVE);
-        LongBuffer p = stack.mallocLong(1);
-        PointerBuffer pa = stack.mallocPointer(1);
-        AccelUtil.check(Vma.vmaCreateImage(Vulkan.getAllocator(), ii, VmaAllocationCreateInfo.calloc(stack).usage(Vma.VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE), p, pa, null), "create the picture without interface");
-        picture = p.get(0);
-        pictureAlloc = pa.get(0);
+        picture = new FramePicture(stack, dw, dh, format == 14 ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_R8G8B8A8_UNORM);
         System.out.printf("[Halcyon] Frame generation %s: generator for %dx%d -> %dx%d made in %.0f ms%s%n", attached.label, rw, rh, dw, dh, (System.nanoTime() - t0) * 1e-6, memoryMB > 0 ? ", " + memoryMB + " MB" : "");
     }
 
@@ -292,8 +277,8 @@ public final class FfxFrameGen {
         FfxRuntime.destroyContext(genSlot);
         nmemFree(genSlot);
         genSlot = 0;
-        Vma.vmaDestroyImage(Vulkan.getAllocator(), picture, pictureAlloc);
-        picture = 0;
+        picture.close();
+        picture = null;
     }
 
     private static void resource(ByteBuffer b, int off, long image, int fmt, int w, int h) {
@@ -305,7 +290,7 @@ public final class FfxFrameGen {
         if (generate == null) generate = new Generate();
         ByteBuffer c = stack.calloc(8, 144).putLong(0, T_CONFIGURE).putLong(16, swapchain).putLong(40, generate.address());
         c.put(56, (byte) (on ? 1 : 0));
-        if (on) resource(c, 64, picture, format, gDw, gDh);
+        if (on) resource(c, 64, picture.image, format, gDw, gDh);
         c.putInt(112, DEBUG).putInt(128, gDw).putInt(132, gDh).putLong(136, frameId);
         enabled = on;
         return FfxRuntime.configure(genSlot, memAddress(c));
@@ -343,23 +328,8 @@ public final class FfxFrameGen {
     /** Copies the picture before the interface is drawn into it. */
     static void keepPicture(VkCommandBuffer cb, MemoryStack stack, SwapChain swap) {
         if (!prepared || swap.getWidth() != gDw || swap.getHeight() != gDh) return;
-        VulkanImage from = swap.getColorAttachment();
-        from.transitionImageLayout(stack, cb, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-        barrier(cb, stack, picture, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
-        var c = VkImageCopy.calloc(1, stack);
-        c.srcSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-        c.dstSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
-        c.extent().set(gDw, gDh, 1);
-        vkCmdCopyImage(cb, from.getId(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, picture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, c);
-        barrier(cb, stack, picture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+        picture.copy(cb, stack, swap);
         kept = true;
-    }
-
-    static void barrier(VkCommandBuffer cb, MemoryStack stack, long image, int from, int to, int srcStage, int srcAccess, int dstStage, int dstAccess) {
-        var b = VkImageMemoryBarrier.calloc(1, stack).sType$Default().srcAccessMask(srcAccess).dstAccessMask(dstAccess).oldLayout(from).newLayout(to)
-                .srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).image(image);
-        b.subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1);
-        vkCmdPipelineBarrier(cb, srcStage, dstStage, 0, null, null, b);
     }
 
     /** Without this frame's depth, motion and picture (a menu, the title screen, a loading screen) nothing is generated. */

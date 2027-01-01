@@ -302,6 +302,7 @@ public class Renderer {
         }
 
         recordingCmds = true;
+        net.vulkanmod.halcyon.rt.DlssFrameGen.renderStarts();
         net.vulkanmod.halcyon.prof.GpuTimers.frameBegin(commandBuffer);   // docs/base
         net.vulkanmod.halcyon.prof.CrashRecorder.begin(commandBuffer);
         mainPass.begin(commandBuffer, stack);
@@ -326,6 +327,7 @@ public class Renderer {
 
         submitFrame();
         recordingCmds = false;
+        net.vulkanmod.halcyon.rt.DlssFrameGen.nextFrame();   // the mouse is read right after this (RenderSystem.flipFrame)
 
         p.pop();
         p.push("Post_rendering");
@@ -367,6 +369,7 @@ public class Renderer {
 
             net.vulkanmod.halcyon.rt.FrameGen.beforePresent();   // docs/base
             vkResult = net.vulkanmod.halcyon.rt.SlRuntime.present(DeviceManager.getPresentQueue().queue(), presentInfo);
+            net.vulkanmod.halcyon.rt.FrameGen.afterPresent();
 
             if (vkResult == VK_ERROR_OUT_OF_DATE_KHR || vkResult == VK_SUBOPTIMAL_KHR || swapChainUpdate) {
                 swapChainUpdate = true;

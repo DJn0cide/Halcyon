@@ -348,8 +348,8 @@ Scene file fields and loading.
 Per-scene runtime settings, so variants compare inside one game instance.
 <!-- auto -->
 - L19 class `SceneSettings` — Settings a scene changes for its own run ("settings" in the scene file), so variants compare inside one gam...
-- L51 `SceneSettings()`
-- L53 `apply(Map<String, settings)`
+- L52 `SceneSettings()`
+- L54 `apply(Map<String, settings)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/bench/Screenshots.java`
@@ -939,21 +939,58 @@ The interface every denoiser implements, with its inputs (signals, guides, camer
 - L31 record `Frame` — The camera of the frame.
 <!-- /auto -->
 
+### `src/main/java/net/vulkanmod/halcyon/rt/DlssFrameGen.java`
+DLSS frame generation through Streamline: options, state, Reflex sleep and markers, the frame token, tags. Never run on an RTX card yet; `docs/plans/frame-generation.md`.
+<!-- auto -->
+- L21 class `DlssFrameGen` — DLSS frame generation through NVIDIA's Streamline (SlRuntime): docs/plans/frame-generation.md.
+- L32 `DlssFrameGen()`
+- L34 `problem()`
+- L35 `failed()`
+- L36 `attached()`
+- L37 `generating()`
+- L39 `highestMultiplier()` — The highest multiplier this card offers; 2 until it is known.
+- L41 `fail(what)`
+- L46 — the swapchain: loaded before it is made, unloaded before the next one that does not want it (SwapChain destroys the old one first, FrameGen.changesHands)
+- L48 `beforeCreate()`
+- L63 `functions()`
+- L70 `learn()` — What the card offers, for the setting, before frame generation was ever on.
+- L78 `created(result, imageFormat)`
+- L93 `beforeDestroy()`
+- L106 — Reflex and the frame's token; also while frame generation is off, as long as Reflex's file is loaded
+- L112 `token()` — The running frame's token, or 0 when nobody paces the frames: the upscaler then takes its own.
+- L113 `number()`
+- L115 `marker(which)`
+- L120 `pacing()`
+- L127 `nextFrame()` — After a frame was shown and before the mouse is read for the next: the next one's token, and Reflex holds t...
+- L139 `renderStarts()` — Commands are recorded from here on.
+- L149 `presentStarts()` — The frame's commands are with the card, its picture goes next.
+- L157 `presentEnds()`
+- L168 `describe(status)`
+- L173 — a frame's input
+- L181 `shown()` — Pictures put on the screen while it was attached, real and generated.
+- L184 `prepare(cb, stack, in, on)` — The frame's depth and motion, after the upscaler; on: no menu is open.
+- L206 `keepPicture(cb, stack, swap)` — Copies the picture before the interface is drawn into it.
+- L218 `decide(stack)` — On or off and how many, for the present that follows.
+- L225 `options(stack, on, n, flagsWhenOff)`
+- L237 `state(stack)` — Asks how it goes: counts the pictures shown since the last time, returns its status (0: fine).
+<!-- /auto -->
+
 ### `src/main/java/net/vulkanmod/halcyon/rt/DlssUpscaler.java`
 DLSS 4.5 as an upscaler, with or without Ray Reconstruction; errors fall back to Bilinear.
 <!-- auto -->
 - L18 class `DlssUpscaler` — DLSS Super Resolution, and Ray Reconstruction when DenoisePass has it chosen, through NVIDIA's Streamline (...
-- L30 `name()`
-- L31 `needsMotionAndDepth()`
-- L34 `jitterPhases(renderWidth, displayWidth)` — NVIDIA's rule is FSR's: 8 x (display / render)^2 phases.
-- L39 `mode(q)`
-- L43 `viewport(stack)`
-- L45 `options(stack, viewport, in)`
-- L51 `optionsRr(stack, viewport, in)`
-- L60 `constants(c, in)`
-- L78 `tag(stack, tags, i, type, image, view, fo...)` — Writes tag i: a whole image in GENERAL layout, valid until DLSS has run.
-- L86 `record(cb, slot, stack, in)`
-- L123 `close()` — The device is idle or about to be destroyed.
+- L33 `name()`
+- L34 `needsMotionAndDepth()`
+- L37 `jitterPhases(renderWidth, displayWidth)` — NVIDIA's rule is FSR's: 8 x (display / render)^2 phases.
+- L42 `mode(q)`
+- L46 `viewport(stack)`
+- L48 `options(stack, viewport, in)`
+- L54 `optionsRr(stack, viewport, in)`
+- L63 `constants(c, in)`
+- L89 `frame(stack, viewport, in)` — This frame's token, with its camera data given to Streamline: once a frame, by the upscaler or by frame gen...
+- L101 `tag(stack, tags, i, type, image, view, fo...)` — Writes tag i: a whole image in GENERAL layout.
+- L109 `record(cb, slot, stack, in)`
+- L143 `close()` — The device is idle or about to be destroyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/EarthPass.java`
@@ -1295,46 +1332,44 @@ The grid of what the season does to plants of far land, as the shader reads it.
 ### `src/main/java/net/vulkanmod/halcyon/rt/FfxFrameGen.java`
 AMD's frame generation (3.1, ML): queues, presenter in the swapchain's place, generator, per-frame configure and prepare, callback: summary.
 <!-- auto -->
-- L33 class `FfxFrameGen` — AMD's frame generation, 3.1 and the ML one, through the player's runtime (FfxRuntime): docs/plans/frame-gen...
-- L42 — queues, chosen before the device is made
-- L47 `hasQueues()`
-- L50 `chooseQueues(device, surface, graphics, families)` — How many more queues each of families should be made with.
-- L77 `index(families, family)`
-- L79 `take(families, left, more, wishes)`
-- L86 `queue(q)`
-- L94 — what this card can run
-- L99 `problem(ml)` — Why this version cannot run here, or null.
-- L107 `listProviders()`
-- L130 `backend(stack)` — ffxCreateBackendVKDesc: the device, the card, and how to find Vulkan's functions.
-- L135 — the presenter in the swapchain's place
-- L142 `failed()`
-- L143 `attached()`
-- L144 `attachedKind()`
-- L146 `changesHands()` — The old swapchain must be gone before the new one is made: AMD's presenter is there, or comes.
-- L148 `fail(what)`
-- L154 `create(device, info, out)` — Makes AMD's presenter for this surface when frames are to be generated.
-- L190 `destroy(device, chain)`
-- L202 `images(device, chain, count, images)`
-- L203 `acquire(device, chain, timeout, semaphore, fe...)`
-- L205 `present(queue, info)`
-- L212 `drain()` — Lets AMD's thread show what it holds, so that nobody else uses a queue while we wait for the device.
-- L219 `shown()` — Pictures put on the screen by the presenter since the game started, real and generated.
-- L221 — the generator
-- L229 `generating()`
-- L230 `memoryMB()`
-- L233 class `Generate` — AMD's presenter wants a frame between the last two: ffxReturnCode_t (ffxDispatchDescFrameGeneration*, void*).
-- L235 `Generate()`
-- L236 `getCallInterface()`
-- L237 `address()`
-- L238 `callback(ret, args)`
-- L251 `createGenerator(stack, rw, rh, dw, dh)`
-- L287 `destroyGenerator()`
-- L299 `resource(b, off, image, fmt, w, h)`
-- L304 `configure(stack, on)`
-- L315 `prepare(cb, stack, in, on)` — One real frame's depth and motion, at render size; into its command buffer, after the upscaler.
-- L344 `keepPicture(cb, stack, swap)` — Copies the picture before the interface is drawn into it.
-- L358 `barrier(cb, stack, image, from, to, srcStage,...)`
-- L366 `beforePresent()` — Without this frame's depth, motion and picture (a menu, the title screen, a loading screen) nothing is gene...
+- L30 class `FfxFrameGen` — AMD's frame generation, 3.1 and the ML one, through the player's runtime (FfxRuntime): docs/plans/frame-gen...
+- L39 — queues, chosen before the device is made
+- L44 `hasQueues()`
+- L47 `chooseQueues(device, surface, graphics, families, ...)` — Adds to more how many more queues each of families should be made with.
+- L72 `index(families, family)`
+- L74 `take(families, left, more, wishes)`
+- L81 `queue(q)`
+- L89 — what this card can run
+- L94 `problem(ml)` — Why this version cannot run here, or null.
+- L102 `listProviders()`
+- L125 `backend(stack)` — ffxCreateBackendVKDesc: the device, the card, and how to find Vulkan's functions.
+- L130 — the presenter in the swapchain's place
+- L137 `failed()`
+- L138 `attached()`
+- L139 `attachedKind()`
+- L140 `fail(what)`
+- L146 `create(device, info, out)` — Makes AMD's presenter for this surface when frames are to be generated.
+- L182 `destroy(device, chain)`
+- L194 `images(device, chain, count, images)`
+- L195 `acquire(device, chain, timeout, semaphore, fe...)`
+- L197 `present(queue, info)`
+- L204 `drain()` — Lets AMD's thread show what it holds, so that nobody else uses a queue while we wait for the device.
+- L211 `shown()` — Pictures put on the screen by the presenter since the game started, real and generated.
+- L213 — the generator
+- L221 `generating()`
+- L222 `memoryMB()`
+- L225 class `Generate` — AMD's presenter wants a frame between the last two: ffxReturnCode_t (ffxDispatchDescFrameGeneration*, void*).
+- L227 `Generate()`
+- L228 `getCallInterface()`
+- L229 `address()`
+- L230 `callback(ret, args)`
+- L243 `createGenerator(stack, rw, rh, dw, dh)`
+- L272 `destroyGenerator()`
+- L284 `resource(b, off, image, fmt, w, h)`
+- L289 `configure(stack, on)`
+- L300 `prepare(cb, stack, in, on)` — One real frame's depth and motion, at render size; into its command buffer, after the upscaler.
+- L329 `keepPicture(cb, stack, swap)` — Copies the picture before the interface is drawn into it.
+- L336 `beforePresent()` — Without this frame's depth, motion and picture (a menu, the title screen, a loading screen) nothing is gene...
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FfxRuntime.java`
@@ -1448,17 +1483,25 @@ the frame generation setting, what the renderer calls each frame, real and shown
 - L13 enum `Kind`
 - L16 `Kind(label)`
 - L17 `parse(s)`
-- L23 `problem()` — Why this choice cannot be used, or null.
-- L40 `FrameGen()`
-- L43 `hint()` — Where the player puts the file (for the tooltip).
-- L46 `wanted()` — The choice, when it can run here; asked every frame, so the answer is kept.
-- L58 `on()` — True while the frames' depth and motion are wanted.
-- L61 `swapchainIsWrong()` — Before a frame: whether the swapchain is not the one the setting asks for, so it must be made again.
-- L64 `frame(cb, stack, in)` — After the upscaler, with what it was given.
-- L69 `withoutInterface(cb, stack)` — The world and the hand are in the picture, the interface is not.
-- L74 `beforePresent()` — Right before the finished frame is handed over.
-- L89 `debugLine()` — The F3 line, or null while it is off.
-- L97 `report()`
+- L22 `amd()`
+- L25 `problem()` — Why this choice cannot be used, or null.
+- L46 `FrameGen()`
+- L49 `hint()` — Where the player puts the file (for the tooltip).
+- L52 `wanted()` — The choice, when it can run here; asked every frame, so the answer is kept.
+- L64 `on()` — True while the frames' depth and motion are wanted.
+- L67 `attached()` — Whose presenter the swapchain has now.
+- L70 `target()` — What the next swapchain should be made for: the choice, unless it broke.
+- L76 `changesHands()` — The old swapchain must be gone before the new one is made: a presenter is there, or comes.
+- L79 `needsVsyncOff()` — DLSS frame generation cannot wait for the screen under Vulkan.
+- L81 `generating()`
+- L82 `shown()`
+- L85 `swapchainIsWrong()` — Before a frame: whether the swapchain is not the one the setting asks for, so it must be made again.
+- L88 `frame(cb, stack, in)` — After the upscaler, with what it was given.
+- L96 `withoutInterface(cb, stack)` — The world and the hand are in the picture, the interface is not.
+- L103 `beforePresent()` — Right before the finished frame is handed over.
+- L118 `afterPresent()`
+- L121 `debugLine()` — The F3 line, or null while it is off.
+- L129 `report()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FrameGenDump.java`
@@ -1471,6 +1514,16 @@ dev: generated frames as pictures: summary.
 - L48 `copy(cb, stack, image, layout, slot, all, any)`
 - L58 `save()` — Writes what was taken; on the render thread, outside AMD's callback.
 - L73 `close()`
+<!-- /auto -->
+
+### `src/main/java/net/vulkanmod/halcyon/rt/FramePicture.java`
+The picture before the interface, copied from the swapchain for AMD's and NVIDIA's frame generation.
+<!-- auto -->
+- L17 class `FramePicture` — The frame's picture as it is before the interface is drawn into it, for frame generation (FfxFrameGen, Dlss...
+- L23 `FramePicture(stack, w, h, format)`
+- L38 `copy(cb, stack, swap)` — Copies the swapchain's picture as it is now.
+- L50 `barrier(cb, stack, image, from, to, srcStage,...)`
+- L58 `close()` — The card must be done with it.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/FsrUpscaler.java`
@@ -2322,45 +2375,54 @@ The player's quality of clouds and haze: steps, rays, grid of the haze (page Sky
 Loads NVIDIA's Streamline from the player's files and holds every call into it; without the files nothing changes.
 <!-- auto -->
 - L23 class `SlRuntime` — NVIDIA's Streamline, the way to DLSS (docs/plans/M4/dlss.md), loaded from files the PLAYER supplies: Halcyo...
-- L50 `SlRuntime()`
-- L52 `searchDirs()`
-- L59 `makeFolders()` — At startup: the folders for AMD's and NVIDIA's files, empty, so that players see where the files go.
-- L69 `hint()` — Where the files should go, for the tooltip.
-- L72 `problem(feature)` — Why this feature cannot run, or null.
-- L78 `active()`
-- L80 `describe(result)`
-- L82 — structs
-- L85 `struct(stack, bytes, version, d1, d2, d3, d4)` — A zeroed struct with its header: the GUID as {data1, data2 << 16 | data3 (as Windows writes them), the last...
-- L92 — start: before the Vulkan instance
-- L95 `start()` — Starts Streamline when the player supplied its files.
-- L137 class `LogCallback`
-- L141 `LogCallback()`
-- L142 `getCallInterface()`
-- L143 `address()`
-- L145 `callback(ret, args)`
-- L153 `instanceExtensions(wanted)` — Asks what the features want of Vulkan; adds the instance extensions to wanted when the driver has them.
-- L181 `why(rc, r)`
-- L186 `names(r, count, list)`
-- L193 `fail(t)`
-- L199 — the device
-- L205 `addToDevice(available, has, extensions, core12)` — Adds what DLSS wants to the device about to be made (extensions, and core12, the struct already in its chai...
-- L224 `deviceReady(instance, device, graphicsFamily, com...)` — Hands the finished device over and asks which features run on it.
-- L256 `proxy(stack, device, get, name)`
-- L262 — the swapchain calls: AMD's presenter while it generates frames, Streamline's when DLSS is available, plain Vulkan otherwise
-- L264 `present(queue, info)`
-- L269 `acquire(device, swapchain, timeout, semaphore...)`
-- L275 `createSwapchain(device, info, out)`
-- L281 `destroySwapchain(device, swapchain)`
-- L287 `swapchainImages(device, swapchain, count, images)`
-- L294 `shutdown()` — Before the device goes.
-- L301 — a frame
-- L303 `newFrame(stack)`
-- L308 `constants(consts, frame, viewport)`
-- L309 `tag(frame, viewport, tags, n, cmd)`
-- L310 `evaluate(feature, frame, inputs, n, cmd)`
-- L311 `free(feature, viewport)`
-- L314 `function(feature, name)` — A function only the feature's own file has (slDLSSSetOptions...).
-- L322 `check(rc, what)`
+- L48 class `Needs` — What a feature wants of the device.
+- L64 `SlRuntime()`
+- L66 `searchDirs()`
+- L73 `makeFolders()` — At startup: the folders for AMD's and NVIDIA's files, empty, so that players see where the files go.
+- L83 `hint()` — Where the files should go, for the tooltip.
+- L86 `problem(feature)` — Why this feature cannot run, or null.
+- L93 `hopeful()` — True while a feature may still run.
+- L99 `active()`
+- L101 `describe(result)`
+- L103 — structs
+- L106 `struct(stack, bytes, version, d1, d2, d3, d4)` — A zeroed struct with its header: the GUID as {data1, data2 << 16 | data3 (as Windows writes them), the last...
+- L113 — start: before the Vulkan instance
+- L116 `start()` — Starts Streamline when the player supplied its files.
+- L165 class `LogCallback`
+- L169 `LogCallback()`
+- L170 `getCallInterface()`
+- L171 `address()`
+- L173 `callback(ret, args)`
+- L181 `instanceExtensions(wanted)` — Asks what the features want of Vulkan; adds the instance extensions to wanted when the driver has them.
+- L220 `why(rc, r)`
+- L225 `names(r, count, list)`
+- L232 `fail(t)`
+- L238 — the device
+- L244 `chooseQueues(device, graphics, compute, families, ...)` — The queues frame generation wants for itself, next to Halcyon's one in each family (more: by family, how ma...
+- L269 `addToDevice(card, available, has, extensions, cor...)` — Adds what the features want to the device about to be made (extensions, and core12, the struct already in i...
+- L309 `deviceReady(instance, device, graphicsFamily, com...)` — Hands the finished device over and asks which features run on it.
+- L346 `say(feature)`
+- L348 `rehearsing()`
+- L349 `searchHas(files)`
+- L355 `surface(instance, window, surface)` — The window's surface once more, made through Streamline: that is how frame generation learns which window i...
+- L374 `load(feature, on)` — Puts a feature's hooks in or takes them out.
+- L379 `waitIdle(device)`
+- L384 `proxy(stack, device, get, name)`
+- L390 — the swapchain calls: AMD's presenter while it generates frames, Streamline's when DLSS is available, plain Vulkan otherwise
+- L392 `present(queue, info)`
+- L397 `acquire(device, swapchain, timeout, semaphore...)`
+- L403 `createSwapchain(device, info, out)`
+- L412 `destroySwapchain(device, swapchain)`
+- L419 `swapchainImages(device, swapchain, count, images)`
+- L426 `shutdown()` — Before the device goes.
+- L433 — a frame
+- L435 `newFrame(stack)`
+- L440 `constants(consts, frame, viewport)`
+- L441 `tag(frame, viewport, tags, n, cmd)`
+- L442 `evaluate(feature, frame, inputs, n, cmd)`
+- L443 `free(feature, viewport)`
+- L446 `function(feature, name)` — A function only the feature's own file has (slDLSSSetOptions...).
+- L454 `check(rc, what)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SmallWaves.java`
@@ -2773,16 +2835,17 @@ The pages of the Halcyon settings screen (Debug only at the end of M2), measured
 - L90 `pages()`
 - L103 `available()`
 - L107 `upscaling()`
-- L154 `frameGeneration()`
-- L175 `post()`
-- L192 `world()`
-- L228 `farLand()`
-- L277 `sky()`
-- L316 `water()`
-- L344 `performance()`
-- L388 `debug()`
-- L406 `grey(option, reason)`
-- L411 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
+- L155 `multiplier(frameGeneration)` — Only where DLSS frame generation runs: no other kind makes more than one picture between two.
+- L168 `frameGeneration()`
+- L190 `post()`
+- L207 `world()`
+- L243 `farLand()`
+- L292 `sky()`
+- L331 `water()`
+- L359 `performance()`
+- L403 `debug()`
+- L421 `grey(option, reason)`
+- L426 `tooltip(text, ms, how)` — Description, then a coloured, written-out cost line, then the reason when the option is greyed.
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/ui/HalcyonPresets.java`
@@ -2805,14 +2868,14 @@ Loads and saves the player's Halcyon settings in config/halcyon.json; dev proper
 - L39 `bench()`
 - L40 `file()`
 - L41 `overridden(key)`
-- L83 `load()` — At client start.
-- L96 `chooseUpscaler()` — The upscaler of a player who never chose one: AMD's best that really runs here (its files are the player's ...
-- L108 `save()` — After a setting changed.
-- L121 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
-- L131 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
-- L140 `current()`
-- L183 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
-- L244 `isString(o, key)`
+- L84 `load()` — At client start.
+- L97 `chooseUpscaler()` — The upscaler of a player who never chose one: AMD's best that really runs here (its files are the player's ...
+- L109 `save()` — After a setting changed.
+- L122 `read(text)` — The file's text as an object; an empty one when it is not a JSON object.
+- L132 `merge(old, now)` — What to write: the current values, except where a dev property is in force (the file keeps what it had).
+- L141 `current()`
+- L185 `apply(o)` — Takes what the object holds; a wrong type or name keeps the current value.
+- L248 `isString(o, key)`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/interfaces/`
@@ -4332,51 +4395,51 @@ Upstream VulkanMod.
 - L206 `preInitFrame()`
 - L225 `beginFrame()`
 - L292 `beginRenderPass(stack)`
-- L312 `endFrame()`
-- L338 `submitFrame()` — Also when the window changed meanwhile (events are read just before this): the swapchain is made again in b...
-- L385 `flushCmds()` — Called in case draw results are needed before the end of the frame
-- L417 `endRenderPass()`
-- L421 `endRenderPass(commandBuffer)`
-- L436 `beginRendering(renderPass, framebuffer)`
-- L452 `addUsedPipeline(pipeline)`
-- L456 `removeUsedPipeline(pipeline)`
-- L460 `waitFences()`
-- L467 `resetDescriptors()`
-- L477 `waitForSwapChain()`
-- L494 `recreateSwapChain()`
-- L531 `cleanUpResources()`
-- L545 `destroySyncObjects()`
-- L553 `addOnResizeCallback(runnable)`
-- L557 `bindGraphicsPipeline(pipeline)`
-- L573 `uploadAndBindUBOs(pipeline)`
-- L578 `pushConstants(pipeline)`
-- L593 `getBoundPipeline()`
-- L597 `setBoundFramebuffer(framebuffer)`
-- L601 `getBoundFramebuffer()`
-- L605 `setBoundRenderPass(boundRenderPass)`
-- L609 `getBoundRenderPass()`
-- L613 `setMainPass(mainPass)`
-- L617 `getMainPass()`
-- L621 `getSwapChain()`
-- L626 `forgetPipeline()` — Other work was recorded between two render passes (docs/base): the next draw binds its pipeline again.
-- L632 `resetDynamicState(commandBuffer)`
-- L638 `setDepthBias(constant, slope)`
-- L644 `clearAttachments(v)`
-- L652 `clearAttachments(v, width, height)`
-- L711 `setInvertedViewport(x, y, width, height)`
-- L715 `resetViewport()`
-- L722 `setViewportState(x, y, width, height)`
-- L726 `setViewport(x, y, width, height)`
-- L732 `setViewport(x, y, width, height, stack)`
-- L747 `setScissor(x, y, width, height)`
-- L764 `resetScissor()`
-- L774 `pushDebugSection(s)`
-- L788 `popDebugSection()`
-- L796 `popPushDebugSection(s)`
-- L801 `getFramesNum()`
-- L805 `getCommandBuffer()`
-- L809 `isRecording()`
-- L813 `scheduleSwapChainUpdate()`
+- L313 `endFrame()`
+- L340 `submitFrame()` — Also when the window changed meanwhile (events are read just before this): the swapchain is made again in b...
+- L388 `flushCmds()` — Called in case draw results are needed before the end of the frame
+- L420 `endRenderPass()`
+- L424 `endRenderPass(commandBuffer)`
+- L439 `beginRendering(renderPass, framebuffer)`
+- L455 `addUsedPipeline(pipeline)`
+- L459 `removeUsedPipeline(pipeline)`
+- L463 `waitFences()`
+- L470 `resetDescriptors()`
+- L480 `waitForSwapChain()`
+- L497 `recreateSwapChain()`
+- L534 `cleanUpResources()`
+- L548 `destroySyncObjects()`
+- L556 `addOnResizeCallback(runnable)`
+- L560 `bindGraphicsPipeline(pipeline)`
+- L576 `uploadAndBindUBOs(pipeline)`
+- L581 `pushConstants(pipeline)`
+- L596 `getBoundPipeline()`
+- L600 `setBoundFramebuffer(framebuffer)`
+- L604 `getBoundFramebuffer()`
+- L608 `setBoundRenderPass(boundRenderPass)`
+- L612 `getBoundRenderPass()`
+- L616 `setMainPass(mainPass)`
+- L620 `getMainPass()`
+- L624 `getSwapChain()`
+- L629 `forgetPipeline()` — Other work was recorded between two render passes (docs/base): the next draw binds its pipeline again.
+- L635 `resetDynamicState(commandBuffer)`
+- L641 `setDepthBias(constant, slope)`
+- L647 `clearAttachments(v)`
+- L655 `clearAttachments(v, width, height)`
+- L714 `setInvertedViewport(x, y, width, height)`
+- L718 `resetViewport()`
+- L725 `setViewportState(x, y, width, height)`
+- L729 `setViewport(x, y, width, height)`
+- L735 `setViewport(x, y, width, height, stack)`
+- L750 `setScissor(x, y, width, height)`
+- L767 `resetScissor()`
+- L777 `pushDebugSection(s)`
+- L791 `popDebugSection()`
+- L799 `popPushDebugSection(s)`
+- L804 `getFramesNum()`
+- L808 `getCommandBuffer()`
+- L812 `isRecording()`
+- L816 `scheduleSwapChainUpdate()`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/vulkan/Synchronization.java`
@@ -4467,28 +4530,28 @@ Upstream VulkanMod.
 - L113 `getVkDevice()`
 - L117 `getAllocator()`
 - L138 `initVulkan(window)`
-- L156 `createStagingBuffers()`
-- L170 `setupDepthFormat()`
-- L175 `waitIdle()` — The only way to wait for the whole device: a presenter that shows frames from its own thread is let finish ...
-- L180 `cleanUp()`
-- L209 `freeStagingBuffers()`
-- L213 `createInstance()`
-- L263 `checkValidationLayerSupport()`
-- L283 `populateDebugMessengerCreateInfo(debugCreateInfo)`
-- L292 `setupDebugMessenger()`
-- L313 `setDebugLabel(stack, objectType, handle, label)`
-- L324 `createSurface(handle)`
-- L338 `createVma()`
-- L362 `createCommandPool()`
-- L383 `withDlss(names, stack)` — The game's instance extensions and, with NVIDIA's files there, those DLSS wants.
-- L391 `getRequiredInstanceExtensions()`
-- L411 `checkResult(result, errorMessage)`
-- L417 `setVsync(b)`
-- L425 `getDefaultDepthFormat()`
-- L429 `getSurface()`
-- L433 `getCommandPool()`
-- L437 `getStagingBuffer()`
-- L441 `getDevice()`
+- L157 `createStagingBuffers()`
+- L171 `setupDepthFormat()`
+- L176 `waitIdle()` — The only way to wait for the whole device: a presenter that shows frames from its own thread is let finish ...
+- L181 `cleanUp()`
+- L210 `freeStagingBuffers()`
+- L214 `createInstance()`
+- L264 `checkValidationLayerSupport()`
+- L284 `populateDebugMessengerCreateInfo(debugCreateInfo)`
+- L293 `setupDebugMessenger()`
+- L314 `setDebugLabel(stack, objectType, handle, label)`
+- L325 `createSurface(handle)`
+- L339 `createVma()`
+- L363 `createCommandPool()`
+- L384 `withDlss(names, stack)` — The game's instance extensions and, with NVIDIA's files there, those DLSS wants.
+- L392 `getRequiredInstanceExtensions()`
+- L412 `checkResult(result, errorMessage)`
+- L418 `setVsync(b)`
+- L426 `getDefaultDepthFormat()`
+- L430 `getSurface()`
+- L434 `getCommandPool()`
+- L438 `getStagingBuffer()`
+- L442 `getDevice()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/device/`
@@ -4521,19 +4584,19 @@ Upstream VulkanMod.
 - L100 `pickPhysicalDevice()`
 - L123 `autoPickDevice()`
 - L156 `createLogicalDevice()`
-- L255 `getRequiredExtensions()`
-- L274 `isDeviceSuitable(device)`
-- L299 `getAvailableExtension(stack, device)`
-- L311 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
-- L322 `findSupportedFormat(tiling, features, formatCandidates)`
-- L343 `getAvailableDevicesInfo()`
-- L373 `destroy()`
-- L381 `getGraphicsQueue()`
-- L385 `getPresentQueue()`
-- L389 `getTransferQueue()`
-- L393 `getComputeQueue()`
-- L397 `querySurfaceProperties(device, stack)`
-- L424 class `SurfaceProperties`
+- L257 `getRequiredExtensions()`
+- L276 `isDeviceSuitable(device)`
+- L301 `getAvailableExtension(stack, device)`
+- L313 `findDepthFormat(use24BitsDepthFormat)` — Use the optimal most performant depth format for the specific GPU Nvidia performs best with 24 bit depth, w...
+- L324 `findSupportedFormat(tiling, features, formatCandidates)`
+- L345 `getAvailableDevicesInfo()`
+- L375 `destroy()`
+- L383 `getGraphicsQueue()`
+- L387 `getPresentQueue()`
+- L391 `getTransferQueue()`
+- L395 `getComputeQueue()`
+- L399 `querySurfaceProperties(device, stack)`
+- L426 class `SurfaceProperties`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/vulkan/framebuffer/`

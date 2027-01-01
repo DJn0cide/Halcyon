@@ -159,7 +159,9 @@ public abstract class DeviceManager {
             net.vulkanmod.vulkan.queue.Queue.QueueFamilyIndices indices = findQueueFamilies(physicalDevice);
 
             int[] uniqueQueueFamilies = indices.unique();
-            int[] moreQueues = net.vulkanmod.halcyon.rt.FfxFrameGen.chooseQueues(physicalDevice, Vulkan.getSurface(), indices.graphicsFamily, uniqueQueueFamilies);   // docs/base
+            int[] moreQueues = new int[uniqueQueueFamilies.length];   // docs/base: frame generation has queues of its own
+            net.vulkanmod.halcyon.rt.SlRuntime.chooseQueues(physicalDevice, indices.graphicsFamily, indices.computeFamily, uniqueQueueFamilies, moreQueues);
+            net.vulkanmod.halcyon.rt.FfxFrameGen.chooseQueues(physicalDevice, Vulkan.getSurface(), indices.graphicsFamily, uniqueQueueFamilies, moreQueues);
 
             VkDeviceQueueCreateInfo.Buffer queueCreateInfos = VkDeviceQueueCreateInfo.calloc(uniqueQueueFamilies.length, stack);
 

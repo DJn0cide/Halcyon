@@ -26,6 +26,7 @@ final class SceneSettings {
     private static float leafLight, leafScatter, relief;
     private static UpscalePass.Kind upscaler;
     private static net.vulkanmod.halcyon.rt.FrameGen.Kind frameGen;
+    private static int multiplier;
     private static UpscaleQuality quality;
     private static DenoisePass.Kind denoiser;
     /** Photograph moving-camera scenes at their last pose without the movement: the picture the moving one is judged against. */
@@ -66,6 +67,7 @@ final class SceneSettings {
             parallax = TraceQuality.parallax;
             upscaler = UpscalePass.kind;
             frameGen = net.vulkanmod.halcyon.rt.FrameGen.kind;
+            multiplier = net.vulkanmod.halcyon.rt.FrameGen.multiplier;
             quality = UpscalePass.quality;
             denoiser = DenoisePass.kind;
             farDistance = FarQuality.chunks;
@@ -115,6 +117,7 @@ final class SceneSettings {
         SwayClock.distance = sway;
         UpscalePass.kind = upscaler;
         net.vulkanmod.halcyon.rt.FrameGen.kind = frameGen;
+        net.vulkanmod.halcyon.rt.FrameGen.multiplier = multiplier;
         UpscalePass.quality = quality;
         settings.forEach((key, value) -> {
             switch (key) {
@@ -139,6 +142,7 @@ final class SceneSettings {
                     org.lwjgl.glfw.GLFW.glfwSetWindowSize(net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(), Integer.parseInt(wh[0]), Integer.parseInt(wh[1]));
                 }
                 case "frameGen" -> net.vulkanmod.halcyon.rt.FrameGen.kind = net.vulkanmod.halcyon.rt.FrameGen.Kind.parse(value);
+                case "multiplier" -> net.vulkanmod.halcyon.rt.FrameGen.multiplier = Integer.parseInt(value);
                 case "quality" -> UpscalePass.quality = UpscaleQuality.parse(value);
                 case "denoiser" -> DenoisePass.kind = DenoisePass.Kind.parse(value);
                 case "view" -> net.vulkanmod.halcyon.rt.PrimaryPass.debugView = net.vulkanmod.halcyon.rt.PrimaryPass.parseView(value);

@@ -46,12 +46,12 @@ public final class FrameGenDump {
     }
 
     private static void copy(VkCommandBuffer cb, MemoryStack stack, long image, int layout, int slot, int all, int any) {
-        FfxFrameGen.barrier(cb, stack, image, layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, all, any, all, any);
+        FramePicture.barrier(cb, stack, image, layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, all, any, all, any);
         var c = VkBufferImageCopy.calloc(1, stack).bufferOffset(4L * w * h * slot);
         c.imageSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).layerCount(1);
         c.imageExtent().set(w, h, 1);
         vkCmdCopyImageToBuffer(cb, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer[0], c);
-        FfxFrameGen.barrier(cb, stack, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, layout, all, any, all, any);
+        FramePicture.barrier(cb, stack, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, layout, all, any, all, any);
     }
 
     /** Writes what was taken; on the render thread, outside AMD's callback. */
