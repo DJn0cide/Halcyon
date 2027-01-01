@@ -30,6 +30,7 @@ nobody knows from the biome's name (`WaterHere.of`). A bench scene's `weather:` 
 | `shade.comp` | `waterOn(o, d)`: the same for light along `d`, if the way up meets the surface where there is water: not at the mouth of a cave on the beach. Used by every bounce that finds the sky, the cache, the near grid, haze in rooms (`airOn`), sky seen (`skyLeft`), sun rays that end before the surface (`sunBeyond`). No ray needed: the old one is gone |
 | `water_glow.comp`, `WaterHere` | the same column for water seen from a room, and for the eye |
 | `far.comp`, `roomLeft` | sky, clouds, haze and far land seen from a dry eye under water (`WaterHere.room`): dimmed the same way, for rays that find no face of the water |
+| a pool in the air | dims only what is seen or lit through it. `room` and `waterOver` are how thick the water is; where a ray meets the surface goes by the surface's own height. Level rays and ones going down ask for water where they leave the loaded chunks |
 | `waterBefore` | the same for lamps: a ray for the water between, only for places with water over them |
 | `onward`, `walkLayers` | a ray goes on 0.0005 before the face it met; in water it may bend at 8 surfaces instead of the player's 1 to 4 |
 
@@ -201,6 +202,7 @@ The raster draws them over the finished picture up to the first water or ice (`f
 - `cloud_lay.comp` lays clouds over every pixel without a distance, after `far.comp`: a ray that ends in dark water must get one.
 - **A lamp far off on the bed lit a room yellow** through 100 blocks of sea: lamps' rays did not count water in the cache and for bounces (`waterBefore`).
 - A ray that missed water's face on its way in met the surface from below, 230 blocks up, and took the sky from there: a back face met "in air" means it was in water (`splitWalk`, `paneSees`).
+- **How thick the water overhead is, is not how high its surface lies** (user, 2027-01-01): under a glass pool in the open the sky turned to deep water far around it and far land went black. Scene `pool`.
 
 ## Not done
 - Toward the photos (user, 2026-12-31, not ordered yet): a sky mirror that breaks up on ripples finer than a pixel (clouds lie on near water as patches with sharp outlines), a golden sun path gathered on the crests with glare, a brighter and hazier sky over the horizon.

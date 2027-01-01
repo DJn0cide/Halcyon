@@ -195,6 +195,7 @@ bool farBeyond(vec3 o, vec3 d, bool inWater, float before, float most, out vec3 
     return true;
 }
 // The haze and the fog on len blocks along d from o, before blocks from the eye: over loaded land, or with sky behind (the sky has its haze already).
+float waterOn(vec3 o, vec3 d);
 vec4 airOn(vec3 o, vec3 d, float before, float len, bool toSky) {
     vec3 v = o - F.camPos.xyz;
     v.y += fp.eye.w;
@@ -204,7 +205,7 @@ vec4 airOn(vec3 o, vec3 d, float before, float len, bool toSky) {
     if (toSky) return f;
     vec4 a = airFrom(d, before, before + len, fp.lens.z);
     a = vec4(a.rgb * f.a + f.rgb, a.a * f.a);
-    float deep = waterOver(o);          // in a room under water no sun shines on it
+    float deep = waterOver(o) > 0.0 ? waterOn(o, d) : -1.0;          // in a room under water no sun shines on it
     return deep <= 0.0 ? a : vec4(a.rgb * exp(-waterOf(waterWhat((o - F.camPos.xyz).xz)).lit * (deep * WATER_SKY)), a.a);
 }
 #endif
@@ -786,15 +787,13 @@ float waterOn(vec3 o, vec3 d) {
     const float sea = NO_WATER;
 #endif
     for (uint i = 0u; i < 2u; i++) {
-        if (top > o.y && d.y > 0.0) {
+        if (top > o.y && (d.y > 0.0 || over > 0.0)) {         // level or down: where it leaves the loaded chunks. Beside a pool in the air there is no water
             vec2 way = d.xz * ((top - o.y) / max(d.y, 1e-3)), edge = (vec2(pc.groundReach) - (o.xz - F.camPos.xz) * sign(way)) / max(abs(way), vec2(1e-6));
-            vec3 e = vec3(o.xz + way * clamp(min(edge.x, edge.y), 0.0, 1.0), top).xzy;
-            uint w = waterWord(e);
-            if (w == 0xFFFFFFFFu ? over >= 0.0 : waterColumn(e).x > top - 1.5) return over >= 0.0 ? over : top - o.y;
+            if (waterMet(o, way * clamp(min(edge.x, edge.y), 0.0, 1.0), top, over > 0.0 ? 5 : 1, over >= 0.0)) return over >= 0.0 ? over : top - o.y;
         }
         top = sea;
     }
-    return d.y > 0.0 ? -1.0 : over;
+    return -1.0;
 }
 // Rays may bend at so many surfaces: down in water at enough to get through a room of glass and into the water behind it, or that is left out and the sky shows.
 uint walkLayers(vec3 p) { return waterOver(p) > 1.0 ? max(pc.layers, 8u) : pc.layers; }
@@ -1810,7 +1809,7 @@ void main() {
         if (!airClear(o, normalize(dt * (sz * cos(ph)) + db * (sz * sin(ph)) + disc * cz), F.atlas.w, covered)) sun = 0.0;
     }
     float deep = wet ? -1.0 : waterOver(o);           // in water water_fog.comp takes that off
-    if (deep > 0.0) sun *= lum(waterSun(o, deep, disc.y));
+    if (deep > 0.0 && sun > 0.0) { float way = waterOn(o, disc); if (way > 0.0) sun *= lum(waterSun(o, way, disc.y)); }        // past a pool in the air it shines
     vec3 around = fogAround(v.y, full, disc.y) * waterSky(o, deep);
     vec3 f = fp.fogAt.z > 0.0 ? fogOf(v.xz) : vec3(0.0, 0.0, 1.0);
     float damp = smoky() ? smokeMean(v.y) : max(fogAtHeight(f, v.y), covered ? caveFog(v) : 0.0);
