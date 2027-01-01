@@ -29,6 +29,7 @@ public class Initializer implements ClientModInitializer {
 
 		net.vulkanmod.halcyon.ui.HalcyonSettings.load();
 		net.vulkanmod.halcyon.prof.ProfilerOverlay.init();
+		net.vulkanmod.halcyon.rt.SlRuntime.makeFolders();
 
 		LOGGER.info("== VulkanMod ==");
 

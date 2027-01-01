@@ -12,8 +12,8 @@ Upstream VulkanMod.
 <!-- auto -->
 - L15 class `Initializer`
 - L22 `onInitializeClient()`
-- L47 `loadConfig(path)`
-- L58 `getVersion()`
+- L48 `loadConfig(path)`
+- L59 `getVersion()`
 <!-- /auto -->
 
 ## `src/main/java/net/vulkanmod/config/`
@@ -2241,42 +2241,43 @@ Loads NVIDIA's Streamline from the player's files and holds every call into it; 
 - L23 class `SlRuntime` — NVIDIA's Streamline, the way to DLSS (docs/plans/M4/dlss.md), loaded from files the PLAYER supplies: Halcyo...
 - L50 `SlRuntime()`
 - L52 `searchDirs()`
-- L59 `hint()` — Where the files should go, for the tooltip.
-- L62 `problem(feature)` — Why this feature cannot run, or null.
-- L68 `active()`
-- L70 `describe(result)`
-- L72 — structs
-- L75 `struct(stack, bytes, version, d1, d2, d3, d4)` — A zeroed struct with its header: the GUID as {data1, data2 << 16 | data3 (as Windows writes them), the last...
-- L82 — start: before the Vulkan instance
-- L85 `start()` — Starts Streamline when the player supplied its files.
-- L127 class `LogCallback`
-- L131 `LogCallback()`
-- L132 `getCallInterface()`
-- L133 `address()`
-- L135 `callback(ret, args)`
-- L143 `instanceExtensions(wanted)` — Asks what the features want of Vulkan; adds the instance extensions to wanted when the driver has them.
-- L171 `why(rc, r)`
-- L176 `names(r, count, list)`
-- L183 `fail(t)`
-- L189 — the device
-- L195 `addToDevice(available, has, extensions, core12)` — Adds what DLSS wants to the device about to be made (extensions, and core12, the struct already in its chai...
-- L214 `deviceReady(instance, device, graphicsFamily, com...)` — Hands the finished device over and asks which features run on it.
-- L246 `proxy(stack, device, get, name)`
-- L252 — the swapchain calls: Streamline's when DLSS is available, plain Vulkan otherwise
-- L254 `present(queue, info)`
-- L258 `acquire(device, swapchain, timeout, semaphore...)`
-- L263 `createSwapchain(device, info, out)`
-- L268 `destroySwapchain(device, swapchain)`
-- L273 `swapchainImages(device, swapchain, count, images)`
-- L279 `shutdown()` — Before the device goes.
-- L286 — a frame
-- L288 `newFrame(stack)`
-- L293 `constants(consts, frame, viewport)`
-- L294 `tag(frame, viewport, tags, n, cmd)`
-- L295 `evaluate(feature, frame, inputs, n, cmd)`
-- L296 `free(feature, viewport)`
-- L299 `function(feature, name)` — A function only the feature's own file has (slDLSSSetOptions...).
-- L307 `check(rc, what)`
+- L59 `makeFolders()` — At startup: the folders for AMD's and NVIDIA's files, empty, so that players see where the files go.
+- L69 `hint()` — Where the files should go, for the tooltip.
+- L72 `problem(feature)` — Why this feature cannot run, or null.
+- L78 `active()`
+- L80 `describe(result)`
+- L82 — structs
+- L85 `struct(stack, bytes, version, d1, d2, d3, d4)` — A zeroed struct with its header: the GUID as {data1, data2 << 16 | data3 (as Windows writes them), the last...
+- L92 — start: before the Vulkan instance
+- L95 `start()` — Starts Streamline when the player supplied its files.
+- L137 class `LogCallback`
+- L141 `LogCallback()`
+- L142 `getCallInterface()`
+- L143 `address()`
+- L145 `callback(ret, args)`
+- L153 `instanceExtensions(wanted)` — Asks what the features want of Vulkan; adds the instance extensions to wanted when the driver has them.
+- L181 `why(rc, r)`
+- L186 `names(r, count, list)`
+- L193 `fail(t)`
+- L199 — the device
+- L205 `addToDevice(available, has, extensions, core12)` — Adds what DLSS wants to the device about to be made (extensions, and core12, the struct already in its chai...
+- L224 `deviceReady(instance, device, graphicsFamily, com...)` — Hands the finished device over and asks which features run on it.
+- L256 `proxy(stack, device, get, name)`
+- L262 — the swapchain calls: Streamline's when DLSS is available, plain Vulkan otherwise
+- L264 `present(queue, info)`
+- L268 `acquire(device, swapchain, timeout, semaphore...)`
+- L273 `createSwapchain(device, info, out)`
+- L278 `destroySwapchain(device, swapchain)`
+- L283 `swapchainImages(device, swapchain, count, images)`
+- L289 `shutdown()` — Before the device goes.
+- L296 — a frame
+- L298 `newFrame(stack)`
+- L303 `constants(consts, frame, viewport)`
+- L304 `tag(frame, viewport, tags, n, cmd)`
+- L305 `evaluate(feature, frame, inputs, n, cmd)`
+- L306 `free(feature, viewport)`
+- L309 `function(feature, name)` — A function only the feature's own file has (slDLSSSetOptions...).
+- L317 `check(rc, what)`
 <!-- /auto -->
 
 ### `src/main/java/net/vulkanmod/halcyon/rt/SmallWaves.java`

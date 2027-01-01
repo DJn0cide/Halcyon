@@ -8,6 +8,8 @@ NVIDIA's files are not shipped, not downloaded and not in the repo. From the Str
 - DLSS: `sl.interposer.dll`, `sl.common.dll`, `sl.dlss.dll`, `nvngx_dlss.dll`
 - Ray Reconstruction as well: `sl.dlss_d.dll`, `nvngx_dlssd.dll`
 
+`SlRuntime.makeFolders` (from `Initializer`, Windows only) makes this folder and `halcyon/fsr` at every start if they are missing; they stay empty until the player fills them.
+
 ## Settings
 - Who never chose an upscaler gets FSR 4.1, else FSR 3.1, when AMD's files are there and it runs (`HalcyonSettings.chooseUpscaler`), otherwise none. DLSS is never picked by itself.
 - Upscaler: **DLSS 4.5**. Quality: Native (DLAA), Quality 1.5x, Balanced 1/0.58, Performance 2x, Ultra Performance 3x. The model per mode is NVIDIA's default (preset 0).
