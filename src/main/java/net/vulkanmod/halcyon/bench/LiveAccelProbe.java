@@ -12,7 +12,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import static org.lwjgl.vulkan.VK10.vkDeviceWaitIdle;
 
 /**
  * Bench driver for the live scheduler (-PhalcyonAccel): at the end of warm-up it waits until the scheduler has nothing
@@ -82,7 +81,7 @@ final class LiveAccelProbe {
                 if (++waitTicks >= 6) phase = Phase.PROBE;
             }
             case PROBE -> {
-                vkDeviceWaitIdle(Vulkan.getVkDevice());
+                Vulkan.waitIdle();
                 try {
                     TraceProbe.entityBoxes = collectBoxes(mc);
                     result.put("entityBoxesFromGame", TraceProbe.entityBoxes.size());
@@ -100,7 +99,7 @@ final class LiveAccelProbe {
             }
             case REBASE_WAIT -> {
                 if (++waitTicks >= 6) {
-                    vkDeviceWaitIdle(Vulkan.getVkDevice());
+                    Vulkan.waitIdle();
                     Map<String, Object> rebase = new LinkedHashMap<>();
                     rebase.put("rebaseOrigin", scene.rebaseX() + "," + scene.rebaseY() + "," + scene.rebaseZ());
                     try {
@@ -115,7 +114,7 @@ final class LiveAccelProbe {
                     result.put("rebaseCheck", rebase);
                     scene.clearForcedRebase();
                     scene.remove(far);
-                    vkDeviceWaitIdle(Vulkan.getVkDevice());
+                    Vulkan.waitIdle();
                     far.close();
                     waitTicks = 0;
                     phase = Phase.COOL;   // let the stalls of the probe pass before frames are recorded

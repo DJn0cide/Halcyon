@@ -95,19 +95,37 @@ public final class FinalImage {
             over(cb, r, swap, particles != 0);
         }
         Overlay.clear();
+        if (net.minecraft.client.Minecraft.getInstance().options.hideGui) beforeInterface();   // otherwise after the darkened edges: FrameGenGuiM
+    }
+
+    /** Frame generation wants the picture without hotbar and chat, which a generated frame must not bend. */
+    public static void beforeInterface() {
+        if (!FrameGen.on()) return;
+        Renderer r = Renderer.getInstance();
+        VkCommandBuffer cb = Renderer.getCommandBuffer();
+        r.endRenderPass(cb);
+        try (MemoryStack stack = MemoryStack.stackPush()) { FrameGen.withoutInterface(cb, stack); }
+        target(cb, r, r.getSwapChain());
     }
 
     private static void over(VkCommandBuffer cb, Renderer r, SwapChain swap, boolean particles) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             if (Overlay.any(particles) && PrimaryPass.shownLastRecord() && !failed) depth(cb, Renderer.getCurrentFrame(), swap, stack, particles);
+        }
+        target(cb, r, swap);
+        r.forgetPipeline();   // an upscaler's runtime may have bound its own
+        net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "particles, text and the interface");
+        Overlay.draw(particles);
+    }
+
+    /** The game draws into its picture again. */
+    private static void target(VkCommandBuffer cb, Renderer r, SwapChain swap) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
             swap.getColorAttachment().transitionImageLayout(stack, cb, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
             r.getMainPass().rebindMainTarget();
             vkCmdSetViewport(cb, 0, swap.viewport(stack));
             vkCmdSetScissor(cb, 0, swap.scissor(stack));
         }
-        r.forgetPipeline();   // an upscaler's runtime may have bound its own
-        net.vulkanmod.halcyon.prof.CrashRecorder.step(cb, "particles, text and the interface");
-        Overlay.draw(particles);
     }
 
     /** At the end of the frame: whether the rays have run already. Without a world they have not. */
@@ -174,7 +192,7 @@ public final class FinalImage {
             long bytes = 4L * w * h;
             if (bufferBytes != bytes) {
                 if (buffer != 0) {
-                    vkDeviceWaitIdle(dev);
+                    Vulkan.waitIdle();
                     Vma.vmaDestroyBuffer(Vulkan.getAllocator(), buffer, bufferAlloc);
                 }
                 long[] b = createBuffer(Vulkan.getAllocator(), bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, false);

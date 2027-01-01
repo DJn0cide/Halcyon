@@ -107,7 +107,7 @@ public final class UpscalePass {
         Kind kind = PrimaryPass.drawnView() == 12 ? UpscalePass.kind : Kind.OFF;   // the reference is never upscaled
         if (upscaler == null || upscalerKind != kind) {
             if (upscaler != null) {   // frames in flight still use the old one
-                vkDeviceWaitIdle(Vulkan.getVkDevice());
+                Vulkan.waitIdle();
                 upscaler.close();
             }
             if (kind.problem() != null) {   // a choice that cannot run falls back to the built-in one, once, with the reason on the console
@@ -124,7 +124,7 @@ public final class UpscalePass {
     static boolean ensure(int renderW, int renderH, int displayW, int displayH) {
         if (failed) return false;
         try {
-            boolean needDepth = current().needsMotionAndDepth();
+            boolean needDepth = current().needsMotionAndDepth() | FrameGen.on();
             if (imagesReady && renderW == rw && renderH == rh && displayW == dw && displayH == dh && (!needDepth || colorImg[3] != 0)) return true;
             free();
             if (tonemap == null) tonemap = new ComputeStage("tonemap.comp", "tonemap", 4, true);
@@ -171,7 +171,7 @@ public final class UpscalePass {
     private static void free() {
         if (!imagesReady) return;
         VkDevice dev = Vulkan.getVkDevice();
-        vkDeviceWaitIdle(dev);   // a size change is rare; the old images may still be in flight
+        Vulkan.waitIdle();   // a size change is rare; the old images may still be in flight
         for (int i = 0; i < 4; i++) {
             if (colorImg[i] == 0) continue;
             vkDestroyImageView(dev, colorView[i], null);
@@ -208,7 +208,7 @@ public final class UpscalePass {
         lastNanos = now;
         Upscaler up = current();
         float near = 0.05f, far = 1000f, fov = 1f;
-        if (up.needsMotionAndDepth() && colorImg[3] != 0) {
+        if (colorImg[3] != 0) {
             // the game's projective depth at the jittered sample, from hitT (the camera's near and far come from the matrix itself)
             float n = proj.m32() / proj.m22(), f = proj.m32() / (proj.m22() + 1f);
             if (Float.isFinite(n) && n > 0) near = n;
@@ -222,14 +222,16 @@ public final class UpscalePass {
         }
         exposure.record(cb, slot, stack, colorView[0], rw, rh, frameMs * 0.001f, reset);
         boolean passthrough = up instanceof Native;
+        var inputs = new Upscaler.Inputs(colorImg[0], colorView[0], colorImg[1], colorView[1], rw, rh, dw, dh,
+                jitterX, jitterY, reset, colorImg[3], g.image[GBuffer.MOTION], near, far, fov, frameMs, exposure.fsrImage(),
+                colorView[3], g.view[GBuffer.MOTION], frame);
         try {
-            if (!passthrough) up.record(cb, slot, stack, new Upscaler.Inputs(colorImg[0], colorView[0], colorImg[1], colorView[1], rw, rh, dw, dh,
-                    jitterX, jitterY, reset, colorImg[3], g.image[GBuffer.MOTION], near, far, fov, frameMs, exposure.fsrImage(),
-                    colorView[3], g.view[GBuffer.MOTION], frame));
+            if (!passthrough) up.record(cb, slot, stack, inputs);
         } catch (RuntimeException e) {
             System.out.println("[Halcyon] " + up.name() + " failed: " + e.getMessage() + "; switching to Bilinear");
             kind = Kind.BILINEAR;
         }
+        if (colorImg[3] != 0) FrameGen.frame(cb, stack, inputs);
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, mem, null, null);
         java.nio.ByteBuffer curve = stack.malloc(4).putInt(0, CURVE);
         long source = colorView[passthrough ? 0 : 1];

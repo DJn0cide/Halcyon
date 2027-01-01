@@ -259,28 +259,33 @@ public final class SlRuntime {
         return f;
     }
 
-    // ---- the swapchain calls: Streamline's when DLSS is available, plain Vulkan otherwise
+    // ---- the swapchain calls: AMD's presenter while it generates frames, Streamline's when DLSS is available, plain Vulkan otherwise
 
     public static int present(VkQueue queue, VkPresentInfoKHR info) {
+        if (FfxFrameGen.attached()) return FfxFrameGen.present(queue, info);
         return fnPresent == 0 ? KHRSwapchain.vkQueuePresentKHR(queue, info) : JNI.callPPI(queue.address(), info.address(), fnPresent);
     }
 
     public static int acquire(VkDevice device, long swapchain, long timeout, long semaphore, long fence, IntBuffer index) {
+        if (FfxFrameGen.attached()) return FfxFrameGen.acquire(device, swapchain, timeout, semaphore, fence, index);
         return fnAcquire == 0 ? KHRSwapchain.vkAcquireNextImageKHR(device, swapchain, timeout, semaphore, fence, index)
                 : JNI.callPJJJJPI(device.address(), swapchain, timeout, semaphore, fence, memAddress(index), fnAcquire);
     }
 
     public static int createSwapchain(VkDevice device, VkSwapchainCreateInfoKHR info, LongBuffer out) {
+        if (FfxFrameGen.create(device, info, out)) return VK10.VK_SUCCESS;
         return fnCreateSwap == 0 ? KHRSwapchain.vkCreateSwapchainKHR(device, info, null, out)
                 : JNI.callPPPPI(device.address(), info.address(), NULL, memAddress(out), fnCreateSwap);
     }
 
     public static void destroySwapchain(VkDevice device, long swapchain) {
+        if (FfxFrameGen.attached()) { FfxFrameGen.destroy(device, swapchain); return; }
         if (fnDestroySwap == 0) KHRSwapchain.vkDestroySwapchainKHR(device, swapchain, null);
         else JNI.callPJPV(device.address(), swapchain, NULL, fnDestroySwap);
     }
 
     public static int swapchainImages(VkDevice device, long swapchain, IntBuffer count, LongBuffer images) {
+        if (FfxFrameGen.attached()) return FfxFrameGen.images(device, swapchain, count, images);
         return fnSwapImages == 0 ? KHRSwapchain.vkGetSwapchainImagesKHR(device, swapchain, count, images)
                 : JNI.callPJPPI(device.address(), swapchain, memAddress(count), memAddressSafe(images), fnSwapImages);
     }

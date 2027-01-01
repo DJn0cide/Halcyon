@@ -227,6 +227,7 @@ public class Renderer {
         p.pop();
         p.push("Frame_fence");
 
+        if (!recordingCmds && !skipRendering && net.vulkanmod.halcyon.rt.FrameGen.swapchainIsWrong()) swapChainUpdate = true;   // docs/base: frame generation switched
         if (swapChainUpdate && !recordingCmds) {   // a frame being recorded is submitted first
             recreateSwapChain();
             swapChainUpdate = false;
@@ -364,6 +365,7 @@ public class Renderer {
 
             presentInfo.pImageIndices(stack.ints(imageIndex));
 
+            net.vulkanmod.halcyon.rt.FrameGen.beforePresent();   // docs/base
             vkResult = net.vulkanmod.halcyon.rt.SlRuntime.present(DeviceManager.getPresentQueue().queue(), presentInfo);
 
             if (vkResult == VK_ERROR_OUT_OF_DATE_KHR || vkResult == VK_SUBOPTIMAL_KHR || swapChainUpdate) {

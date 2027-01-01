@@ -39,6 +39,7 @@
     "halcyon.BenchLevelM",
     "halcyon.BenchPacksM",
     "halcyon.DirectoryListerM",
+    "halcyon.FrameGenGuiM",
     "halcyon.BenchMinecraftM",
     "halcyon.BenchTitleM",
     "halcyon.RtWarningM",

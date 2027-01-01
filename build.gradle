@@ -61,6 +61,9 @@ loom {
 			// -PhalcyonFsrDir=<folder>: where AMD's FSR runtime files are (default <game dir>/halcyon/fsr); -PhalcyonFsrCheck: the runtime's own API checks
 			if (project.hasProperty('halcyonFsrDir')) vmArg "-Dhalcyon.fsr.dir=${project.property('halcyonFsrDir')}"
 			// -PhalcyonDlssDir=<folder>: where NVIDIA's Streamline and DLSS files are (default <game dir>/halcyon/dlss); -PhalcyonDlssVerbose: all of Streamline's messages
+			// -PframeGen=FSR3|FSR4 from the start; -PframeGenDump=<folder>: generated frames as pictures (FrameGenDump)
+			if (project.hasProperty('frameGen')) vmArg "-Dhalcyon.frameGen=${project.property('frameGen')}"
+			if (project.hasProperty('frameGenDump')) vmArg "-Dhalcyon.frameGen.dump=${project.property('frameGenDump')}"
 			if (project.hasProperty('halcyonDlssDir')) vmArg "-Dhalcyon.dlss.dir=${project.property('halcyonDlssDir')}"
 			if (project.hasProperty('halcyonDlssVerbose')) vmArg "-Dhalcyon.dlss.verbose=true"
 			if (project.hasProperty('halcyonDlssJitterSign')) vmArg "-Dhalcyon.dlss.jitterSign=${project.property('halcyonDlssJitterSign')}"

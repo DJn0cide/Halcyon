@@ -110,7 +110,7 @@ final class StarSky {
 
     static void shutdown() {
         if (buffer == null) return;
-        vkDeviceWaitIdle(Vulkan.getVkDevice());
+        Vulkan.waitIdle();
         vkDestroySampler(Vulkan.getVkDevice(), sampler, null);
         Vma.vmaDestroyBuffer(Vulkan.getAllocator(), buffer[0], buffer[1]);
         milkyWay.doFree();

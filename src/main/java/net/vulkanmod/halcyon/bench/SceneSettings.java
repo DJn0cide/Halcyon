@@ -25,6 +25,7 @@ final class SceneSettings {
     private static int parallax;
     private static float leafLight, leafScatter, relief;
     private static UpscalePass.Kind upscaler;
+    private static net.vulkanmod.halcyon.rt.FrameGen.Kind frameGen;
     private static UpscaleQuality quality;
     private static DenoisePass.Kind denoiser;
     /** Photograph moving-camera scenes at their last pose without the movement: the picture the moving one is judged against. */
@@ -64,6 +65,7 @@ final class SceneSettings {
             relief = TraceQuality.relief;
             parallax = TraceQuality.parallax;
             upscaler = UpscalePass.kind;
+            frameGen = net.vulkanmod.halcyon.rt.FrameGen.kind;
             quality = UpscalePass.quality;
             denoiser = DenoisePass.kind;
             farDistance = FarQuality.chunks;
@@ -112,6 +114,7 @@ final class SceneSettings {
         TraceQuality.leafScatter = leafScatter;
         SwayClock.distance = sway;
         UpscalePass.kind = upscaler;
+        net.vulkanmod.halcyon.rt.FrameGen.kind = frameGen;
         UpscalePass.quality = quality;
         settings.forEach((key, value) -> {
             switch (key) {
@@ -127,6 +130,15 @@ final class SceneSettings {
                 case "leafLight" -> TraceQuality.leafLight = Float.parseFloat(value);
                 case "sway" -> SwayClock.distance = SwayClock.clamp(Integer.parseInt(value));
                 case "upscaler" -> UpscalePass.kind = UpscalePass.Kind.parse(value);
+                case "f3" -> {
+                    var f3 = net.minecraft.client.Minecraft.getInstance().getDebugOverlay();
+                    if (f3.showDebugScreen() != value.equals("1")) f3.toggleOverlay();
+                }
+                case "window" -> {   // WxH: the picture is made again at another size while the game runs
+                    String[] wh = value.split("x");
+                    org.lwjgl.glfw.GLFW.glfwSetWindowSize(net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(), Integer.parseInt(wh[0]), Integer.parseInt(wh[1]));
+                }
+                case "frameGen" -> net.vulkanmod.halcyon.rt.FrameGen.kind = net.vulkanmod.halcyon.rt.FrameGen.Kind.parse(value);
                 case "quality" -> UpscalePass.quality = UpscaleQuality.parse(value);
                 case "denoiser" -> DenoisePass.kind = DenoisePass.Kind.parse(value);
                 case "view" -> net.vulkanmod.halcyon.rt.PrimaryPass.debugView = net.vulkanmod.halcyon.rt.PrimaryPass.parseView(value);

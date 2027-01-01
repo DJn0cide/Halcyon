@@ -51,7 +51,7 @@ public final class SwaySpike {
     }
 
     private void all(Map<String, Object> out) {
-        vkDeviceWaitIdle(dev);
+        Vulkan.waitIdle();
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LongBuffer p = stack.mallocLong(1);
             var range = VkPushConstantRange.calloc(1, stack).stageFlags(VK_SHADER_STAGE_COMPUTE_BIT).offset(0).size(36);

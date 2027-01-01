@@ -112,10 +112,5 @@ same pose. Scene `m4-move-f` (forest, 0.4 deg/frame yaw, 0.04 block/frame strafe
 - Hardware range per AMD's own pages is stated inconsistently (6000+ INT8 vs 7000/9000): the runtime's own query decides at run time.
 - NVIDIA/older cards: FSR 3.1 only, untested on this dev machine (report as untested).
 
-## Frame generation (not part of M4)
-Wanted as a third setting with the same shape (none, FSR 3 FG, FSR 4.1 ML FG; DLSS FG later). Not started; assessment in `BACKLOG.md` and here so the 4.5 interface does not block it:
-- It replaces the swapchain (AMD's frame-generation swapchain for Vulkan) and dispatches during present: VulkanMod owns the swapchain and our debug blit writes onto it, so this is an intrusive change to the base.
-- It wants the scene without the HUD plus the finished frame, or the UI drawn into a separate surface (the game draws the GUI after the world: the split has to be made).
-- VSync off and a variable refresh window are required; it adds latency; it needs the depth, motion and jitter we already produce, plus the frame time and a reset flag.
-- It is an opt-in smoothness feature and is never counted in the 60 fps target (that is the real, rendered frame rate).
-- Placement: needs the user's call (inside version 1 = its own milestone after M5, or after version 1). Interface sketch: `FrameGenerator` with `capabilities()`, `attach(swapchain)`, `present(...)`, gated like the upscaler.
+## Frame generation
+Its own work, 2027-01-01: `../frame-generation.md`.

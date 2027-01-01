@@ -71,7 +71,7 @@ class StorageImages implements AutoCloseable {
     @Override
     public void close() {
         VkDevice dev = Vulkan.getVkDevice();
-        vkDeviceWaitIdle(dev);
+        Vulkan.waitIdle();
         for (int i = 0; i < count; i++) {
             if (view[i] != 0) vkDestroyImageView(dev, view[i], null);
             if (image[i] != 0) Vma.vmaDestroyImage(Vulkan.getAllocator(), image[i], allocation[i]);

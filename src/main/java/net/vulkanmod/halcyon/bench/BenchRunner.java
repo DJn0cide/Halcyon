@@ -155,6 +155,7 @@ public final class BenchRunner {
             remesh();
             EditProbe.frame(mc, scene, now);
             MemoryProbe.frame(scene, now);
+            if (frames.count() == 60) net.vulkanmod.halcyon.rt.FrameGenDump.ask(scene.name);
             if (t >= 1) finish(mc);
         }
     }
@@ -272,6 +273,7 @@ public final class BenchRunner {
         frames.clear();
         net.vulkanmod.halcyon.rt.AccelFrame.resetStats();
         GpuTimers.startRecording();
+        net.vulkanmod.halcyon.rt.FrameGen.report();   // counts from here
         enter(State.RECORD);
     }
 
@@ -302,6 +304,7 @@ public final class BenchRunner {
             server.submit(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), c)).join();
         }
         try {
+            net.vulkanmod.halcyon.rt.FrameGenDump.save();
             BenchReport.write(scene, frames, GpuTimers.stopRecording(), cpu, settleTimedOut,
                     settleSeconds);
         } catch (Exception e) {

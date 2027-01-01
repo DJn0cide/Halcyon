@@ -10,6 +10,7 @@ import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 
+import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -158,6 +159,7 @@ public abstract class DeviceManager {
             net.vulkanmod.vulkan.queue.Queue.QueueFamilyIndices indices = findQueueFamilies(physicalDevice);
 
             int[] uniqueQueueFamilies = indices.unique();
+            int[] moreQueues = net.vulkanmod.halcyon.rt.FfxFrameGen.chooseQueues(physicalDevice, Vulkan.getSurface(), indices.graphicsFamily, uniqueQueueFamilies);   // docs/base
 
             VkDeviceQueueCreateInfo.Buffer queueCreateInfos = VkDeviceQueueCreateInfo.calloc(uniqueQueueFamilies.length, stack);
 
@@ -165,7 +167,9 @@ public abstract class DeviceManager {
                 VkDeviceQueueCreateInfo queueCreateInfo = queueCreateInfos.get(i);
                 queueCreateInfo.sType(VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO);
                 queueCreateInfo.queueFamilyIndex(uniqueQueueFamilies[i]);
-                queueCreateInfo.pQueuePriorities(stack.floats(1.0f));
+                FloatBuffer priorities = stack.mallocFloat(1 + moreQueues[i]);
+                while (priorities.hasRemaining()) priorities.put(1.0f);
+                queueCreateInfo.pQueuePriorities(priorities.flip());
             }
 
             VkPhysicalDeviceVulkan11Features deviceVulkan11Features = VkPhysicalDeviceVulkan11Features.calloc(stack);

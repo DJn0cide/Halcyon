@@ -242,7 +242,7 @@ final class ShadePass {
 
     private static void freeRest() {
         if (rest == null) return;
-        vkDeviceWaitIdle(Vulkan.getVkDevice());
+        Vulkan.waitIdle();
         Vma.vmaDestroyBuffer(Vulkan.getAllocator(), rest[0], rest[1]);
         rest = null;
     }
@@ -280,7 +280,7 @@ final class ShadePass {
     private static void freeAccum() {
         if (accum == 0) return;
         VkDevice dev = Vulkan.getVkDevice();
-        vkDeviceWaitIdle(dev);
+        Vulkan.waitIdle();
         vkDestroyImageView(dev, accumView, null);
         Vma.vmaDestroyImage(Vulkan.getAllocator(), accum, accumAlloc);
         accum = accumView = accumAlloc = 0;
@@ -508,7 +508,7 @@ final class ShadePass {
     static void shutdown() {
         if (sets == null && accum == 0) return;
         VkDevice dev = Vulkan.getVkDevice();
-        vkDeviceWaitIdle(dev);
+        Vulkan.waitIdle();
         freeAccum();
         if (signals != null) { signals.close(); signals = null; }
         if (sun != null) { sun.close(); sun = null; }

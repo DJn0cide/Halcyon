@@ -311,7 +311,7 @@ final class SkyPass {
         EarthPass.close();
         if (!initialized) return;
         VkDevice dev = Vulkan.getVkDevice();
-        vkDeviceWaitIdle(dev);
+        Vulkan.waitIdle();
         long allocator = Vulkan.getAllocator();
         for (int i = 0; i < 3; i++) {
             vkDestroyImageView(dev, imgView[i], null);

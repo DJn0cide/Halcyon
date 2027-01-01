@@ -92,7 +92,7 @@ final class DlssUpscaler implements Upscaler {
         boolean changed = dw != in.displayWidth() || dh != in.displayHeight() || quality != UpscalePass.quality;
         if (changed || usedRr != rr) {
             if (usedRr != rr && dw != 0) {   // the other network's memory
-                vkDeviceWaitIdle(Vulkan.getVkDevice());
+                Vulkan.waitIdle();
                 SlRuntime.free(rr ? SlRuntime.DLSS : SlRuntime.DLSS_RR, viewport);
             }
             options(stack, viewport, in);

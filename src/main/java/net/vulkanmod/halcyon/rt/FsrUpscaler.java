@@ -128,7 +128,7 @@ final class FsrUpscaler implements Upscaler {
 
     private void destroyContext() {
         if (!haveCtx) return;
-        org.lwjgl.vulkan.VK10.vkDeviceWaitIdle(Vulkan.getVkDevice());
+        Vulkan.waitIdle();
         FfxRuntime.destroyContext(ctxSlot);
         MemoryUtil.nmemFree(ctxSlot);
         haveCtx = false;

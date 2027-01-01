@@ -205,6 +205,7 @@ public final class RtSupport {
             tail = exec.address();
         }
         SlRuntime.addToDevice(cardExtensions, cardFeatures12, extensions, core12);
+        if (FfxFrameGen.hasQueues() && cardFeatures12.contains("timelineSemaphore")) core12.timelineSemaphore(true);   // AMD's presenter
         core12.pNext(tail);
         createInfo.pNext(core12.address());
     }

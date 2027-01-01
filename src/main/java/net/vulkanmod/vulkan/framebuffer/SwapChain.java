@@ -124,6 +124,11 @@ public class SwapChain extends Framebuffer {
             createInfo.presentMode(presentMode);
             createInfo.clipped(true);
 
+            if (this.swapChainId != VK_NULL_HANDLE && net.vulkanmod.halcyon.rt.FfxFrameGen.changesHands()) {   // docs/base: another presenter takes over, or makes itself anew
+                this.swapChainImages.forEach(image -> vkDestroyImageView(device, image.getImageView(), null));
+                net.vulkanmod.halcyon.rt.SlRuntime.destroySwapchain(device, this.swapChainId);
+                this.swapChainId = VK_NULL_HANDLE;
+            }
             createInfo.oldSwapchain(this.swapChainId);
 
             LongBuffer pSwapChain = stack.longs(VK_NULL_HANDLE);

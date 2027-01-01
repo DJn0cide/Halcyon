@@ -7,7 +7,6 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import static org.lwjgl.vulkan.VK10.vkDeviceWaitIdle;
 
 /** Picks and runs the denoiser (docs/plans/M5/denoiser.md). Off builds and allocates nothing: the shading pass then runs without its signal targets. */
 public final class DenoisePass {
@@ -86,7 +85,7 @@ public final class DenoisePass {
     /** Frees the denoiser in use (switched, turned off or shut down). */
     static void close() {
         if (denoiser == null) return;
-        vkDeviceWaitIdle(Vulkan.getVkDevice());
+        Vulkan.waitIdle();
         denoiser.close();
         denoiser = null;
     }
